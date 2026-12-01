@@ -910,8 +910,7 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 }
 
 /// A step of the clock that is not due again by itself (issue, send after the run): a busy Mandant is
-/// waited for.
-// ponytail: the other Mandanten wait too, ten minutes at most (a transmission takes five).
+/// waited for, ten minutes at most (a transmission takes five).
 async fn patient(app: &App, c: Call) -> Result<serde_json::Value, decuma_commands::Error> {
     for _ in 0..20 {
         match app.exec.execute(c.clone()).await {
@@ -922,6 +921,50 @@ async fn patient(app: &App, c: Call) -> Result<serde_json::Value, decuma_command
     app.exec.execute(c).await
 }
 
+/// The visits of the instance clock under way.
+struct Visits {
+    running: tokio::task::JoinSet<(u32, u32)>,
+    of: std::collections::HashMap<Uuid, tokio::task::AbortHandle>,
+    places: Arc<tokio::sync::Semaphore>,
+}
+
+/// Visits at once.
+// ponytail: so many Mandanten that stay busy hold up the others for ten minutes at most.
+const VISITS: usize = 8;
+
+impl Visits {
+    fn new() -> Self {
+        Visits {
+            running: Default::default(),
+            of: Default::default(),
+            places: Arc::new(tokio::sync::Semaphore::new(VISITS)),
+        }
+    }
+
+    /// Begins a visit of every Mandant that is not at its last one still, so a busy one keeps only its
+    /// own due work waiting.
+    async fn start(&mut self, app: &App) {
+        oauth::klienten_aufraeumen(app).await;
+        while self.running.try_join_next().is_some() {}
+        self.of.retain(|_, t| !t.is_finished());
+        let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
+            .fetch_all(&app.exec.pool)
+            .await
+            .unwrap_or_default();
+        for m in ids {
+            if self.of.contains_key(&m) {
+                continue;
+            }
+            let (app, places) = (app.clone(), self.places.clone());
+            let visit = self.running.spawn(async move {
+                let _place = places.acquire_owned().await;
+                visit(&app, m).await
+            });
+            self.of.insert(m, visit);
+        }
+    }
+}
+
 /// Runs the instance clock's work once for every Mandant it visits (ADR 0029): each due run of a
 /// series as `recurring_invoice.execute` by the System named after the series, then issuing and sending
 /// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
@@ -930,11 +973,19 @@ async fn patient(app: &App, c: Call) -> Result<serde_json::Value, decuma_command
 /// skipped; the clock never retries in a loop. It also removes apps that registered for OAuth
 /// and never connected.
 pub async fn takt(app: &App) -> serde_json::Value {
-    oauth::klienten_aufraeumen(app).await;
-    let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
-        .fetch_all(&app.exec.pool)
-        .await
-        .unwrap_or_default();
+    let mut visits = Visits::new();
+    visits.start(app).await;
+    let (mut laeufe, mut mahnungen) = (0, 0);
+    while let Some(done) = visits.running.join_next().await {
+        let (l, m) = done.unwrap_or_default();
+        laeufe += l;
+        mahnungen += m;
+    }
+    serde_json::json!({ "laeufe": laeufe, "mahnungen": mahnungen })
+}
+
+/// The runs and Mahnungen of one Mandant.
+async fn visit(app: &App, m: Uuid) -> (u32, u32) {
     let (mut laeufe, mut mahnungen) = (0, 0);
     let call = |actor: Actor, m: Uuid, name: &str, payload: serde_json::Value| Call {
         actor,
@@ -949,96 +1000,95 @@ pub async fn takt(app: &App) -> serde_json::Value {
         origin: None,
     };
     let system = |name: &str| Actor::System { name: name.into() };
-    for m in ids {
-        let Ok(f) = app
+    let Ok(f) = app
+        .exec
+        .query(call(system("takt"), m, "schedule.due", serde_json::json!({})))
+        .await
+    else {
+        return (0, 0);
+    };
+    for l in f["laeufe"].as_array().into_iter().flatten() {
+        let serie = l["recurring_invoice_id"].as_str().unwrap_or_default().to_string();
+        let p = serde_json::json!({ "recurring_invoice_id": serie, "date": l["date"] });
+        let Ok(r) = app
             .exec
-            .query(call(system("takt"), m, "schedule.due", serde_json::json!({})))
+            .execute(call(
+                system(&format!("serie:{serie}")),
+                m,
+                "recurring_invoice.execute",
+                p,
+            ))
             .await
         else {
             continue;
         };
-        for l in f["laeufe"].as_array().into_iter().flatten() {
-            let serie = l["recurring_invoice_id"].as_str().unwrap_or_default().to_string();
-            let p = serde_json::json!({ "recurring_invoice_id": serie, "date": l["date"] });
-            let Ok(r) = app
-                .exec
-                .execute(call(
-                    system(&format!("serie:{serie}")),
-                    m,
-                    "recurring_invoice.execute",
-                    p,
-                ))
-                .await
-            else {
-                continue;
+        laeufe += 1;
+        let (Some(rechnung), Ok(regel)) = (r["invoice_id"].as_str(), serie.parse::<Uuid>()) else {
+            continue;
+        };
+        if l["ausstellen"] == true {
+            let step = |name| {
+                let p = serde_json::json!({ "invoice_id": rechnung });
+                patient(app, call(Actor::Regel { id: regel }, m, name, p))
             };
-            laeufe += 1;
-            let (Some(rechnung), Ok(regel)) = (r["invoice_id"].as_str(), serie.parse::<Uuid>()) else {
-                continue;
-            };
-            if l["ausstellen"] == true {
-                let step = |name| {
-                    let p = serde_json::json!({ "invoice_id": rechnung });
-                    patient(app, call(Actor::Regel { id: regel }, m, name, p))
-                };
-                if step("invoice.issue").await.is_ok() && l["senden"] == true {
-                    let _ = step("invoice.send").await;
-                }
-            }
-        }
-        // Each due date of a recurring expense as `recurring_expense.execute` by the System named
-        // after it: the expected expense, never a Buchung.
-        for l in f["recurring_expense"].as_array().into_iter().flatten() {
-            let id = l["recurring_expense_id"].as_str().unwrap_or_default().to_string();
-            let p = serde_json::json!({ "recurring_expense_id": id, "termin": l["termin"] });
-            if app
-                .exec
-                .execute(call(
-                    system(&format!("fixkosten:{id}")),
-                    m,
-                    "recurring_expense.execute",
-                    p,
-                ))
-                .await
-                .is_ok()
-            {
-                laeufe += 1;
-            }
-        }
-        for r in f["mahnungen"].as_array().into_iter().flatten() {
-            let Ok(neu) = app
-                .exec
-                .execute(call(
-                    system("mahnwesen"),
-                    m,
-                    "dunning_notice.create",
-                    serde_json::json!({ "invoice_id": r }),
-                ))
-                .await
-            else {
-                continue;
-            };
-            mahnungen += 1;
-            // Sent as a Regel, like a recurring invoice: the Freigaberichtlinie decides (shipped:
-            // external_communication asks), never the installation's own right.
-            if f["mahnungen_senden"] == true
-                && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
-            {
-                let p = serde_json::json!({ "mahnung_id": neu["mahnung_id"] });
-                let _ = patient(app, call(Actor::Regel { id }, m, "dunning_notice.send", p)).await;
+            if step("invoice.issue").await.is_ok() && l["senden"] == true {
+                let _ = step("invoice.send").await;
             }
         }
     }
-    serde_json::json!({ "laeufe": laeufe, "mahnungen": mahnungen })
+    // Each due date of a recurring expense as `recurring_expense.execute` by the System named
+    // after it: the expected expense, never a Buchung.
+    for l in f["recurring_expense"].as_array().into_iter().flatten() {
+        let id = l["recurring_expense_id"].as_str().unwrap_or_default().to_string();
+        let p = serde_json::json!({ "recurring_expense_id": id, "termin": l["termin"] });
+        if app
+            .exec
+            .execute(call(
+                system(&format!("fixkosten:{id}")),
+                m,
+                "recurring_expense.execute",
+                p,
+            ))
+            .await
+            .is_ok()
+        {
+            laeufe += 1;
+        }
+    }
+    for r in f["mahnungen"].as_array().into_iter().flatten() {
+        let Ok(neu) = app
+            .exec
+            .execute(call(
+                system("mahnwesen"),
+                m,
+                "dunning_notice.create",
+                serde_json::json!({ "invoice_id": r }),
+            ))
+            .await
+        else {
+            continue;
+        };
+        mahnungen += 1;
+        // Sent as a Regel, like a recurring invoice: the Freigaberichtlinie decides (shipped:
+        // external_communication asks), never the installation's own right.
+        if f["mahnungen_senden"] == true
+            && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
+        {
+            let p = serde_json::json!({ "mahnung_id": neu["mahnung_id"] });
+            let _ = patient(app, call(Actor::Regel { id }, m, "dunning_notice.send", p)).await;
+        }
+    }
+    (laeufe, mahnungen)
 }
 
 /// The instance clock: `takt` once a minute.
 fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
     Box::pin(async move {
         let mut t = tokio::time::interval(std::time::Duration::from_secs(60));
+        let mut visits = Visits::new();
         loop {
             t.tick().await;
-            takt(&app).await;
+            visits.start(&app).await;
         }
     })
 }

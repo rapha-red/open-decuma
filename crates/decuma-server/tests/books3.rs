@@ -897,6 +897,53 @@ async fn sending_needs_a_person_and_a_rejection_is_not_delivered() {
 
 /// A series: with the clock moved over three intervals exactly three Entwürfe exist; a paused
 /// series creates none; a changed price applies from the next run.
+/// The clock visits each Mandant by itself: a busy one keeps only its own due work waiting.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_busy_mandant_holds_up_no_other_at_the_clock() {
+    use sqlx::Connection as _;
+    let i = start("2026-03-01T08:00:00Z").await;
+    let mut both = vec![];
+    for mail in ["takt-a@example.com", "takt-b@example.com"] {
+        let (t, m) = i.mandant(mail, false).await;
+        let k = i.kunde(&t, &m, json!({})).await;
+        let p = i.produkt(&t, &m, "50.00").await;
+        let serie = json!({ "customer_id": k, "line_items": [{ "product_id": p }], "intervall": "monat", "erster_lauf": "2026-03-01" });
+        i.ok(&t, &m, "recurring_invoice.create", serie).await;
+        both.push((mail, m));
+    }
+    let mut db = sqlx::PgConnection::connect_with(&i.db.admin).await.unwrap();
+    // Whichever comes first: each is the busy one once.
+    for (busy, day) in [(0, "2026-03-01T09:00:00Z"), (1, "2026-04-01T09:00:00Z")] {
+        i.uhr(day, both[busy].0).await;
+        let mut other = sqlx::PgConnection::connect_with(&i.db.app).await.unwrap();
+        sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+            .bind(format!("mandant:{}", both[busy].1))
+            .execute(&mut other)
+            .await
+            .unwrap();
+        let app = i.app.clone();
+        let clock = tokio::spawn(async move { decuma_server::takt(&app).await });
+        let from = std::time::Instant::now();
+        loop {
+            let n: i64 = sqlx::query_scalar(
+                "select count(*) from command_log where command = 'recurring_invoice.execute' and mandant_id = $1",
+            )
+            .bind(both[1 - busy].1.parse::<decuma_core::Uuid>().unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+            if n as usize > busy {
+                break;
+            }
+            assert!(from.elapsed().as_secs() < 4, "the other one waits (busy: {busy})");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        other.close().await.unwrap();
+        clock.await.unwrap();
+    }
+    i.ende().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn series_runs_by_the_clock() {
     let i = start("2026-03-01T08:00:00Z").await;

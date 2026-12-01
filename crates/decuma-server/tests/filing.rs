@@ -2851,7 +2851,8 @@ fn journal_entry(fake: &Fake, m: &str, id: Uuid, version: i32, at: &str, ticket:
     let journal = decuma_ports::eric::Eric::journal(fake).unwrap();
     let entry = json!({ "meldungsart": "umsatzsteuer_voranmeldung", "meldung": "ustva-2026-03", "von": "2026-03-01", "bis": "2026-03-31",
         "version": version, "freigabe_id": Uuid::new_v4(), "hash": "00", "dataset_sha256": "00", "started_at": at });
-    journal.write(m, &format!("{id}.json"), &entry).unwrap();
+    let name = format!("{id}.umsatzsteuer_voranmeldung.2026-03-01.2026-03-31.json");
+    journal.write(m, &name, &entry).unwrap();
     if let Some(t) = ticket {
         let r = json!({ "outcome": "accepted", "transferticket": t, "at": at });
         journal.write(m, &format!("{id}.result"), &r).unwrap();
@@ -3016,6 +3017,106 @@ async fn the_journal_belongs_to_one_database_and_goes_with_its_mandant() {
     i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
     println!("R2-4 after the deletion: {}", dir.exists());
     assert!(!dir.exists(), "left behind");
+    i.ende().await;
+}
+
+/// A Mandant is not deleted while a transmission whose caller is gone still runs: its answer is recorded
+/// first (so the export has it), then the deletion leaves nothing, and nothing comes back.
+#[tokio::test]
+async fn a_mandant_is_not_deleted_during_a_transmission() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    *fake.delay.lock().unwrap() = std::time::Duration::from_secs(3);
+    let (t, m) = i.eric_gmbh("eric-loeschen@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let sent = async {
+        while gesendet(&fake).is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        _ = i.eric(&t, &m) => panic!("answered before it was sent"),
+        _ = tokio::time::timeout(std::time::Duration::from_secs(20), sent) => {}
+    }
+    let (s, r) = i.cmd(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    println!("R3-d in flight: {s} {}", r["code"]);
+    assert_eq!((s, r["code"].as_str()), (503, Some("busy")), "{r}");
+    let installed = i.app.exec.services.get::<decuma_ports::eric::Installed>().unwrap();
+    assert!(installed.drain(std::time::Duration::from_secs(20)).await);
+    let dir = fake.journal_dir().join(&m);
+    let a = i
+        .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    assert_eq!(a["attempts"][0]["outcome"], "accepted", "{a}");
+    assert!(a["attempts"][0]["transferticket"].is_string(), "{a}");
+    i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    assert!(!dir.exists(), "left behind");
+    i.ende().await;
+}
+
+/// A file the journal did not write stops nothing; one of its own that cannot be read stops its own
+/// Meldung and what overlaps it, by hand too; nothing in it stops a person from seeing the Meldung.
+#[tokio::test]
+async fn a_damaged_journal_stops_only_its_own_meldung() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-fremd@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let dir = fake.journal_dir().join(&m);
+    std::fs::create_dir_all(dir.join("a directory")).unwrap();
+    std::fs::write(dir.join("x.json"), "kaputt").unwrap();
+    let own = |days: &str| dir.join(format!("{}.umsatzsteuer_voranmeldung.{days}.json", Uuid::new_v4()));
+    std::fs::write(own("2026-01-01.2026-01-31"), "kaputt").unwrap();
+    std::fs::write(dir.join(format!("{}.result", Uuid::new_v4())), "kaputt").unwrap();
+    let codes = |r: &Value| -> Vec<String> {
+        let n = r["notices"].as_array().unwrap();
+        n.iter().map(|n| n["code"].as_str().unwrap().to_string()).collect()
+    };
+    let get = async || {
+        let r = i
+            .post(
+                "/v1/queries/filing.get",
+                &t,
+                Some(&m),
+                json!({ "meldung": "ustva-2026-03" }),
+            )
+            .await;
+        println!("R3-e filing.get: {} {}", r.0, r.1["detail"]);
+        assert_eq!(r.0, 200, "{}", r.1);
+        codes(&r.1)
+    };
+    let hidden = "transmission_journal_unreadable".to_string();
+    assert!(!get().await.contains(&hidden), "of another month");
+    assert_eq!(i.eric(&t, &m).await.1["state"], "angenommen");
+    // A Berichtigung of the month whose entry is damaged.
+    i.rechnung(&t, &m, "AR-2", "2026-03-12", "erloes_inland_19", "500.00")
+        .await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let damaged = own("2026-03-01.2026-03-31");
+    std::fs::write(&damaged, "{").unwrap();
+    assert!(get().await.contains(&hidden));
+    assert_eq!(i.eric(&t, &m).await.0, 409);
+    let hand = json!({ "meldung": "ustva-2026-03", "weg": "von_hand" });
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand.clone()).await.0, 409);
+    std::fs::remove_file(&damaged).unwrap();
+    // An attempt without a result whose answer is damaged: nobody resolves it before that is cleared.
+    let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 2, None).await;
+    journal_entry(&fake, &m, id, 2, "2026-04-02T08:00:00Z", None);
+    std::fs::write(dir.join(format!("{id}.result")), "{").unwrap();
+    let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": false });
+    let (s, r) = i.cmd(&t, &m, "filing.resolve_attempt", p).await;
+    assert!(
+        s == 409 && r["detail"].as_str().unwrap().contains("nicht lesbar"),
+        "{r}"
+    );
+    // The whole directory.
+    std::fs::rename(&dir, dir.with_extension("away")).unwrap();
+    std::fs::write(&dir, "no directory").unwrap();
+    assert!(get().await.contains(&hidden));
+    assert_eq!(i.cmd(&t, &m, "filing.transmit", hand).await.0, 409);
+    assert_eq!(gesendet(&fake).len(), 1);
     i.ende().await;
 }
 
@@ -3346,7 +3447,9 @@ async fn the_stop_of_the_server_waits_for_the_answer() {
     let (t, m) = i.eric_gmbh("eric-stopp2@example.com").await;
     i.zertifikat(&t, &m).await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
-    assert_eq!(i.eric(&t, &m).await.0, 409, "none begins");
+    let (s, r) = i.eric(&t, &m).await;
+    println!("R3-c no slot: {s} {}", r["code"]);
+    assert_eq!((s, r["code"].as_str()), (503, Some("busy")), "none begins: {r}");
     assert_eq!(gesendet(&fake).len(), 1);
     i.ende().await;
 }

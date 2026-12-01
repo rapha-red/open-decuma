@@ -77,11 +77,17 @@ impl Journal {
         Ok(Self(dir))
     }
 
-    /// Durable when it returns; a name is written once.
+    /// Durable when it returns; a name is written once. The first one makes the directory of the Mandant.
     pub fn write(&self, mandant: &str, name: &str, v: &Value) -> std::io::Result<()> {
+        std::fs::create_dir_all(self.0.join(mandant))?;
+        self.add(mandant, name, v)
+    }
+
+    /// As [`Journal::write`], beside an entry that is there: the directory of a deleted Mandant never
+    /// comes back.
+    pub fn add(&self, mandant: &str, name: &str, v: &Value) -> std::io::Result<()> {
         use std::io::Write;
         let dir = self.0.join(mandant);
-        std::fs::create_dir_all(&dir)?;
         let new = dir.join(format!(".{name}.new"));
         let mut f = std::fs::File::create(&new)?;
         f.write_all(v.to_string().as_bytes())?;
@@ -92,8 +98,9 @@ impl Journal {
         std::fs::File::open(&self.0)?.sync_all()
     }
 
-    /// What is written of a Mandant, by name. A file that cannot be read is an error, never absent.
-    pub fn read(&self, mandant: &str) -> std::io::Result<Vec<(String, Value)>> {
+    /// What is written of a Mandant, by name; None: the file cannot be read. A directory that cannot be
+    /// read is an error, never empty.
+    pub fn read(&self, mandant: &str) -> std::io::Result<Vec<(String, Option<Value>)>> {
         let mut out = vec![];
         let entries = match std::fs::read_dir(self.0.join(mandant)) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound && self.0.is_dir() => return Ok(out),
@@ -103,8 +110,8 @@ impl Journal {
             let e = e?;
             let name = e.file_name().to_string_lossy().into_owned();
             if !name.starts_with('.') && name != COMPARED {
-                let v = serde_json::from_str(&std::fs::read_to_string(e.path())?)?;
-                out.push((name, v));
+                let v = std::fs::read_to_string(e.path()).ok();
+                out.push((name, v.and_then(|t| serde_json::from_str(&t).ok())));
             }
         }
         Ok(out)

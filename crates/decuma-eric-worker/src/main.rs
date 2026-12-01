@@ -16,6 +16,10 @@ fn main() {
 
     // A panic message could quote a request.
     std::panic::set_hook(Box::new(|_| {}));
+    // What whoever started this process left open is nothing to the library.
+    if !library::close_inherited() {
+        std::process::exit(3);
+    }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let [flag, path] = &args[..]
         && flag == "--listen"

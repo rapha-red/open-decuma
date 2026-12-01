@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Connection, PgConnection, Row as _};
 
+use decuma_mandant::mandant::{attempt_ended as ended, attempt_lock};
+
 use crate::{angaben, conflict, internal, tx, validation};
 
 const FLAG: &str = "eric";
@@ -629,7 +631,13 @@ pub async fn nothing_open(
 }
 
 /// What a person sees on the Meldung: code, English, German.
-pub async fn notices(ctx: &mut Ctx, art: &str, meldung: &str) -> Result<Vec<(&'static str, String, String)>, Error> {
+pub async fn notices(
+    ctx: &mut Ctx,
+    art: &str,
+    meldung: &str,
+    von: NaiveDate,
+    bis: NaiveDate,
+) -> Result<Vec<(&'static str, String, String)>, Error> {
     let mut out = vec![];
     for a in attempts(ctx, art).await?.into_iter().filter(|a| a.is(meldung)) {
         let t = a.transferticket.clone().unwrap_or_default();
@@ -653,11 +661,17 @@ pub async fn notices(ctx: &mut Ctx, art: &str, meldung: &str) -> Result<Vec<(&'s
             ));
         }
     }
-    for e in missing(ctx)
-        .await?
-        .into_iter()
-        .filter(|e| e.art == art && e.is(meldung))
-    {
+    // Only shown: whoever files is refused ([`not_restored`]).
+    let readable = journal(ctx).is_none_or(|j| entries(&j, MandantId(ctx.target.id())).is_some());
+    let all = if readable { missing(ctx).await? } else { Read::default() };
+    if !readable || all.damaged.iter().any(|d| d.concerns(art, von, bis)) {
+        out.push((
+            "transmission_journal_unreadable",
+            "The journal of transmissions of this installation cannot be read for this Meldung, so it is not known whether it was transmitted before. Nothing is transmitted until the operator of the installation has cleared it.".into(),
+            "Das Übermittlungsverzeichnis dieser Installation ist für diese Meldung nicht lesbar. Ob sie schon übermittelt wurde, ist deshalb nicht bekannt; bis der Betreiber das geklärt hat, wird sie nicht übermittelt.".into(),
+        ));
+    }
+    for e in all.entries.into_iter().filter(|e| e.art == art && e.is(meldung)) {
         let t = e.ticket.as_deref().unwrap_or("?");
         out.push((
             "transmission_not_known_here",
@@ -709,41 +723,117 @@ fn journal_unreadable() -> Error {
     )
 }
 
-/// What the journal has of this Mandant, oldest first; None when a file of it is not readable.
-fn entries(journal: &Journal, mandant: MandantId) -> Option<Vec<Entry>> {
-    let files = journal.read(&mandant.to_string()).ok()?;
-    let mut out = vec![];
-    for (name, v) in &files {
-        let Some(id) = name.strip_suffix(".json") else { continue };
-        let day = |k: &str| v[k].as_str().and_then(|d| d.parse::<NaiveDate>().ok());
-        let text = |k: &str| v[k].as_str().map(String::from);
-        let result = files.iter().find(|(n, _)| *n == format!("{id}.result")).map(|(_, r)| r);
-        let of = |k: &str| result.and_then(|r| r[k].as_str()).map(String::from);
-        out.push(Entry {
-            id: id.parse().ok()?,
-            art: text("meldungsart")?,
-            meldung: text("meldung")?,
-            von: day("von")?,
-            bis: day("bis")?,
-            version: i32::try_from(v["version"].as_i64()?).ok()?,
-            freigabe_id: text("freigabe_id")?.parse().ok()?,
-            hash: hex::decode(text("hash")?).ok()?,
-            dataset: text("dataset_sha256")?,
-            started_at: text("started_at")?.parse().ok()?,
-            outcome: of("outcome"),
-            ticket: of("transferticket"),
-        });
+/// An entry of the journal that cannot be read, or its answer: the name still says what it is of.
+struct Damaged {
+    id: Uuid,
+    art: String,
+    von: NaiveDate,
+    bis: NaiveDate,
+}
+
+impl Damaged {
+    fn concerns(&self, art: &str, von: NaiveDate, bis: NaiveDate) -> bool {
+        self.art == art && self.von <= bis && von <= self.bis
     }
-    out.sort_by_key(|e| e.started_at);
+}
+
+#[derive(Default)]
+struct Read {
+    /// Oldest first.
+    entries: Vec<Entry>,
+    damaged: Vec<Damaged>,
+}
+
+fn entry_name(id: Uuid, art: &str, von: NaiveDate, bis: NaiveDate) -> String {
+    format!("{id}.{art}.{von}.{bis}.json")
+}
+
+/// None: the journal did not write a file of this name.
+fn entry_of(name: &str) -> Option<Damaged> {
+    let parts: Vec<&str> = name.strip_suffix(".json")?.split('.').collect();
+    let [id, art, von, bis] = parts[..] else { return None };
+    Some(Damaged {
+        id: id.parse().ok()?,
+        art: ARTEN.contains(&art).then(|| art.to_string())?,
+        von: von.parse().ok()?,
+        bis: bis.parse().ok()?,
+    })
+}
+
+fn entry(d: &Damaged, v: &Value, result: Option<&Value>) -> Option<Entry> {
+    let text = |k: &str| v[k].as_str().map(String::from);
+    let day = |k: &str| v[k].as_str().and_then(|d| d.parse::<NaiveDate>().ok());
+    let outcome = match result {
+        None => None,
+        Some(r) => Some(r["outcome"].as_str()?.to_string()),
+    };
+    let e = Entry {
+        id: d.id,
+        art: text("meldungsart")?,
+        meldung: text("meldung")?,
+        von: day("von")?,
+        bis: day("bis")?,
+        version: i32::try_from(v["version"].as_i64()?).ok()?,
+        freigabe_id: text("freigabe_id")?.parse().ok()?,
+        hash: hex::decode(text("hash")?).ok()?,
+        dataset: text("dataset_sha256")?,
+        started_at: text("started_at")?.parse().ok()?,
+        outcome,
+        ticket: result.and_then(|r| r["transferticket"].as_str()).map(String::from),
+    };
+    (e.art == d.art && e.von == d.von && e.bis == d.bis).then_some(e)
+}
+
+/// What the journal has of this Mandant; files it did not write are nothing to it. None when its
+/// directory cannot be read.
+fn entries(journal: &Journal, mandant: MandantId) -> Option<Read> {
+    let files = journal.read(&mandant.to_string()).ok()?;
+    let mut out = Read::default();
+    for (name, v) in &files {
+        let Some(d) = entry_of(name) else { continue };
+        let result = files
+            .iter()
+            .find(|(n, _)| *n == format!("{}.result", d.id))
+            .map(|(_, r)| r);
+        let read = match (v, result) {
+            (_, Some(None)) | (None, _) => None,
+            (Some(v), r) => entry(&d, v, r.and_then(Option::as_ref)),
+        };
+        match read {
+            Some(e) => out.entries.push(e),
+            None => {
+                tracing::warn!(attempt = %d.id, "an entry of the journal of transmissions cannot be read");
+                out.damaged.push(d);
+            }
+        }
+    }
+    out.entries.sort_by_key(|e| e.started_at);
     Some(out)
 }
 
 /// The transmissions only the journal knows, oldest first: this database was restored from before them,
-/// and nobody recorded yet what became of them.
-async fn missing(ctx: &mut Ctx) -> Result<Vec<Entry>, Error> {
-    let Some(j) = journal(ctx) else { return Ok(vec![]) };
-    let mut out = vec![];
-    for e in entries(&j, MandantId(ctx.target.id())).ok_or_else(journal_unreadable)? {
+/// and nobody recorded yet what became of them; and those of which this is not known, because the
+/// entry cannot be read and the database has no answer either.
+async fn missing(ctx: &mut Ctx) -> Result<Read, Error> {
+    let Some(j) = journal(ctx) else {
+        return Ok(Read::default());
+    };
+    let all = entries(&j, MandantId(ctx.target.id())).ok_or_else(journal_unreadable)?;
+    let mut out = Read::default();
+    for d in all.damaged {
+        let known: bool = sqlx::query_scalar(
+            "select exists(select 1 from eric_attempt_result where attempt_id = $1)
+                 or exists(select 1 from eric_attempt_resolution where attempt_id = $1)
+                 or exists(select 1 from eric_journal_resolution where attempt_id = $1)",
+        )
+        .bind(d.id)
+        .fetch_one(ctx.db())
+        .await?;
+        if !known {
+            out.damaged.push(d);
+        }
+    }
+    for e in all.entries {
         if e.outcome.as_deref() == Some("rejected") {
             continue;
         }
@@ -760,7 +850,7 @@ async fn missing(ctx: &mut Ctx) -> Result<Vec<Entry>, Error> {
         .fetch_one(ctx.db())
         .await?;
         if !known {
-            out.push(e);
+            out.entries.push(e);
         }
     }
     Ok(out)
@@ -781,7 +871,7 @@ async fn adopt(ctx: &mut Ctx, art: &str) -> Result<(), Error> {
     }
     let mandant = MandantId(ctx.target.id());
     let all = entries(&j, mandant).ok_or_else(journal_unreadable)?;
-    for e in all.iter().filter(|e| waiting.contains(&e.id)) {
+    for e in all.entries.iter().filter(|e| waiting.contains(&e.id)) {
         let (Some(outcome), true) = (
             &e.outcome,
             e.outcome.as_deref() != Some("accepted") || e.ticket.is_some(),
@@ -818,8 +908,11 @@ async fn not_restored(
     bis: NaiveDate,
     recording: Option<&str>,
 ) -> Result<Option<i32>, Error> {
-    let mut all = missing(ctx).await?.into_iter();
-    let Some(e) = all.find(|e| e.concerns(art, meldung, von, bis)) else {
+    let all = missing(ctx).await?;
+    if all.damaged.iter().any(|d| d.concerns(art, von, bis)) {
+        return Err(journal_unreadable());
+    }
+    let Some(e) = all.entries.into_iter().find(|e| e.concerns(art, meldung, von, bis)) else {
         return Ok(None);
     };
     if recording.is_some_and(|t| !t.is_empty())
@@ -886,16 +979,16 @@ async fn journal_complete(ctx: &mut Ctx) -> Result<(), Error> {
     .bind(compared)
     .fetch_all(ctx.db())
     .await?;
-    if !sent.iter().all(|s| all.iter().any(|e| e.id == *s)) {
+    let has = |s: &Uuid| all.entries.iter().any(|e| e.id == *s) || all.damaged.iter().any(|d| d.id == *s);
+    if !sent.iter().all(has) {
         return Err(another());
     }
     let files = j.read(&mandant.to_string()).map_err(|_| journal_unreadable())?;
     let there = match files.iter().find(|(n, _)| n == Journal::IDENTITY) {
         None => None,
         Some((_, v)) => Some(
-            v["id"]
-                .as_str()
-                .and_then(|i| i.parse::<Uuid>().ok())
+            v.as_ref()
+                .and_then(|v| v["id"].as_str()?.parse::<Uuid>().ok())
                 .ok_or_else(journal_unreadable)?,
         ),
     };
@@ -946,16 +1039,6 @@ async fn connection(pool: &sqlx::PgPool, mandant: MandantId) -> Result<PgConnect
 async fn commit(mut c: PgConnection) -> Result<(), sqlx::Error> {
     sqlx::query("commit").execute(&mut c).await?;
     c.close().await
-}
-
-/// Whether nobody works on an attempt: its task holds the lock until its result is written.
-async fn ended(ctx: &mut Ctx, attempt: Uuid) -> Result<bool, Error> {
-    Ok(
-        sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(attempt_lock(attempt))
-            .fetch_one(ctx.db())
-            .await?,
-    )
 }
 
 /// Records an accepted or arrived attempt as it was released, from the stored Freigabe.
@@ -1103,12 +1186,11 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
         .ok()
         .and_then(Result::ok)
         .ok_or_else(|| {
-            conflict(
+            Error::new(
+                Code::Busy,
                 "too many transmissions at once, or the installation is stopping; nothing was sent",
-                "Gerade laufen zu viele Übermittlungen; es wurde nichts gesendet.",
-                "Try again in a minute.",
-                "in einer Minute erneut versuchen",
             )
+            .de("Gerade laufen zu viele Übermittlungen; es wurde nichts gesendet.")
         })?;
     if !release(&installed.worker).await.as_deref().is_some_and(new_enough) {
         return Err(conflict(
@@ -1278,10 +1360,6 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
     }
 }
 
-fn attempt_lock(id: Uuid) -> String {
-    format!("eric_attempt:{id}")
-}
-
 struct Sending {
     pool: sqlx::PgPool,
     clock: Arc<dyn decuma_core::Clock>,
@@ -1360,7 +1438,11 @@ impl Sending {
             "version": j.version, "freigabe_id": j.freigabe_id, "hash": hex::encode(&j.hash),
             "dataset_sha256": hex::encode(Sha256::digest(j.datensatz.xml.as_bytes())), "started_at": self.started_at });
         journal
-            .write(&self.mandant.to_string(), &format!("{}.json", self.id), &entry)
+            .write(
+                &self.mandant.to_string(),
+                &entry_name(self.id, j.meldungsart, j.von, j.bis),
+                &entry,
+            )
             .map_err(|_| "the journal of transmissions is not writable; nothing was sent")
     }
 
@@ -1374,7 +1456,7 @@ impl Sending {
         };
         let v = json!({ "outcome": outcome, "transferticket": ticket, "at": self.clock.now() });
         let name = format!("{}.result", self.id);
-        if journal.write(&self.mandant.to_string(), &name, &v).is_err() {
+        if journal.add(&self.mandant.to_string(), &name, &v).is_err() {
             tracing::error!(attempt = %self.id, "result of a transmission not written to the journal");
         }
     }
@@ -1564,7 +1646,7 @@ impl Command for Attempts {
                 dataset_sha256: hex::encode(a.dataset),
             })
             .collect();
-        let missing = missing(ctx).await?.into_iter().filter(|e| e.is(&p.meldung));
+        let missing = missing(ctx).await?.entries.into_iter().filter(|e| e.is(&p.meldung));
         attempts.extend(missing.map(|e| Attempt {
             attempt_id: e.id,
             release_id: e.freigabe_id,
@@ -1636,7 +1718,13 @@ async fn resolve_entry(ctx: &mut Ctx, p: ResolvePayload, e: Entry) -> Result<Res
     not_running(ctx, e.id, e.started_at).await?;
     let ticket = found_ticket(&p)?;
     let all = missing(ctx).await?;
-    if let Some(older) = all.iter().find(|o| o.concerns(&e.art, &e.meldung, e.von, e.bis))
+    if all.damaged.iter().any(|d| d.concerns(&e.art, e.von, e.bis)) {
+        return Err(journal_unreadable());
+    }
+    if let Some(older) = all
+        .entries
+        .iter()
+        .find(|o| o.concerns(&e.art, &e.meldung, e.von, e.bis))
         && older.id != e.id
     {
         return Err(not_known_here(ctx, older));
@@ -1752,7 +1840,7 @@ impl Command for ResolveAttempt {
             found = found.or(a.filter(|a| a.is(&p.meldung)).map(|a| (art, a)));
         }
         let Some((art, a)) = found else {
-            let entry = missing(ctx).await?.into_iter().find(|e| e.id == p.attempt_id);
+            let entry = missing(ctx).await?.entries.into_iter().find(|e| e.id == p.attempt_id);
             return match entry.filter(|e| e.is(&p.meldung)) {
                 Some(e) => resolve_entry(ctx, p, e).await,
                 None => Err(Error::new(Code::NotFound, "no such transmission of this Meldung")
@@ -1766,6 +1854,10 @@ impl Command for ResolveAttempt {
                 "Nothing to do.",
                 "nichts zu tun",
             ));
+        }
+        // Its answer is in the journal and cannot be read: perhaps accepted.
+        if missing(ctx).await?.damaged.iter().any(|d| d.id == a.id) {
+            return Err(journal_unreadable());
         }
         not_running(ctx, a.id, a.started_at).await?;
         let ticket = found_ticket(&p)?;

@@ -942,7 +942,7 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
         ));
     }
     let wege = wege_der(ctx, MELDUNGSART).await?;
-    for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung).await? {
+    for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis).await? {
         hinweise.push(hinweis(code, tx(s.sp, en, de)));
     }
     Ok(Meldung {

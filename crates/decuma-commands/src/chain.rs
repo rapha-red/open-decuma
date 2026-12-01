@@ -19,7 +19,8 @@ pub(crate) async fn lock(db: &mut PgConnection, target: Target, limit: std::time
                 set_config('lock_timeout', role.bound, true) from role",
     )
     .bind(format!("{}:{}", target.scope_name(), target.id()))
-    .bind(limit.as_millis().to_string())
+    // Zero would be no bound.
+    .bind(limit.as_millis().max(1).to_string())
     .execute(db)
     .await
     .map_err(|e| match &e {

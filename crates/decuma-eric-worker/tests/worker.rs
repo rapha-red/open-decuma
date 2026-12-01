@@ -26,6 +26,23 @@ int EricInitialisiere(const char *p, const char *log) {
 #include <sys/ptrace.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+static int dial(int port) {
+  struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr = {htonl(0x7f000001)}};
+  int s = socket(AF_INET, SOCK_STREAM, 0); int e = connect(s, (void *)&a, sizeof a) == 0 ? 0 : errno; close(s); return e; }
+/* Network and system files: 1 is what must not be, or is missing. */
+static void reach(char *out) {
+  int r[6] = {0};
+  r[0] = dial(atoi(getenv("STUB_PORT"))) != EACCES;
+  r[1] = dial(443) == EACCES || dial(53) == EACCES;
+  struct sockaddr_in a = {.sin_family = AF_INET, .sin_addr = {htonl(0x7f000001)}, .sin_port = htons(48123)};
+  r[2] = bind(socket(AF_INET, SOCK_STREAM, 0), (void *)&a, sizeof a) == 0;
+  r[3] = open("/etc/passwd", O_RDONLY) >= 0 || open("/etc/fstab", O_RDONLY) >= 0 || open("/etc", O_RDONLY) >= 0;
+  const char *need[] = {"/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/etc/ssl/certs/ca-certificates.crt"};
+  for (int i = 0; i < 4; i++) r[4] |= open(need[i], O_RDONLY) < 0 && errno == EACCES;
+  r[5] = fcntl(57, F_GETFD) != -1;
+  snprintf(out, 4096, "reach %d,%d,%d,%d,%d,%d", r[0], r[1], r[2], r[3], r[4], r[5]); }
 /* What a hostile library of the same user would try; each 1 is a success. The listener is the parent. */
 static void attack(const char *dir, char *out) {
   char p[4096]; int r[6] = {0}; pid_t l = getppid();
@@ -44,8 +61,8 @@ void *EricRueckgabepufferErzeugen(void) { return calloc(1, sizeof(B)); }
 const char *EricRueckgabepufferInhalt(void *b) { return ((B *)b)->t; }
 int EricRueckgabepufferFreigeben(void *b) { free(b); return 0; }
 int EricVersion(void *b) {
-  if (getenv("STUB_ATTACK")) { char t[4096], v[4096]; attack(getenv("STUB_ATTACK"), t);
-    snprintf(v, 4096, "<V><Bibliothek><Name>libericapi.so</Name><Produktversion>45, 2, 6, 0 %s</Produktversion></Bibliothek></V>", t); set(b, v); return 0; }
+  if (getenv("STUB_ATTACK")) { char t[4096], v[4096]; char n[4096]; attack(getenv("STUB_ATTACK"), t); reach(n);
+    snprintf(v, 4096, "<V><Bibliothek><Name>libericapi.so</Name><Produktversion>45, 2, 6, 0 %.500s %.500s</Produktversion></Bibliothek></V>", t, n); set(b, v); return 0; }
   set(b, "<V><Bibliothek><Name>libericapi.so</Name><Produktversion>45, 2, 6, 0</Produktversion></Bibliothek></V>"); return 0; }
 int EricHoleFehlerText(int rc, void *b) { set(b, "PIN falsch (Hersteller 12345)"); return 0; }
 int EricZertifikatOeffnenAusBytes(unsigned *h, const unsigned char *c, unsigned n, const char *pin) {
@@ -222,9 +239,21 @@ fn a_hostile_library_collects_nothing_of_other_calls() {
     let path = s.dir.join("run/worker.sock");
     std::fs::create_dir_all(s.dir.join("run")).unwrap();
     std::fs::write(s.dir.join("secret"), "secret").unwrap();
+    // A database on this host; and a file the starter left open for the listener.
+    let database = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let open = std::fs::File::open(s.dir.join("secret")).unwrap();
+    let left = std::os::fd::AsRawFd::as_raw_fd(&open);
+    let mut c = s.command(WORKER, &["--listen", path.to_str().unwrap()]);
+    // SAFETY: a plain system call between fork and exec.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut c, move || match libc::dup2(left, 57) {
+            57 => Ok(()),
+            _ => Err(std::io::Error::last_os_error()),
+        });
+    }
     let service = Service::start(
-        s.command(WORKER, &["--listen", path.to_str().unwrap()])
-            .env("STUB_ATTACK", &s.dir),
+        c.env("STUB_ATTACK", &s.dir)
+            .env("STUB_PORT", database.local_addr().unwrap().port().to_string()),
     );
     let ask = || {
         let from = Instant::now();
@@ -243,7 +272,7 @@ fn a_hostile_library_collects_nothing_of_other_calls() {
     };
     let first = ask();
     let status = std::fs::read_to_string(format!("/proc/{}/status", service.0.id())).unwrap();
-    println!("R2-5 {first}");
+    println!("R2-5, R3-g, R3-h {first}");
     assert!(status.contains("NoNewPrivs:\t1"), "{status}");
     // Not dumpable: its files in /proc belong to root.
     let owner =
@@ -251,6 +280,9 @@ fn a_hostile_library_collects_nothing_of_other_calls() {
     assert_eq!(owner, 0, "the listener is dumpable");
     // kill, ptrace, mem, socket taken, file read, file written: none of it.
     assert!(first.contains("attack 0,0,0,0,0,0"), "{first}");
+    // Another port, not the one of ELSTER or of the resolver; a port of its own; other files of /etc; what
+    // TLS and the resolver need; a descriptor of the starter.
+    assert!(first.contains("reach 0,0,0,0,0,0"), "{first}");
     assert!(ask().contains("45.2.6.0"), "the service still answers");
 }
 

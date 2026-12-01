@@ -711,11 +711,15 @@ async fn a_busy_mandant_loses_no_event() {
     i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
     i.zustellen().await;
     // A webhook that fails its last tries while the Mandant is busy: paused as soon as it is free.
-    let (port, _, _) = sink(500).await;
+    let (port, first, _) = sink(500).await;
     i.namen
         .lock()
         .unwrap()
         .insert("sink.test".into(), "127.0.0.1".parse().unwrap());
+    let p = json!({ "url": format!("http://sink.test:{port}/h"), "events": ["case.ready"] });
+    i.ok(&t, &m, "webhook.create", p).await;
+    // A second one, whichever comes first: neither keeps the other from its tries.
+    let (port, second, _) = sink(500).await;
     let p = json!({ "url": format!("http://sink.test:{port}/h"), "events": ["case.ready"] });
     i.ok(&t, &m, "webhook.create", p).await;
     let mut db = i.admin().await;
@@ -744,6 +748,9 @@ async fn a_busy_mandant_loses_no_event() {
         )
         .await
         .unwrap_err();
+    let tries = (first.lock().unwrap().len(), second.lock().unwrap().len());
+    println!("R3-b tries while busy: {tries:?}");
+    assert_eq!(tries, (5, 5), "one webhook waits for the other's pause");
     other.close().await.unwrap();
     i.zustellen().await;
     let v = i.q(&t, &m, "case.get", json!({ "case_id": b2["case_id"] })).await;
@@ -759,11 +766,11 @@ async fn a_busy_mandant_loses_no_event() {
         (Some("gebucht"), Some("regel"), 0, 0),
         "{v}"
     );
-    let active: bool = sqlx::query_scalar("select aktiv from webhook")
-        .fetch_one(&mut db)
+    let active: Vec<bool> = sqlx::query_scalar("select aktiv from webhook order by aktiv")
+        .fetch_all(&mut db)
         .await
         .unwrap();
-    assert!(!active, "the webhook was not paused");
+    assert_eq!(active, [false, false], "a webhook was not paused");
     // The answer says so: nothing was done, try again (a sender of a webhook or a program does).
     let p = decuma_api::problem(&e, Default::default(), false);
     assert_eq!((e.code.as_str(), p.status().as_u16()), ("busy", 503), "{e}");

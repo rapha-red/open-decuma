@@ -15,8 +15,19 @@ use crate::{Code, Error, Services, Target, Uuid};
 #[derive(Clone, Copy)]
 pub struct TurnWait(pub Duration);
 
+tokio::task_local! {
+    static PATIENCE: Duration;
+}
+
+/// What `f` runs waits for a turn this long at most: whoever works through a queue, where the busy one
+/// comes again and the others wait behind it.
+pub(crate) async fn patient<F: Future>(at_most: Duration, f: F) -> F::Output {
+    PATIENCE.scope(at_most, f).await
+}
+
 pub(crate) fn limit(services: &Services) -> Duration {
-    services.get::<TurnWait>().map_or(Duration::from_secs(30), |w| w.0)
+    let limit = services.get::<TurnWait>().map_or(Duration::from_secs(30), |w| w.0);
+    PATIENCE.try_with(|p| limit.min(*p)).unwrap_or(limit)
 }
 
 // ponytail: of this process; a second server process on the database holds one connection per

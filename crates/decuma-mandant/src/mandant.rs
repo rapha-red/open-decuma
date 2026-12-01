@@ -2309,6 +2309,41 @@ impl Command for BetriebMerkmaleSetzen {
 #[derive(Clone)]
 pub struct ObjekteLoeschen(pub Arc<dyn Fn(MandantId) -> BoxFuture<'static, Result<(), Error>> + Send + Sync>);
 
+/// The advisory lock a transmission to ELSTER holds until its answer is recorded (ADR 0055).
+pub fn attempt_lock(attempt: Uuid) -> String {
+    format!("eric_attempt:{attempt}")
+}
+
+/// Whether nobody works on a transmission: its task holds the lock until its result is written.
+pub async fn attempt_ended(ctx: &mut Ctx, attempt: Uuid) -> Result<bool, Error> {
+    Ok(
+        sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(attempt_lock(attempt))
+            .fetch_one(ctx.db())
+            .await?,
+    )
+}
+
+/// A transmission may run on after its Command (the caller hung up): its answer is recorded, and in the
+/// export, before its Mandant can be deleted. None begins meanwhile: the deletion holds the Mandant.
+async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
+    let open: Vec<Uuid> = sqlx::query_scalar(
+        "select a.id from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id where r.attempt_id is null",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    for id in open {
+        if !attempt_ended(ctx, id).await? {
+            return Err(Error::new(
+                Code::Busy,
+                "a transmission to ELSTER of this Mandant is still running; nothing was deleted",
+            )
+            .de("Eine Übermittlung dieses Mandanten an ELSTER läuft noch; es wurde nichts gelöscht."));
+        }
+    }
+    Ok(())
+}
+
 /// Deletes one Mandant of `account`: its objects, then every row through the deletion
 /// procedure (tombstone), then the Account's reference to it.
 /// ponytail: objects go before the commit; a failed commit leaves a Mandant without Belege
@@ -2318,6 +2353,7 @@ pub async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> 
         .bind(mandant.to_string())
         .execute(ctx.db())
         .await?;
+    none_transmitting(ctx).await?;
     if !ctx.dry_run {
         let objekte = ctx.services.get::<ObjekteLoeschen>()?;
         (objekte.0)(mandant).await?;

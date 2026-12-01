@@ -205,8 +205,8 @@ pub enum Code {
     IdempotencyConflict,
     NotFound,
     Conflict,
-    /// Another Command of the Mandant holds its turn: nothing was done, the same call goes through
-    /// later. Never an answer to the call itself.
+    /// Another Command of the Mandant holds its turn, or all places of the installation for such work are
+    /// taken: nothing was done, the same call goes through later. Never an answer to the call itself.
     Busy,
     Internal,
 }

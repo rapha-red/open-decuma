@@ -35,6 +35,19 @@ const VALIDIERE: u32 = 1 << 1;
 const SENDE: u32 = 1 << 2;
 const DRUCKE: u32 = 1 << 5;
 
+/// Every descriptor but the three of the request and the answer; call it before anything is opened.
+pub fn close_inherited() -> bool {
+    // SAFETY: plain system calls; nothing of this process is open yet.
+    unsafe {
+        libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 0u32) == 0
+            // Before Linux 5.9.
+            || *libc::__errno_location() == libc::ENOSYS && (3..libc::sysconf(libc::_SC_OPEN_MAX) as i32).all(|fd| {
+                libc::close(fd);
+                true
+            })
+    }
+}
+
 /// No core dump, no other process of the user reads the memory, no rights gained by what it starts.
 pub fn guarded() -> bool {
     // SAFETY: a plain system call.

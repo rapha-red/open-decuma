@@ -818,7 +818,7 @@ impl Zusteller {
             .await?;
         }
         tx.commit().await?;
-        let mut nochmal = None;
+        let (mut nochmal, mut belegt) = (None, None);
         for (id, url, g) in ziele {
             let mut tx = decuma_commands::begin(pool, event.target).await?;
             let (zid, status, versuche): (Uuid, String, i32) = sqlx::query_as(
@@ -832,7 +832,7 @@ impl Zusteller {
             if status != "offen" {
                 // Failed for good in an earlier delivery, and the Mandant was busy when it was to be paused.
                 if status == "fehlgeschlagen" {
-                    self.pause(event, id).await?;
+                    belegt = self.pause(event, id).await.err().or(belegt);
                 }
                 continue;
             }
@@ -868,16 +868,18 @@ impl Zusteller {
             .await?;
             tx.commit().await?;
             if status == "fehlgeschlagen" {
-                self.pause(event, id).await?;
+                belegt = self.pause(event, id).await.err().or(belegt);
             }
             if status == "offen" {
                 nochmal = res.err();
             }
         }
-        // A failure that is not final goes back to the dispatcher, which retries with its backoff.
-        match nochmal {
-            Some(e) => Err(Error::new(Code::Internal, e)),
-            None => Ok(()),
+        // A failure that is not final goes back to the dispatcher, which retries with its backoff; one
+        // webhook whose pause must wait never sets the pace of the others.
+        match (nochmal, belegt) {
+            (Some(e), _) => Err(Error::new(Code::Internal, e)),
+            (None, Some(e)) => Err(e),
+            (None, None) => Ok(()),
         }
     }
 }

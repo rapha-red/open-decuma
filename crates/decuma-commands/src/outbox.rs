@@ -76,6 +76,10 @@ pub trait Consumer: Send + Sync {
     fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>>;
 }
 
+/// How long the Commands of consumers wait for a busy Mandant, once per pass: the Events of every other
+/// one wait meanwhile, and a busy delivery comes again.
+const PATIENCE: Duration = Duration::from_secs(2);
+
 pub struct Dispatcher {
     pub pool: PgPool,
     pub clock: Arc<dyn Clock>,
@@ -120,8 +124,9 @@ impl Dispatcher {
                 Target::Account(AccountId(id))
             };
             let mut done = true;
+            let mut patience = PATIENCE;
             for c in &self.consumers {
-                let (n, caught_up) = self.drain(target, c.as_ref()).await?;
+                let (n, caught_up) = self.drain(target, c.as_ref(), &mut patience).await?;
                 attempted += n;
                 done &= caught_up;
             }
@@ -139,7 +144,12 @@ impl Dispatcher {
 
     /// Delivers the Events of one target to one consumer in order, one transaction per Event,
     /// holding the consumer's cursor row so that a second dispatcher skips it.
-    async fn drain(&self, target: Target, consumer: &dyn Consumer) -> Result<(usize, bool), Error> {
+    async fn drain(
+        &self,
+        target: Target,
+        consumer: &dyn Consumer,
+        patience: &mut Duration,
+    ) -> Result<(usize, bool), Error> {
         let (prefix, col, _) = target.sql();
         let mut attempted = 0;
         loop {
@@ -190,7 +200,7 @@ impl Dispatcher {
                 "update {prefix}consumer_cursor set delivered_seq = $3, failures = $4, next_attempt_at = $5
                  where {col} = $1 and consumer = $2"
             );
-            match consumer.deliver(&event).await {
+            match crate::turn::patient(*patience, consumer.deliver(&event)).await {
                 Ok(()) => {
                     sqlx::query(sqlx::AssertSqlSafe(update))
                         .bind(target.id())
@@ -227,6 +237,9 @@ impl Dispatcher {
                 Err(error) => {
                     // Nothing was tried while the Mandant was busy: no failure, and soon again.
                     let failures = failures - i32::from(busy(&error));
+                    if busy(&error) {
+                        *patience = Duration::ZERO;
+                    }
                     let wait = self.backoff * 2i32.pow(failures.clamp(0, 16) as u32);
                     sqlx::query(sqlx::AssertSqlSafe(update))
                         .bind(target.id())

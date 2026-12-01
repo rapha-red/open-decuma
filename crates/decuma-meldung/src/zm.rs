@@ -1063,7 +1063,7 @@ impl Command for Lesen {
     async fn handle(p: ZmPayload, ctx: &mut Ctx) -> Result<Zusammenfassende, Error> {
         let s = stand(ctx, &p.meldung).await?;
         warnen(ctx, &s);
-        for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung).await? {
+        for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis).await? {
             ctx.warn(code, &en, &de);
         }
         let mut wege = vec![crate::eric::way(ctx, &decuma_ports::VonHand).await?];
