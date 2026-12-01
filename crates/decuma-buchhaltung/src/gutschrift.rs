@@ -97,7 +97,7 @@ pub fn self_billing_answers(shown: Betrag, owed: Betrag, kleinunternehmer: bool)
 }
 
 /// The person's choice on a self-billing credit note that shows more tax than the
-/// Mandant owes (`buchung.record` `self_billing_tax`).
+/// Mandant owes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "SelfBillingTax")]

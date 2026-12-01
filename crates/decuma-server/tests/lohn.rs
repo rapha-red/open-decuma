@@ -3027,7 +3027,7 @@ async fn payroll_bank_lines_in_search_and_logged_warnings() {
     // Wages that came back from that account: a credit is payroll as a debit is, as the export has it.
     let zurueck: String = sqlx::query_scalar(
         "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
-             'kennung', '\\x' || repeat('ef', 32), 'position', 902, 'verwendungszweck', 'Lohn zurück Anna', 'betrag', 77.70))).*
+             'kennung', '\\x' || repeat('fa', 32), 'position', 909, 'verwendungszweck', 'Lohn zurück Anna', 'betrag', 77.70))).*
          from bankumsatz u where u.id = $1::uuid returning id::text",
     )
     .bind(&offen)

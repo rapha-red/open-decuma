@@ -63,7 +63,7 @@ pub struct ZeileErfassung {
     #[serde(default)]
     pub wirtschaftsgut: Option<WirtschaftsgutEingabe>,
     /// The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
-    /// deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+    /// deduction): refused until the deductible amount is decided.
     #[serde(default)]
     pub partly_deductible: bool,
     /// A foreign VAT the issuer shows on an invoice whose tax the recipient owes (§ 13b UStG):
@@ -266,7 +266,7 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     pub rechnungsnummer: Option<String>,
     /// Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
-    /// Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
+    /// Eingang in Decuma lie in different months.
     #[serde(default)]
     pub rechnung_erhalten_am: Option<NaiveDate>,
     /// Instead of the day of receipt, when it is not known: the latest provable one.
@@ -884,7 +884,7 @@ pub struct Erfassung {
     #[serde(rename = "refund", alias = "erstattung")]
     pub erstattung: bool,
     /// With `erstattung`: the day the money went back, which decides the period of the change of
-    /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+    /// the base; asked when absent.
     #[serde(default)]
     pub refunded_on: Option<NaiveDate>,
     /// Without it the Buchung is booked as noch offen, with a warning.
@@ -898,12 +898,11 @@ pub struct Erfassung {
     #[serde(default)]
     #[serde(rename = "business_partner_id")]
     pub geschaeftspartner_id: Option<Uuid>,
-    /// Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2
-    /// Satz 2 und 3 EStG); stored with the Buchung.
+    /// Occasion and participants of a Bewirtung (Kategorie `bewirtung`); stored with the Buchung.
     #[serde(default)]
     pub bewirtung: Option<Bewirtung>,
     /// A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked
-    /// together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
+    /// together; stored with the Buchung for the Freigrenze per recipient.
     #[serde(default)]
     pub gift: Option<GiftCapture>,
     /// Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
@@ -931,7 +930,7 @@ pub struct Erfassung {
     #[serde(rename = "wait_for_amendment", alias = "auf_berichtigung_warten")]
     pub auf_berichtigung_warten: bool,
     /// Set by incoming_invoice.receive_amendment when the correction does not work back: the
-    /// day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+    /// day it arrived, from which the Vorsteuer counts.
     #[serde(default)]
     #[serde(rename = "amendment_received_on", alias = "berichtigung_zugang")]
     pub berichtigung_zugang: Option<NaiveDate>,

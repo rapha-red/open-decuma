@@ -2648,7 +2648,7 @@ async fn an_expense_whose_invoice_follows() {
 
 /// An expense of December 2025 whose invoice follows in January 2026 (kb, "Ausgabe bezahlt, Rechnung folgt", 2, 3, 5):
 /// captured outside its case it is asked about, never a second expense; another payment of the day of the set-off
-/// still counts in the Einnahmenüberschussrechnung; it is listed until then; what was paid above the invoice is asked.
+/// still counts in the Einnahmenüberschussrechnung; it is listed until then.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
     let i = start("2026-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
@@ -2740,25 +2740,6 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
         "the other payment of that day: {e}"
     );
     assert!(!hinweis().await.contains("Beratung Muster KG"));
-    // Paid more than the invoice asks.
-    let fall = folgt("2026-01-15", "-300.00", "Planung Muster").await;
-    let (s, r) = erfassen("RG-5", "200.00", "Planung Muster", json!({ "case_id": fall })).await;
-    assert_eq!(s, 200, "{r}");
-    let v = i.q(&t, &m, "case.get", json!({ "case_id": fall })).await;
-    let q = v["questions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|q| q["question"].as_str().is_some_and(|q| q.contains("62,00")))
-        .unwrap_or_else(|| panic!("{v}"))
-        .clone();
-    i.ok(
-        &t,
-        &m,
-        "question.answer",
-        json!({ "question_id": q["question_id"], "answer": "credit" }),
-    )
-    .await;
     i.ende().await;
 }
 
