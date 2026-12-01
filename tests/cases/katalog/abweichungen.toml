@@ -102,8 +102,8 @@ herleitung = "Not built: the own Voranmeldung of a month in which the Organschaf
 
 [[abweichung]]
 id = "ustva-rc-monat-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: a printed month counts with its last day (supply_date::month_end), and the assumption behind it is not shown for the events 1, 2, 3 and 7; only a payment on the last day with an unknown first day is told apart (supply_date::PaidBefore::LastDayOpen)."
+urteil = "fix_engine"
+herleitung = "With the last day of the month as the Leistungsdatum (supply_date::month_end) the engine gives every expected value except for event 3, paid on that last day: a payment on the day of the supply is none before it, so 300.00 / 57.00 fall into 2026-07 instead of 2026-06 (Kennzahl 67 the same, nothing to pay either way). The runner has no printed first day for such a line, and the assumption behind events 1, 2, 3 and 7 is not shown."
 
 [[abweichung]]
 id = "ustva-rc-monat-002"
