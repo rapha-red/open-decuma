@@ -5793,6 +5793,24 @@ async fn every_query_hides_payroll_without_the_right() {
             }
         }
     }
+    // A check of the year-end comes out the same for whoever runs it: it decides the closing.
+    let mut staende = vec![];
+    for tk in [&t, &ohne] {
+        let (_, v) = i.q(tk, &m, "closing.proposals", json!({ "year": 2026 })).await;
+        let l = v["checks"].as_array().cloned().unwrap_or_default();
+        staende.push(
+            l.iter()
+                .map(|c| (c["schluessel"].clone(), c["stand"].clone()))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        staende[0].iter().any(|(k, s)| k == "anlagen" && s == "offen"),
+        "{staende:?}"
+    );
+    if staende[0] != staende[1] {
+        fehler.push(format!("closing.proposals: {staende:?}"));
+    }
     println!("{gezaehlt} queries, {aufrufe} calls, {} findings", fehler.len());
     assert!(fehler.is_empty(), "{}", fehler.join("\n"));
     i.ende().await;
