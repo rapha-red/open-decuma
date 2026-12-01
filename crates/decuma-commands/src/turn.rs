@@ -8,13 +8,19 @@ use std::time::Duration;
 
 use tokio::sync::OwnedMutexGuard;
 
-use crate::{Error, Target, Uuid};
+use crate::{Error, Services, Target, Uuid};
 
-/// How long a Command waits for its turn, here and for another process of the installation.
-pub(crate) const WAIT: Duration = Duration::from_secs(30);
+/// How long a Command waits for its turn, here and for another process of the installation: 30
+/// seconds, or what a service of this type says (tests).
+#[derive(Clone, Copy)]
+pub struct TurnWait(pub Duration);
+
+pub(crate) fn limit(services: &Services) -> Duration {
+    services.get::<TurnWait>().map_or(Duration::from_secs(30), |w| w.0)
+}
 
 // ponytail: of this process; a second server process on the database holds one connection per
-// waiting Mandant, for WAIT at most.
+// waiting Mandant, for that time at most.
 static TURNS: Mutex<Option<HashMap<Uuid, Weak<tokio::sync::Mutex<()>>>>> = Mutex::new(None);
 
 pub(crate) fn busy() -> Error {
@@ -27,11 +33,7 @@ pub(crate) fn busy() -> Error {
 }
 
 /// None for what has no chain: the installation, and an anonymous call.
-pub(crate) async fn wait(target: Target) -> Result<Option<OwnedMutexGuard<()>>, Error> {
-    within(target, WAIT).await
-}
-
-async fn within(target: Target, limit: Duration) -> Result<Option<OwnedMutexGuard<()>>, Error> {
+pub(crate) async fn within(target: Target, limit: Duration) -> Result<Option<OwnedMutexGuard<()>>, Error> {
     if target.id().is_nil() {
         return Ok(None);
     }

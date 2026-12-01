@@ -11,14 +11,14 @@ use crate::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, Origin, Scop
 pub const FORMAT_VERSION: u32 = 1;
 
 /// Serialises writing Commands of one Mandant or Account until the transaction ends.
-pub(crate) async fn lock(db: &mut PgConnection, target: Target) -> Result<(), Error> {
+pub(crate) async fn lock(db: &mut PgConnection, target: Target, limit: std::time::Duration) -> Result<(), Error> {
     // Evaluated in this order; the bound is for this lock only.
     sqlx::query(
         "select set_config('lock_timeout', $2, true), pg_advisory_xact_lock(hashtextextended($1, 0)),
                 set_config('lock_timeout', '0', true)",
     )
     .bind(format!("{}:{}", target.scope_name(), target.id()))
-    .bind(crate::turn::WAIT.as_millis().to_string())
+    .bind(limit.as_millis().to_string())
     .execute(db)
     .await
     .map_err(|e| match &e {

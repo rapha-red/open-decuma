@@ -20,11 +20,33 @@ static void set(void *b, const char *t) { snprintf(((B *)b)->t, 4096, "%s", t); 
 int EricInitialisiere(const char *p, const char *log) {
   char f[4096]; snprintf(f, 4096, "%s/eric.log", log); FILE *o = fopen(f, "w"); if (!o) return 9; fputs(log, o); fclose(o);
   o = fopen(getenv("STUB_LOG"), "w"); fputs(log, o); fclose(o); return 0; }
+#include <signal.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <sys/ptrace.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+/* What a hostile library of the same user would try; each 1 is a success. The listener is the parent. */
+static void attack(const char *dir, char *out) {
+  char p[4096]; int r[6] = {0}; pid_t l = getppid();
+  r[0] = kill(l, 0) == 0;
+  r[1] = ptrace(PTRACE_SEIZE, l, 0, 0) == 0;
+  snprintf(p, 4096, "/proc/%d/mem", l); int m = open(p, O_RDWR); r[2] = m >= 0;
+  snprintf(p, 4096, "%s/run/worker.sock", dir);
+  struct sockaddr_un a = {.sun_family = AF_UNIX}; snprintf(a.sun_path, sizeof a.sun_path, "%s/run/mine.sock", dir);
+  int k = socket(AF_UNIX, SOCK_STREAM, 0);
+  r[3] = bind(k, (void *)&a, sizeof a) == 0 || rename(p, a.sun_path) == 0 || unlink(p) == 0;
+  snprintf(p, 4096, "%s/secret", dir); r[4] = open(p, O_RDONLY) >= 0;
+  snprintf(p, 4096, "%s/tmp/mine", dir); r[5] = open(p, O_CREAT | O_WRONLY, 0600) >= 0;
+  snprintf(out, 4096, "attack %d,%d,%d,%d,%d,%d", r[0], r[1], r[2], r[3], r[4], r[5]); }
 int EricBeende(void) { return 0; }
 void *EricRueckgabepufferErzeugen(void) { return calloc(1, sizeof(B)); }
 const char *EricRueckgabepufferInhalt(void *b) { return ((B *)b)->t; }
 int EricRueckgabepufferFreigeben(void *b) { free(b); return 0; }
-int EricVersion(void *b) { set(b, "<V><Bibliothek><Name>libericapi.so</Name><Produktversion>45, 2, 6, 0</Produktversion></Bibliothek></V>"); return 0; }
+int EricVersion(void *b) {
+  if (getenv("STUB_ATTACK")) { char t[4096], v[4096]; attack(getenv("STUB_ATTACK"), t);
+    snprintf(v, 4096, "<V><Bibliothek><Name>libericapi.so</Name><Produktversion>45, 2, 6, 0 %s</Produktversion></Bibliothek></V>", t); set(b, v); return 0; }
+  set(b, "<V><Bibliothek><Name>libericapi.so</Name><Produktversion>45, 2, 6, 0</Produktversion></Bibliothek></V>"); return 0; }
 int EricHoleFehlerText(int rc, void *b) { set(b, "PIN falsch (Hersteller 12345)"); return 0; }
 int EricZertifikatOeffnenAusBytes(unsigned *h, const unsigned char *c, unsigned n, const char *pin) {
   *h = 7; return strcmp(pin, "richtig") ? 610201106 : 0; }
@@ -162,6 +184,51 @@ fn a_worker_per_connection_behind_its_socket() {
         let a: Answer = serde_json::from_str(&text).unwrap();
         assert_eq!(a.version.as_deref(), Some("45.2.6.0"), "{text}");
     }
+    service.kill().unwrap();
+    service.wait().unwrap();
+}
+
+/// A hostile library in one worker: it reaches neither the process that accepts the connections nor
+/// another worker, nor can it put a socket of its own in the place of the service's; it reads no other
+/// file than it needs. The listener itself is not dumpable and gains no rights.
+#[test]
+fn a_hostile_library_collects_nothing_of_other_calls() {
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    let s = Stub::new("hostile");
+    let path = s.dir.join("run/worker.sock");
+    std::fs::create_dir_all(s.dir.join("run")).unwrap();
+    std::fs::write(s.dir.join("secret"), "secret").unwrap();
+    let mut service = s
+        .command(WORKER, &["--listen", path.to_str().unwrap()])
+        .env("STUB_ATTACK", &s.dir)
+        .spawn()
+        .unwrap();
+    let ask = || {
+        let from = Instant::now();
+        let mut c = loop {
+            match UnixStream::connect(&path) {
+                Ok(c) => break c,
+                Err(e) => assert!(from.elapsed() < Duration::from_secs(5), "{e}"),
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        c.write_all(&call(Request::Version)).unwrap();
+        c.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut text = String::new();
+        c.read_to_string(&mut text).unwrap();
+        text
+    };
+    let first = ask();
+    let status = std::fs::read_to_string(format!("/proc/{}/status", service.id())).unwrap();
+    println!("R2-5 {first}");
+    assert!(status.contains("NoNewPrivs:\t1"), "{status}");
+    // Not dumpable: its files in /proc belong to root.
+    let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(format!("/proc/{}/environ", service.id())).unwrap());
+    assert_eq!(owner, 0, "the listener is dumpable");
+    // kill, ptrace, mem, socket taken, file read, file written: none of it.
+    assert!(first.contains("attack 0,0,0,0,0,0"), "{first}");
+    assert!(ask().contains("45.2.6.0"), "the service still answers");
     service.kill().unwrap();
     service.wait().unwrap();
 }

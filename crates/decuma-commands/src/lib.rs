@@ -25,7 +25,7 @@ pub mod outbox;
 pub mod runtime;
 pub mod surface;
 pub mod tresor;
-mod turn;
+pub mod turn;
 pub mod zeitzone;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -1231,7 +1231,8 @@ impl Ctx {
             .bind(target.id().to_string())
             .execute(&mut *self.tx)
             .await?;
-        chain::lock(&mut self.tx, target).await?;
+        let limit = turn::limit(&self.services);
+        chain::lock(&mut self.tx, target, limit).await?;
         self.target = target;
         Ok(())
     }
@@ -1769,7 +1770,7 @@ impl Executor {
     }
 
     async fn try_execute(&self, entry: &Entry, call: &Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
-        let _turn = turn::wait(call.target).await?;
+        let _turn = turn::within(call.target, turn::limit(&self.services)).await?;
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
         if let Some(o) = &call.origin {
@@ -1777,7 +1778,7 @@ impl Executor {
         }
         // An anonymous call (registration, sign-in) learns its Account in the handler.
         if !call.target.id().is_nil() {
-            chain::lock(&mut tx, call.target).await?;
+            chain::lock(&mut tx, call.target, turn::limit(&self.services)).await?;
         }
         // After the wait: a Command that waited is not older than what it waited for.
         let now = truncate(self.clock.now());
@@ -1952,7 +1953,7 @@ impl Executor {
                 .next_de("Prüfe den Aufruf mit command.check.")
         })?;
         let services = Arc::new((dry.0)(&self.services));
-        let _turn = turn::wait(call.target).await?;
+        let _turn = turn::within(call.target, turn::limit(&self.services)).await?;
         let now = truncate(self.clock.now());
         let res = async {
             let mut tx = begin(&self.pool, call.target).await?;
@@ -1960,7 +1961,7 @@ impl Executor {
             if let Some(o) = &call.origin {
                 origin_reserviert(&mut tx, call.target, o).await?;
             }
-            chain::lock(&mut tx, call.target).await?;
+            chain::lock(&mut tx, call.target, turn::limit(&self.services)).await?;
             let geprueft = pruefen(
                 self.policy.as_ref(),
                 &self.pool,

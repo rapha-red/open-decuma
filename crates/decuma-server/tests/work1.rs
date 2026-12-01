@@ -689,6 +689,65 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
 
 // ---------- Regeln ----------
 
+/// A Mandant whose turn another Command holds for longer than a Command waits: the Event comes again
+/// until it is free, however often, and the Beleg is booked then. Nothing counts as an attempt of the
+/// Regel, as a question answered or as a failed delivery.
+#[tokio::test]
+async fn a_busy_mandant_loses_no_event() {
+    let mut i = start().await;
+    i.app.exec.services = Arc::new(
+        (*i.app.exec.services)
+            .clone()
+            .with(decuma_commands::turn::TurnWait(std::time::Duration::from_millis(150))),
+    );
+    let (t, m) = i.gmbh("belegt@example.com").await;
+    let b1 = i.beleg(&t, &m, "E-1", "119.00").await;
+    i.ok(&t, &m, "buchung.record", erfassung(&b1, "E-1", "119.00")).await;
+    i.zustellen().await;
+    let e = i
+        .q(&t, &m, "rule.draft_from_case", json!({ "case_id": b1["case_id"] }))
+        .await;
+    let r = i.ok(&t, &m, "rule.create", json!({ "rule": e["rule"] })).await;
+    i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
+    i.zustellen().await;
+    let b2 = i.beleg(&t, &m, "E-2", "121.00").await;
+    let mut db = i.admin().await;
+    let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("mandant:{m}"))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    for _ in 0..8 {
+        i.zustellen().await;
+        i.clock
+            .set(decuma_core::Clock::now(&*i.clock) + chrono::Duration::hours(2));
+    }
+    let e = i
+        .exec_als(Actor::System { name: "test".into() }, &m, "notification.check_fristen", json!({}))
+        .await
+        .unwrap_err();
+    other.close().await.unwrap();
+    i.zustellen().await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b2["case_id"] })).await;
+    println!("R2-1 state {} by {}", v["state"], v["posted_by"]["kind"]);
+    let (attempts, dead): (i64, i64) =
+        sqlx::query_as("select (select count(*) from command_attempt where code <> 'needs_human'), (select count(*) from dead_letter)")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(
+        (v["state"].as_str(), v["posted_by"]["kind"].as_str(), attempts, dead),
+        (Some("gebucht"), Some("regel"), 0, 0),
+        "{v}"
+    );
+    // The answer says so: nothing was done, try again (a sender of a webhook or a program does).
+    let p = decuma_api::problem(&e, Default::default(), false);
+    assert_eq!((e.code.as_str(), p.status().as_u16()), ("busy", 503), "{e}");
+    assert!(p.headers().contains_key("retry-after"));
+    i.ende().await;
+}
+
 /// A Kontierungsregel from "Immer so behandeln" books a second identical Beleg as Actor Regel
 /// with its id as Begründung; its Verlauf lists exactly what the Command-Log holds; one Buchung
 /// of it is corrected by the normal Storno; a Regel read through the API is one sentence and JSON;

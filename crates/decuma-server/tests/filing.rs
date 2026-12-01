@@ -2775,6 +2775,192 @@ async fn a_restored_database_files_nothing_twice() {
     i.ende().await;
 }
 
+/// As if the database were restored from before any transmission (the journal stays).
+async fn restored(i: &I) -> PgConnection {
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::raw_sql(
+        "set session_replication_role = replica; delete from eric_attempt_result; delete from eric_attempt;
+         delete from uebermittelt; delete from uebermittlung_ergebnis; delete from uebermittlung;
+         set session_replication_role = origin",
+    )
+    .execute(&mut db)
+    .await
+    .unwrap();
+    db
+}
+
+fn journal_entry(fake: &Fake, m: &str, id: Uuid, version: i32, at: &str, ticket: Option<&str>) {
+    let journal = decuma_ports::eric::Eric::journal(fake).unwrap();
+    let entry = json!({ "meldungsart": "umsatzsteuer_voranmeldung", "meldung": "ustva-2026-03", "von": "2026-03-01", "bis": "2026-03-31",
+        "version": version, "freigabe_id": Uuid::new_v4(), "hash": "00", "dataset_sha256": "00", "started_at": at });
+    journal.write(m, &format!("{id}.json"), &entry).unwrap();
+    if let Some(t) = ticket {
+        let r = json!({ "outcome": "accepted", "transferticket": t, "at": at });
+        journal.write(m, &format!("{id}.result"), &r).unwrap();
+    }
+}
+
+/// Two transmissions of one Meldung after the backup: a person records each entry of the journal, the
+/// older first, the one whose Freigabe the backup holds as it was released, another with its values.
+#[tokio::test]
+async fn two_versions_after_the_backup_are_recorded_one_by_one() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-zwei@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let t1 = i.eric(&t, &m).await.1["transferticket"].as_str().unwrap().to_string();
+    i.rechnung(&t, &m, "AR-2", "2026-03-12", "erloes_inland_19", "500.00")
+        .await;
+    i.clock.set("2026-04-02T09:05:00Z".parse().unwrap());
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let t2 = i.eric(&t, &m).await.1["transferticket"].as_str().unwrap().to_string();
+    // A third, whose Freigabe came after the backup; a fourth whose answer was lost; a fifth refused.
+    let (third, fourth) = (Uuid::new_v4(), Uuid::new_v4());
+    journal_entry(&fake, &m, third, 3, "2026-04-02T09:06:00Z", Some("et-drei"));
+    journal_entry(&fake, &m, fourth, 4, "2026-04-02T09:07:00Z", None);
+    let mut db = restored(&i).await;
+    i.clock.set("2026-04-03T09:00:00Z".parse().unwrap());
+    let list = || async {
+        let a = i
+            .q(&t, &m, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+            .await;
+        a["attempts"].as_array().unwrap().clone()
+    };
+    let l = list().await;
+    println!("R2-2 {l:?}");
+    assert_eq!(l.len(), 4, "{l:?}");
+    assert!(l.iter().all(|a| a["from_journal"] == true && a["outcome"] == "unknown"));
+    let resolve = |n: usize, arrived: bool, ticket: Option<&str>| {
+        let p = json!({ "meldung": "ustva-2026-03", "attempt_id": l[n]["attempt_id"], "arrived": arrived, "transferticket": ticket });
+        i.cmd(&t, &m, "filing.resolve_attempt", p)
+    };
+    let (s, r) = resolve(1, true, Some(&t2)).await;
+    assert_eq!(s, 409, "the older first: {r}");
+    let (s, r) = resolve(0, false, None).await;
+    assert_eq!(s, 409, "ELSTER accepted it: {r}");
+    let (s, r) = resolve(0, true, Some("et-anders")).await;
+    assert_eq!(s, 409, "another ticket: {r}");
+    let (s, r) = resolve(0, true, Some(&format!(" {t1} "))).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = resolve(1, true, Some(&t2)).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = resolve(2, true, Some("et-drei")).await;
+    assert!(s == 409 && r["next_step"].as_str().unwrap().contains("Werten"), "{r}");
+    let ext = |ticket: &str, kz: &str, st: &str| json!({ "meldung": "ustva-2026-03", "transmitted_on": "2026-04-02", "transferticket": ticket, "werte": { "81": kz, "83": st } });
+    let (s, r) = i
+        .cmd(&t, &m, "filing.record_external", ext("et-anders", "1600", "304.00"))
+        .await;
+    assert_eq!(s, 409, "{r}");
+    let (s, r) = i
+        .cmd(&t, &m, "filing.record_external", ext("et-drei ", "1600", "304.00"))
+        .await;
+    assert_eq!((s, &r["version"]), (200, &json!(3)), "{r}");
+    let (s, r) = resolve(3, false, None).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i
+        .cmd(&t, &m, "filing.record_external", ext("et-fuenf", "1600", "304.00"))
+        .await;
+    assert_eq!(s, 409, "nothing is missing any more: {r}");
+    let v: Vec<(i32, String, chrono::NaiveDate)> = sqlx::query_as(
+        "select t.version, e.transferticket, e.uebermittelt_am from uebermittelt t
+         join uebermittlung_ergebnis e on e.uebermittlung_id = t.uebermittlung_id order by 1",
+    )
+    .fetch_all(&mut db)
+    .await
+    .unwrap();
+    let day = "2026-04-02".parse().unwrap();
+    assert_eq!(
+        v,
+        [(1, t1, day), (2, t2, day), (3, "et-drei".into(), day)].map(|(n, t, d)| (n, t, d))
+    );
+    // The guard is open again: a Berichtigung is sent.
+    i.rechnung(&t, &m, "AR-3", "2026-03-13", "erloes_inland_19", "700.00")
+        .await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let (s, r) = i.eric(&t, &m).await;
+    assert_eq!((s, r["state"].as_str()), (200, Some("angenommen")), "{r}");
+    assert_eq!(gesendet(&fake).len(), 3);
+    i.ende().await;
+}
+
+/// `compared` of one Mandant says nothing about another, hides no entry of the journal, and is refused
+/// when it lies ahead; a file written earlier than the time it names counts up to when it was written.
+#[tokio::test]
+async fn compared_is_of_one_mandant_and_never_ahead() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-vergleich@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let dir = fake.journal_dir();
+    // Of the whole installation: says nothing.
+    std::fs::write(dir.join("compared"), "2027-04-02T10:00:00Z").unwrap();
+    assert_eq!(i.eric(&t, &m).await.0, 200);
+    restored(&i).await;
+    std::fs::write(dir.join(&m).join("compared"), "2026-04-02T08:00:00Z").unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    println!("R2-3 after the restore {s} {}; sent {}", r["state"], gesendet(&fake).len());
+    assert_eq!((s, gesendet(&fake).len()), (409, 1), "filed twice: {r}");
+    // Ahead of the clock: refused as unreadable, not taken as a comparison.
+    std::fs::write(dir.join(&m).join("compared"), "2027-04-02T10:00:00Z").unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    assert!(s == 409 && r["detail"].as_str().unwrap().contains("Vergleich"), "{r}");
+    i.ende().await;
+}
+
+/// The journal of a lost directory is seen before the first acceptance too; it knows its database; a
+/// deleted Mandant leaves nothing in it.
+#[tokio::test]
+async fn the_journal_belongs_to_one_database_and_goes_with_its_mandant() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-verzeichnis@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    fake.answers.lock().unwrap().push(Answer::with(Outcome::Rejected, "x", "no"));
+    assert_eq!(i.eric(&t, &m).await.1["state"], "abgelehnt");
+    let dir = fake.journal_dir().join(&m);
+    let away = fake.journal_dir().join("away");
+    std::fs::rename(&dir, &away).unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    println!("R2-4 empty journal: {s} {}", r["state"]);
+    assert!(s == 409 && r["detail"].as_str().unwrap().contains("Übermittlungsverzeichnis"), "{r}");
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::rename(&away, &dir).unwrap();
+    assert_eq!(i.eric(&t, &m).await.1["state"], "angenommen");
+    assert!(std::fs::read_dir(&dir).unwrap().count() > 0);
+    i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+    println!("R2-4 after the deletion: {}", dir.exists());
+    assert!(!dir.exists(), "left behind");
+    i.ende().await;
+}
+
+/// The answer is already in the journal while its task still writes the row: nobody takes it over from
+/// there, without its protocol, as long as the attempt is held.
+#[tokio::test]
+async fn a_running_attempt_is_not_taken_over_from_the_journal() {
+    let (i, fake) = mit_eric().await;
+    fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (t, m) = i.eric_gmbh("eric-laeuft@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 1, None).await;
+    journal_entry(&fake, &m, id, 1, "2026-04-02T08:00:00Z", Some("et-laeuft"));
+    let mut task = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("eric_attempt:{id}"))
+        .execute(&mut task)
+        .await
+        .unwrap();
+    let (s, r) = i.eric(&t, &m).await;
+    println!("R2-7 while it runs: {s} {}", r["state"]);
+    assert_eq!(s, 409, "{r}");
+    task.close().await.unwrap();
+    assert_eq!(i.eric(&t, &m).await.1["transferticket"], "et-laeuft");
+    i.ende().await;
+}
+
 /// The answer reached the journal and not the database: the next call takes it over with its
 /// Transferticket, and nobody resolves it otherwise.
 #[tokio::test]
@@ -2845,7 +3031,9 @@ async fn a_meldung_of_another_period_sees_the_open_one() {
     let (t, m) = i.eric_gmbh("eric-quartal@example.com").await;
     i.zertifikat(&t, &m).await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
-    attempt_row(&i, &m, "2026-04-02T08:00:00Z", 1, Some(("accepted", Some("et-monat")))).await;
+    let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 1, Some(("accepted", Some("et-monat")))).await;
+    // In the journal too: only the rule of the overlapping period is left to refuse the quarter.
+    journal_entry(&fake, &m, id, 1, "2026-04-02T08:00:00Z", Some("et-monat"));
     let p = json!({ "valid_from": "2026-01-01", "voranmeldungszeitraum": "quartal" });
     i.ok(&t, &m, "master_data.set_from", p).await;
     let q = "ustva-2026-Q1";
@@ -2860,7 +3048,10 @@ async fn a_meldung_of_another_period_sees_the_open_one() {
             r["state"],
             gesendet(&fake).len()
         );
-        assert_eq!(s, 409, "{weg}: {r}");
+        assert!(
+            s == 409 && r["detail"].as_str().unwrap().contains("frühere Übermittlung dieses Zeitraums"),
+            "{weg}: {r}"
+        );
     }
     let (s, r) = i.eric(&t, &m).await;
     println!("PROBE 5 the month: {s} {}", r["transferticket"]);
