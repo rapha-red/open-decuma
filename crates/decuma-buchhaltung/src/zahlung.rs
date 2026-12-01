@@ -1164,7 +1164,7 @@ pub(crate) async fn buchen(
                 && !regeln::status(ctx, datum).await?.kleinunternehmer
                 && ku_status
                     .change_after(p.leistungsdatum.unwrap_or(p.datum))
-                    .is_some_and(|(_, by_limit)| by_limit)
+                    .is_none_or(|(_, by_limit)| by_limit)
             {
                 let ku: bool = sqlx::query_scalar(
                     "select exists(select 1 from buchungszeile where buchung_id = $1 and steuerschluessel = $2)",
