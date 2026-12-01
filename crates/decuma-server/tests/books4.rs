@@ -4586,3 +4586,102 @@ async fn each_rule_of_the_payout_day_holds() {
     assert!(wrong.is_empty(), "{wrong:#?}");
     i.ende().await;
 }
+
+/// Review round 2: a payout two periods after the change to Soll still needs its day while the period of
+/// the last day under Istversteuerung is not filed (kb Nr. 9, no fixed distance); a payout marked with the
+/// wrong provider is marked with the right one; a check names its provider.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payout_long_after_the_change_and_a_wrong_provider() {
+    let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("spaet@example.org", "juristische_person", "ist", false).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-07-01", "besteuerungsart": "soll" }),
+    )
+    .await;
+    let konto = i.bankkonto(&t, &m).await;
+    let (s, posten) = i
+        .erfassen(
+            &t,
+            &m,
+            "RE-701",
+            "2026-06-01",
+            "erloes_inland_19",
+            "100.00",
+            None,
+            "noch_offen",
+        )
+        .await;
+    assert_eq!(s, 200, "{posten}");
+    let u = i
+        .liefern(&t, &m, &konto, &[("2026-08-28", "119.00", "Muster Pay", "Auszahlung")])
+        .await;
+    let mut p = vec![];
+    for name in ["Falscher Dienst", "Muster Pay"] {
+        let x = i
+            .ok(
+                &t,
+                &m,
+                "payment_provider.create",
+                json!({ "name": name, "seat": "inland" }),
+            )
+            .await;
+        p.push(x["payment_provider_id"].clone());
+    }
+    let mut wrong = vec![];
+    let mark = |p: &Value| json!({ "bank_transaction_id": u[0], "payment_provider_id": p });
+    i.ok(&t, &m, "bank_transaction.mark_payout", mark(&p[0])).await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.unmark_payout",
+        json!({ "bank_transaction_id": u[0] }),
+    )
+    .await;
+    if i.cmd(&t, &m, "bank_transaction.mark_payout", mark(&p[1])).await.0 != 200 {
+        wrong.push("21: marked with the right provider");
+    }
+    let g = i
+        .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+        .await;
+    if g["payout"]["name"] != "Muster Pay" {
+        wrong.push("21: the newest mark decides the provider");
+    }
+    let f = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
+    let checks = f["checks"].as_array().unwrap();
+    let held = checks.iter().find(|c| c["code"] == "payment_provider_contract");
+    if held.is_none() {
+        wrong.push("4b: June is held by the payout of August");
+    }
+    if held.is_none_or(|c| {
+        c["payment_provider"]["payment_provider_id"] != p[1] || !c["text"].as_str().unwrap().contains("Muster Pay")
+    }) {
+        wrong.push("23: the check names its provider");
+    }
+    let assign = json!({ "bank_transaction_id": u[0], "posten": [posten["buchung_id"]] });
+    if i.cmd(&t, &m, "bank_transaction.assign", assign.clone()).await.0 == 200 {
+        wrong.push("4b: linked without a day");
+        i.cmd(
+            &t,
+            &m,
+            "bank_transaction.unassign",
+            json!({ "bank_transaction_id": u[0] }),
+        )
+        .await;
+    }
+    // Once June is filed the payout reaches no open period under Istversteuerung.
+    i.ok(
+        &t,
+        &m,
+        "filing.record_external",
+        json!({ "meldung": "ustva-2026-06", "transmitted_on": "2026-08-30", "transferticket": "et-juni", "werte": { "83": "0.00" } }),
+    )
+    .await;
+    if i.cmd(&t, &m, "bank_transaction.assign", assign).await.0 != 200 {
+        wrong.push("4b: a filed June still asks");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}

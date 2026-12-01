@@ -1929,6 +1929,8 @@ async fn a_check_opened_after_the_freigabe_holds_the_transmission() {
             json!({ "meldung": "ustva-2026-04", "transferticket": "MUSTER-TICKET" }),
         )
         .await;
-    assert_eq!(s, 409, "{e}");
+    // The return is sent by then: its ticket is recorded, with a warning.
+    assert_eq!(s, 200, "{e}");
+    assert!(codes(&e).iter().any(|c| c == "check_open_since"), "{e}");
     i.ende().await;
 }
