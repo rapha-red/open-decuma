@@ -3281,6 +3281,22 @@ impl Command for BelegdatenKorrigieren {
         ))
         .map_err(internal)?;
         // New lines without a total: the recorded total holds only if they make it.
+        // A total alone: the lines are what is booked, so they have to make it.
+        if let Some(b) = d.brutto.filter(|_| !rows_given)
+            && let Some(lines) = (Felder {
+                brutto: None,
+                ..felder.clone()
+            })
+            .brutto_gesamt()
+            && lines != b
+        {
+            return Err(validation(
+                format!("brutto {b} is not the total of the recorded rows ({lines})"),
+                format!("Der Gesamtbetrag {b} ist nicht die Summe der erfassten Zeilen ({lines})."),
+            )
+            .next("Give the rows with the corrected amounts.")
+            .next_de("Gib die Zeilen mit den richtigen Beträgen an."));
+        }
         if rows_given && d.brutto.is_none() {
             felder.brutto = felder.brutto.take().and_then(|b| {
                 (felder.brutto_gesamt() == Some(b.wert)).then_some(Feld {
