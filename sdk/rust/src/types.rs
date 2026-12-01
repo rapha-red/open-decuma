@@ -20,6 +20,9 @@ pub struct AbPayload {
     /// leaves the Finanzamt out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundesfinanzamtsnummer: Option<String>,
+    /// What the company does in a few words ("Art des Unternehmens"), at most 25 characters; a person states it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_kind: Option<String>,
     /// Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets
     /// it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2722,7 +2725,7 @@ pub struct BelegdatenEingabe {
     /// The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_from: Option<chrono::NaiveDate>,
-    /// Several sections under one total: asked unless all lead to the same period.
+    /// Sections under one total.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_sections: Option<Vec<SupplySection>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5272,7 +5275,7 @@ pub struct Erfassung {
     /// together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gift: Option<GiftCapture>,
-    /// With exempt_turnover: how much of the tax the recipient owes is deducted, when asked.
+    /// How much of the tax you owe is deducted, when asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_tax_share: Option<InputTaxShare>,
     /// Without it the Buchung is booked as noch offen, with a warning.
@@ -5282,14 +5285,12 @@ pub struct Erfassung {
     /// payment's or the supply's); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepaid_period: Option<PrepaidPeriod>,
-    /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
-    /// Kategorie.
+    /// A supplier's Anzahlungsrechnung (before the supply): what was ordered; booked on the Anzahlung
+    /// Konto of that kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepayment_for: Option<PrepaymentFor>,
-    /// A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it
-    /// settles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:
-    /// asked (Rückfrage `anzahlung_zugehoerig`).
+    /// The own Anzahlungen (Buchungen of their Anzahlungsrechnungen) a supplier's Endrechnung settles;
+    /// empty: no payment made before belongs to it. Asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepayments: Option<Vec<uuid::Uuid>>,
     /// Money back from the issuer, or back to the customer (a refund, a credit note): the Buchung has
@@ -5302,12 +5303,11 @@ pub struct Erfassung {
     /// the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub refunded_on: Option<chrono::NaiveDate>,
-    /// A customer's self-billing credit note that shows more tax than you owe for the supply:
-    /// object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
-    /// capture is refused, a Kleinunternehmer can only object.
+    /// A self-billing credit note that shows more tax than you owe: object, or declare the excess in
+    /// Kennzahl 69 (a Kleinunternehmer can only object); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub self_billing_tax: Option<SelfBillingTax>,
-    /// What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum.
+    /// What a period bills, when asked; goods: a day in each row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_kind: Option<SupplyKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6158,7 +6158,7 @@ pub struct Felder {
     /// the recipient's address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger_anschrift: Option<Belegfeldstring>,
-    /// An E-Rechnung whose positions are not billed by time: its period does not say whether it is of
+    /// An invoice with a period whose positions are not billed by time: the period does not say whether it is of
     /// goods (each delivery its own day) or of a service (the last day).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goods_or_service_open: Option<bool>,
@@ -14200,7 +14200,7 @@ pub struct Summen {
     pub steuer: Vec<SteuerZeile>,
 }
 
-/// What a period of an E-Rechnung bills.
+/// What a period of an invoice bills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SupplyKind {
     #[serde(rename = "goods")]
@@ -16108,9 +16108,7 @@ pub struct WirtschaftsgutEingabe {
     pub restnutzungsdauer: Option<u32>,
     /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
     pub selbstaendig_nutzbar: bool,
-    /// The useful life in years the person chose (an AfA-Tabelle position or her own figure):
-    /// required for a kind without a single proposal (asset.kinds without `years`, e.g.
-    /// bga_sonstige, maschine), § 7 Abs. 1 EStG.
+    /// The useful life in years the person chose, required for a kind without `years` (asset.kinds).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub useful_life_years: Option<u32>,
 }
@@ -16408,9 +16406,8 @@ pub struct ZeileErfassung {
     /// Fuel or another running cost of a vehicle: whose vehicle it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vehicle: Option<Vehicle>,
-    /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
-    /// cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
-    /// for the Anlagenverzeichnis.
+    /// The purchase of a movable asset: booked by its cost and the choice of the year (expense, GWG,
+    /// Sammelposten, Anlagenverzeichnis).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wirtschaftsgut: Option<WirtschaftsgutEingabe>,
 }

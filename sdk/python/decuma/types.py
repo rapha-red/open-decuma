@@ -15,6 +15,7 @@ class AbPayload(TypedDict):
     berater_fuer_erklaerungen: NotRequired[bool | None]
     besteuerungsart: NotRequired[Besteuerungsart | None]
     bundesfinanzamtsnummer: NotRequired[str | None]
+    business_kind: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
     erwerbsschwelle: NotRequired[Erwerbsschwelle | None]
     exempt_turnover: NotRequired[bool | None]

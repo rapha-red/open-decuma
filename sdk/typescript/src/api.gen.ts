@@ -9226,6 +9226,11 @@ export interface components {
              */
             bundesfinanzamtsnummer?: string | null;
             /**
+             * @description What the company does in a few words ("Art des Unternehmens"), at most 25 characters; a person states it.
+             * @default null
+             */
+            business_kind?: string | null;
+            /**
              * @description Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets
              *     it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
              * @default null
@@ -11964,7 +11969,7 @@ export interface components {
              * @description The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
              */
             supply_from?: string | null;
-            /** @description Several sections under one total: asked unless all lead to the same period. */
+            /** @description Sections under one total. */
             supply_sections?: components["schemas"]["SupplySection"][];
             /** Format: date */
             supply_to?: string | null;
@@ -14448,7 +14453,7 @@ export interface components {
              * @default null
              */
             gift?: components["schemas"]["GiftCapture"] | null;
-            /** @description With exempt_turnover: how much of the tax the recipient owes is deducted, when asked. */
+            /** @description How much of the tax you owe is deducted, when asked. */
             input_tax_share?: components["schemas"]["InputTaxShare"] | null;
             /**
              * @description Without it the Buchung is booked as noch offen, with a warning.
@@ -14462,16 +14467,14 @@ export interface components {
              */
             prepaid_period?: components["schemas"]["PrepaidPeriod"] | null;
             /**
-             * @description A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-             *     amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
-             *     Kategorie.
+             * @description A supplier's Anzahlungsrechnung (before the supply): what was ordered; booked on the Anzahlung
+             *     Konto of that kind.
              * @default null
              */
             prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
             /**
-             * @description A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it
-             *     settles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:
-             *     asked (Rückfrage `anzahlung_zugehoerig`).
+             * @description The own Anzahlungen (Buchungen of their Anzahlungsrechnungen) a supplier's Endrechnung settles;
+             *     empty: no payment made before belongs to it. Asked when absent.
              * @default null
              */
             prepayments?: string[] | null;
@@ -14491,13 +14494,12 @@ export interface components {
              */
             refunded_on?: string | null;
             /**
-             * @description A customer's self-billing credit note that shows more tax than you owe for the supply:
-             *     object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
-             *     capture is refused, a Kleinunternehmer can only object.
+             * @description A self-billing credit note that shows more tax than you owe: object, or declare the excess in
+             *     Kennzahl 69 (a Kleinunternehmer can only object); asked when absent.
              * @default null
              */
             self_billing_tax?: components["schemas"]["SelfBillingTax"] | null;
-            /** @description What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum. */
+            /** @description What a period bills, when asked; goods: a day in each row. */
             supply_kind?: components["schemas"]["SupplyKind"] | null;
             /** @default null */
             text?: string | null;
@@ -15304,7 +15306,7 @@ export interface components {
             /** @description the recipient's address. */
             empfaenger_anschrift?: components["schemas"]["Belegfeldstring"] | null;
             /**
-             * @description An E-Rechnung whose positions are not billed by time: its period does not say whether it is of
+             * @description An invoice with a period whose positions are not billed by time: the period does not say whether it is of
              *     goods (each delivery its own day) or of a service (the last day).
              */
             goods_or_service_open?: boolean;
@@ -23121,7 +23123,7 @@ export interface components {
             steuer: components["schemas"]["SteuerZeile"][];
         };
         /**
-         * @description What a period of an E-Rechnung bills.
+         * @description What a period of an invoice bills.
          * @enum {string}
          */
         SupplyKind: "goods" | "service";
@@ -25014,9 +25016,7 @@ export interface components {
             selbstaendig_nutzbar: boolean;
             /**
              * Format: uint32
-             * @description The useful life in years the person chose (an AfA-Tabelle position or her own figure):
-             *     required for a kind without a single proposal (asset.kinds without `years`, e.g.
-             *     bga_sonstige, maschine), § 7 Abs. 1 EStG.
+             * @description The useful life in years the person chose, required for a kind without `years` (asset.kinds).
              * @default null
              */
             useful_life_years?: number | null;
@@ -25367,9 +25367,8 @@ export interface components {
              */
             vehicle?: components["schemas"]["Vehicle"] | null;
             /**
-             * @description The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
-             *     cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
-             *     for the Anlagenverzeichnis.
+             * @description The purchase of a movable asset: booked by its cost and the choice of the year (expense, GWG,
+             *     Sammelposten, Anlagenverzeichnis).
              * @default null
              */
             wirtschaftsgut?: components["schemas"]["WirtschaftsgutEingabe"] | null;
