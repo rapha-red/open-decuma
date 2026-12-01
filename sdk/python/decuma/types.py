@@ -3571,6 +3571,7 @@ class Felder(TypedDict):
     empfaenger_anschrift: NotRequired[Belegfeldstring | None]
     invoice_type_code: NotRequired[Belegfeldstring | None]
     issuer_answer: NotRequired[BelegfeldUuid | None]
+    issuer_country: NotRequired[Belegfeldstring | None]
     issuer_ust_idnr: NotRequired[Belegfeldstring | None]
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
@@ -3579,6 +3580,7 @@ class Felder(TypedDict):
     prepaid_credit: NotRequired[Belegfeldboolean | None]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
     recipient_ust_idnr: NotRequired[Belegfeldstring | None]
+    reverse_charge_note: NotRequired[Belegfeldboolean | None]
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
     supply_from: NotRequired[BelegfeldNaiveDate | None]
@@ -4390,6 +4392,11 @@ class HerkunftEntscheidung(TypedDict):
 class HerkunftGewaehlt(TypedDict):
     "Chosen by the person in the Rückfrage `kategorie_waehlen`."
     quelle: Literal["gewaehlt"]
+
+
+class HerkunftAsBooked(TypedDict):
+    "The one Kategorie persons booked for this issuer before."
+    quelle: Literal["as_booked"]
 
 
 class Hint(TypedDict):
@@ -9931,7 +9938,7 @@ Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
 GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
 Grundlage = GrundlageVorjahr | GrundlageNeu
 Haftung = Literal["vollhafter", "kommanditist"]
-Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt
+Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt | HerkunftAsBooked
 InputKind = Literal["forecast", "questionnaire", "business", "wages", "other_income", "capital_income", "vorsorge", "church", "prepayments"]
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]

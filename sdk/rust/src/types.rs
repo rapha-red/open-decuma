@@ -6233,6 +6233,10 @@ pub struct Felder {
     /// (issuer_answer.list), not from the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_answer: Option<BelegfeldUuid>,
+    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when
+    /// the Beleg prints none. Never taken from the language, the currency or the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_country: Option<Belegfeldstring>,
     /// the issuer's USt-IdNr. (§ 27a UStG), normalised.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_ust_idnr: Option<Belegfeldstring>,
@@ -6259,6 +6263,10 @@ pub struct Felder {
     /// block) or its Steuernummer; never the issuer's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<Belegfeldstring>,
+    /// The Beleg prints the note that the recipient owes the tax ("Steuerschuldnerschaft des
+    /// Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverse_charge_note: Option<Belegfeldboolean>,
     /// The agreed cash discount.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skonto: Option<BelegfeldSkonto>,
@@ -7729,6 +7737,9 @@ pub enum Herkunft {
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     #[serde(rename = "gewaehlt")]
     Gewaehlt {},
+    /// The one Kategorie persons booked for this issuer before.
+    #[serde(rename = "as_booked")]
+    AsBooked {},
 }
 
 /// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.

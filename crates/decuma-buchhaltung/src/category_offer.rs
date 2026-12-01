@@ -237,7 +237,7 @@ pub fn key_by_seat(r: &SchluesselRegel, seat: Seat, untaxed: bool) -> bool {
 
 /// The key of a Kategorie for a line with this rate (none: the only one). A line without tax (rate
 /// 0) takes the only key of a Kategorie whose tax the recipient owes: the invoice rightly shows none.
-pub fn key_for<'a>(k: &'a KategorieRegel, rate: Option<Betrag>, owes: impl Fn(&str) -> bool) -> Option<&'a String> {
+pub fn key_for(k: &KategorieRegel, rate: Option<Betrag>, owes: impl Fn(&str) -> bool) -> Option<&String> {
     let only = || {
         k.steuerschluessel
             .values()

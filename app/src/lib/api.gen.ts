@@ -15422,6 +15422,11 @@ export interface components {
              *     (issuer_answer.list), not from the Beleg.
              */
             issuer_answer?: components["schemas"]["BelegfeldUuid"] | null;
+            /**
+             * @description The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when
+             *     the Beleg prints none. Never taken from the language, the currency or the number.
+             */
+            issuer_country?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the issuer's USt-IdNr. (§ 27a UStG), normalised. */
             issuer_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
             /** @description quantity and kind of the goods, or extent and kind of the service. */
@@ -15448,6 +15453,11 @@ export interface components {
              *     block) or its Steuernummer; never the issuer's.
              */
             recipient_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description The Beleg prints the note that the recipient owes the tax ("Steuerschuldnerschaft des
+             *     Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
+             */
+            reverse_charge_note?: components["schemas"]["Belegfeldboolean"] | null;
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["BelegfeldSkonto"] | null;
             /**
@@ -16925,6 +16935,9 @@ export interface components {
         } | {
             /** @constant */
             quelle: "gewaehlt";
+        } | {
+            /** @constant */
+            quelle: "as_booked";
         };
         /** @description A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks. */
         Hint: {
