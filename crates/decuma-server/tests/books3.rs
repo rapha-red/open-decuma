@@ -2159,7 +2159,8 @@ async fn the_fee_of_a_received_anzahlung_is_deducted_once() {
         .mandant_als(
             "anzahlung-entgelt@example.com",
             false,
-            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person" }),
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false,
+                    "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
             json!({ "steuernummer": "Muster-Steuernummer" }),
         )
         .await;

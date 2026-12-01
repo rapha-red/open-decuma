@@ -1607,7 +1607,7 @@ async fn a_typed_recipient_does_not_release_a_bill_over_the_limit_by_its_tip() {
     let b = bill("TG-1").await;
     let mut e = daten(&b).await;
     e["belegdaten"]["empfaenger"] = json!("Muster GmbH");
-    e["belegdaten"]["empfaenger_anschrift"] = json!("Musterstraße 1, 12345 Musterstadt");
+    e["belegdaten"]["recipient_postal_address"] = json!("Musterstraße 1, 12345 Musterstadt");
     i.ok(
         &t,
         &m,
