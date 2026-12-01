@@ -2365,6 +2365,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 ust_idnr: Some("DE999999999".into()), // leakguard: allow
                 steuernummern: vec![STNR.into()],
                 people: vec!["Erika Beispiel".into()],
+                ..Default::default()
             };
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
