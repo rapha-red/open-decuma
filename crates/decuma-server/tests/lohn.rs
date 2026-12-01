@@ -5047,7 +5047,7 @@ async fn every_query_hides_payroll_without_the_right() {
     // Where payroll stands beyond its own tables. Corrections of two payments by hand, each with an
     // Eigenbeleg of its own: one leaves an open item of a partner, one lies on an asset Konto.
     let mut korrekturen = vec![];
-    for (monat, konto, betrag) in [("2026-11-01", "3300", "4711.22"), ("2026-10-01", "0650", "4712.33")] {
+    for (monat, konto, betrag) in [("2026-11-01", "3300", "4711.22"), ("2026-10-01", "0135", "4712.33")] {
         let b: String = sqlx::query_scalar(
             "select buchung_id::text from lohn_zahlung where monat = $1::date and schluessel like 'nettolohn-%'
              order by schluessel limit 1",
@@ -5242,7 +5242,7 @@ async fn every_query_hides_payroll_without_the_right() {
                 json!("1800"),
                 json!("3720"),
                 json!("3300"),
-                json!("0650"),
+                json!("0135"),
                 json!("6020"),
             ],
             "text" => vec![json!("KANARIE"), json!("Anna"), json!("4711.22")],

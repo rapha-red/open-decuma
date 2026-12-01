@@ -707,6 +707,7 @@ dependencies = [
  "chrono",
  "decuma-commands",
  "decuma-core",
+ "decuma-mandant",
  "decuma-store",
  "futures",
  "hex",
