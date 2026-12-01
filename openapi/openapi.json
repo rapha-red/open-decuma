@@ -18143,10 +18143,6 @@
             ],
             "description": "the recipient's address."
           },
-          "goods_or_service_open": {
-            "description": "An invoice with a period whose positions are not billed by time: the period does not say whether it is of\ngoods (each delivery its own day) or of a service (the last day).",
-            "type": "boolean"
-          },
           "invoice_type_code": {
             "anyOf": [
               {

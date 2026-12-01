@@ -2770,9 +2770,10 @@ async fn over_payment_asked(i: &I, t: &str, m: &str, nr: &str) -> Option<Value> 
     for c in inbox["rows"].as_array().unwrap() {
         let v = i.q(t, m, "case.get", json!({ "case_id": c["case_id"] })).await;
         for q in v["questions"].as_array().unwrap() {
-            if q["question"]
-                .as_str()
-                .is_some_and(|q| q.contains("62,00") && q.contains(nr))
+            if q["state"] == "offen"
+                && q["question"]
+                    .as_str()
+                    .is_some_and(|q| q.contains("62,00") && q.contains(nr))
             {
                 return Some(q["question_id"].clone());
             }
