@@ -17,8 +17,8 @@ RUN if [ -n "$JOBS" ]; then export CARGO_BUILD_JOBS="$JOBS"; fi; DECUMA_REQUIRE_
 
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
- && useradd --system --uid 10001 decuma && mkdir -p /var/lib/decuma/ablage /var/lib/decuma/eric-journal \
- && chown decuma /var/lib/decuma/ablage /var/lib/decuma/eric-journal \
+ && useradd --system --uid 10001 decuma && mkdir -p /var/lib/decuma/ablage /var/lib/decuma/elster-journal \
+ && chown decuma /var/lib/decuma/ablage /var/lib/decuma/elster-journal \
  && useradd --system --uid 10002 decuma-eric && mkdir /run/decuma-eric && chown decuma-eric /run/decuma-eric
 COPY --from=build /src/target/release/decuma /usr/local/bin/decuma
 # Loads the library the operator mounts (ADR 0055); it holds nothing of it.

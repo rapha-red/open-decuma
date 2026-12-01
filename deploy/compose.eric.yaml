@@ -27,13 +27,13 @@ services:
     environment:
       - DECUMA_ERIC_HOME=/opt/eric
       - DECUMA_ERIC_WORKER=unix:/run/decuma-eric/worker.sock
-      - DECUMA_ERIC_JOURNAL=/var/lib/decuma/eric-journal
+      - DECUMA_ERIC_JOURNAL=/var/lib/decuma/elster-journal
       - DECUMA_ERIC_MODE=${DECUMA_ERIC_MODE:-test}
       - DECUMA_ERIC_NOTICE_URL
     volumes:
       - eric-socket:/run/decuma-eric
       # Never restored together with the database.
-      - eric-journal:/var/lib/decuma/eric-journal
+      - eric-journal:/var/lib/decuma/elster-journal
     # A running transmission gets to its answer before the stop.
     stop_grace_period: 6m
     depends_on:
