@@ -1784,7 +1784,10 @@ fn month_asked_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             .iter()
             .position(|v| v.nr as i64 == nr)
             .ok_or("no Vorgang")?;
-        if a.get("status").is_some() {
+        // An answer the product offers no counterpart for (a status such as nicht_berechenbar) is a
+        // difference, never skipped.
+        if let Some(s) = a.get("status") {
+            diff.push(format!("{nr}: answer with status {s} not mapped"));
             continue;
         }
         let f = gedruckt(

@@ -4049,3 +4049,29 @@ fn bewirtung_aufteilen(e: &Erfassung, zeilen: &mut Vec<Zeile>, nicht_abziehbar: 
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// kb buchfuehrung/belegfunktion-und-aufbewahrung.md, Nummer 3a, "Wirkung des Monatsletzten" and
+    /// "Wechsel im Monat" (§ 13b Abs. 4 Satz 2 UStG, § 27 Abs. 1 Satz 1 UStG): the day of a single
+    /// supply decides its period, so "whole month" beside another day is refused, not booked on the
+    /// last day.
+    #[test]
+    fn whole_month_beside_another_day_is_refused() {
+        let d = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let mut e = BelegdatenEingabe {
+            whole_month: Some(true),
+            leistungsdatum: Some(d("2026-06-05")),
+            supply_from: Some(d("2026-06-01")),
+            supply_to: Some(d("2026-06-30")),
+            ..Default::default()
+        };
+        let r = e.clone().days_from_periods();
+        assert_eq!(r.map_err(|x| x.code), Err(Code::Validation));
+        e.leistungsdatum = Some(d("2026-06-30"));
+        e.days_from_periods().unwrap();
+        assert_eq!(e.leistungsdatum, Some(d("2026-06-30")));
+    }
+}
