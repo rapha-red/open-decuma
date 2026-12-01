@@ -14,7 +14,7 @@
       {#if zeilen.length > 1}<span class="quiet small">{t('art.zeile', { n: i + 1 })}</span>{/if}
       <button type="button" class="btn small" aria-pressed={!!z.istLeistung} onclick={() => ((z.istLeistung = true), (z.geliefertAm = undefined))}>{t('art.dienstleistung')}</button>
       <button type="button" class="btn small" aria-pressed={z.geliefertAm !== undefined} onclick={() => ((z.geliefertAm = ''), (z.istLeistung = undefined))}>{t('art.ware')}</button>
-      {#if z.geliefertAm !== undefined}<label class="field"><span>{t('art.ware.tag')}</span><input type="date" bind:value={z.geliefertAm} required /></label>{/if}
     </div>
+    {#if z.geliefertAm !== undefined}<label class="field"><span>{t('art.ware.tag')}</span><input type="date" bind:value={z.geliefertAm} required /></label>{/if}
   {/if}
 {/each}
