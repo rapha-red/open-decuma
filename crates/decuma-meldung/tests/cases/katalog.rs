@@ -158,6 +158,9 @@ struct Mandant {
     schwelle_3a_abs_5: Option<String>,
     #[serde(default)]
     taetigkeit_seit: Option<String>,
+    /// Recipient of Bauleistungen with a certificate: the treatment is a given of the event.
+    #[serde(default)]
+    taetigkeit: Option<String>,
     /// A Kleinunternehmer's facts on the Erwerbsschwelle (§ 1a Abs. 3 to 5 UStG).
     #[serde(default)]
     erwerbe_vorjahr: Option<Betrag>,
@@ -1707,12 +1710,30 @@ fn month_asked_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
     let mut diff = vec![];
     let mut gedeckt = Gedeckt::new();
-    let g = abbilden(r, k)?;
-    // The Kennzahlen of one event alone, in the period `want` names.
-    let mut check = |nr: i64, b: &Buchung, want: &toml::Value| -> Result<Option<String>, String> {
+    // One event alone; the partly deductible one is only asked, the capture books no share of it.
+    let mapped = |i: usize| -> Result<Gegeben, String> {
+        let v = toml::Value::try_from(&k.gegeben).map_err(|e| e.to_string())?;
+        let mut k: KGegeben = v.try_into().map_err(|e: toml::de::Error| e.to_string())?;
+        k.vorgaenge = vec![k.vorgaenge.swap_remove(i)];
+        abbilden(
+            r,
+            &KFall {
+                id: "ustva-rc-monat".into(),
+                klasse: None,
+                quelle_kb: String::new(),
+                norm: String::new(),
+                gegeben: k,
+                erwartet: Default::default(),
+                erwartet_status: None,
+                grund: None,
+                erwartet_ablehnung: None,
+            },
+        )
+    };
+    let mut gebucht = Gedeckt::new();
+    // The Kennzahlen of the event, in the period `want` names.
+    let mut check = |nr: i64, one: Gegeben, want: &toml::Value| -> Result<Option<String>, String> {
         let s = |f: &str| want.get(f).and_then(|x| x.as_str());
-        let mut one = g.clone();
-        one.buchung = vec![b.clone()];
         let zeitraum = s("zeitraum").ok_or("zeitraum")?;
         let l = melden(r, k, &one, zeitraum)?.ok_or("no Meldung due")?;
         for kz in ["46", "47", "84", "85", "67"] {
@@ -1726,6 +1747,7 @@ fn month_asked_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             }
         }
         gedeckt.extend(ustva::gemeldet(r, &l.ergebnis, &l.werte));
+        gebucht.extend(ustva::gebucht(&ustva::buchen(r, &one).map_err(|e| e.message)?));
         Ok(None)
     };
     for e in k.erwartet["ergebnis"].as_array().ok_or("ergebnis")? {
@@ -1745,7 +1767,7 @@ fn month_asked_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         match e.get("vorschlag_zeitraum").and_then(|x| x.as_str()) {
             Some(p) if p != kennung(v.zahlungen[0].datum, quartal) => diff.push(format!("{nr}: proposal")),
             Some(_) => {}
-            None => diff.extend(check(nr, &g.buchung[i], e)?),
+            None => diff.extend(check(nr, mapped(i)?, e)?),
         }
     }
     for a in k
@@ -1780,12 +1802,12 @@ fn month_asked_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             f.supply_precision.map(|x| x.wert),
             Some(day.is_none()),
         );
-        let mut b = g.buchung[i].clone();
-        (b.leistung, b.section) = (day.or(to), span != Span::Day);
-        diff.extend(check(nr, &b, a)?);
+        let mut one = mapped(i)?;
+        (one.buchung[0].leistung, one.buchung[0].section) = (day.or(to), span != Span::Day);
+        diff.extend(check(nr, one, a)?);
     }
     if diff.is_empty() {
-        gedeckt.extend(ustva::gebucht(&ustva::buchen(r, &g).map_err(|e| e.message)?));
+        gedeckt.extend(gebucht);
         Ok(gedeckt)
     } else {
         Err(diff.join("; "))

@@ -3758,7 +3758,7 @@ async fn a_printed_month_is_assumed_or_asked_by_the_deduction() {
             continue;
         }
         assert_eq!(s, 422, "{r}");
-        assert!(r["next_step"].as_str().unwrap().contains("whole_month"), "{r}");
+        assert!(r["next_step"].as_str().unwrap().contains("ganzen Monat"), "{r}");
         // The day before the payment: the invoice decides.
         let mut d = data("B-1", "100.00");
         for k in ["supply_from", "supply_to"] {

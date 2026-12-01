@@ -258,19 +258,20 @@ pub struct BelegdatenEingabe {
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<NaiveDate>,
-    /// Whether the Beleg prints the month or the days of the supply; a period given here is days unless
-    /// it is the one read from the Beleg.
+    // A period given here is days unless it is the one read from the Beleg (keep_printed).
+    /// What the Beleg prints; default days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_precision: Option<crate::supply_date::SupplyPrecision>,
     /// The time of the supply in the words of the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
     pub supply_text: Option<String>,
-    /// The Beleg names only the month: true when the supply covers the whole month (rent, subscription),
-    /// false when it was made on one day, given as leistungsdatum.
+    /// Only the month printed: true, the supply covers it whole; false, one day (leistungsdatum).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whole_month: Option<bool>,
     /// The Beleg bills before the supply: the period is the planned one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
     pub advance_invoice: Option<bool>,
     /// Credit taxed with its purchase; leistungsdatum: the day credited, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]

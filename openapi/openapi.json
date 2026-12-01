@@ -7874,6 +7874,13 @@
         "additionalProperties": false,
         "description": "The Belegdaten as a person or a caller types them.",
         "properties": {
+          "advance_invoice": {
+            "description": "The Beleg bills before the supply: the period is the planned one.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "belegart": {
             "anyOf": [
               {
@@ -8052,10 +8059,35 @@
               "null"
             ]
           },
+          "supply_precision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplyPrecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the Beleg prints the month or the days of the supply; a period given here is days unless\nit is the one read from the Beleg."
+          },
+          "supply_text": {
+            "description": "The time of the supply in the words of the Beleg.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "supply_to": {
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "whole_month": {
+            "description": "The Beleg names only the month: true when the supply covers the whole month (rent, subscription),\nfalse when it was made on one day, given as leistungsdatum.",
+            "type": [
+              "boolean",
               "null"
             ]
           }
@@ -8120,6 +8152,22 @@
         "properties": {
           "wert": {
             "$ref": "#/components/schemas/Skonto"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
+          }
+        },
+        "required": [
+          "wert",
+          "zustand"
+        ],
+        "type": "object"
+      },
+      "BelegfeldSupplyPrecision": {
+        "additionalProperties": false,
+        "properties": {
+          "wert": {
+            "$ref": "#/components/schemas/SupplyPrecision"
           },
           "zustand": {
             "$ref": "#/components/schemas/Zustand"
@@ -17903,6 +17951,17 @@
         "additionalProperties": false,
         "description": "The fields of one Belegdaten record; a field that is absent was not read.",
         "properties": {
+          "advance_invoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldboolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Beleg bills before the supply (Anzahlungsrechnung, Vorausrechnung): the period it names is\nthe planned one."
+          },
           "aussteller": {
             "anyOf": [
               {
@@ -18140,7 +18199,29 @@
                 "type": "null"
               }
             ],
-            "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day."
+            "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the period to its first and last day, the\nLeistungsdatum to the last one and `supply_precision` to `month`. `--MM` when the Beleg names\nits year nowhere for this supply: then it is asked. Not the month a payment was received."
+          },
+          "supply_precision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldSupplyPrecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the Beleg prints the month or the days of the supply. Absent beside a period of exactly\none calendar month: not known which (an E-Rechnung, BT-73 and BT-74)."
+          },
+          "supply_text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The time of the supply in the words of the Beleg."
           },
           "supply_to": {
             "anyOf": [
@@ -18183,6 +18264,17 @@
               }
             ],
             "description": "ISO 4217 code of the amounts; absent is EUR."
+          },
+          "whole_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldboolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A person's answer where the Beleg names only the month: the supply covers the whole month (true),\nor was made on one day, the Leistungsdatum (false). Never read."
           },
           "zeilen": {
             "items": {
@@ -41464,6 +41556,14 @@
           "brutto"
         ],
         "type": "object"
+      },
+      "SupplyPrecision": {
+        "description": "Whether the Beleg prints the calendar month of the supply or its days (kb buchfuehrung/\nbelegfunktion-und-aufbewahrung.md, \"Tag der Leistung\", Nummer 3a). Kept beside the period, which a\nmonth fills with its first and last day: the last day is then computed, \"as printed\" is the month.",
+        "enum": [
+          "month",
+          "days"
+        ],
+        "type": "string"
       },
       "SusaAusgabe": {
         "description": "The fields every report result carries.",

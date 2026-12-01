@@ -11,9 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::eingang::{Belegart, Feld, Felder};
 
-/// Whether the Beleg prints the calendar month of the supply or its days (kb buchfuehrung/
-/// belegfunktion-und-aufbewahrung.md, "Tag der Leistung", Nummer 3a). Kept beside the period, which a
-/// month fills with its first and last day: the last day is then computed, "as printed" is the month.
+// Internal: kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag der Leistung", Nummer 3a
+/// What the Beleg prints as the time of the supply: the calendar month (its last day is computed) or days.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SupplyPrecision {
