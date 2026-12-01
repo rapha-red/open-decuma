@@ -105,7 +105,9 @@ struct Brutto {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Kleinbetrag {
-    kleinbetrag: bool,
+    /// Left out where only the gross total is the case (§ 33 UStDV does not apply, § 33 Satz 3 UStDV).
+    #[serde(default)]
+    kleinbetrag: Option<bool>,
     #[serde(default)]
     brutto: Option<Betrag>,
 }
@@ -127,12 +129,12 @@ fn kleinbetragsrechnung(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         _ => return Err("give brutto or felder".into()),
     };
     let ist = decuma_buchhaltung::rechnungspruefung::pruefen(&Default::default(), brutto, limit).kleinbetrag;
-    if ist == e.kleinbetrag && e.brutto.is_none_or(|b| b == brutto) {
+    if e.kleinbetrag.is_none_or(|k| k == ist) && e.brutto.is_none_or(|b| b == brutto) {
         Ok(Gedeckt::new())
     } else {
         Err(format!(
-            "kleinbetrag {ist} (gross {brutto}), expected {}",
-            e.kleinbetrag
+            "kleinbetrag {ist} (gross {brutto}), expected {:?} (gross {:?})",
+            e.kleinbetrag, e.brutto
         ))
     }
 }

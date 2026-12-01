@@ -885,7 +885,11 @@ async fn bewirtung_and_the_invoice_check() {
         let p = i
             .q(&t, &m, "invoice_check.get", json!({ "beleg_id": x["beleg_id"] }))
             .await;
-        assert_eq!(p["kleinbetrag"], nr == "ER-11", "{p}");
+        // § 33 UStDV does not apply where the recipient owes the tax (§ 33 Satz 3 UStDV): only the
+        // gross of ER-11 is checked here (the list below).
+        if nr == "ER-10" {
+            assert_eq!(p["kleinbetrag"], false, "{p}");
+        }
     }
     // The section Ausgaben lists both invoices with payment state and check.
     let l = i

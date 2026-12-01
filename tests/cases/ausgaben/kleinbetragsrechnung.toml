@@ -97,5 +97,4 @@ herleitung = "Die Rechnung weist keine deutsche Steuer aus; gezahlt werden 240.0
 [fall.gegeben]
 felder = { zeilen = [{ kategorie = "software_eu", netto = "240.00", steuersatz = "19" }] }
 [fall.erwartet]
-kleinbetrag = true
 brutto = "240.00"

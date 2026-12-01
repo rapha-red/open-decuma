@@ -1858,6 +1858,20 @@ async fn a_partial_correction_keeps_what_it_does_not_name() {
         (&json!("TK-3A"), &json!("Papier Muster KG"), &json!("238.00")),
         "{z}"
     );
+    // A total alone that the recorded lines do not make is refused: the Korrektur would book the
+    // lines, not the total. A total they make is a correction like any other.
+    let (s, r) = i
+        .cmd(&t, &m, "beleg_data.correct", partial(json!({ "brutto": "191.00" })))
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r["next_step"].as_str().unwrap().contains("Zeilen"), "{r}");
+    let r = i
+        .ok(&t, &m, "beleg_data.correct", partial(json!({ "brutto": "238.00" })))
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_eq!(bu["soll"], "238.00", "{bu}");
     i.ende().await;
 }
 
