@@ -5288,9 +5288,11 @@ async fn every_query_hides_payroll_without_the_right() {
     let (mut gezaehlt, mut aufrufe) = (0, 0);
     let registry = i.app.exec.registry.clone();
     for e in registry.iter() {
-        if e.kind != decuma_commands::Kind::Query || e.scope != decuma_commands::Scope::Mandant {
+        // Account queries too (the list of Mandanten); an installation's hold no Mandant.
+        if e.kind != decuma_commands::Kind::Query || e.scope == decuma_commands::Scope::Installation {
             continue;
         }
+        let auf = (e.scope == decuma_commands::Scope::Mandant).then_some(m.as_str());
         if decuma_mandant::richtlinie::ist_lohn(e.name) {
             continue; // the policy refuses these without the right (the crate's own test)
         }
@@ -5350,12 +5352,12 @@ async fn every_query_hides_payroll_without_the_right() {
         let path = format!("/v1/queries/{}", e.name);
         let mut erreicht = false;
         for p in &payloads {
-            let (si, vi) = i.post(&path, Some(&t), Some(&m), p.clone()).await;
+            let (si, vi) = i.post(&path, Some(&t), auf, p.clone()).await;
             erreicht |= si == 200;
             let _ = vi;
             for (wer, tk) in [("member", &ohne), ("key", &schluessel)] {
                 aufrufe += 1;
-                let (so, vo) = i.post(&path, Some(tk), Some(&m), p.clone()).await;
+                let (so, vo) = i.post(&path, Some(tk), auf, p.clone()).await;
                 let mut suche = vo.clone();
                 // The content of a file is searched as it is.
                 if let Some(c) = vo["content"].as_str()
@@ -5374,7 +5376,7 @@ async fn every_query_hides_payroll_without_the_right() {
         }
         if !erreicht && !NOT_REACHED.iter().any(|(n, _)| *n == e.name) {
             let (s, v) = match payloads.first() {
-                Some(p) => i.post(&path, Some(&t), Some(&m), p.clone()).await,
+                Some(p) => i.post(&path, Some(&t), auf, p.clone()).await,
                 None => (0, json!(pflicht)),
             };
             fehler.push(format!("{}: no payload answered with 200: {s} {v}", e.name));
