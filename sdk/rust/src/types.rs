@@ -3904,9 +3904,9 @@ pub struct ConfirmPaymentsPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub complete: Option<bool>,
     /// The first and the last day of the period (a Voranmeldungszeitraum or several).
-    pub from: chrono::NaiveDate,
+    pub first_day: chrono::NaiveDate,
+    pub last_day: chrono::NaiveDate,
     pub payment_provider_id: uuid::Uuid,
-    pub to: chrono::NaiveDate,
 }
 
 /// An answer about the contract.
@@ -11573,9 +11573,9 @@ pub struct PaymentProvider {
 pub struct PaymentsConfirmed {
     pub complete: bool,
     pub confirmed_at: chrono::DateTime<chrono::Utc>,
-    pub from: chrono::NaiveDate,
+    pub first_day: chrono::NaiveDate,
+    pub last_day: chrono::NaiveDate,
     pub payment_provider_id: uuid::Uuid,
-    pub to: chrono::NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -20135,7 +20135,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<JahrMeldungFreigegeben>, crate::Error> {
         self.command("opening_ebilanz.release", payload, opts).await
     }
-    /// Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand.
+    /// Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company.
     pub async fn organkreis_answer(
         &self,
         payload: &OrgankreisPayload,

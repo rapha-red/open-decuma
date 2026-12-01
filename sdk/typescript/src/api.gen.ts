@@ -4111,7 +4111,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. */
+        /** Answers the question "Gehört das Unternehmen zu einem Organkreis?" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company. */
         post: operations["organkreis.answer"];
         delete?: never;
         options?: never;
@@ -13098,11 +13098,11 @@ export interface components {
              * Format: date
              * @description The first and the last day of the period (a Voranmeldungszeitraum or several).
              */
-            from: string;
+            first_day: string;
+            /** Format: date */
+            last_day: string;
             /** Format: uuid */
             payment_provider_id: string;
-            /** Format: date */
-            to: string;
         };
         /** @description An answer about the contract. */
         ContractAnswer: {
@@ -20696,11 +20696,11 @@ export interface components {
             /** Format: date-time */
             confirmed_at: string;
             /** Format: date */
-            from: string;
+            first_day: string;
+            /** Format: date */
+            last_day: string;
             /** Format: uuid */
             payment_provider_id: string;
-            /** Format: date */
-            to: string;
         };
         PayoutMarked: {
             /** Format: uuid */

@@ -1702,8 +1702,8 @@ impl Command for UnmarkPayout {
 pub struct ConfirmPaymentsPayload {
     pub payment_provider_id: Uuid,
     /// The first and the last day of the period (a Voranmeldungszeitraum or several).
-    pub from: NaiveDate,
-    pub to: NaiveDate,
+    pub first_day: NaiveDate,
+    pub last_day: NaiveDate,
     /// false takes an earlier statement about these days back; default true.
     #[serde(default)]
     pub complete: Option<bool>,
@@ -1713,8 +1713,8 @@ pub struct ConfirmPaymentsPayload {
 pub struct PaymentsConfirmed {
     pub complete: bool,
     pub payment_provider_id: Uuid,
-    pub from: NaiveDate,
-    pub to: NaiveDate,
+    pub first_day: NaiveDate,
+    pub last_day: NaiveDate,
     pub confirmed_at: DateTime<Utc>,
 }
 
@@ -1748,7 +1748,7 @@ impl Command for ConfirmPayments {
     type Output = PaymentsConfirmed;
     async fn handle(p: ConfirmPaymentsPayload, ctx: &mut Ctx) -> Result<PaymentsConfirmed, Error> {
         lesen(ctx, p.payment_provider_id).await?;
-        if p.to < p.from || p.to >= ctx.heute() {
+        if p.last_day < p.first_day || p.last_day >= ctx.heute() {
             return Err(validation(
                 "the period must be over: give its first and last day, the last one before today",
                 "Der Zeitraum muss abgelaufen sein: Gib seinen ersten und letzten Tag an.",
@@ -1761,8 +1761,8 @@ impl Command for ConfirmPayments {
         .bind(ctx.target.id())
         .bind(Uuid::new_v4())
         .bind(p.payment_provider_id)
-        .bind(p.from)
-        .bind(p.to)
+        .bind(p.first_day)
+        .bind(p.last_day)
         .bind(ctx.now)
         .bind(crate::actor_json(ctx)?)
         .bind(p.complete.unwrap_or(true))
@@ -1771,8 +1771,8 @@ impl Command for ConfirmPayments {
         Ok(PaymentsConfirmed {
             complete: p.complete.unwrap_or(true),
             payment_provider_id: p.payment_provider_id,
-            from: p.from,
-            to: p.to,
+            first_day: p.first_day,
+            last_day: p.last_day,
             confirmed_at: ctx.now,
         })
     }

@@ -2181,9 +2181,9 @@ class CommandBasis(TypedDict):
 
 class ConfirmPaymentsPayload(TypedDict):
     complete: NotRequired[bool | None]
-    from: str
+    first_day: str
+    last_day: str
     payment_provider_id: str
-    to: str
 
 
 class ContractAnswer(TypedDict):
@@ -6656,9 +6656,9 @@ class PaymentProvider(TypedDict):
 class PaymentsConfirmed(TypedDict):
     complete: bool
     confirmed_at: str
-    from: str
+    first_day: str
+    last_day: str
     payment_provider_id: str
-    to: str
 
 
 class PayoutMarked(TypedDict):
@@ -12048,7 +12048,7 @@ class Methods:
         return self.command("opening_ebilanz.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def organkreis_answer(self, payload: OrgankreisPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> OrgankreisAntwort:
-        "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand."
+        "Answers the question \"Gehört das Unternehmen zu einem Organkreis?\" (ja with the day it belongs from, ab, and optionally the last day, bis; or nein). For the Voranmeldungszeiträume inside the Organkreis there is no Freigabe here: an Organgesellschaft files no Voranmeldung, the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG) outside this product; a period that straddles ab or bis is filed by hand. Run by a person only: it is a finding of fact and law about the whole company."
         return self.command("organkreis.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def ownership_transfer(self, payload: ZugriffId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Uebertragen:
