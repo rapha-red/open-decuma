@@ -6,6 +6,8 @@
 //! money and external communication; an API-Schlüssel never acts outside its Freigabeklassen,
 //! and one without any runs no Command (ADR 0047).
 
+use std::collections::BTreeSet;
+
 use decuma_commands::bedingung::{Bedingung, Feldtyp, Op};
 use decuma_commands::{
     Access, Actor, BoxFuture, Code, Command, Ctx, Decision, Entry, Error, Freigabeklasse, KONTO_MIT_SCHLUESSEL, Kind,
@@ -435,9 +437,11 @@ pub struct Lohnzeile {
 /// The payroll rows the Actor of the context may not read one by one (ADR 0040); empty with
 /// "Sieht Lohn". The one filter of every read and of every write by id of Buchungen, Belege and
 /// Bankumsätze: the Buchungen of a payroll run, the payroll payments, their Stornos and
-/// Korrekturen (transitively), the Eigenbelege of the runs, and the Bankumsätze linked to one of
-/// these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case. Aggregates
-/// (Salden, reports) count them all.
+/// Korrekturen (transitively), the Eigenbelege of the runs, the Belege that belong to payroll
+/// Buchungen only (no bank document), the cases that hold nothing else, and the Bankumsätze linked to
+/// one of these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case.
+/// Aggregates (Salden, reports) count them all. It hides, it never decides: what a Command stores is
+/// made from all rows, whoever runs it.
 pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     // Once per query (its transaction reads one state); a Command changes the books, so reads again.
     type Verborgen = std::collections::BTreeMap<Uuid, Lohnzeile>;
@@ -486,9 +490,27 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
              where upper(replace(b.iban, ' ', '')) in
                    (select upper(replace(k.iban, ' ', '')) from arbeitnehmer_bankverbindung k where k.iban is not null
                     except select upper(replace(k.iban, ' ', '')) from bankkonto k where k.iban is not null)
+         ), e(id, monat, art) as (
+           select id, min(monat), min(art) from h group by id
+         ), nur(id, monat, art) as (
+           select bb.beleg_id, min(e.monat), min(e.art) from buchung_beleg bb left join e on e.id = bb.buchung_id
+             where not exists (select 1 from bankumsatz v where v.beleg_id = bb.beleg_id)
+             group by bb.beleg_id having bool_and(e.id is not null)
+         ), teil(fall, lohn, monat, art) as (
+           select b.vorgang_id, e.id is not null, e.monat, e.art from buchung b left join e on e.id = b.id
+             where b.vorgang_id is not null
+           union all
+           select y.vorgang_id, n.id is not null, n.monat, n.art from beleg y
+             left join (select id, monat, art from nur union select beleg_id, monat, 'lauf' from lohnlauf) n on n.id = y.id
+             where y.vorgang_id is not null and not exists (select 1 from bankumsatz v where v.beleg_id = y.id)
+         ), fall(id, monat, art) as (
+           -- A case is payroll when everything in it is: its Buchungen and the Belege delivered to it.
+           select fall, min(monat), min(art) from teil group by fall having bool_and(lohn)
          ), alle(id, monat, art) as (
            select id, monat, art from h
            union all select beleg_id, monat, 'lauf' from lohnlauf
+           union all select id, monat, art from nur
+           union all select id, monat, art from fall
            union all select id, monat, 'bank' from u
            union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
            union all select r.id, u.monat, 'bank' from rueckfrage r
@@ -504,6 +526,153 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
         .into_iter()
         .map(|(id, monat, art, tag)| (id, Lohnzeile { monat, art, tag }))
         .collect())
+}
+
+/// The files that hold payroll: of payroll documents and of Belege of payroll (`ids`, the rows of
+/// [`lohn_zeilen`]), once the Mandant has payroll (`hat_lohn`) every bank delivery and statement (it
+/// also holds lines that became no Bankumsatz), the e-mails that brought one of these, and their
+/// prepared copies. Not given out, nor exported, without "Sieht Lohn".
+pub async fn lohn_dateien(
+    db: &mut PgConnection,
+    ids: &[Uuid],
+    hat_lohn: bool,
+) -> Result<std::collections::BTreeSet<Vec<u8>>, Error> {
+    Ok(sqlx::query_scalar::<_, Vec<u8>>(
+        "with b(id) as (
+           select beleg_id from buchung_beleg where buchung_id = any($1)
+           union select id from beleg where id = any($1)
+           union select beleg_id from bankumsatz where $2
+           union select beleg_id from belegdaten where $2 and felder->'belegart'->>'wert' = 'kontoauszug'
+         ), nie(hash) as (
+           select hash from lohn_dokument
+           union select unnest(y.seiten) from beleg y join b on b.id = y.id
+           union select unnest(e.seiten) from einlieferung e where $2 and (e.kanal = 'datei_import'
+             or exists (select 1 from rueckfrage r where r.bezug->>'einlieferung_id' = e.id::text and r.bezug ? 'bankkonto_id'))
+           union select unnest(e.seiten) from einlieferung e join beleg y on y.einlieferung_id = e.id
+             join b on b.id = y.id where not exists (select 1 from beleg z where z.einlieferung_id = e.id and z.id not in (select id from b))
+           union select m.datei from email_nachricht m where m.datei is not null
+             and (m.beleg_ids && array(select id from b)
+               or m.einlieferung_id in (select y.einlieferung_id from beleg y join b on b.id = y.id))
+         )
+         select hash from nie union select d.prepared_hash from datei d join nie on nie.hash = d.hash where d.prepared_hash is not null",
+    )
+    .bind(ids)
+    .bind(hat_lohn)
+    .fetch_all(&mut *db)
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/// Refuses a file that holds payroll ([`lohn_dateien`]) to an Actor without "Sieht Lohn": one of
+/// payroll itself does not exist, a bank statement, whose Beleg they see, says whom to ask.
+pub async fn datei_pruefen(ctx: &mut Ctx, hash: &[u8]) -> Result<(), Error> {
+    if sieht_lohn(ctx).await? {
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = lohn_verborgen(ctx).await?.into_keys().collect();
+    dateien_pruefen(ctx.db(), &ids, &[hash.to_vec()]).await
+}
+
+/// The refusal of [`datei_pruefen`] for any of these files; `ids`: the hidden rows.
+async fn dateien_pruefen(db: &mut PgConnection, ids: &[Uuid], hashes: &[Vec<u8>]) -> Result<(), Error> {
+    let hat = hat_lohn(db).await?;
+    let lohn = lohn_dateien(db, ids, hat).await?;
+    let Some(hash) = hashes.iter().find(|h| lohn.contains(*h)) else {
+        return Ok(());
+    };
+    let sichtbar: bool =
+        sqlx::query_scalar("select exists(select 1 from beleg where $1 = any(seiten) and not id = any($2))")
+            .bind(hash)
+            .bind(ids)
+            .fetch_one(&mut *db)
+            .await?;
+    if !sichtbar {
+        return Err(Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."));
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        "this document may hold payroll, which your Zugriff does not include (the right \"Sees payroll\")",
+    )
+    .de("Dieses Dokument kann Lohn enthalten; dein Zugriff enthält das Recht „Sieht Lohn“ nicht.")
+    .next("Ask the Inhaber for the document or for the right; the lines of a bank statement are in bank_transaction.list.")
+    .next_de("Bitte den Inhaber um das Dokument oder um das Recht; die Zeilen eines Kontoauszugs stehen bei den Bankumsätzen."))
+}
+
+/// The Belege ever read as a bank statement (also when a person changed the kind later), once the
+/// Mandant has employees, and the questions their reading asked: what was read from one may hold
+/// payroll lines, as its file does ([`lohn_dateien`]).
+pub async fn auszuege(db: &mut PgConnection) -> Result<BTreeSet<Uuid>, Error> {
+    Ok(sqlx::query_scalar(
+        "with a(id) as (select beleg_id from belegdaten where felder->'belegart'->>'wert' = 'kontoauszug'
+           and exists (select 1 from arbeitnehmer))
+         select id from a
+         union select r.id from a join beleg y on y.id = a.id join rueckfrage r on r.vorgang_id = y.vorgang_id and r.art = 'reading_question'",
+    )
+    .fetch_all(&mut *db)
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/// [`auszuege`] kept from the Actor of the context; empty with "Sieht Lohn". Once per query.
+pub async fn auszuege_verborgen(ctx: &mut Ctx) -> Result<BTreeSet<Uuid>, Error> {
+    if let Some(v) = ctx.memo::<BTreeSet<Uuid>>("auszuege_verborgen") {
+        return Ok((*v).clone());
+    }
+    let v = if sieht_lohn(ctx).await? {
+        BTreeSet::new()
+    } else {
+        auszuege(ctx.db()).await?
+    };
+    ctx.memo_put("auszuege_verborgen".into(), v.clone());
+    Ok(v)
+}
+
+/// Whether a payload or result names one of [`auszuege`] as its Beleg or its question, anywhere in it.
+pub fn nennt_auszug(v: &serde_json::Value, auszuege: &BTreeSet<Uuid>) -> bool {
+    match v {
+        _ if auszuege.is_empty() => false,
+        serde_json::Value::Object(o) => {
+            ["beleg_id", "question_id", "rueckfrage_id"].iter().any(|k| {
+                o.get(*k)
+                    .and_then(|x| x.as_str()?.parse().ok())
+                    .is_some_and(|id: Uuid| auszuege.contains(&id))
+            }) || o.values().any(|x| nennt_auszug(x, auszuege))
+        }
+        serde_json::Value::Array(a) => a.iter().any(|x| nennt_auszug(x, auszuege)),
+        _ => false,
+    }
+}
+
+/// Whether an Event is kept from a recipient without "Sieht Lohn": it names a payroll row, or tells
+/// what the reading of a bank statement reported. One that holds the ids of a statement only stays.
+pub fn ereignis_verborgen(
+    payload: &serde_json::Value,
+    verborgen: &std::collections::BTreeMap<Uuid, Lohnzeile>,
+    auszuege: &BTreeSet<Uuid>,
+) -> bool {
+    nennt(payload, verborgen) || (payload.get("outcome").is_some() && nennt_auszug(payload, auszuege))
+}
+
+/// Whether a stored payload or result holds, anywhere, the Belegdaten of a bank statement.
+pub fn kontoauszug_darin(v: &serde_json::Value) -> bool {
+    match v {
+        serde_json::Value::Object(o) => {
+            o.get("belegart")
+                .is_some_and(|b| b == "kontoauszug" || b["wert"] == "kontoauszug")
+                || o.values().any(kontoauszug_darin)
+        }
+        serde_json::Value::Array(a) => a.iter().any(kontoauszug_darin),
+        _ => false,
+    }
+}
+
+/// Whether the Mandant has (or had) employees.
+async fn hat_lohn(db: &mut PgConnection) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar("select exists(select 1 from arbeitnehmer)")
+        .fetch_one(&mut *db)
+        .await?)
 }
 
 /// The accounts stored for employees, now or earlier (without spaces, upper case), any movement of
@@ -630,23 +799,40 @@ pub async fn ohne_lohnzeilen(ctx: &mut Ctx, mut v: serde_json::Value) -> Result<
     Ok(v)
 }
 
+/// The file hashes (SHA-256, hex) in a payload.
+fn hashes(v: &serde_json::Value, out: &mut Vec<Vec<u8>>) {
+    match v {
+        serde_json::Value::String(s) if s.len() == 64 => out.extend(hex::decode(s).ok()),
+        serde_json::Value::Array(a) => a.iter().for_each(|x| hashes(x, out)),
+        serde_json::Value::Object(o) => o.values().for_each(|x| hashes(x, out)),
+        _ => {}
+    }
+}
+
 /// For a team member without "Sieht Lohn": a payload naming a hidden payroll row (any id in it)
-/// is refused as `not_found`, as its read is; every Command taking a Buchung, Beleg or
-/// Bankumsatz by id passes here (step 4 of the executor).
+/// is refused as `not_found`, as its read is, and one naming a file kept from them (any hash in it)
+/// as `file.get` refuses it; every Command taking a Buchung, Beleg or Bankumsatz by id, or a stored
+/// file, passes here (step 4 of the executor).
 async fn lohn_ids_pruefen(
     db: &mut PgConnection,
     actor: &Actor,
     target: Target,
     payload: &serde_json::Value,
 ) -> Result<(), Error> {
-    if !nennt_ids(payload) {
+    let mut dateien = vec![];
+    hashes(payload, &mut dateien);
+    if dateien.is_empty() && !nennt_ids(payload) {
         return Ok(());
     }
     let v = lohn_verborgen_fuer(db, actor, target).await?;
     if nennt(payload, &v) {
         return Err(Error::new(Code::NotFound, "no such object").de("Das gibt es nicht."));
     }
-    Ok(())
+    if dateien.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = v.into_keys().collect();
+    dateien_pruefen(db, &ids, &dateien).await
 }
 
 /// Whether the Actor of the context may give a Freigabe: a human of the Mandant who is the

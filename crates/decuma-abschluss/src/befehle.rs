@@ -434,7 +434,10 @@ impl Command for AnlageListe {
     type Output = Verzeichnis;
     async fn handle(p: JahrPayload, ctx: &mut Ctx) -> Result<Verzeichnis, Error> {
         let j = jahr_laden(ctx, p.jahr, false).await?;
-        verzeichnis_lesen(ctx, &j).await
+        let mut v = verzeichnis_lesen(ctx, &j).await?;
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        v.offene_kaeufe.retain(|k| !verborgen.contains_key(&k.buchung_id));
+        Ok(v)
     }
 }
 
@@ -2417,6 +2420,7 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
             eintraege.push(e);
         }
         let v = verzeichnis_lesen(ctx, j).await?;
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         for k in &v.offene_kaeufe {
             eintraege.push(pruefen::Eintrag {
                 konto: k.konto.clone(),
@@ -2464,7 +2468,12 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
                     euro(x.differenz)
                 ),
             ));
-            for k in v.offene_kaeufe.iter().filter(|k| k.konto == x.konto) {
+            // The check counts every purchase; a payroll Buchung is named only with "Sieht Lohn".
+            for k in v
+                .offene_kaeufe
+                .iter()
+                .filter(|k| k.konto == x.konto && !verborgen.contains_key(&k.buchung_id))
+            {
                 p.posten.push(tx(
                     ctx,
                     format!("Buchung {} of {} ({}), {}, has no entry in the Anlagenverzeichnis: create the Anlage from it, or rebook it if it is no Anlage.", k.nummer, k.datum, k.text, eur_en(k.betrag)),

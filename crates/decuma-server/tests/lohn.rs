@@ -3403,7 +3403,8 @@ async fn payroll_rows_only_with_sieht_lohn() {
         let (_, r) = i.q(wer, &m, "search", p).await;
         assert_eq!(r["groups"][0]["hits"][0]["amount"].is_string(), sieht, "{r}");
     }
-    // A Beleg filed with a payroll Buchung carries no booked amount of it in the list.
+    // A Beleg filed with a payroll Buchung only is payroll; filed with another one too it stays in the
+    // list with the amount of that one.
     let zettel: String = sqlx::query_scalar(
         "with b as (
            insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am)
@@ -3416,15 +3417,26 @@ async fn payroll_rows_only_with_sieht_lohn() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    for (wer, sieht) in [(&t, true), (&ohne, false)] {
-        let (_, v) = i.q(wer, &m, "beleg.list", liste.clone()).await;
-        let z = v["rows"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|z| z["beleg_id"] == zettel.as_str())
+    for mit_anderer in [false, true] {
+        if mit_anderer {
+            sqlx::query(
+                "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+                 select mandant_id, id, $1::uuid, now() from buchung where text = 'Einzahlung Stammkapital'",
+            )
+            .bind(&zettel)
+            .execute(&pool)
+            .await
             .unwrap();
-        assert_eq!(z["amount_posted"].is_string(), sieht, "{z}");
+        }
+        for (wer, sieht) in [(&t, true), (&ohne, false)] {
+            let (_, v) = i.q(wer, &m, "beleg.list", liste.clone()).await;
+            let rows = v["rows"].as_array().unwrap();
+            let z = rows.iter().find(|z| z["beleg_id"] == zettel.as_str());
+            assert_eq!(z.is_some(), sieht || mit_anderer, "{z:?}");
+            if let Some(z) = z.filter(|_| !sieht) {
+                assert_eq!(z["amount_posted"], "25000.00", "{z}");
+            }
+        }
     }
     // The account sheet keeps the balance of the books: payroll as neutral lines.
     let blatt = |tk: String| {
@@ -3519,7 +3531,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .execute(als(
             mitglied,
             "webhook.update",
-            json!({ "webhook_id": geteilt["webhook_id"], "events": ["buchung.posted", "case.ready"] }),
+            json!({ "webhook_id": geteilt["webhook_id"], "events": ["buchung.posted", "beleg.reading_outcome"] }),
         ))
         .await
         .unwrap();
@@ -3529,7 +3541,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
         .execute(als(
             inhaberin,
             "webhook.create",
-            json!({ "url": url, "events": ["buchung.posted"] }),
+            json!({ "url": url, "events": ["buchung.posted", "beleg.reading_outcome"] }),
         ))
         .await
         .unwrap();
@@ -3551,6 +3563,23 @@ async fn payroll_rows_only_with_sieht_lohn() {
     .bind(&m)
     .bind(ohne_log)
     .bind(format!("http://hook.test:{port}/h"))
+    .execute(&pool)
+    .await
+    .unwrap();
+    // What the reading of a bank statement reported is payroll too.
+    sqlx::query(
+        "with b as (
+           insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am)
+           select $1::uuid, gen_random_uuid(), 900, sha256('auszug'), '{}', '{}', now() returning mandant_id, id),
+         d as (
+           insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+           select mandant_id, gen_random_uuid(), id, 'port', '{}', now(), '{\"belegart\": {\"wert\": \"kontoauszug\", \"zustand\": \"gelesen\"}}' from b)
+         insert into event (mandant_id, seq, id, type, payload, at, log_seq)
+         select b.mandant_id, (select max(seq) + 1 from event where mandant_id = $1::uuid), gen_random_uuid(), 'beleg.reading_outcome',
+           jsonb_build_object('beleg_id', b.id, 'outcome', jsonb_build_object('outcome', 'not_a_beleg', 'reason', 'KANARIE')), now(),
+           (select max(log_seq) from event where mandant_id = $1::uuid) from b",
+    )
+    .bind(&m)
     .execute(&pool)
     .await
     .unwrap();
@@ -3596,6 +3625,16 @@ async fn payroll_rows_only_with_sieht_lohn() {
             !zugestellt.iter().any(|b| geheim.contains(b)),
             "{webhook}: {zugestellt:?}"
         );
+    }
+    for (webhook, n) in [(&geteilt, 0), (&nur_text, 1)] {
+        let da: i64 = sqlx::query_scalar(
+            "select count(*) from webhook_zustellung where webhook_id = $1::uuid and ereignis_typ = 'beleg.reading_outcome'",
+        )
+        .bind(webhook["webhook_id"].as_str().unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(da, n, "the reading of a bank statement at a webhook");
     }
     let inhaber_zustellung: Vec<Option<String>> = sqlx::query_scalar(
         "select e.payload->>'buchung_id' from webhook_zustellung z join event e on e.id = z.event_id
@@ -3695,6 +3734,7 @@ async fn payroll_rows_only_with_sieht_lohn() {
 #[tokio::test]
 #[ignore]
 async fn payroll_filter_cost() {
+    let log = common::server_log();
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -3719,7 +3759,17 @@ async fn payroll_filter_cost() {
         "insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, korrektur_von, erstellt_am, actor)
          select x.mandant_id, gen_random_uuid(), x.betrieb_id, n.m + row_number() over (), x.datum, 'Korrektur', x.id, now(), x.actor
          from (select * from buchung where text like 'Last %' order by nummer limit 2000) x, (select max(nummer) m from buchung) n",
+        // Each with a Beleg of its own.
+        "with b as (
+           insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am)
+           select x.mandant_id, gen_random_uuid(), 100000 + row_number() over (order by x.nummer), sha256(x.id::text::bytea), '{}', '{}', now()
+           from buchung x where x.text like 'Last %' returning mandant_id, id, nummer)
+         insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+         select b.mandant_id, x.id, b.id, now() from b join
+           (select id, 100000 + row_number() over (order by nummer) as n from buchung where text like 'Last %') x on x.n = b.nummer",
         // As autovacuum would after such an insert: statistics for the planner.
+        "analyze beleg",
+        "analyze buchung_beleg",
         "analyze buchung",
         "analyze lohn_zahlung",
     ] {
@@ -3764,6 +3814,31 @@ async fn payroll_filter_cost() {
         schreiben.push(t0.elapsed().as_micros());
         status.push(s);
     }
+    let mut journal = vec![];
+    for _ in 0..21 {
+        let t0 = std::time::Instant::now();
+        let (s, _) = i.q(&ohne, &m, "journal.list", json!({ "per_page": 50 })).await;
+        assert_eq!(s, 200);
+        journal.push(t0.elapsed().as_micros());
+    }
+    // One page of the list, by the number of its statements (as the server log names them).
+    let anzahl = |name: &'static str, p: Value| {
+        let (i, m, ohne, log) = (&i, &m, &ohne, log.clone());
+        async move {
+            log.lock().unwrap().clear();
+            assert_eq!(i.q(ohne, m, name, p).await.0, 200);
+            let l = String::from_utf8_lossy(&log.lock().unwrap()).to_string();
+            l.matches("sqlx::query").count()
+        }
+    };
+    println!(
+        "COST journal.list median {} us; statements: journal.list 50 rows {}, 500 rows {}, beleg.list {}, open_item.list {}",
+        median(journal),
+        anzahl("journal.list", json!({ "per_page": 50 })).await,
+        anzahl("journal.list", json!({ "per_page": 500 })).await,
+        anzahl("beleg.list", json!({ "per_page": 50 })).await,
+        anzahl("open_item.list", json!({ "per_page": 50 })).await,
+    );
     println!(
         "COST hidden rows {versteckt}; lohn_verborgen median {} us; member write median {} us (status {:?})",
         median(lesen),
@@ -5001,5 +5076,1301 @@ async fn export_without_payroll_holds_no_payroll() {
             assert!(!String::from_utf8_lossy(b).contains(&lohn_buchung), "{t}.{ext}");
         }
     }
+    i.ende().await;
+}
+
+/// Queries whose figures are totals of the books or of the bank, payroll included (ADR 0040: the
+/// aggregates stay complete), with the reason: an amount of a payroll Buchung may equal one of them.
+/// Never an id, a name, an account or a text.
+const AGGREGATES: &[(&str, &str)] = &[
+    ("attention.list", "bank lines: the amount is the bank's"),
+    ("bank_transaction.get", "bank lines: the amount is the bank's"),
+    ("bank_transaction.list", "bank lines: the amount is the bank's"),
+    (
+        "cash_book.get",
+        "cash lines: the amount is the box's (the id of the Buchung reads not_found)",
+    ),
+    ("cash_box.list", "the balance of the box"),
+    ("chart_of_accounts.get", "balances"),
+    (
+        "closing.proposals",
+        "balances of Konten (the Anlagenverzeichnis against the Journal)",
+    ),
+    ("closing.workbook", "balances"),
+    ("distribution.available", "balances"),
+    ("jahresabschluss.get", "balances"),
+    (
+        "konto.ledger_sheet",
+        "one neutral line per payroll month and kind, balances",
+    ),
+    ("report.balance_sheet", "balances"),
+    ("report.bwa", "sums of Konten"),
+    ("report.cost_centers", "sums of Konten"),
+    ("report.liquidity", "one neutral line per payroll month and kind"),
+    ("report.overview", "sums of Konten"),
+    ("report.profit_and_loss", "sums of Konten"),
+    ("report.trial_balance", "sums of Konten"),
+    ("year.balance_carryforward", "balances"),
+];
+
+/// Queries no payload of this test answers with 200 even for the Inhaber, with the reason why they
+/// hold no payroll row.
+const NOT_REACHED: &[(&str, &str)] = &[
+    ("filing.file", "a form: figures by its Kennzahlen, totals of Konten"),
+    (
+        "filing.input_sheet",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    ("ebilanz.file", "a form: figures by its Kennzahlen, totals of Konten"),
+    ("euer.get", "a form: figures by its Kennzahlen, totals of Konten"),
+    (
+        "feststellungserklaerung.get",
+        "a Personengesellschaft, the seed is a GmbH; its payment list reads 'Lohn' for the text of a payroll Buchung",
+    ),
+    (
+        "kapitalertragsteuer_anmeldung.get",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "dauerfristverlaengerung.get",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "zusammenfassende_meldung.file",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "zusammenfassende_meldung.get",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "zusammenfassende_meldung.input_sheet",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "opening_balance_sheet.export_ebilanz",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "opening_balance_sheet.get",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "disclosure.proposal",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "closing.feststellungsbeschluss",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "formation.fragebogen_file",
+        "a form: figures by its Kennzahlen, totals of Konten",
+    ),
+    (
+        "invoice.files",
+        "invoices and offers the Mandant wrote, and their series",
+    ),
+    ("invoice.get", "invoices and offers the Mandant wrote, and their series"),
+    (
+        "invoice.preview",
+        "invoices and offers the Mandant wrote, and their series",
+    ),
+    (
+        "invoice.xml_copy",
+        "invoices and offers the Mandant wrote, and their series",
+    ),
+    ("quote.get", "invoices and offers the Mandant wrote, and their series"),
+    (
+        "recurring_invoice.get",
+        "invoices and offers the Mandant wrote, and their series",
+    ),
+    (
+        "dunning_case.get",
+        "invoices and offers the Mandant wrote, and their series",
+    ),
+    ("recurring_expense.get", "a recurring expense with its own Buchungen"),
+    (
+        "bescheid.comparison",
+        "a Bescheid, a resolution or a submission as recorded",
+    ),
+    ("bescheid.get", "a Bescheid, a resolution or a submission as recorded"),
+    (
+        "distribution.certificate_data",
+        "a Bescheid, a resolution or a submission as recorded",
+    ),
+    (
+        "distribution.certificates",
+        "a Bescheid, a resolution or a submission as recorded",
+    ),
+    (
+        "distribution.get_resolution",
+        "a Bescheid, a resolution or a submission as recorded",
+    ),
+    ("submission.get", "a Bescheid, a resolution or a submission as recorded"),
+    (
+        "est.bescheid_comparison",
+        "the household of a natural person, no Betrieb with payroll",
+    ),
+    (
+        "est.get_filing",
+        "the household of a natural person, no Betrieb with payroll",
+    ),
+    (
+        "est.input_sheet",
+        "the household of a natural person, no Betrieb with payroll",
+    ),
+    (
+        "tax_return.effect",
+        "the household of a natural person, no Betrieb with payroll",
+    ),
+    (
+        "tax_return.get",
+        "the household of a natural person, no Betrieb with payroll",
+    ),
+    (
+        "home_office.get_days",
+        "the household of a natural person, no Betrieb with payroll",
+    ),
+    ("bank_connection.accounts", "the accounts of the bank port, no lines"),
+    (
+        "migration.analysis",
+        "the books of the earlier program, before payroll here",
+    ),
+    ("notification.fristen_due", "run by the installation only"),
+    ("oauth.request", "a sign-in flow, no rows of the books"),
+    ("invitation.get", "a sign-in flow, no rows of the books"),
+];
+
+/// Optional fields of queries that change no row and no field of the answer, with the reason.
+const OPTIONAL_PLAIN: &[(&str, &str)] = &[
+    ("sorting", "the order of the rows"),
+    ("filter", "fewer of the rows"),
+    ("page", "the rows of per_page 500 in parts"),
+    ("idempotency_key", "a check is not stored"),
+    ("origin", "who asks for it"),
+    ("rationale", "why it is asked"),
+    ("betrieb_id", "fewer of the rows"),
+    ("cost_center_id", "fewer of the rows"),
+    ("selection", "fewer of the Buchungen"),
+    ("home_tax_office", "a name typed into a guide"),
+    ("management_tax_office", "a name typed into a guide"),
+];
+
+/// Values for an optional field of a query: those its schema names (an enum, yes and no), a day, a
+/// number, an amount, or those known by its name. None: a text nobody can make values for.
+fn optionale(name: &str, feld: &Value) -> Vec<Value> {
+    match name {
+        "per_page" | "count" | "je_art" | "horizon_days" => {
+            return vec![json!(if name == "je_art" { 100 } else { 500 })];
+        }
+        "von" | "since" => return vec![json!("2026-01-01")],
+        "nach" => return vec![json!(0)],
+        "kind" => {
+            return [
+                "page",
+                "beleg",
+                "invoice",
+                "contact",
+                "buchung",
+                "bank_transaction",
+                "kb",
+            ]
+            .map(|x| json!(x))
+            .to_vec();
+        }
+        "query" | "reason" => return vec![json!("a")],
+        "role" => return vec![json!("bank"), json!("kreditor")],
+        "direction" => return vec![json!("ausgabe"), json!("einnahme")],
+        "types" => return vec![json!(["beleg.reading_outcome", "case.ready"])],
+        "areas" => return vec![json!([])],
+        "seite" => return vec![json!(1)],
+        _ => {}
+    }
+    let mut out = vec![];
+    for teil in ["anyOf", "oneOf"] {
+        for s in feld[teil].as_array().into_iter().flatten() {
+            out.extend(optionale(name, s));
+        }
+    }
+    out.extend(
+        feld["enum"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|x| !x.is_null())
+            .cloned(),
+    );
+    out.extend(feld.get("const").cloned());
+    let typ = |t: &str| feld["type"] == t || feld["type"].as_array().is_some_and(|l| l.iter().any(|x| x == t));
+    if typ("boolean") {
+        out.extend([json!(true), json!(false)]);
+    } else if feld["format"] == "date" {
+        out.push(json!(if name.ends_with("von") {
+            "2026-01-01"
+        } else {
+            "2026-12-31"
+        }));
+    } else if typ("integer") && name != "year" {
+        out.push(json!(1));
+    } else if typ("number") {
+        out.push(json!("1.00"));
+    }
+    out
+}
+
+/// The registry guard of "Sieht Lohn" (ADR 0040): EVERY query of a Mandant, with payloads made from
+/// its schema, for a member without the right and a key of theirs: no payroll id, name, account,
+/// text or amount. A new query is called by itself; one whose payload cannot be made fails here
+/// until `werte` or `NOT_REACHED` names it.
+#[tokio::test]
+async fn every_query_hides_payroll_without_the_right() {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let m = vars["mandant"].clone();
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let t = r["token"].as_str().unwrap().to_string();
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    let eins = |sql: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(sql)
+                .fetch_one(&pool)
+                .await
+                .unwrap_or_else(|e| panic!("{sql}: {e}"))
+        }
+    };
+    let tun = |sql: &'static str, p: Vec<String>| {
+        let pool = pool.clone();
+        async move {
+            let mut q = sqlx::query(sql);
+            for x in p {
+                q = q.bind(x);
+            }
+            let n = q
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|e| panic!("{sql}: {e}"))
+                .rows_affected();
+            assert!(n > 0, "{sql}");
+        }
+    };
+    // Where payroll stands beyond its own tables. Corrections of two payments by hand, each with an
+    // Eigenbeleg of its own: one leaves an open item of a partner, one lies on an asset Konto.
+    let mut korrekturen = vec![];
+    for (monat, konto, betrag) in [("2026-11-01", "3300", "4711.22"), ("2026-10-01", "0135", "4712.33")] {
+        let b: String = sqlx::query_scalar(
+            "select buchung_id::text from lohn_zahlung where monat = $1::date and schluessel like 'nettolohn-%'
+             order by schluessel limit 1",
+        )
+        .bind(monat)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let zeilen = if konto == "3300" {
+            json!([{ "konto": "3720", "side": "debit", "amount": betrag }, { "konto": konto, "side": "credit", "amount": betrag }])
+        } else {
+            json!([{ "konto": konto, "side": "debit", "amount": betrag }, { "konto": "1800", "side": "credit", "amount": betrag }])
+        };
+        let eigen =
+            json!({ "rationale": "KANARIE Grund", "empfaenger": "KANARIE Empfaenger", "zweck": "KANARIE Zweck" });
+        let neu = json!({ "buchung": { "date": "2026-11-30", "text": format!("KANARIE {konto}"), "rows": zeilen, "eigenbeleg": eigen } });
+        let r = i
+            .ok(&t, &m, "buchung.correct", json!({ "buchung_id": b, "neu": neu }))
+            .await;
+        korrekturen.push(r["buchung_id"].as_str().unwrap().to_string());
+    }
+    let partner = i
+        .ok(
+            &t,
+            &m,
+            "business_partner.create",
+            json!({ "name": "Papier Muster KG", "roles": ["lieferant"] }),
+        )
+        .await["business_partner_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    tun(
+        "insert into buchung_partner (mandant_id, buchung_id, geschaeftspartner_id)
+         select mandant_id, id, $2::uuid from buchung where id = $1::uuid",
+        vec![korrekturen[0].clone(), partner.clone()],
+    )
+    .await;
+    let kasse = i
+        .ok(
+            &t,
+            &m,
+            "cash_box.create",
+            json!({ "name": "Kasse", "anfangsbestand": "0.00", "opened_on": "2026-01-01" }),
+        )
+        .await["kasse_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    tun(
+        "insert into kassenbuch_eintrag (mandant_id, id, kasse_id, nummer, datum, erfasst_am, art, betrag, text, buchung_id, actor)
+         select mandant_id, gen_random_uuid(), $2::uuid, 1, '2026-11-30', now(), 'betriebsausgabe', -4713.44, 'KANARIE Kasse', id, '{}'
+         from buchung where id = $1::uuid",
+        vec![korrekturen[1].clone(), kasse.clone()],
+    )
+    .await;
+    // A correction captured from a case.
+    tun(
+        "with v as (
+           insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+           select mandant_id, gen_random_uuid(), betrieb_id, 'gebucht', now(), '{}', now() from buchung where id = $1::uuid
+           returning id)
+         insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, korrektur_von, vorgang_id, erfassung, erstellt_am, actor)
+         select b.mandant_id, gen_random_uuid(), b.betrieb_id, (select max(nummer) + 1 from buchung), b.datum, 'KANARIE Fall', b.id, v.id,
+           '{\"belegdaten\": {\"issuer\": \"KANARIE Aussteller\", \"brutto\": \"4715.66\",
+              \"rows\": [{\"category\": \"bankgebuehren\", \"brutto\": \"4715.66\"}]}}', now(), b.actor
+         from buchung b, v where b.id = $1::uuid",
+        vec![korrekturen[0].clone()],
+    )
+    .await;
+    // Files: a payslip filed with a payroll payment, an ordinary receipt, a bank statement.
+    let mut hashes = vec![];
+    let mut belege = vec![];
+    for (text, art) in [
+        ("KANARIE Zettel", "sonstiges"),
+        ("Quittung", "rechnung"),
+        ("KANARIE Auszug", "kontoauszug"),
+    ] {
+        let r = i
+            .http
+            .post(format!("{}/v1/files", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("content-type", "application/pdf")
+            .body(format!("%PDF-1.4\n% {text}\n%%EOF\n"))
+            .send()
+            .await
+            .unwrap();
+        let hash = r.json::<Value>().await.unwrap()["hash"].as_str().unwrap().to_string();
+        let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [hash] })).await["beleg_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let betrag = if text == "KANARIE Zettel" { "4714.55" } else { "11.00" };
+        tun(
+            "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+             select mandant_id, gen_random_uuid(), id, 'port', '{}', now(), jsonb_build_object(
+               'belegart', jsonb_build_object('wert', $2::text, 'zustand', 'gelesen'),
+               case when $2 = 'kontoauszug' then 'leistung' else 'aussteller' end, jsonb_build_object('wert', $3::text, 'zustand', 'gelesen'),
+               'belegdatum', jsonb_build_object('wert', '2026-11-30', 'zustand', 'gelesen'),
+               'brutto', jsonb_build_object('wert', $4::text, 'zustand', 'gelesen'))
+             from beleg where id = $1::uuid",
+            vec![b.clone(), art.into(), text.into(), betrag.into()],
+        )
+        .await;
+        hashes.push(hash);
+        belege.push(b);
+    }
+    tun(
+        "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+         select mandant_id, (select buchung_id from lohn_zahlung limit 1), id, now() from beleg where id = $1::uuid",
+        vec![belege[0].clone()],
+    )
+    .await;
+    // Cases that hold payroll beside something else: the receipt with a payslip of the same mail, an
+    // ordinary Buchung with a payroll correction.
+    tun(
+        "with v as (select vorgang_id, mandant_id from beleg where id = $1::uuid),
+         y as (insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am, vorgang_id)
+           select mandant_id, gen_random_uuid(), (select max(nummer) + 1 from beleg), sha256('gemischt'), '{}', '{}', now(), vorgang_id from v returning mandant_id, id),
+         d as (insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+           select mandant_id, gen_random_uuid(), id, 'port', '{}', clock_timestamp(), jsonb_build_object(
+             'aussteller', jsonb_build_object('wert', 'KANARIE gemischt', 'zustand', 'gelesen'),
+             'brutto', jsonb_build_object('wert', '4714.55', 'zustand', 'gelesen')) from y)
+         insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+         select mandant_id, (select buchung_id from lohn_zahlung limit 1), id, now() from y",
+        vec![belege[1].clone()],
+    )
+    .await;
+    tun(
+        "with v as (
+           insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+           select mandant_id, gen_random_uuid(), betrieb_id, 'gebucht', now(), '{}', now() from buchung where id = $1::uuid returning id)
+         insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, korrektur_von, vorgang_id, erstellt_am, actor)
+         select b.mandant_id, gen_random_uuid(), b.betrieb_id, (select max(nummer) from buchung) + n.n, b.datum,
+           case n.n when 1 then 'KANARIE Fall 2' else 'Büromaterial' end, case n.n when 1 then b.id end, v.id, now(), b.actor
+         from buchung b, v, (values (1), (2)) n(n) where b.id = $1::uuid",
+        vec![korrekturen[0].clone()],
+    )
+    .await;
+    // What the reading of the statement asked and reported.
+    tun(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select mandant_id, gen_random_uuid(), vorgang_id, 'reading_question', '[]', 'offen', now(), '{\"frage_de\": \"KANARIE Frage\", \"zeile\": \"KANARIE\"}'
+         from beleg where id = $1::uuid",
+        vec![belege[2].clone()],
+    )
+    .await;
+    tun(
+        "insert into event (mandant_id, seq, id, type, payload, at, log_seq)
+         select mandant_id, seq + 1, gen_random_uuid(), 'beleg.reading_outcome', jsonb_build_object('beleg_id', $1::text,
+           'outcome', jsonb_build_object('outcome', 'not_a_beleg', 'reason', 'KANARIE')), at, log_seq
+         from event where mandant_id = $2::uuid order by seq desc limit 1",
+        vec![belege[2].clone(), m.clone()],
+    )
+    .await;
+    // What a person corrected in it, in the log.
+    tun(
+        "insert into command_log (mandant_id, seq, at, actor, command, payload, result, prev_hash, hash)
+         select mandant_id, seq + 1, at, actor, 'beleg_data.correct',
+           '{\"belegdaten\": {\"belegart\": \"kontoauszug\", \"leistung\": \"KANARIE Auszug\"}}', '{}', hash, sha256('x')
+         from command_log where mandant_id = $1::uuid order by seq desc limit 1",
+        vec![m.clone()],
+    )
+    .await;
+    // A line of the bank that names nobody, with the amount of a payroll payment not linked yet.
+    tun(
+        "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
+           'kennung', '\\x' || repeat('ee', 32), 'position', 910, 'name', null, 'iban', null, 'verwendungszweck', 'Überweisung',
+           'ende_zu_ende_referenz', null, 'bankreferenz', 'REF-910', 'buchungstag', z.datum, 'valuta', z.datum, 'betrag', -z.betrag))).*
+         from bankumsatz u, lohn_zahlung z
+         where z.schluessel like 'nettolohn-%' and z.monat = '2026-06-01'
+           and not exists (select 1 from zuordnung o where o.buchung_id = z.buchung_id)
+           and u.id = (select umsatz_id from zuordnung limit 1) order by z.schluessel limit 1",
+        vec![],
+    )
+    .await;
+    // The file of the bank delivery that holds the net wage.
+    let lieferung =
+        eins("select encode(seiten[1], 'hex') from beleg where id = (select u.beleg_id from bankumsatz u join zuordnung z on z.umsatz_id = u.id limit 1)")
+            .await;
+    let (ohne, zugriff) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let regel = json!({ "rule": { "name": "Regel", "kind": "automatisierung", "trigger": "buchung.posted",
+        "action": { "command": "buchung.storno", "payload": { "buchung_id": korrekturen[0] } } } });
+    let regel = i.ok(&t, &m, "rule.create", regel).await["rule_id"].clone();
+    decuma_server::zweiter_faktor_einschalten(&i.app, &ohne, PASSWORT)
+        .await
+        .unwrap();
+    let schluessel = i
+        .ok(
+            &ohne,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    // What is payroll, from the database: ids of Buchungen, Eigenbelege and their only evidence, the
+    // names and accounts of the employees, and the amounts of payroll lines that occur in no other.
+    let geheim: Vec<String> = sqlx::query_scalar(
+        "with recursive l(id) as (select unnest(buchungen) from lohnlauf union select buchung_id from lohn_zahlung
+           union select b.id from buchung b join l on b.storno_von = l.id or b.korrektur_von = l.id)
+         select id::text from l union select beleg_id::text from lohnlauf union select id::text from arbeitnehmer
+         union select bb.beleg_id::text from buchung_beleg bb where not exists (select 1 from bankumsatz u where u.beleg_id = bb.beleg_id)
+           group by bb.beleg_id having bool_and(bb.buchung_id in (select id from l))
+         union select name from arbeitnehmer union select iban from arbeitnehmer_bankverbindung where iban is not null
+         union select v.id::text from vorgang v where not exists (select 1 from buchung b where b.vorgang_id = v.id and b.id not in (select id from l))
+           and not exists (select 1 from beleg y where y.vorgang_id = v.id and y.id <> all(array(
+             select bb.beleg_id from buchung_beleg bb group by bb.beleg_id having bool_and(bb.buchung_id in (select id from l)))))
+           and (exists (select 1 from buchung b where b.vorgang_id = v.id) or exists (select 1 from beleg y where y.vorgang_id = v.id))",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let mut geheim: Vec<String> = geheim.into_iter().filter(|g| !g.is_empty()).collect();
+    geheim.extend(["KANARIE", "Löhne und Gehälter 2026", "Lohnabrechnung 2026"].map(String::from));
+    let mut betraege: Vec<String> = sqlx::query_scalar(
+        "with recursive l(id) as (select unnest(buchungen) from lohnlauf union select buchung_id from lohn_zahlung
+           union select b.id from buchung b join l on b.storno_von = l.id or b.korrektur_von = l.id)
+         select distinct z.betrag::text from buchungszeile z where z.buchung_id in (select id from l)
+           and z.betrag not in (select y.betrag from buchungszeile y where y.buchung_id not in (select id from l))",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    betraege.extend(["4713.44", "4714.55", "4715.66"].map(String::from));
+    // Also as a text prints them.
+    let deutsch: Vec<String> = betraege
+        .iter()
+        .map(|b| {
+            decuma_commands::Sprache::De
+                .eur(b.parse().unwrap())
+                .replace("\u{a0}€", "")
+                .replace(" €", "")
+        })
+        .collect();
+    betraege.extend(deutsch);
+    let leck = |name: &str, v: &Value| -> Vec<String> {
+        let s = v.to_string();
+        let mut l: Vec<String> = geheim
+            .iter()
+            .filter(|g| s.contains(g.as_str()))
+            .filter(|g| name != "cash_book.get" || g.parse::<decuma_core::Uuid>().is_err())
+            .cloned()
+            .collect();
+        if !AGGREGATES.iter().any(|(n, _)| *n == name) {
+            // An amount stands alone: 5000.00 is no part of 25000.00.
+            let ziffer = |c: char| c.is_ascii_digit();
+            l.extend(
+                betraege
+                    .iter()
+                    .filter(|g| s.match_indices(g.as_str()).any(|(n, _)| !s[..n].ends_with(ziffer)))
+                    .cloned(),
+            );
+        }
+        l
+    };
+
+    let faelle: Vec<String> = sqlx::query_scalar("select id::text from vorgang")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let umsaetze: Vec<String> = sqlx::query_scalar("select id::text from bankumsatz")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    // The payloads: every required field from its name, one payload per value of a name.
+    let werte = |name: &str| -> Vec<Value> {
+        match name {
+            "year" | "geschaeftsjahr" => vec![json!(2026)],
+            "month" | "period" => vec![json!("2026-11")],
+            "date" | "datum" | "am" => vec![json!("2026-12-30")],
+            "von" => vec![json!("2026-01-01")],
+            "bis" => vec![json!("2026-12-31")],
+            "konto" => vec![
+                json!("1800"),
+                json!("3720"),
+                json!("3300"),
+                json!("0135"),
+                json!("6020"),
+            ],
+            "text" => vec![json!("KANARIE"), json!("Anna"), json!("4711.22")],
+            "kasse_id" => vec![json!(kasse)],
+            "business_partner_id" => vec![json!(partner)],
+            "open_item_id" => vec![json!(korrekturen[0])],
+            "buchung_id" => korrekturen.iter().map(|k| json!(k)).collect(),
+            "beleg_id" => belege.iter().map(|b| json!(b)).collect(),
+            "hash" => hashes.iter().chain([&lieferung]).map(|h| json!(h)).collect(),
+            "meldung" => vec![json!("ustva-2026-12"), json!("ustva-2026-11"), json!("zm-2026-11")],
+            "command" => vec![json!("buchung.storno"), json!("bank_transaction.assign")],
+            "payload" => vec![
+                json!({ "buchung_id": korrekturen[0] }),
+                json!({ "bank_transaction_id": umsaetze[0], "posten": [] }),
+            ],
+            "steuer" => vec![json!("1000.00")],
+            "access_id" => vec![json!(zugriff)],
+            "rule_id" => vec![regel.clone()],
+            "currency" => vec![json!("USD")],
+            "activity" => vec![json!("handel")],
+            "art" => vec![json!("kontenrahmen")],
+            "kennung" => vec![json!("SKR04")],
+            "meldungsart" => vec![json!("umsatzsteuer_voranmeldung")],
+            "abschnitt" => vec![json!("arbeitnehmer")],
+            "rule" => vec![
+                json!({ "name": "x", "kind": "automatisierung", "trigger": "buchung.posted",
+                "action": { "command": "buchung.storno", "payload": { "buchung_id": "{{buchung_id}}" } } }),
+            ],
+            _ => vec![],
+        }
+    };
+    let seqs: Vec<i64> = sqlx::query_scalar(
+        "select seq from command_log where mandant_id = $1::uuid and (command like 'bank%' or command like 'b%.correct' or command like 'payroll%') order by seq desc limit 12",
+    )
+    .bind(&m)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    // A query that leaks under an optional field only: one the schema or the name gives values for is
+    // called with them, another fails the guard.
+    assert_eq!(
+        optionale("mode", &json!({ "enum": ["plain", "full"], "type": "string" })),
+        [json!("plain"), json!("full")]
+    );
+    assert!(optionale("mode", &json!({ "type": ["string", "null"] })).is_empty() && werte("mode").is_empty());
+    let mut fehler: Vec<String> = vec![];
+    let (mut gezaehlt, mut aufrufe) = (0, 0);
+    let registry = i.app.exec.registry.clone();
+    for e in registry.iter() {
+        // Account queries too (the list of Mandanten); an installation's hold no Mandant.
+        if e.kind != decuma_commands::Kind::Query || e.scope == decuma_commands::Scope::Installation {
+            continue;
+        }
+        let auf = (e.scope == decuma_commands::Scope::Mandant).then_some(m.as_str());
+        if decuma_mandant::richtlinie::ist_lohn(e.name) {
+            continue; // the policy refuses these without the right (the crate's own test)
+        }
+        gezaehlt += 1;
+        let schema = decuma_commands::inline_schema(e.payload_schema);
+        let pflicht: Vec<String> = schema["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str().map(String::from))
+            .collect();
+        let mut payloads = vec![json!({})];
+        for f in &pflicht {
+            let w: Vec<Value> = match f.as_str() {
+                "case_id" => faelle.iter().map(|x| json!(x)).collect(),
+                "bank_transaction_id" => umsaetze.iter().map(|x| json!(x)).collect(),
+                "seq" => seqs.iter().map(|x| json!(x)).collect(),
+                f => werte(f),
+            };
+            payloads = payloads
+                .iter()
+                .flat_map(|p| {
+                    w.iter().map(move |x| {
+                        let mut p = p.clone();
+                        p[f.as_str()] = x.clone();
+                        p
+                    })
+                })
+                .collect();
+        }
+        // Optional ones: every value the schema names, else one known here. One that can be neither
+        // made nor is known to change nothing fails, as a new query does.
+        let basis = payloads.clone();
+        for (f, feld) in schema["properties"].as_object().into_iter().flatten() {
+            if pflicht.contains(f) || OPTIONAL_PLAIN.iter().any(|(n, _)| n == f) {
+                continue;
+            }
+            let w = match optionale(f, feld) {
+                w if !w.is_empty() => w,
+                _ => werte(f),
+            };
+            if w.is_empty() && !NOT_REACHED.iter().any(|(n, _)| *n == e.name) {
+                fehler.push(format!("{}: no value for the optional field {f}", e.name));
+            }
+            // The list parameter `text` reads other rows than the first page; `search` requires it.
+            for p in &basis {
+                for x in &w {
+                    let mut p = p.clone();
+                    p[f.as_str()] = x.clone();
+                    payloads.push(p);
+                }
+            }
+        }
+        let path = format!("/v1/queries/{}", e.name);
+        let mut erreicht = false;
+        for (nr, p) in payloads.iter().enumerate() {
+            if !erreicht {
+                erreicht = i.post(&path, Some(&t), auf, p.clone()).await.0 == 200;
+            }
+            // The key reads within the member's rights: one call per query shows it.
+            for (wer, tk) in [("member", &ohne), ("key", &schluessel)]
+                .into_iter()
+                .take(if nr == 0 { 2 } else { 1 })
+            {
+                aufrufe += 1;
+                let (so, vo) = i.post(&path, Some(tk), auf, p.clone()).await;
+                let mut suche = vo.clone();
+                // The content of a file is searched as it is.
+                if let Some(c) = vo["content"].as_str()
+                    && let Ok(b) = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, c)
+                {
+                    suche["content"] = json!(String::from_utf8_lossy(&b));
+                }
+                // What the caller named is no news.
+                let mut l = leck(e.name, &suche);
+                l.retain(|g| !p.to_string().contains(g.as_str()) || (so == 200 && p.get("text").is_none()));
+                // Nor is a payroll row read by its id.
+                let id = p.as_object().unwrap().iter().any(|(k, x)| {
+                    k.ends_with("_id") && k != "rule_id" && x.as_str().is_some_and(|x| geheim.iter().any(|g| g == x))
+                });
+                if id && so == 200 {
+                    l.push("answered by the id of a payroll row".into());
+                }
+                if !l.is_empty() {
+                    l.truncate(6);
+                    fehler.push(format!("{} {p} ({wer}, {so}): {l:?}", e.name));
+                }
+            }
+        }
+        if !erreicht && !NOT_REACHED.iter().any(|(n, _)| *n == e.name) {
+            let (s, v) = match payloads.first() {
+                Some(p) => i.post(&path, Some(&t), auf, p.clone()).await,
+                None => (0, json!(pflicht)),
+            };
+            fehler.push(format!("{}: no payload answered with 200: {s} {v}", e.name));
+        }
+    }
+    // The raw file route reads as file.get does.
+    for h in hashes.iter().chain([&lieferung]) {
+        for tk in [&ohne, &schluessel] {
+            let r = i
+                .http
+                .get(format!("{}/v1/files/{h}", i.url))
+                .bearer_auth(tk)
+                .header("decuma-mandant", &m)
+                .send()
+                .await
+                .unwrap();
+            let b = r.bytes().await.unwrap();
+            let l = leck("file", &json!(String::from_utf8_lossy(&b)));
+            if !l.is_empty() {
+                fehler.push(format!("GET /v1/files/{h}: {l:?}"));
+            }
+        }
+    }
+    // A check of the year-end comes out the same for whoever runs it: it decides the closing.
+    let mut staende = vec![];
+    for tk in [&t, &ohne] {
+        let (_, v) = i.q(tk, &m, "closing.proposals", json!({ "year": 2026 })).await;
+        let l = v["checks"].as_array().cloned().unwrap_or_default();
+        staende.push(
+            l.iter()
+                .map(|c| (c["schluessel"].clone(), c["stand"].clone()))
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(
+        staende[0].iter().any(|(k, s)| k == "anlagen" && s == "offen"),
+        "{staende:?}"
+    );
+    if staende[0] != staende[1] {
+        fehler.push(format!("closing.proposals: {staende:?}"));
+    }
+    println!("{gezaehlt} queries, {aufrufe} calls, {} findings", fehler.len());
+    assert!(fehler.is_empty(), "{}", fehler.join("\n"));
+    i.ende().await;
+}
+
+/// Signed in as the Inhaber of the payroll seed, a pool of the owner, and the Mandant.
+async fn lohn_seed() -> (I, String, String, sqlx::PgPool) {
+    let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
+    let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+    let (_, r) = i
+        .post(
+            "/v1/commands/session.sign_in",
+            None,
+            None,
+            json!({ "email": "erika.muster@example.com", "password": pw }),
+        )
+        .await;
+    let pool = decuma_store::connect_with(i.db.admin.clone()).await.unwrap();
+    (
+        i,
+        r["token"].as_str().unwrap().to_string(),
+        vars["mandant"].clone(),
+        pool,
+    )
+}
+
+/// A PDF of the Mandant: its hash.
+async fn pdf(i: &I, t: &str, m: &str, text: &str) -> String {
+    let r = i
+        .http
+        .post(format!("{}/v1/files", i.url))
+        .bearer_auth(t)
+        .header("decuma-mandant", m)
+        .header("content-type", "application/pdf")
+        .body(format!("%PDF-1.4\n% {text}\n%%EOF\n"))
+        .send()
+        .await
+        .unwrap();
+    r.json::<Value>().await.unwrap()["hash"].as_str().unwrap().to_string()
+}
+
+/// What an import stores does not depend on who imports ("Sieht Lohn" hides, it never decides): the
+/// same cases, questions, links and Buchungen; a payment of payroll is booked once, whether the line
+/// has that one candidate, a second one (a rate of a recurring expense, an open item), or a question.
+#[tokio::test]
+async fn an_import_stores_the_same_for_a_member_without_the_right() {
+    let mut zustaende: Vec<Vec<String>> = vec![];
+    let mut fehler: Vec<String> = vec![];
+    for als_mitglied in [false, true] {
+        let (i, t, m, pool) = lohn_seed().await;
+        let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+        let konto = i.q(&t, &m, "bank_account.list", json!({})).await.1["bank_accounts"][0]["bank_account_id"].clone();
+        let lieferant = |name: &'static str| {
+            let (i, t, m) = (&i, &t, &m);
+            async move {
+                i.ok(t, m, "business_partner.create", json!({ "roles": ["lieferant"], "name": name, "street": "Leasingweg 1", "postal_code": "12345", "city": "Musterstadt" }))
+                    .await["business_partner_id"]
+                    .clone()
+            }
+        };
+        // Recorded and not linked: the contributions (2277.50, 2026-12-28) and a net wage (4698.50,
+        // 2026-12-30). A rate of a recurring expense has the amount of the second.
+        let hash = pdf(&i, &t, &m, "Vertrag V-0001").await;
+        let vertrag = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [hash] })).await;
+        i.ok(&t, &m, "recurring_expense.create", json!({ "supplier_id": lieferant("Muster Leasing GmbH").await, "category": "miete_mit_ust",
+            "brutto": "4698.50", "netto": "3948.32", "steuer": "750.18", "steuersatz": "19", "zeitraum_je_rate": false,
+            "angaben": { "issuer_postal_address": "Leasingweg 1, 12345 Musterstadt", "issuer_steuernummer": "Muster-Steuernummer-L",
+                "empfaenger": "Muster GmbH", "recipient_postal_address": "Musterstraße 1, 12345 Musterstadt",
+                "rechnungsnummer": "V-0001", "leistung": "Leasing einer Maschine" },
+            "intervall": "monat", "erster_termin": "2026-12-30", "vertrag_beleg_id": vertrag["beleg_id"], "vertragsdatum": "2026-12-20" })).await;
+        decuma_server::takt(&i.app).await;
+        // An open item with the amount of the contributions.
+        let eigen = json!({ "rationale": "Synthetisch", "empfaenger": "Papier Muster KG", "zweck": "Papier" });
+        i.ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-12-30", "text": "Papier Muster KG", "eigenbeleg": eigen,
+            "rows": [{ "konto": "6815", "side": "debit", "amount": "2277.50" }, { "konto": "3300", "side": "credit", "amount": "2277.50" }] }),
+        )
+        .await;
+        let wer = if als_mitglied { &ohne } else { &t };
+        let bekannt: String = sqlx::query_scalar("select bankreferenz from bankumsatz where betrag = -100")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let u = i
+            .ok(
+                wer,
+                &m,
+                "bank_transaction.deliver",
+                json!({ "bank_account_id": konto,
+                    "opening_balance": { "amount": "-3059.68", "date": "2026-12-30" },
+                    "closing_balance": { "amount": "-12513.18", "date": "2026-12-31" },
+                    "umsaetze": [
+                        // The line of that day known already.
+                        { "posting_date": "2026-12-31", "amount": "-100.00", "name": "Anna Beispiel", "remittance_info": "Vorschuss Januar", "bank_reference": bekannt },
+                        { "posting_date": "2026-12-31", "amount": "-2277.50", "name": "Muster-Krankenkasse", "remittance_info": "Beitrag Dezember", "bank_reference": "R1" },
+                        { "posting_date": "2026-12-31", "amount": "-4698.50", "name": "Muster Leasing GmbH", "remittance_info": "V-0001", "bank_reference": "R2" },
+                        { "posting_date": "2026-12-31", "amount": "-2277.50", "name": "Papier Muster KG", "remittance_info": "Papier", "bank_reference": "R3" },
+                        { "posting_date": "2026-12-31", "amount": "-100.00", "name": "Muster Unbekannt", "remittance_info": "Ohne Beleg", "bank_reference": "R4" } ] }),
+            )
+            .await;
+        let ids: Vec<String> = u["bank_transaction_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().into())
+            .collect();
+        assert_eq!(ids.len(), 4, "{u}");
+        let zustand = || {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, String>(
+                    "select * from (select 'question ' || r.art || ' ' || coalesce(u.verwendungszweck, '-') || ' ' || r.zustand as x from rueckfrage r
+                left join bankumsatz_vorgang b on b.vorgang_id = r.vorgang_id left join bankumsatz u on u.id = b.umsatz_id
+             union all select 'case ' || zustand || ' ' || count(*) from vorgang group by zustand
+             union all select 'link ' || u.verwendungszweck || ' ' || b.text || ' ' || o.betrag from zuordnung o
+                join bankumsatz u on u.id = o.umsatz_id join buchung b on b.id = o.buchung_id
+             union all select 'buchung ' || text || ' ' || count(*) from buchung group by text
+             union all select 'konto 1800 ' || sum(case when seite = 'soll' then betrag else -betrag end) from buchungszeile where konto = '1800') s order by x",
+                )
+                .fetch_all(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        zustaende.push(zustand().await);
+        if als_mitglied {
+            // The payment of payroll a member does not see keeps its line from being linked elsewhere.
+            i.ok(&ohne, &m, "bank_transaction.assign_matching", json!({})).await;
+            let danach: Vec<String> = zustand().await;
+            fehler.extend(
+                danach
+                    .iter()
+                    .filter(|z| !zustaende[1].contains(z))
+                    .map(|z| format!("assign_matching: {z}")),
+            );
+        }
+        if als_mitglied {
+            for (wer, a, b) in [("Inhaber", 0, 1), ("member", 1, 0)] {
+                let nur = zustaende[a].iter().filter(|z| !zustaende[b].contains(z));
+                fehler.extend(nur.map(|z| format!("import, only for the {wer}: {z}")));
+            }
+            assert!(fehler.is_empty(), "{} differences\n{}", fehler.len(), fehler.join("\n"));
+            // The candidates stay hidden; the line is open and asks nothing.
+            for id in &ids[..3] {
+                let (_, v) = i
+                    .q(&ohne, &m, "bank_transaction.get", json!({ "bank_transaction_id": id }))
+                    .await;
+                assert!(!v.to_string().contains("Lohn") && v["matches"] == false, "{v}");
+                assert!(v["case_id"].is_null(), "{v}");
+            }
+            let (_, l) = i
+                .q(&ohne, &m, "bank_transaction.list", json!({ "per_page": 200 }))
+                .await;
+            for z in l["rows"].as_array().unwrap() {
+                assert!(
+                    !ids[..3].iter().any(|x| z["bank_transaction_id"] == x.as_str()) || z["matches"] == false,
+                    "{z}"
+                );
+            }
+            // Nor is the line booked a second time by the one who cannot see its payment: not as a
+            // new capture, not as a rate, not as the answer to a question asked before the payment.
+            let (s, r) = i
+                .cmd(&ohne, &m, "bank_transaction.assign", json!({ "bank_transaction_id": ids[0],
+                    "erfassung": { "eigenbeleg": eigen, "paid": "bank", "belegdaten": { "issuer": "Krankenkasse", "belegdatum": "2026-12-31", "leistungsdatum": "2026-12-31",
+                        "rows": [{ "category": "bankgebuehren", "brutto": "2277.50" }] } } }))
+                .await;
+            assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+            assert!(r.to_string().contains("Inhaber"), "{r}");
+            let lauf: String = sqlx::query_scalar("select id::text from fixkosten_lauf limit 1")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            let (s, r) = i
+                .cmd(
+                    &ohne,
+                    &m,
+                    "bank_transaction.assign",
+                    json!({ "bank_transaction_id": ids[1], "fixkosten_lauf_id": lauf }),
+                )
+                .await;
+            assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+            sqlx::query(
+                "with v as (insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+                   select $1::uuid, gen_random_uuid(), (select id from betrieb limit 1), 'rueckfrage', now(), '{}', now() returning id),
+                 r as (insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+                   select $1::uuid, gen_random_uuid(), id, 'bankumsatz_ohne_beleg', '[\"kein_beleg\"]', 'offen', now() from v)
+                 insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) select $1::uuid, $2::uuid, id from v",
+            )
+            .bind(&m)
+            .bind(&ids[0])
+            .execute(&pool)
+            .await
+            .unwrap();
+            let klaeren = json!({ "bank_transaction_id": ids[0], "answer": "kein_beleg", "category": "bankgebuehren", "eigenbeleg": eigen });
+            let (s, r) = i.cmd(&ohne, &m, "bank_transaction.clarify", klaeren.clone()).await;
+            assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+            // The Inhaber sees the payment and decides.
+            i.ok(&t, &m, "bank_transaction.clarify", klaeren).await;
+        }
+        i.ende().await;
+    }
+}
+
+/// Cases that hold payroll beside something else, for a member without "Sieht Lohn": what is not
+/// payroll stays visible and workable, of the payroll part nothing shows. And what was read from a
+/// bank statement shows nowhere, whichever entry, Event or question repeats it; its pages are taken
+/// by no Command.
+#[tokio::test]
+async fn mixed_cases_and_statements_without_the_right() {
+    let (i, t, m, pool) = lohn_seed().await;
+    let (ohne, _) = i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let fall = |zustand: &'static str| {
+        let (pool, m) = (pool.clone(), m.clone());
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+                 select $1::uuid, gen_random_uuid(), (select id from betrieb limit 1), $2, '2026-12-15T10:00:00Z', '{}', now() returning id::text",
+            )
+            .bind(m)
+            .bind(zustand)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    // A Beleg with what was read from it, delivered to the case; `lohn`: filed with a payroll payment.
+    let beleg = |fall: String, aussteller: &'static str, brutto: &'static str, art: &'static str, lohn: bool| {
+        let pool = pool.clone();
+        async move {
+            let b: String = sqlx::query_scalar(
+                "insert into beleg (mandant_id, id, nummer, identitaet, seiten, ersetzt, eingang_am, vorgang_id)
+                 select mandant_id, gen_random_uuid(), (select max(nummer) + 1 from beleg), sha256(gen_random_uuid()::text::bytea), '{}', '{}', now(), id
+                 from vorgang where id = $1::uuid returning id::text",
+            )
+            .bind(fall)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if aussteller.is_empty() {
+                return b;
+            }
+            sqlx::query(
+                "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+                 select mandant_id, gen_random_uuid(), id, 'port', '{}', clock_timestamp(), jsonb_build_object(
+                   'belegart', jsonb_build_object('wert', $4::text, 'zustand', 'gelesen'),
+                   'aussteller', jsonb_build_object('wert', $2::text, 'zustand', 'gelesen'),
+                   'belegdatum', jsonb_build_object('wert', '2026-12-15', 'zustand', 'gelesen'),
+                   'brutto', jsonb_build_object('wert', $3::text, 'zustand', 'gelesen'))
+                 from beleg where id = $1::uuid",
+            )
+            .bind(&b)
+            .bind(aussteller)
+            .bind(brutto)
+            .bind(art)
+            .execute(&pool)
+            .await
+            .unwrap();
+            if lohn {
+                sqlx::query(
+                    "insert into buchung_beleg (mandant_id, buchung_id, beleg_id, hinzugefuegt_am)
+                     select mandant_id, (select buchung_id from lohn_zahlung order by monat limit 1), id, now() from beleg where id = $1::uuid",
+                )
+                .bind(&b)
+                .execute(&pool)
+                .await
+                .unwrap();
+            }
+            b
+        }
+    };
+    // Unbooked: an invoice and a payslip of one mail, the payslip read last and proposed.
+    let offen = fall("neu").await;
+    let rechnung = beleg(offen.clone(), "Papier Muster KG", "119.00", "rechnung", false).await;
+    let zettel = beleg(offen.clone(), "KANARIE Zettel", "4716.77", "sonstiges", true).await;
+    sqlx::query("update vorgang set vorschlag = $2 where id = $1::uuid")
+        .bind(&offen)
+        .bind(json!({ "satz": "KANARIE Satz", "erfassung": { "beleg_id": zettel, "paid": "bank",
+            "belegdaten": { "issuer": "KANARIE Vorschlag", "rows": [{ "category": "bankgebuehren", "brutto": "4716.77" }] } } }))
+        .execute(&pool)
+        .await
+        .unwrap();
+    // Booked: an ordinary Buchung and a payroll correction, the correction first, with its Beleg.
+    let gebucht = fall("gebucht").await;
+    for (text, korrektur) in [("KANARIE Korrektur", true), ("Büromaterial", false)] {
+        let b: String = sqlx::query_scalar(
+            "with b as (insert into buchung (mandant_id, id, betrieb_id, nummer, datum, text, korrektur_von, vorgang_id, erstellt_am, actor)
+               select b.mandant_id, gen_random_uuid(), b.betrieb_id, (select max(nummer) + 1 from buchung), b.datum, $2, case when $3 then b.id end, $1::uuid, now(), b.actor
+               from buchung b where b.id = (select buchung_id from lohn_zahlung order by monat limit 1) returning mandant_id, id)
+             select id::text from b",
+        )
+        .bind(&gebucht)
+        .bind(text)
+        .bind(korrektur)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "insert into buchungszeile (mandant_id, buchung_id, pos, konto, seite, betrag)
+             select mandant_id, id, n, k, s::text, x::numeric from buchung, (values (1, '6815', 'soll', $2), (2, '1800', 'haben', $2)) v(n, k, s, x) where id = $1::uuid",
+        )
+        .bind(&b)
+        .bind(if korrektur { "4717.88" } else { "12.00" })
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let quittung = beleg(gebucht.clone(), "", "", "rechnung", false).await;
+    let abrechnung = beleg(gebucht.clone(), "KANARIE Abrechnung", "4717.88", "sonstiges", true).await;
+    // Only a payslip, not booked: hidden as a whole.
+    let nur = fall("neu").await;
+    beleg(nur.clone(), "KANARIE allein", "4718.99", "sonstiges", true).await;
+
+    let mut fehler: Vec<String> = vec![];
+    let mut pruefe = |ok: bool, was: &str, v: &Value| {
+        if !ok {
+            fehler.push(format!(
+                "{was}: {}",
+                v.to_string().chars().take(600).collect::<String>()
+            ));
+        }
+    };
+    let sauber = |v: &Value| {
+        let s = v.to_string();
+        !["KANARIE", "4716.77", "4717.88", "4718.99"]
+            .iter()
+            .any(|x| s.contains(x))
+    };
+    let (_, liste) = i.q(&ohne, &m, "inbox.list", json!({ "per_page": 200 })).await;
+    pruefe(sauber(&liste), "4 inbox.list", &liste);
+    for (id, name, b) in [(&offen, "unbooked", &rechnung), (&gebucht, "booked", &quittung)] {
+        let (s, v) = i.q(&ohne, &m, "case.get", json!({ "case_id": id })).await;
+        pruefe(
+            s == 200
+                && v["belege"]
+                    .as_array()
+                    .is_some_and(|l| l.len() == 1 && l[0]["beleg_id"] == b.as_str()),
+            &format!("4 case.get {name}"),
+            &v,
+        );
+        pruefe(sauber(&v), &format!("4 case.get {name} texts"), &v);
+        pruefe(
+            liste["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|z| z["case_id"] == id.as_str()),
+            &format!("4 inbox.list {name} missing"),
+            &liste,
+        );
+        let (s, v) = i.q(&t, &m, "case.get", json!({ "case_id": id })).await;
+        pruefe(
+            s == 200 && v["belege"].as_array().is_some_and(|l| l.len() == 2) && v.to_string().contains("KANARIE"),
+            &format!("4 Inhaber {name}"),
+            &v,
+        );
+    }
+    let z = liste["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["case_id"] == offen.as_str())
+        .cloned()
+        .unwrap_or_default();
+    pruefe(
+        z["amount"] == "119.00" && z["beleg_ids"] == json!([rechnung]),
+        "4 inbox.list unbooked",
+        &z,
+    );
+    let (_, v) = i.q(&ohne, &m, "case.get", json!({ "case_id": gebucht })).await;
+    pruefe(
+        v["title"] == "Büromaterial" && v["buchungen"].as_array().is_some_and(|b| b.len() == 1),
+        "4 case.get booked title",
+        &v,
+    );
+    pruefe(
+        i.q(&ohne, &m, "case.get", json!({ "case_id": nur })).await.0 == 404,
+        "4 case.get only payroll",
+        &json!(nur),
+    );
+    for b in [&zettel, &abrechnung] {
+        pruefe(
+            i.q(&ohne, &m, "beleg.get", json!({ "beleg_id": b })).await.0 == 404,
+            "4 beleg.get payslip",
+            &json!(b),
+        );
+    }
+    let (_, v) = i
+        .q(&ohne, &m, "filing.get", json!({ "meldung": "ustva-2026-12" }))
+        .await;
+    pruefe(
+        sauber(&v) && v.to_string().contains("Papier Muster KG"),
+        "4 filing.get",
+        &v,
+    );
+    // The note of the open cases in a report adds up the visible ones.
+    let summe = |v: &Value| {
+        let h = v["notices"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|h| h["code"] == "offene_vorgaenge");
+        h.map_or(Value::Null, |h| h["amount"].clone())
+    };
+    let zeit = json!({ "von": "2026-12-01", "bis": "2026-12-31" });
+    let (_, alle) = i.q(&t, &m, "report.bwa", zeit.clone()).await;
+    let (_, teil) = i.q(&ohne, &m, "report.bwa", zeit).await;
+    pruefe(summe(&alle) == "9435.76", "5 Inhaber sum", &alle["notices"]);
+    pruefe(summe(&teil) == "119.00", "5 report.bwa note", &teil["notices"]);
+
+    // A bank statement read as a Beleg: corrected, asked about, reported by the reading.
+    let hash = pdf(&i, &t, &m, "KANARIE Auszug").await;
+    let auszug = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [hash] })).await["beleg_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    sqlx::query(
+        "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+         select mandant_id, gen_random_uuid(), id, 'port', '{}', now(), '{\"belegart\": {\"wert\": \"kontoauszug\", \"zustand\": \"gelesen\"},
+           \"leistung\": {\"wert\": \"KANARIE Zeile\", \"zustand\": \"gelesen\"}}' from beleg where id = $1::uuid",
+    )
+    .bind(&auszug)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, v) = i.q(&ohne, &m, "beleg.get", json!({ "beleg_id": auszug })).await;
+    pruefe(sauber(&v), "statement beleg.get", &v);
+    pruefe(!v.to_string().contains(&hash), "6 beleg.get page hash", &v);
+    pruefe(
+        v["hints"]
+            .as_array()
+            .is_some_and(|h| h.iter().any(|h| h["code"] == "payroll_withheld")),
+        "7 beleg.get says what is withheld",
+        &v,
+    );
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": auszug, "belegdaten": { "issuer": "KANARIE Bank", "belegdatum": "2026-12-15",
+        "rows": [{ "category": "bankgebuehren", "brutto": "4719.10" }] } }),
+    )
+    .await;
+    let seqs: Vec<i64> = sqlx::query_scalar("select seq from command_log where mandant_id = $1::uuid and command in ('beleg_data.correct', 'beleg.deliver') order by seq desc limit 3")
+        .bind(&m)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    for seq in seqs {
+        let (_, v) = i.q(&ohne, &m, "history.get", json!({ "seq": seq })).await;
+        pruefe(sauber(&v) && !v.to_string().contains("4719.10"), "2 history.get", &v);
+    }
+    let (_, v) = i.q(&ohne, &m, "history.list", json!({ "per_page": 200 })).await;
+    pruefe(
+        sauber(&v)
+            && !v["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|z| z["command"] == "beleg_data.correct"),
+        "2 history.list",
+        &v,
+    );
+    let fall_auszug: String = sqlx::query_scalar("select vorgang_id::text from beleg where id = $1::uuid")
+        .bind(&auszug)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for sql in [
+        "insert into event (mandant_id, seq, id, type, payload, at, log_seq)
+         select e.mandant_id, e.seq + 1, gen_random_uuid(), 'beleg.reading_outcome', jsonb_build_object('beleg_id', $1::text, 'vorgang_id', $2::text,
+           'outcome', jsonb_build_object('outcome', 'question', 'text', 'KANARIE Ereignis')), e.at, e.log_seq
+         from event e where e.mandant_id = (select mandant_id from beleg where id = $1::uuid) order by e.seq desc limit 1",
+        "insert into event (mandant_id, seq, id, type, payload, at, log_seq)
+         select e.mandant_id, e.seq + 1, gen_random_uuid(), 'case.ready', jsonb_build_object('beleg_id', $1::text, 'vorgang_id', $2::text), e.at, e.log_seq
+         from event e where e.mandant_id = (select mandant_id from beleg where id = $1::uuid) order by e.seq desc limit 1",
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select mandant_id, gen_random_uuid(), vorgang_id, 'reading_question', '[\"KANARIE_a\"]', 'offen', now(),
+           jsonb_build_object('frage_de', 'KANARIE Frage', 'frage_en', 'KANARIE question', 'field', 'leistung', 'proposed', 'KANARIE Antwort',
+             'zeile', 'KANARIE Bezug', 'betrag', '4716.77', 'note_de', 'KANARIE Notiz', 'choices', jsonb_build_array()) from beleg where id = $1::uuid and $2 <> ''",
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&auszug).bind(&fall_auszug).execute(&pool).await.unwrap_or_else(|e| panic!("{sql}: {e}"));
+    }
+    let (_, v) = i.q(&ohne, &m, "event.poll", json!({ "nach": 0, "count": 500 })).await;
+    pruefe(sauber(&v), "3 event.poll", &v);
+    pruefe(
+        v["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "case.ready" && e["data"]["beleg_id"] == auszug.as_str()),
+        "3 event.poll keeps what holds ids only",
+        &v["cursor"],
+    );
+    let (_, v) = i.q(&t, &m, "event.poll", json!({ "nach": 0, "count": 500 })).await;
+    pruefe(
+        v.to_string().contains("KANARIE Ereignis"),
+        "3 Inhaber event.poll",
+        &v["cursor"],
+    );
+    let (s, v) = i.q(&ohne, &m, "case.get", json!({ "case_id": fall_auszug })).await;
+    pruefe(
+        s == 200 && sauber(&v) && !v.to_string().contains("4719.10"),
+        "3 case.get",
+        &v,
+    );
+    for (name, p) in [
+        ("inbox.list", json!({ "per_page": 200 })),
+        ("beleg.list", json!({ "per_page": 200 })),
+        ("search", json!({ "text": "KANARIE" })),
+        ("question.groups", json!({})),
+        ("attention.list", json!({})),
+    ] {
+        let (_, mut v) = i.q(&ohne, &m, name, p).await;
+        // What the caller typed is no news.
+        v["text"] = Value::Null;
+        pruefe(sauber(&v), &format!("3 {name}"), &v);
+    }
+    // Its page is no page of another Beleg, no logo, no invoice.
+    let andere = pdf(&i, &ohne, &m, "Deckblatt").await;
+    for (name, p) in [
+        ("beleg.deliver", json!({ "pages": [hash, andere] })),
+        ("beleg.deliver", json!({ "pages": [hash.to_uppercase()] })),
+        ("invoice_details.set", json!({ "logo": hash })),
+    ] {
+        let (s, r) = i.cmd(&ohne, &m, name, p).await;
+        pruefe(
+            (s, r["code"].as_str()) == (403, Some("not_allowed")),
+            &format!("6 {name}"),
+            &r,
+        );
+    }
+    let (s, r) = i.cmd(&ohne, &m, "beleg.deliver", json!({ "pages": [andere] })).await;
+    pruefe(s == 200, "6 an own page", &r);
+    assert!(fehler.is_empty(), "{} findings\n{}", fehler.len(), fehler.join("\n"));
     i.ende().await;
 }

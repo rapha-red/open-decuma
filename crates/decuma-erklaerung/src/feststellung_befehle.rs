@@ -257,8 +257,12 @@ struct Gezahlt {
 }
 
 async fn zahlungen(ctx: &mut Ctx, betrieb: Uuid, jahr: i32, aufwand: &[String]) -> Result<Vec<Gezahlt>, Error> {
+    let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+        .await?
+        .into_keys()
+        .collect();
     let rows: Vec<(Uuid, i64, NaiveDate, String, String, Betrag)> = sqlx::query_as(
-        "select b.id, b.nummer, b.datum, b.text, g.name,
+        "select b.id, b.nummer, b.datum, case when b.id = any($4) then 'Lohn' else b.text end, g.name,
                 sum(case when l.seite = 'soll' then l.betrag else -l.betrag end)
            from buchung b join buchung_partner p on p.buchung_id = b.id
            join geschaeftspartner g on g.id = p.geschaeftspartner_id
@@ -271,6 +275,7 @@ async fn zahlungen(ctx: &mut Ctx, betrieb: Uuid, jahr: i32, aufwand: &[String]) 
     .bind(betrieb)
     .bind(jahr)
     .bind(aufwand)
+    .bind(&verborgen)
     .fetch_all(ctx.db())
     .await?;
     let sp = ctx.sprache;
