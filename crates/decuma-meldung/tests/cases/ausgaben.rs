@@ -352,8 +352,193 @@ fn reading(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     }
 }
 
+/// The formats of the USt-IdNr. (rule data `ustid/format`).
+pub fn formats(r: &Regeln) -> Result<Vec<(String, Vec<String>)>, String> {
+    Ok(r.roh
+        .iter()
+        .find(|(_, k, v)| k == "format" && v[0]["formate"].is_array())
+        .and_then(|(_, _, v)| v.as_array())
+        .ok_or("ustid format")?
+        .iter()
+        .map(|x| {
+            (
+                x["schluessel"].as_str().unwrap().into(),
+                serde_json::from_value(x["formate"].clone()).unwrap(),
+            )
+        })
+        .collect())
+}
+
+/// The Kategorien of the rule data as a Mandant sees them: a later set replaces or completes one.
+pub fn kategorien() -> Vec<decuma_buchhaltung::regeln::KategorieRegel> {
+    let mut out: Vec<serde_json::Value> = vec![];
+    let mut sets: Vec<_> = crate::inhalte()
+        .iter()
+        .filter(|v| v.0 == Art::Kategorie && v.2.to_string().starts_with("2026"))
+        .collect();
+    sets.sort_by_key(|v| v.1.clone());
+    for e in sets.iter().flat_map(|v| v.3.as_array().into_iter().flatten()) {
+        if e.get("ergaenzt").is_some() {
+            continue;
+        }
+        out.retain(|x| x["schluessel"] != e["schluessel"]);
+        out.push(e.clone());
+    }
+    serde_json::from_value(serde_json::Value::Array(out)).expect("Kategorien parse")
+}
+
+/// The offer of a line, the seat behind it, the key of a line without tax, the Kategorie booked
+/// before (decuma_buchhaltung::category_offer).
+fn kategorieangebot(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::category_offer as offer;
+    use decuma_buchhaltung::eingang::{Felder, ZeileFelder};
+    use decuma_buchhaltung::kategorie_vorschlag::Seat;
+    let g: serde_json::Value = crate::gegeben(f)?;
+    let e: serde_json::Value = crate::erwartet(f)?;
+    let name = |s: Seat| match s {
+        Seat::Eu => "eu",
+        Seat::Abroad => "drittland",
+        Seat::NorthernIreland => "nordirland",
+        Seat::Domestic => "inland",
+        Seat::Unknown => "unbekannt",
+    };
+    let text = |k: &str| g[k].as_str().and_then(feld_text);
+    let mut ist = serde_json::json!({});
+    match f.id.split('.').nth(1) {
+        Some("angebot") => {
+            let seat = [
+                Seat::Eu,
+                Seat::Abroad,
+                Seat::NorthernIreland,
+                Seat::Domestic,
+                Seat::Unknown,
+            ]
+            .into_iter()
+            .find(|s| Some(name(*s)) == g["sitz"].as_str())
+            .ok_or("sitz")?;
+            let amount = |k: &str| {
+                g[k].as_str().map(|s| decuma_buchhaltung::eingang::Feld {
+                    wert: s.parse().unwrap(),
+                    zustand: decuma_buchhaltung::eingang::Zustand::Gelesen,
+                })
+            };
+            let z = ZeileFelder {
+                steuersatz: amount("steuersatz"),
+                steuer: amount("steuer"),
+                ..Default::default()
+            };
+            let alle = kategorien();
+            let set: Vec<_> = alle
+                .iter()
+                .filter(|k| {
+                    k.steuerschluessel
+                        .values()
+                        .filter_map(|s| r.regel(s))
+                        .any(|x| offer::offered(k, x, seat, &z))
+                })
+                .collect();
+            let owed = |k: &&&decuma_buchhaltung::regeln::KategorieRegel| {
+                k.steuerschluessel
+                    .values()
+                    .filter_map(|s| r.regel(s))
+                    .any(offer::recipient_owes)
+            };
+            let mut a: Vec<&str> = set.iter().filter(owed).map(|k| k.schluessel.as_str()).collect();
+            let mut p: Vec<&str> = set
+                .iter()
+                .filter(owed)
+                .filter(|k| seat != Seat::Unknown && offer::proposable_abroad(k))
+                .map(|k| k.schluessel.as_str())
+                .collect();
+            a.sort_unstable();
+            p.sort_unstable();
+            ist["angeboten"] = a.into();
+            ist["vorschlagbar"] = p.into();
+            ist["ohne_steuer"] = set.iter().any(|k| k.schluessel == "ohne_steuerausweis").into();
+        }
+        Some("sitz") => {
+            let formats = formats(r)?;
+            let x = Felder {
+                issuer_ust_idnr: text("issuer_ust_idnr"),
+                aussteller_steuernummer: text("aussteller_steuernummer"),
+                issuer_country: text("issuer_country"),
+                aussteller_anschrift: text("aussteller_anschrift"),
+                waehrung: text("waehrung"),
+                reverse_charge_note: g["reverse_charge_note"]
+                    .as_bool()
+                    .map(|wert| decuma_buchhaltung::eingang::Feld {
+                        wert,
+                        zustand: decuma_buchhaltung::eingang::Zustand::Gelesen,
+                    }),
+                ..Default::default()
+            };
+            let (seat, basis) = offer::offer_seat(&x, &formats);
+            ist["sitz"] = name(seat).into();
+            ist["grundlage"] = match basis {
+                offer::Basis::Number => "nummer",
+                offer::Basis::Address => "anschrift",
+                offer::Basis::Kept => "antwort",
+                offer::Basis::Unknown => "unbekannt",
+            }
+            .into();
+            ist["lesen"] = name(offer::seat_of(&x, &formats)).into();
+        }
+        Some("schluessel") => {
+            let alle = kategorien();
+            let k = alle
+                .iter()
+                .find(|k| Some(k.schluessel.as_str()) == g["kategorie"].as_str())
+                .ok_or("kategorie")?;
+            let rate = g["steuersatz"].as_str().and_then(|s| s.parse().ok());
+            let key = offer::key_for(k, rate, |s| r.regel(s).is_some_and(offer::recipient_owes));
+            ist["schluessel"] = key.map_or("", String::as_str).into();
+        }
+        _ => {
+            let x = Felder {
+                issuer_ust_idnr: text("ust_idnr"),
+                leistung: text("leistung"),
+                aussteller_anschrift: text("anschrift"),
+                ..Default::default()
+            };
+            let s = |v: &serde_json::Value, k: &str| v[k].as_str().map(String::from);
+            let rows: Vec<offer::BookedRow> = g["gebucht"]
+                .as_array()
+                .ok_or("gebucht")?
+                .iter()
+                .map(|v| offer::BookedRow {
+                    ust_idnr: s(v, "ust_idnr"),
+                    steuernummer: s(v, "steuernummer"),
+                    address: s(v, "anschrift"),
+                    leistung: s(v, "leistung"),
+                    category: s(v, "kategorie").unwrap_or_default(),
+                    key: s(v, "schluessel").unwrap_or_default(),
+                })
+                .collect();
+            let b = offer::as_booked(&rows, &x);
+            ist["kategorie"] = b.as_ref().map_or("", |b| b.category.as_str()).into();
+            ist["gleiche_leistung"] = b.as_ref().is_some_and(|b| b.same_service).into();
+            if let Some(a) = b.and_then(|b| b.same_address) {
+                ist["gleiche_anschrift"] = a.into();
+            }
+        }
+    }
+    if ist == e {
+        Ok(Gedeckt::new())
+    } else {
+        Err(format!("{ist}, expected {e}"))
+    }
+}
+
+fn feld_text(s: &str) -> Option<decuma_buchhaltung::eingang::Feld<String>> {
+    Some(decuma_buchhaltung::eingang::Feld {
+        wert: s.to_string(),
+        zustand: decuma_buchhaltung::eingang::Zustand::Gelesen,
+    })
+}
+
 pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     match f.id.split('.').nth(1) {
+        Some("angebot" | "sitz" | "schluessel" | "erinnerung") => kategorieangebot(f, r),
         Some("reading") => reading(f, r),
         Some("mitbenutzung") => mitbenutzung(f),
         Some("kleinbetragsrechnung") => kleinbetragsrechnung(f, r),

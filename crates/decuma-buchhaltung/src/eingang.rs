@@ -408,6 +408,14 @@ pub struct Felder {
     /// full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_anschrift: Option<Feld<String>>,
+    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when
+    /// the Beleg prints none. Never taken from the language, the currency or the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_country: Option<Feld<String>>,
+    /// The Beleg prints the note that the recipient owes the tax ("Steuerschuldnerschaft des
+    /// Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverse_charge_note: Option<Feld<bool>>,
     /// the issuer's Steuernummer (a USt-IdNr. read here moves to `issuer_ust_idnr`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_steuernummer: Option<Feld<String>>,
@@ -1584,7 +1592,14 @@ pub(crate) async fn abschliessen(
     {
         None
     } else {
-        let mut vs = vorschlag_aus(beleg, felder);
+        // What was proposed beside the question this answers.
+        let mut with = felder.clone();
+        let origin = crate::kategorie_vorschlag::carry(ctx, v, beleg, &mut with).await?;
+        let mut vs = vorschlag_aus(beleg, &with);
+        if let (Some(vs), Some(h)) = (vs.as_mut(), origin) {
+            vs.grund = crate::kategorie_vorschlag::vorschlag_grund(&h, ctx.sprache);
+            vs.herkunft = h;
+        }
         if let Some(v) = vs.as_mut() {
             ohne_vorsteuer_fuer_ku(ctx, felder, v).await?;
             if let Some(a) = &pruefung.e_invoice_answer {
@@ -1603,7 +1618,14 @@ pub(crate) async fn abschliessen(
                 .await?;
             zustand_mit_vorschlag(felder)
         }
-        None => "gelesen",
+        None => {
+            // One made beside the question does not outlive the Belegdaten it rested on.
+            sqlx::query("update vorgang set vorschlag = null where id = $1")
+                .bind(v)
+                .execute(ctx.db())
+                .await?;
+            "gelesen"
+        }
     };
     zustand_setzen(ctx, v, zustand).await?;
     if kein_vorschlag && hat_vorschlag && crate::reading::open_own_supply_date_question(ctx, v, beleg, felder).await? {
@@ -1674,10 +1696,21 @@ pub(crate) async fn ohne_vorsteuer_fuer_ku(ctx: &mut Ctx, felder: &Felder, v: &m
     let Some(d) = felder.belegdatum.as_ref().map(|d| d.wert) else {
         return Ok(());
     };
+    let alle: Vec<usize> = (0..v.erfassung.belegdaten.zeilen.len()).collect();
+    crate::erfassung::ask_fee_or_tax_free(ctx, d, &mut v.erfassung.belegdaten.zeilen, &alle).await?;
+    let regeln = crate::erfassung::zeilen_regeln(ctx, d, &v.erfassung.belegdaten.zeilen).await?;
+    // A line without tax whose tax he owes carries the key, not the rate 0 the invoice shows.
+    for (z, r) in v.erfassung.belegdaten.zeilen.iter_mut().zip(&regeln) {
+        if let Some(r) = r.as_ref().filter(|r| crate::category_offer::recipient_owes(r))
+            && z.steuersatz.is_none_or(|s| s.is_zero())
+            && z.steuer.is_none_or(|s| s.is_zero())
+        {
+            (z.steuerschluessel, z.steuersatz, z.steuer) = (Some(r.schluessel.clone()), None, None);
+        }
+    }
     if !crate::regeln::status(ctx, d).await?.kleinunternehmer {
         return Ok(());
     }
-    let regeln = crate::erfassung::zeilen_regeln(ctx, d, &v.erfassung.belegdaten.zeilen).await?;
     for (z, r) in v.erfassung.belegdaten.zeilen.iter_mut().zip(regeln) {
         let empfaenger = r.is_some_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger"));
         if z.steuersatz.is_some_and(|s| s > Betrag::ZERO) && !empfaenger {
@@ -1889,6 +1922,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 aussteller_anschrift: f.aussteller_anschrift.as_ref().map(|x| x.wert.clone()),
                 aussteller_steuernummer: f.aussteller_steuernummer.as_ref().map(|x| x.wert.clone()),
                 issuer_ust_idnr: f.issuer_ust_idnr.as_ref().map(|x| x.wert.clone()),
+                issuer_country: f.issuer_country.as_ref().map(|x| x.wert.clone()),
                 recipient_ust_idnr: f.recipient_ust_idnr.as_ref().map(|x| x.wert.clone()),
                 empfaenger: f.empfaenger.as_ref().map(|x| x.wert.clone()),
                 empfaenger_anschrift: f.empfaenger_anschrift.as_ref().map(|x| x.wert.clone()),
@@ -1973,6 +2007,8 @@ pub enum Herkunft {
     },
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     Gewaehlt,
+    /// The one Kategorie persons booked for this issuer before.
+    AsBooked,
 }
 
 // ---------- settings ----------
@@ -3970,6 +4006,8 @@ impl Command for RueckfrageBeantworten {
             ctx.warn("self_billing_not_agreed", en, de);
         } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::SEAT_CHANGE.0 {
             crate::kategorie_vorschlag::seat_forget(ctx, vorgang).await?;
+        } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::OTHER_SUPPLY.0 {
+            crate::kategorie_vorschlag::other_supply(ctx, vorgang).await?;
         } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort) {
             crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &[]).await?;
             crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;
@@ -3997,6 +4035,9 @@ impl Command for RueckfrageBeantworten {
             if let Some(v) = vorschlag
                 .filter(|_| !day_asked)
                 .and_then(|v| serde_json::from_value::<Vorschlag>(v).ok())
+                // A Kategorie proposed beside this question is not confirmed by its answer (ADR
+                // 0045: nothing is booked before "Passt"); a capture that was asked has no Herkunft.
+                .filter(|v| v.herkunft.is_empty())
             {
                 let mut e = v.erfassung;
                 e.vorgang_id = Some(vorgang);

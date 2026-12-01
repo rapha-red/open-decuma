@@ -23,6 +23,26 @@ impl Entscheider {
         };
         match event.event_type.as_str() {
             "case.ready" | "beleg_data.corrected" => self.beleg(event).await,
+            // Beside a question on the day, the recipient or an invoice defect.
+            "question.opened"
+                if [
+                    decuma_buchhaltung::reading::QUESTION,
+                    decuma_buchhaltung::rechnungspruefung::EMPFAENGER_RUECKFRAGE,
+                ]
+                .contains(&event.payload["art"].as_str().unwrap_or_default()) =>
+            {
+                let q = event.payload["rueckfrage_id"]
+                    .as_str()
+                    .and_then(|s| s.parse::<Uuid>().ok());
+                let mut tx = decuma_commands::begin(&self.exec.pool, event.target).await?;
+                let open: bool =
+                    sqlx::query_scalar("select exists(select 1 from rueckfrage where id = $1 and zustand = 'offen')")
+                        .bind(q)
+                        .fetch_one(&mut *tx)
+                        .await?;
+                tx.rollback().await?;
+                if open { self.beleg(event).await } else { Ok(()) }
+            }
             "bank_transaction.received" => self.bankumsaetze(event).await,
             _ => Ok(()),
         }

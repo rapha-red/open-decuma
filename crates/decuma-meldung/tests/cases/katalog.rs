@@ -48,6 +48,9 @@ struct KGegeben {
     mandant: Mandant,
     #[serde(default)]
     vorgaenge: Vec<Vorgang>,
+    /// One invoice asked about (ustva-rc-ohne-ausweis-001).
+    #[serde(default)]
+    vorgang: Option<toml::Value>,
     #[serde(default)]
     nur_arithmetik: bool,
     /// Several inputs of one rule, each with its own result (`erwartet.ergebnisse`).
@@ -129,6 +132,8 @@ struct ProviderPayment {
 struct Mandant {
     #[serde(default)]
     art: String,
+    #[serde(default)]
+    vorsteuerabzug: Option<String>,
     #[serde(default)]
     besteuerung: String,
     #[serde(default)]
@@ -1498,6 +1503,220 @@ fn credit_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
 }
 
+/// No German tax shown (ustva-rc-ohne-ausweis-*): the seat of the offer and what it may propose
+/// (category_offer), the Kennzahlen of an answer in its period.
+fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::category_offer as offer;
+    use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand};
+    use decuma_buchhaltung::kategorie_vorschlag::Seat;
+    let formats = crate::ausgaben::formats(r)?;
+    let kategorien = crate::ausgaben::kategorien();
+    let s = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_str()).map(String::from);
+    let b = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_bool());
+    fn feld<T>(wert: T) -> Option<Feld<T>> {
+        Some(Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        })
+    }
+    let line = ZeileFelder {
+        steuersatz: feld(Betrag::ZERO),
+        ..Default::default()
+    };
+    let invoice = |v: &toml::Value| {
+        let state = |a: &str| {
+            [
+                ("Wien", "AT"),
+                ("Hamburg", "DE"),
+                ("Monaco", "MC"),
+                ("Las Palmas", "ES"),
+                ("Insel Man", "IM"),
+                ("Paris", "FR"),
+                ("Zürich", "CH"),
+                ("Büsingen", "DE"),
+                ("Belfast", "GB"),
+                ("Luxemburg", "LU"),
+                ("Dublin", "IE"),
+                ("Basel", "CH"),
+            ]
+            .iter()
+            .find(|x| a.starts_with(x.0))
+            .map(|x| x.1.to_string())
+        };
+        let address = s(v, "anschrift").filter(|a| a != "keine");
+        // A number in the first format of its member state, or not in it.
+        let number = s(v, "nummer").and_then(|n| match n.split_once(", ") {
+            Some(("gültig", c)) => formats.iter().find(|f| f.0 == c).map(|f| {
+                let digits: String = f.1[0]
+                    .chars()
+                    .map(|m| match m {
+                        '9' | 'N' => '1',
+                        'L' | 'X' | 'S' => 'A',
+                        m => m,
+                    })
+                    .collect();
+                format!("{c}{digits}")
+            }),
+            Some((_, c)) => Some(format!("{c}1234567")),
+            None if n.starts_with("EU-") => Some("EU123456789".into()),
+            None => None,
+        });
+        Felder {
+            issuer_ust_idnr: number.and_then(feld),
+            issuer_country: address.as_deref().and_then(state).and_then(feld),
+            aussteller_anschrift: address.and_then(feld),
+            leistung: s(v, "beschreibung")
+                .or(Some("Software-Abonnement".into()))
+                .and_then(feld),
+            reverse_charge_note: b(v, "hinweis_auf_steuerschuld_des_empfaengers").and_then(feld),
+            ..Default::default()
+        }
+    };
+    let offered = |seat: Seat| -> Vec<&decuma_buchhaltung::regeln::KategorieRegel> {
+        kategorien
+            .iter()
+            .filter(|k| {
+                k.steuerschluessel
+                    .values()
+                    .filter_map(|x| r.regel(x))
+                    .any(|x| offer::offered(k, x, seat, &line))
+            })
+            .collect()
+    };
+    // The Kennzahlen of one answer in its period, and nothing in the months around it.
+    let answer = |key: &str, netto: &str, supply: &str, invoice: &str, e: &toml::Value| -> Result<(), String> {
+        let g = Gegeben {
+            besteuerungsart: Some("soll".into()),
+            buchung: vec![Buchung {
+                schluessel: key.into(),
+                netto: Some(betrag(netto)),
+                leistung: Some(tag(supply)),
+                rechnung: Some(tag(invoice)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        for m in ["2026-10", "2026-11"] {
+            let l = melden(r, k, &g, m)?.ok_or("no Meldung")?;
+            for f in ["46", "47", "67", "84", "85", "66"] {
+                let soll = if s(e, "zeitraum").as_deref() == Some(m) {
+                    s(e, &format!("kz_{f}")).map(|x| betrag(&x)).unwrap_or_default()
+                } else {
+                    Betrag::ZERO
+                };
+                let ist = l.ergebnis.wert(f).map(|w| w.gemeldet).unwrap_or_default();
+                if ist != soll {
+                    return Err(format!("{key} {m}: Kz {f} {ist}, expected {soll}"));
+                }
+            }
+        }
+        Ok(())
+    };
+    let e = |f: &str| k.erwartet.get(f).ok_or_else(|| format!("no {f}"));
+    let mut diff = vec![];
+    if let Some(v) = &k.gegeben.vorgang {
+        let f = invoice(v);
+        let (seat, basis) = offer::offer_seat(&f, &formats);
+        if basis.proposes() || seat != Seat::Eu {
+            diff.push(format!("{seat:?} {basis:?}"));
+        }
+        for (key, x) in [
+            ("RC_EU_19", e("antwort_eu")?),
+            ("RC_AUSLAND_19", e("antwort_drittland")?),
+        ] {
+            answer(key, "500.00", "2026-10-12", "2026-11-05", x)?;
+            // Both answers are reachable: every seat is offered once the presumed one is wrong.
+            if !offered(Seat::Unknown)
+                .iter()
+                .any(|k| k.steuerschluessel.values().any(|y| y == key))
+            {
+                diff.push(format!("{key} not reachable"));
+            }
+        }
+    }
+    let results = k
+        .erwartet
+        .get("ergebnis")
+        .and_then(|x| x.as_array())
+        .cloned()
+        .unwrap_or_default();
+    for (v, x) in k.gegeben.belege.iter().zip(&results) {
+        let nr = v.get("nr").and_then(|n| n.as_integer()).unwrap_or_default();
+        let f = invoice(v);
+        let (seat, basis) = offer::offer_seat(&f, &formats);
+        if let Some(soll) = s(x, "sitz").or(s(x, "antworten_von")) {
+            let ist = match seat {
+                Seat::Eu => "übriges Gemeinschaftsgebiet",
+                Seat::Abroad => "Drittland",
+                Seat::NorthernIreland => "Drittland (sonstige Leistung) und Ware aus Nordirland",
+                Seat::Domestic => "Inland",
+                Seat::Unknown => "unbekannt",
+            };
+            if ist != soll {
+                diff.push(format!("{nr}: {ist}, expected {soll}"));
+            }
+        }
+        if let Some(soll) = b(x, "vorschlag") {
+            let set = offered(seat);
+            let goods = f.leistung.as_ref().is_some_and(|l| l.wert == "Ware");
+            let k = set.iter().find(|k| {
+                if goods {
+                    k.schluessel == "wareneinkauf_eu"
+                } else {
+                    k.schluessel.starts_with("software_")
+                }
+            });
+            let ist = basis.proposes() && k.is_some_and(|k| offer::proposable_abroad(k));
+            let preselected = basis.proposes() && k.is_some_and(|k| offer::preselects_abroad(k));
+            if ist != soll || b(x, "vorwahl").is_some_and(|w| w != preselected) {
+                diff.push(format!("{nr}: proposal {ist}, preselected {preselected}"));
+            }
+        }
+        // "Zulässig" allows a proposal; none may be made where it is not.
+        if let Some(allowed) = b(x, "vorschlag_zulaessig") {
+            let ist = offer::insurance(&f) || (basis.proposes() && seat != Seat::Domestic);
+            if ist && !allowed || (s(x, "antwort_versicherung").is_some() && !offer::insurance(&f)) {
+                diff.push(format!("{nr}: proposal {ist}"));
+            }
+        }
+        for (f, category) in [
+            ("antwort_steuerfrei", "bankgebuehren"),
+            ("antwort_miete", "miete_ohne_ust"),
+            ("antwort_versicherung", offer::INSURANCE),
+        ] {
+            if s(x, f).is_some() {
+                let key = kategorien
+                    .iter()
+                    .find(|k| k.schluessel == category)
+                    .and_then(|k| offer::key_for(k, Some(Betrag::ZERO), |_| false));
+                answer(
+                    key.ok_or("key")?,
+                    "100.00",
+                    "2026-10-12",
+                    "2026-11-05",
+                    &toml::Value::Table(Default::default()),
+                )?;
+            }
+        }
+        if x.get("angeboten").is_some() {
+            let set = offered(seat);
+            if set.is_empty()
+                || set.iter().any(|k| k.schluessel == "ohne_steuerausweis")
+                || !["bankgebuehren", "miete_ohne_ust"]
+                    .iter()
+                    .all(|c| offer::TAX_FREE_ABROAD.iter().any(|t| t.0 == *c))
+            {
+                diff.push(format!("{nr}: offered {}", set.len()));
+            }
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
 /// How far an answer for an issuer reaches (ustva-rc-ohne-zeitpunkt-004): the first Beleg of a
 /// software service, 46/47, is answered "in the month of the invoice"; a later one of 04.05.2026.
 fn remembered_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
@@ -2434,6 +2653,9 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
+    }
+    if k.id.starts_with("ustva-rc-ohne-ausweis-") {
+        return ohne_ausweis_fall(r, k);
     }
     if k.id == "ustva-vst-028" {
         return bewirtung_fall(k);

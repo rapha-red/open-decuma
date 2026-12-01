@@ -298,6 +298,10 @@ pub struct BelegdatenEingabe {
     /// The number printed as the recipient's (USt-IdNr. or Steuernummer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<String>,
+    /// The state of the issuer's printed address, ISO 3166-1 alpha-2, as read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub issuer_country: Option<String>,
     // Internal: Books 4
     /// The recipient's name.
     #[serde(default)]
@@ -562,6 +566,7 @@ impl BelegdatenEingabe {
         text!(aussteller_steuernummer, aussteller_steuernummer);
         text!(issuer_ust_idnr, issuer_ust_idnr);
         text!(recipient_ust_idnr, recipient_ust_idnr);
+        text!(issuer_country, issuer_country);
         text!(empfaenger, empfaenger);
         text!(empfaenger_anschrift, empfaenger_anschrift);
         text!(leistung, leistung);
@@ -662,6 +667,7 @@ impl BelegdatenEingabe {
             aussteller_steuernummer: feld(&self.aussteller_steuernummer),
             issuer_ust_idnr: feld(&self.issuer_ust_idnr.as_deref().map(crate::partner::normalisieren)),
             recipient_ust_idnr: feld(&self.recipient_ust_idnr.as_deref().map(crate::partner::normalisieren)),
+            issuer_country: feld(&self.issuer_country.as_deref().map(|c| c.trim().to_uppercase())),
             empfaenger: feld(&self.empfaenger),
             empfaenger_anschrift: feld(&self.empfaenger_anschrift),
             leistung: feld(&self.leistung),
@@ -701,6 +707,7 @@ impl BelegdatenEingabe {
             units: None,
             supply_period: None,
             supply_date_as_invoice_date: None,
+            reverse_charge_note: None,
             corrects_invoice_number: None,
             invoice_type_code: None,
             tax_total_euro: None,
@@ -1292,7 +1299,11 @@ pub(crate) async fn erfassen(
         )?;
         let key = match (&z.steuerschluessel, z.steuersatz) {
             (Some(s), _) => s.clone(),
-            (None, Some(satz)) => k.steuerschluessel.get(&satz_text(Some(satz))).cloned().ok_or_else(|| {
+            (None, Some(satz)) => crate::category_offer::key_for(k, Some(satz), |key| {
+                plan.regel(key).is_ok_and(crate::category_offer::recipient_owes)
+            })
+            .cloned()
+            .ok_or_else(|| {
                 if let Some(frage) = k.rueckfrage_je_satz.get(&satz_text(Some(satz))) {
                     return validation(
                         format!(
@@ -2642,15 +2653,42 @@ pub(crate) async fn zeilen_regeln(
                 let k = kategorien
                     .iter()
                     .find(|k| z.kategorie.as_ref() == Some(&k.schluessel))?;
-                match z.steuersatz {
-                    Some(s) => k.steuerschluessel.get(&satz_text(Some(s))).cloned(),
-                    None if k.steuerschluessel.len() == 1 => k.steuerschluessel.values().next().cloned(),
-                    None => None,
-                }
+                crate::category_offer::key_for(k, z.steuersatz, |key| {
+                    alle.iter()
+                        .any(|r| r.schluessel == key && crate::category_offer::recipient_owes(r))
+                })
+                .cloned()
             })?;
             alle.iter().find(|r| r.schluessel == key).cloned()
         })
         .collect())
+}
+
+/// A rate 0 that was read, not stated, does not answer the question of a Kategorie whose tax the
+/// recipient may owe or that is tax-free (a platform fee): an invoice under § 13b UStG shows no tax
+/// either. Dropped from these lines, so that the capture asks (`nachfrage`).
+pub(crate) async fn ask_fee_or_tax_free(
+    ctx: &mut Ctx,
+    datum: NaiveDate,
+    zeilen: &mut [ZeileErfassung],
+    read: &[usize],
+) -> Result<(), Error> {
+    let (_, kategorien) = regeln::kategorien(ctx, datum).await?;
+    let (_, alle) = regeln::schluessel(ctx, datum).await?;
+    for (i, z) in zeilen.iter_mut().enumerate() {
+        let asks = kategorien.iter().any(|k| {
+            z.kategorie.as_ref() == Some(&k.schluessel)
+                && k.nachfrage.is_some()
+                && k.steuerschluessel.values().any(|s| {
+                    alle.iter()
+                        .any(|r| &r.schluessel == s && crate::category_offer::recipient_owes(r))
+                })
+        });
+        if asks && read.contains(&i) && z.steuerschluessel.is_none() && z.steuersatz.is_some_and(|s| s.is_zero()) {
+            z.steuersatz = None;
+        }
+    }
+    Ok(())
 }
 
 /// The answer given to `empfaenger_weicht_ab` on the Vorgang of this capture.
@@ -2758,12 +2796,19 @@ impl Command for Erfassen {
             let read = eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder);
             if let Some(f) = read {
                 let amounts = crate::gutschrift::self_billing(ctx, b).await?.is_none();
+                let rates = p.belegdaten.zeilen.iter().map(|z| z.steuersatz).collect::<Vec<_>>();
                 for (field, read, given) in p.belegdaten.complete_from(&f, amounts)? {
                     ctx.warn(
                         "read_value_overridden",
                         &format!("{field}: the Beleg was read as {read}, captured is {given}; both stay in its history."),
                         &format!("{field}: Der Beleg wurde als {read} gelesen, erfasst ist {given}; beides bleibt im Verlauf."),
                     );
+                }
+                if let Some(d) = p.belegdaten.belegdatum {
+                    let read: Vec<usize> = (0..p.belegdaten.zeilen.len())
+                        .filter(|i| rates.get(*i).is_none_or(Option::is_none))
+                        .collect();
+                    ask_fee_or_tax_free(ctx, d, &mut p.belegdaten.zeilen, &read).await?;
                 }
             }
         }

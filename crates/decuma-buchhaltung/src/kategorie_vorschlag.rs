@@ -10,6 +10,7 @@ use decuma_ports::{Entscheid, Entscheidung, Frage};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::category_offer::{self as offer, Basis};
 use crate::eingang::{self, Feld, Herkunft, Zustand};
 use crate::regeln::{self, KategorieRegel, SchluesselRegel, satz_text};
 use crate::{internal, journal, not_found, validation};
@@ -278,28 +279,22 @@ pub(crate) async fn issuer_seat(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Se
     })
 }
 
-/// The seat the Belegdaten tell (USt-IdNr., Steuernummer, currency), without a kept one.
+/// The seat the Belegdaten tell (USt-IdNr., printed state, Steuernummer, currency), without a kept one.
 async fn seat_of_beleg(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Seat, Error> {
-    if eu_issuer(ctx, f).await? {
-        return Ok(Seat::Eu);
-    }
-    if f.issuer_ust_idnr
-        .as_ref()
-        .is_some_and(|n| crate::partner::normalisieren(&n.wert).starts_with("XI"))
-    {
-        return Ok(Seat::NorthernIreland);
-    }
-    if crate::rechnungspruefung::ausland_moeglich(f) {
-        return Ok(Seat::Abroad);
-    }
-    let de = f
-        .issuer_ust_idnr
-        .as_ref()
-        .is_some_and(|n| crate::partner::normalisieren(&n.wert).starts_with("DE"));
-    if de || f.aussteller_steuernummer.is_some() {
-        return Ok(Seat::Domestic);
-    }
-    Ok(Seat::Unknown)
+    let formats = crate::partner::ustid_formate(ctx).await?;
+    Ok(offer::seat_of(f, &formats))
+}
+
+/// The seat that decides the Kategorien of a line without German tax, and what it rests on.
+async fn seat_for_offer(ctx: &mut Ctx, f: &eingang::Felder) -> Result<(Seat, Basis), Error> {
+    let formats = crate::partner::ustid_formate(ctx).await?;
+    Ok(match offer::offer_seat(f, &formats) {
+        // Signs that contradict each other are no reason to take an earlier answer.
+        (Seat::Unknown, b) if f.issuer_ust_idnr.is_none() && f.issuer_country.is_none() => kept_seat(ctx, f)
+            .await?
+            .map_or((Seat::Unknown, b), |s| (s, Basis::Kept)),
+        s => s,
+    })
 }
 
 /// The seat a person chose for this issuer before (seat_remember).
@@ -361,6 +356,9 @@ pub(crate) async fn seat_forget(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
         .bind(name)
         .execute(ctx.db())
         .await?;
+    }
+    if f.zeilen.iter().all(offer::untaxed) {
+        return ask_untaxed(ctx, vorgang, &f).await;
     }
     steuerschuld_fragen(ctx, vorgang, &f).await
 }
@@ -511,16 +509,13 @@ pub(crate) async fn steuerschuld_fragen(ctx: &mut Ctx, vorgang: Uuid, f: &eingan
                 datum,
                 je_satz(z.steuersatz.as_ref().map(|s| s.wert)),
                 |k, r| {
-                    let eu = r.schluessel.starts_with("RC_EU_") || (r.schluessel.starts_with("IGE_") && !steuer);
-                    let ausland = r.schluessel.starts_with("RC_AUSLAND_");
-                    k.richtung == "ausgabe"
-                        && r.richtung == "eingang"
-                        && r.steuer_schuldet.as_deref() == Some("empfaenger")
-                        && match seat {
-                            Seat::Eu => eu,
-                            Seat::Abroad | Seat::NorthernIreland => ausland,
-                            _ => eu || ausland,
-                        }
+                    // Goods from Northern Ireland are an answer of their own (GOODS_FROM_XI).
+                    let seat = if seat == Seat::NorthernIreland {
+                        Seat::Abroad
+                    } else {
+                        seat
+                    };
+                    k.richtung == "ausgabe" && offer::key_by_seat(r, seat, !steuer)
                 },
                 false,
             )
@@ -802,6 +797,54 @@ pub(crate) async fn vorschlag_setzen(
     Ok(true)
 }
 
+/// The Kategorien proposed beside a question (`beside_question`) on the Belegdaten its answer left:
+/// they hold while lines, issuer, date and currency are the same; the Herkunft per line, or None.
+pub(crate) async fn carry(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    beleg: Uuid,
+    f: &mut eingang::Felder,
+) -> Result<Option<Vec<Herkunft>>, Error> {
+    let v: Option<serde_json::Value> = sqlx::query_scalar("select vorschlag from vorgang where id = $1")
+        .bind(vorgang)
+        .fetch_one(ctx.db())
+        .await?;
+    let Some(v) = v.and_then(|v| serde_json::from_value::<eingang::Vorschlag>(v).ok()) else {
+        return Ok(None);
+    };
+    let rows = &v.erfassung.belegdaten.zeilen;
+    let records = eingang::verlauf(ctx, beleg).await?;
+    let [_, before, ..] = records.as_slice() else {
+        return Ok(None);
+    };
+    let facts = |x: &eingang::Felder| {
+        let y = x.clone();
+        (
+            y.zeilen,
+            y.aussteller,
+            y.issuer_ust_idnr,
+            y.aussteller_steuernummer,
+            y.issuer_country,
+            y.belegdatum,
+            y.waehrung,
+            y.brutto,
+            y.leistung,
+        )
+    };
+    if v.herkunft.len() != f.zeilen.len() || rows.len() != f.zeilen.len() || facts(&before.felder) != facts(f) {
+        return Ok(None);
+    }
+    for (z, row) in f.zeilen.iter_mut().zip(rows) {
+        if z.kategorie.is_none() {
+            z.kategorie = row.kategorie.clone().map(|wert| Feld {
+                wert,
+                zustand: Zustand::Gelesen,
+            });
+        }
+    }
+    Ok(Some(v.herkunft))
+}
+
 /// The reason of a Vorschlag in the reader's language, from where each line's Kategorie came from:
 /// one sentence when all lines agree, else one per line that was decided ("Zeile 2: ...").
 pub fn vorschlag_grund(herkunft: &[Herkunft], s: Sprache) -> Option<String> {
@@ -809,6 +852,13 @@ pub fn vorschlag_grund(herkunft: &[Herkunft], s: Sprache) -> Option<String> {
         Herkunft::Gelesen => None,
         Herkunft::Entscheidung { gruende } => Some(grund_text(Gegenstand::Beleg, gruende, s)),
         Herkunft::Gewaehlt => Some(s.pick("chosen by you", GRUND_GEWAEHLT).to_string()),
+        Herkunft::AsBooked => Some(
+            s.pick(
+                "as booked before for this issuer",
+                "wie zuvor für diesen Aussteller gebucht",
+            )
+            .to_string(),
+        ),
     };
     let texte: Vec<Option<String>> = herkunft.iter().map(text).collect();
     if let [Some(t), rest @ ..] = texte.as_slice()
@@ -881,34 +931,42 @@ impl Command for KategorieVorschlagen {
             rueckfrage_id: None,
             rueckfrage_ids: vec![],
         };
-        let Some((beleg, betrieb, f)) = lage(ctx, p.vorgang_id, false).await? else {
+        let beside = beside_question(ctx, p.vorgang_id).await?;
+        let Some((beleg, betrieb, f)) = lage(ctx, p.vorgang_id, beside).await? else {
             return Ok(nichts);
         };
-        // A gating flag of the reading holds the case for the person, also after a correction.
-        if crate::reading::stored_flags(ctx, beleg)
-            .await?
-            .into_iter()
-            .any(crate::reading::flag_gates)
+        if f.zeilen.iter().all(|z| z.kategorie.is_some()) {
+            return Ok(nichts);
+        }
+        // A gating flag of the reading holds the case for the person, also after a correction. An
+        // invoice defect holds only the Vorsteuer (kb buchfuehrung/hinweise-beim-lesen-eines-
+        // belegs.md: "halten nur die Vorsteuer an, nicht den Aufwand").
+        let flags = crate::reading::stored_flags(ctx, beleg).await?;
+        if flags
+            .iter()
+            .any(|c| crate::reading::flag_gates(*c) && !(beside && crate::reading::flag_is_defect(*c)))
         {
             return Ok(nichts);
         }
         let (Some(datum), Some(brutto)) = (f.belegdatum.as_ref().map(|d| d.wert), f.brutto_gesamt()) else {
             return Ok(nichts);
         };
+        let (seat, basis) = seat_for_offer(ctx, &f).await?;
+        // The Kategorie persons booked for the issuer: no flag, no hold, one rate.
+        let one_rate = f.zeilen.windows(2).all(|w| {
+            w[0].steuersatz.as_ref().map(|s| s.wert) == w[1].steuersatz.as_ref().map(|s| s.wert)
+                && offer::untaxed(&w[0]) == offer::untaxed(&w[1])
+        });
+        let booked = if !beside && flags.is_empty() && one_rate {
+            as_booked(ctx, &f).await?
+        } else {
+            None
+        };
         // One question per line without Kategorie, each with the closed set for its rate; a line
         // whose set is empty leaves the whole Beleg to the manual capture.
         let mut fragen = vec![];
         for (i, z) in f.zeilen.iter().enumerate().filter(|(_, z)| z.kategorie.is_none()) {
-            let satz_gelesen = z.steuersatz.is_some();
-            let menge = menge(
-                ctx,
-                betrieb,
-                datum,
-                je_satz(z.steuersatz.as_ref().map(|s| s.wert)),
-                |k, r| vorschlagbar(k, r, false, satz_gelesen),
-                true,
-            )
-            .await?;
+            let menge = closed_set(ctx, betrieb, datum, seat, z).await?;
             if menge.is_empty() {
                 return Ok(nichts);
             }
@@ -917,15 +975,59 @@ impl Command for KategorieVorschlagen {
         let mehrere = f.zeilen.len() > 1;
         let mut entschieden: Vec<(usize, String, Herkunft)> = vec![];
         let mut offen = vec![];
-        for (i, menge) in fragen {
+        let mut abroad = false;
+        for (i, mut menge) in fragen {
             let z = &f.zeilen[i];
+            let recipient_owed = seat != Seat::Domestic && offer::untaxed(z);
+            abroad |= recipient_owed;
+            let as_booked = match &booked {
+                Some(b) if line_key(ctx, datum, &menge, &b.category, z).await?.as_ref() == Some(&b.key) => Some(b),
+                Some(b) if b.key == regeln::VST_KEINE && !recipient_owed => {
+                    let ku = regeln::status(ctx, datum).await?.kleinunternehmer;
+                    Some(b).filter(|b| ku && menge.iter().any(|k| k.schluessel == b.category))
+                }
+                _ => None,
+            };
+            if let Some(b) = as_booked {
+                // No German tax: the same address too (kb "Frühere Kategorie als Vorschlag").
+                let same_issuer = match b.same_address {
+                    Some(same) => same || !offer::untaxed(z),
+                    None => !recipient_owed || basis == Basis::Number,
+                };
+                let fits = menge
+                    .iter()
+                    .any(|k| k.schluessel == b.category && (!recipient_owed || offer::proposable_abroad(k)));
+                if b.same_service && same_issuer && seat != Seat::Unknown && fits {
+                    entschieden.push((i, b.category.clone(), Herkunft::AsBooked));
+                    continue;
+                }
+            }
+            // Only a number, or a note on the recipient's liability, proposes for an issuer abroad. A
+            // printed state or an earlier answer narrows the answers; seat unknown: each answer names
+            // the seat it presumes. None is preselected, except an insurance, which every seat leaves
+            // without tax.
+            let insurance = recipient_owed && offer::insurance(&f);
+            let proposes = basis.proposes() && f.leistung.is_some();
+            if recipient_owed && !proposes && !insurance {
+                note_as_booked(&mut menge, as_booked);
+                offen.push((i, menge, None));
+                continue;
+            }
+            let mut texte: std::collections::BTreeMap<String, String> =
+                menge.iter().map(|k| (k.schluessel.clone(), k.satz.clone())).collect();
+            let mut optionen: Vec<String> = menge.iter().map(|k| k.schluessel.clone()).collect();
+            if recipient_owed {
+                // Without it the port could only name the nearest option.
+                optionen.push(OTHER_SUPPLY.0.into());
+                texte.insert(OTHER_SUPPLY.0.into(), OTHER_SUPPLY.1.into());
+            }
             let mut kontext = json!({
                 "aussteller": f.aussteller.as_ref().map(|a| &a.wert),
                 "text": f.leistung.as_ref().map(|l| &l.wert),
                 "betrag": brutto.to_string(),
                 "datum": datum.to_string(),
                 "waehrung": f.waehrung.as_ref().map(|w| &w.wert),
-                "optionen_text": menge.iter().map(|k| (k.schluessel.clone(), k.satz.clone())).collect::<std::collections::BTreeMap<_, _>>(),
+                "optionen_text": texte,
             });
             if mehrere {
                 kontext["zeile"] = json!({
@@ -937,15 +1039,27 @@ impl Command for KategorieVorschlagen {
             }
             let frage = Frage {
                 frage: FRAGE.into(),
-                optionen: menge.iter().map(|k| k.schluessel.clone()).collect(),
+                optionen,
                 kontext,
                 gruende: GRUENDE.map(String::from).to_vec(),
             };
             let (entscheid, verbrauch) = entscheidung.fragen(&frage).await;
             verbrauch_melden(ctx, json!({ "beleg_id": beleg }), verbrauch);
+            note_as_booked(&mut menge, as_booked);
             match entscheid {
-                Entscheid::Gewaehlt { option, gruende, .. } => {
+                Entscheid::Gewaehlt { option, gruende, .. }
+                    if !recipient_owed
+                        || (insurance && option == offer::INSURANCE)
+                        || (proposes
+                            && menge
+                                .iter()
+                                .any(|k| k.schluessel == option && offer::proposable_abroad(k))) =>
+                {
                     entschieden.push((i, option, Herkunft::Entscheidung { gruende }))
+                }
+                _ if recipient_owed && !proposes => offen.push((i, menge, None)),
+                Entscheid::Gewaehlt { option, gruende, .. } => {
+                    offen.push((i, menge, Some((option, gruende))));
                 }
                 Entscheid::Rueckfrage { grund, beste } => {
                     tracing::info!(vorgang = %p.vorgang_id, zeile = i + 1, "decision port: {grund}");
@@ -953,23 +1067,288 @@ impl Command for KategorieVorschlagen {
                 }
             }
         }
+        // Several lines of an issuer abroad with different Kategorien: asked, each preselected.
+        if abroad && entschieden.windows(2).any(|w| w[0].1 != w[1].1) {
+            for (i, k, h) in std::mem::take(&mut entschieden) {
+                let menge = closed_set(ctx, betrieb, datum, seat, &f.zeilen[i]).await?;
+                let gruende = match h {
+                    Herkunft::Entscheidung { gruende } => gruende,
+                    _ => vec![],
+                };
+                offen.push((i, menge, Some((k, gruende))));
+            }
+            offen.sort_by_key(|o| o.0);
+        }
         if offen.is_empty() {
             return Ok(match vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await? {
-                true => Entschieden {
-                    ergebnis: Ergebnis::Vorgeschlagen,
-                    rueckfrage_id: None,
-                    rueckfrage_ids: vec![],
-                },
+                true => {
+                    if beside {
+                        // The question stays: its answer takes the Vorschlag along (eingang::abschliessen).
+                        eingang::zustand_setzen(ctx, p.vorgang_id, "rueckfrage").await?;
+                    }
+                    Entschieden {
+                        ergebnis: Ergebnis::Vorgeschlagen,
+                        rueckfrage_id: None,
+                        rueckfrage_ids: vec![],
+                    }
+                }
                 false => nichts,
             });
         }
-        let ids = rueckfragen_oeffnen(ctx, p.vorgang_id, &f, offen, entschieden, &[]).await?;
+        // Beside another question nothing more is asked; after its answer the case comes again.
+        if beside {
+            return Ok(nichts);
+        }
+        for (i, set, best) in &mut offen {
+            let recipient_owed = seat != Seat::Domestic && offer::untaxed(&f.zeilen[*i]);
+            if recipient_owed
+                && best
+                    .as_ref()
+                    .is_some_and(|b| !set.iter().any(|k| k.schluessel == b.0 && offer::preselects_abroad(k)))
+            {
+                *best = None;
+            }
+        }
+        let ids = open_category_questions(ctx, p.vorgang_id, &f, offen, entschieden, abroad, (seat, basis)).await?;
         Ok(Entschieden {
             ergebnis: Ergebnis::Rueckfrage,
             rueckfrage_id: ids.first().copied(),
             rueckfrage_ids: ids,
         })
     }
+}
+
+/// The answer beside the Kategorien of an issuer abroad: no Kategorie of them fits.
+pub const OTHER_SUPPLY: (&str, &str, &str) = (
+    "other_supply",
+    "Nichts davon (andere Leistung wie Beratung, Wartung, Fortbildung oder Veranstaltung, Werklieferung, Ware aus einem Land außerhalb der EU, steuerfreie Leistung)",
+    "None of these (another service such as consulting, maintenance, training or an event, a Werklieferung, goods from outside the EU, a tax-free supply)",
+);
+pub const OTHER_SUPPLY_NEXT: (&str, &str) = (
+    "Decuma does not book this invoice by itself: where the issuer sits and what he supplied decide whether you owe the tax. Ask the issuer for his seat (and the certificate of his Finanzamt when he says he sits in Germany) and what he supplied, then capture the invoice with the Kategorie or Steuerschlüssel that applies.",
+    "Decuma bucht diese Rechnung nicht von sich aus: Der Sitz des Ausstellers und die Art der Leistung entscheiden, ob du die Steuer schuldest. Frag den Aussteller nach seinem Sitz (sitzt er nach eigener Angabe in Deutschland, auch nach der Bescheinigung seines Finanzamts) und nach der Art der Leistung, und erfasse die Rechnung dann mit der passenden Kategorie oder dem passenden Steuerschlüssel.",
+);
+
+/// The answer OTHER_SUPPLY: no Vorschlag, the case waits for the person with the next step.
+pub(crate) async fn other_supply(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+    eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
+    let (en, de) = OTHER_SUPPLY_NEXT;
+    ctx.warn(OTHER_SUPPLY.0, en, de);
+    Ok(())
+}
+
+/// Whether only a question on the day of the supply, the recipient or an invoice defect holds the
+/// case: the Kategorie is proposed beside it.
+async fn beside_question(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
+    use crate::reading::{QUESTION, QuestionKind as Q};
+    let (zustand, held): (String, Option<serde_json::Value>) =
+        sqlx::query_as("select zustand, held from vorgang where id = $1")
+            .bind(vorgang)
+            .fetch_optional(ctx.db())
+            .await?
+            .ok_or_else(|| not_found("Vorgang", "Diesen Vorgang"))?;
+    let held: Vec<String> = held.and_then(|h| serde_json::from_value(h).ok()).unwrap_or_default();
+    let allowed = [
+        QUESTION,
+        "other_recipient",
+        "invoice_to_request",
+        "description_too_vague",
+    ];
+    if zustand != "rueckfrage" || held.iter().any(|h| !allowed.contains(&h.as_str())) {
+        return Ok(false);
+    }
+    let open: Vec<(String, Option<serde_json::Value>)> =
+        sqlx::query_as("select art, bezug from rueckfrage where vorgang_id = $1 and zustand = 'offen'")
+            .bind(vorgang)
+            .fetch_all(ctx.db())
+            .await?;
+    let days = [json!(Q::MissingSupplyDate), json!(Q::SupplyDate)];
+    Ok(!open.is_empty()
+        && open.iter().all(|(art, bezug)| {
+            let b = bezug.as_ref().unwrap_or(&serde_json::Value::Null);
+            art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE
+                || (art == QUESTION && (days.contains(&b["question_kind"]) || b["invoice_defect"] == json!(true)))
+        }))
+}
+
+/// The closed set of a line for the issuer's seat.
+async fn closed_set(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    datum: chrono::NaiveDate,
+    seat: Seat,
+    z: &eingang::ZeileFelder,
+) -> Result<Vec<KategorieRegel>, Error> {
+    let mut set = menge(
+        ctx,
+        betrieb,
+        datum,
+        |k| k.steuerschluessel.values().collect(),
+        |k, r| offer::offered(k, r, seat, z),
+        true,
+    )
+    .await?;
+    if !matches!(seat, Seat::Domestic | Seat::Unknown) && offer::untaxed(z) && !set.is_empty() {
+        let (_, all) = regeln::kategorien(ctx, datum).await?;
+        for (key, text) in offer::TAX_FREE_ABROAD {
+            if let Some(mut k) = all.iter().find(|k| k.schluessel == key).cloned() {
+                k.satz = text.into();
+                set.push(k);
+            }
+        }
+    }
+    if seat == Seat::Unknown && offer::untaxed(z) {
+        let (_, keys) = regeln::schluessel(ctx, datum).await?;
+        for k in &mut set {
+            let abroad = k
+                .steuerschluessel
+                .values()
+                .any(|s| keys.iter().any(|r| &r.schluessel == s && offer::recipient_owes(r)));
+            let free = offer::TAX_FREE_ABROAD
+                .iter()
+                .find(|t| t.0 == k.schluessel && t.0 != "miete_ohne_ust");
+            if let Some((_, text)) = free {
+                k.satz = text.to_string();
+            } else if !abroad && !k.satz.contains("aus Deutschland") {
+                k.satz.push_str(" (Aussteller in Deutschland)");
+            }
+        }
+    }
+    Ok(set)
+}
+
+/// The key this line would be booked with under a Kategorie of its closed set.
+async fn line_key(
+    ctx: &mut Ctx,
+    datum: chrono::NaiveDate,
+    menge: &[KategorieRegel],
+    category: &str,
+    z: &eingang::ZeileFelder,
+) -> Result<Option<String>, Error> {
+    let Some(k) = menge.iter().find(|k| k.schluessel == category) else {
+        return Ok(None);
+    };
+    let (_, keys) = regeln::schluessel(ctx, datum).await?;
+    let owes = |key: &str| keys.iter().any(|r| r.schluessel == key && offer::recipient_owes(r));
+    Ok(offer::key_for(k, z.steuersatz.as_ref().map(|s| s.wert), owes).cloned())
+}
+
+/// What persons booked for the issuer of this Beleg (category_offer::as_booked).
+async fn as_booked(ctx: &mut Ctx, f: &eingang::Felder) -> Result<Option<offer::AsBooked>, Error> {
+    let wert = |x: &Option<Feld<String>>| x.as_ref().map(|x| x.wert.clone());
+    let (number, name) = (wert(&f.issuer_ust_idnr), wert(&f.aussteller));
+    // Of the name with any number, then of the number: two issuers of one name teach nothing.
+    let mut booked = crate::erfassung::booked_by_person(ctx, None, name.as_deref()).await?;
+    if number.is_some() {
+        booked.extend(crate::erfassung::booked_by_person(ctx, number.as_deref(), None).await?);
+    }
+    let mut rows = vec![];
+    for v in booked {
+        let Ok(d) = serde_json::from_value::<crate::erfassung::BelegdatenEingabe>(v) else {
+            return Ok(None);
+        };
+        let Some(day) = d.belegdatum else { return Ok(None) };
+        let keys = crate::erfassung::zeilen_regeln(ctx, day, &d.zeilen).await?;
+        for (z, r) in d.zeilen.iter().zip(keys) {
+            // A row without a Kategorie or key: no one Kategorie to go by.
+            let (Some(category), Some(r)) = (z.kategorie.clone(), r) else {
+                return Ok(None);
+            };
+            rows.push(offer::BookedRow {
+                ust_idnr: d.issuer_ust_idnr.clone(),
+                steuernummer: d.aussteller_steuernummer.clone(),
+                address: d.aussteller_anschrift.clone(),
+                leistung: d.leistung.clone(),
+                category,
+                key: r.schluessel,
+            });
+        }
+    }
+    Ok(offer::as_booked(&rows, f))
+}
+
+/// The option text of the Kategorie persons booked for the issuer before.
+fn note_as_booked(menge: &mut [KategorieRegel], booked: Option<&offer::AsBooked>) {
+    if let Some(b) = booked
+        && let Some(k) = menge.iter_mut().find(|k| k.schluessel == b.category)
+    {
+        k.satz.push_str(" (für diesen Aussteller zuletzt gebucht)");
+    }
+}
+
+/// The question on the Kategorie of lines without German tax after the presumed seat (printed or
+/// kept) was called wrong: every answer, each with its seat.
+async fn ask_untaxed(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Result<(), Error> {
+    let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
+        return Ok(());
+    };
+    let betrieb: Uuid = sqlx::query_scalar("select betrieb_id from vorgang where id = $1")
+        .bind(vorgang)
+        .fetch_one(ctx.db())
+        .await?;
+    let (seat, basis) = (Seat::Unknown, Basis::Unknown);
+    let mut offen = vec![];
+    for (i, z) in f.zeilen.iter().enumerate().filter(|(_, z)| z.kategorie.is_none()) {
+        offen.push((i, closed_set(ctx, betrieb, datum, seat, z).await?, None));
+    }
+    open_category_questions(ctx, vorgang, f, offen, vec![], true, (seat, basis)).await?;
+    Ok(())
+}
+
+/// `rueckfragen_oeffnen` for the lines of an issuer abroad or of unknown seat: the answer that none
+/// fits beside the Kategorien, and the seat the question presumes (a kept one can be dropped).
+#[allow(clippy::type_complexity)]
+async fn open_category_questions(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    f: &eingang::Felder,
+    offen: Vec<(usize, Vec<KategorieRegel>, Option<(String, Vec<String>)>)>,
+    entschieden: Vec<(usize, String, Herkunft)>,
+    abroad: bool,
+    (seat, basis): (Seat, Basis),
+) -> Result<Vec<Uuid>, Error> {
+    if !abroad {
+        return rueckfragen_oeffnen(ctx, vorgang, f, offen, entschieden, &[]).await;
+    }
+    let mut weitere = vec![OTHER_SUPPLY];
+    if basis == Basis::Address {
+        weitere.push(SEAT_CHANGE);
+    }
+    let (de, en) = match (basis, seat) {
+        (Basis::Kept, s) => {
+            weitere.push(SEAT_CHANGE);
+            kept_seat_text(s)
+        }
+        (Basis::Address, Seat::Eu) => (
+            " Nach den Angaben auf der Rechnung geht Decuma davon aus, dass der Aussteller in einem anderen EU-Staat sitzt.",
+            " From the details of the invoice Decuma presumes the issuer sits in another EU member state.",
+        ),
+        (Basis::Address, _) => (
+            " Nach den Angaben auf der Rechnung geht Decuma davon aus, dass der Aussteller außerhalb der EU sitzt.",
+            " From the details of the invoice Decuma presumes the issuer sits outside the EU.",
+        ),
+        (Basis::Number, Seat::Eu) if f.issuer_ust_idnr.is_some() => (
+            " Nach der USt-IdNr. auf der Rechnung geht Decuma davon aus, dass der Aussteller in einem anderen EU-Staat sitzt.",
+            " From the USt-IdNr. on the invoice Decuma presumes the issuer sits in another EU member state.",
+        ),
+        (_, Seat::Unknown) => (
+            " Sie weist keine deutsche Steuer aus, und der Sitz des Ausstellers ist nicht erkannt: Wähle die Antwort, deren Sitz stimmt.",
+            " It shows no German tax and the issuer's seat was not recognised: choose the answer whose seat is right.",
+        ),
+        _ => ("", ""),
+    };
+    let ids = rueckfragen_oeffnen(ctx, vorgang, f, offen, entschieden, &weitere).await?;
+    sqlx::query(
+        "update rueckfrage set bezug = jsonb_set(jsonb_set(bezug, '{frage_de}', to_jsonb(coalesce(bezug->>'frage_de', '') || $2)),
+                               '{frage_en}', to_jsonb(coalesce(bezug->>'frage_en', '') || $3)) || $4 where id = any($1)",
+    )
+    .bind(&ids)
+    .bind(de)
+    .bind(en)
+    .bind(if seat == Seat::Unknown { json!({ "seat_unknown": true }) } else { json!({}) })
+    .execute(ctx.db())
+    .await?;
+    Ok(ids)
 }
 
 /// The closed set of each line as one Rückfrage `kategorie_waehlen` per Beleg (several lines: one
@@ -1051,6 +1430,7 @@ async fn rueckfragen_oeffnen(
         let mut texte: std::collections::BTreeMap<_, _> =
             menge.iter().map(|k| (k.schluessel.as_str(), k.satz.as_str())).collect();
         texte.extend(weitere.iter().map(|(code, de, _)| (*code, *de)));
+        let texte_en: std::collections::BTreeMap<_, _> = weitere.iter().map(|(code, _, en)| (*code, *en)).collect();
         let mut antworten: Vec<&str> = menge.iter().map(|k| k.schluessel.as_str()).collect();
         antworten.extend(weitere.iter().map(|w| w.0));
         let betrag = z.brutto.as_ref().map(|b| b.wert);
@@ -1082,6 +1462,7 @@ async fn rueckfragen_oeffnen(
                 "frage_de": frage_de,
                 "frage_en": frage_en,
                 "antwort_texte": texte,
+                "antwort_texte_en": texte_en,
                 "runde": runde,
                 "zeile": i,
                 "entschieden": entschieden,

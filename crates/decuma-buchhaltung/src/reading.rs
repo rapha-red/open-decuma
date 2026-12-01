@@ -513,6 +513,11 @@ pub fn flag_gates(c: FlagCode) -> bool {
     !matches!(c, FlagCode::AlreadyPaid | FlagCode::HandwrittenAddition)
 }
 
+/// An invoice defect: it holds the Vorsteuer, not the expense.
+pub fn flag_is_defect(c: FlagCode) -> bool {
+    matches!(c, FlagCode::InvoiceToRequest | FlagCode::DescriptionTooVague)
+}
+
 /// The flags of a reading outcome (beside the fields or beside its question), as the gates read
 /// them. A handwritten addition on an amount (its field names brutto, netto, steuer or a rate)
 /// decides which amount is booked like a picture that differs from the data: the kb says nothing

@@ -116,21 +116,6 @@ urteil = "fix_engine"
 herleitung = "The engine computes without asking: as ustva-rc-monat-002; the question for the last month of a quarter (event 2) is not built, event 1 asks nothing as expected."
 
 [[abweichung]]
-id = "ustva-rc-ohne-ausweis-001"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the seat an address alone gives is no list of answers without a proposal; the amounts of both answers are those of the Steuerschlüssel (RC_EU_19, RC_AUSLAND_19)."
-
-[[abweichung]]
-id = "ustva-rc-ohne-ausweis-002"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the seat by number and address with their contradictions, areas outside the Gemeinschaftsgebiet and Northern Ireland, and which of them may carry a proposal."
-
-[[abweichung]]
-id = "ustva-rc-ohne-ausweis-003"
-urteil = "nicht_gebaut"
-herleitung = "Not built: Kategorien without tax beside the recipient's liability for an issuer abroad, and the proposal for an insurance or rent of rooms at home whatever the seat."
-
-[[abweichung]]
 id = "ustva-rc-ohne-ausweis-004"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the place of a service at a Grundstück or a congress is no input of the product; the person chooses the Kategorie."

@@ -2853,6 +2853,60 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "lesen" if id == "re-lesen-004" => bewirtung_positionen_fall(r, &g, e),
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         "lesen" if id == "re-lesen-022" || id == "re-lesen-024" => ware_fall(&g, e),
+        "lesen" if id == "re-lesen-025" => fruehere_kategorie_fall(&g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }
+}
+
+/// re-lesen-025: the Kategorie persons booked before (category_offer::as_booked); what a program
+/// booked is not among the rows; the asset question is the capture's.
+fn fruehere_kategorie_fall(g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_buchhaltung::category_offer::{BookedRow, as_booked, key_for};
+    use decuma_buchhaltung::eingang::{Feld, Felder, Zustand};
+    let before = g.get("frueher").ok_or("frueher")?;
+    let key = |c: &str| match c {
+        "Bürobedarf" => "buerobedarf",
+        _ => "werbung",
+    };
+    let row = |c: &str| BookedRow {
+        ust_idnr: None,
+        steuernummer: None,
+        address: None,
+        leistung: s(before, "beschreibung").map(String::from),
+        category: key(c).into(),
+        key: "VST_19".into(),
+    };
+    for x in liste(g, "belege") {
+        let n = x.get("nr").and_then(Value::as_integer).unwrap_or(0);
+        let mut rows = vec![];
+        if s(x, "frueher_gebucht_von") == Some("Person") {
+            rows.push(row(s(before, "kategorie").ok_or("kategorie")?));
+            rows.extend(s(x, "weitere_fruehere_kategorie").map(row));
+        }
+        let f = Felder {
+            leistung: s(x, "beschreibung").map(|w| Feld {
+                wert: w.into(),
+                zustand: Zustand::Gelesen,
+            }),
+            ..Default::default()
+        };
+        let rate = s(x, "steuersatz").and_then(|r| r.parse().ok());
+        let ist = as_booked(&rows, &f)
+            .filter(|b| {
+                b.same_service
+                    && kategorien()
+                        .iter()
+                        .rfind(|k| k.schluessel == b.category)
+                        .and_then(|k| key_for(k, rate, |_| false).cloned())
+                        .as_ref()
+                        == Some(&b.key)
+            })
+            .map(|_| "Bürobedarf");
+        soll(
+            &format!("Beleg {n}"),
+            ist.unwrap_or("keiner"),
+            s(nr(e, n)?, "vorschlag").ok_or("vorschlag")?,
+        )?;
+    }
+    Ok(())
 }
