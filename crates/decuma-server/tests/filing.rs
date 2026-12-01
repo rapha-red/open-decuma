@@ -3317,7 +3317,16 @@ async fn the_stop_of_the_server_waits_for_the_answer() {
     let (t, m) = i.eric_gmbh("eric-stopp@example.com").await;
     i.zertifikat(&t, &m).await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
-    let _ = tokio::time::timeout(std::time::Duration::from_millis(900), i.eric(&t, &m)).await;
+    // The caller hangs up once it is sent, however long the steps before that take.
+    let sent = async {
+        while gesendet(&fake).is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        _ = i.eric(&t, &m) => panic!("answered before it was sent"),
+        _ = tokio::time::timeout(std::time::Duration::from_secs(20), sent) => {}
+    }
     let installed = i.app.exec.services.get::<decuma_ports::eric::Installed>().unwrap();
     assert_eq!(installed.slots.available_permits(), 1, "one runs");
     assert!(installed.drain(std::time::Duration::from_secs(20)).await);
