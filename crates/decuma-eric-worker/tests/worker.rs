@@ -134,6 +134,35 @@ fn the_log_goes_to_a_directory_of_its_own() {
     assert!(!text.contains("12345"), "{text}");
 }
 
+/// The socket of the worker's own process (a service of another user): one worker per connection.
+#[test]
+fn a_worker_per_connection_behind_its_socket() {
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    let s = Stub::new("listen");
+    let path = s.dir.join("worker.sock");
+    std::fs::write(&path, "stale").unwrap();
+    let mut service = s.command(WORKER, &["--listen", path.to_str().unwrap()]).spawn().unwrap();
+    for _ in 0..2 {
+        let from = Instant::now();
+        let mut c = loop {
+            match UnixStream::connect(&path) {
+                Ok(c) => break c,
+                Err(e) => assert!(from.elapsed() < Duration::from_secs(5), "{e}"),
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        c.write_all(&call(Request::Version)).unwrap();
+        c.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut text = String::new();
+        c.read_to_string(&mut text).unwrap();
+        let a: Answer = serde_json::from_str(&text).unwrap();
+        assert_eq!(a.version.as_deref(), Some("45.2.6.0"), "{text}");
+    }
+    service.kill().unwrap();
+    service.wait().unwrap();
+}
+
 /// Expired, a wrong PIN, started too late: refused, and nothing was sent.
 #[test]
 fn nothing_leaves_with_an_expired_certificate_or_too_late() {
