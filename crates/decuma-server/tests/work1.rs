@@ -8829,14 +8829,8 @@ async fn a_correction_keeps_the_printed_state_and_the_note() {
             Some("DE"),
             false,
         ),
-        (
-            "GS-2",
-            de_muster().as_str(),
-            Some("Musterweg 1, Wien"),
-            Some("AT"),
-            false,
-        ),
-        ("GS-3", de_muster().as_str(), None, None, true),
+        ("GS-2", de_muster(), Some("Musterweg 1, Wien"), Some("AT"), false),
+        ("GS-3", de_muster(), None, None, true),
     ] {
         let mut x = without_german_tax(
             n,
