@@ -2470,21 +2470,33 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 .flatten()
                 .filter_map(|b| b.as_str().map(String::from))
                 .collect();
-            for b in liste(g, "belege") {
+            // Whatever the Mandant is displayed as: it is no sign of the business.
+            let household = liste(g, "haushalt");
+            let others = household.iter().filter_map(|p| s(p, "name").map(String::from));
+            let persons: Vec<String> = std::iter::once(name.clone()).chain(others).collect();
+            let shown = [name.as_str(), "Familie Muster", "Mia und Jan Muster", "M. Muster"];
+            let rows: Vec<_> = liste(g, "belege").into_iter().collect();
+            for (display, b) in shown.iter().flat_map(|d| rows.iter().map(move |b| (d, *b))) {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
                 let x = nr(e, n)?;
-                let mut own = rp::OwnSigns {
-                    names: [vec![name.clone()], betriebe.clone()].concat(),
+                let mut stored = rp::StoredSigns {
+                    display_name: display.to_string(),
+                    betriebe: betriebe.clone(),
+                    address: HERS.into(),
                     steuernummern: vec![STNR.into()],
-                    natural: vec![(name.clone(), betriebe.clone())],
-                    addresses: vec![HERS.into()],
-                    persons: vec![name.clone()],
+                    natural_person: true,
+                    owners: vec![(name.clone(), betriebe.clone())],
+                    persons: persons.clone(),
                     ..Default::default()
                 };
                 if b.get("haushalt_zweite_person_gleichen_namens").is_some() {
-                    own.persons.push(name.clone());
+                    stored.persons.push(name.clone());
                 }
-                // An address recorded as hers only before is not stored: it is another one.
+                // The address she had before is still the sender's of the invoice details.
+                if s(b, "anschrift").is_some_and(|a| a.starts_with("frühere")) {
+                    stored.details.push((None, None, Some(OTHER.into())));
+                }
+                let own = rp::OwnSigns::of(stored);
                 let address = match s(b, "anschrift") {
                     Some("ihre") => txt(HERS),
                     Some("keine") | None => None,

@@ -973,6 +973,9 @@ pub(crate) async fn erfassen(
     {
         return Err(halt);
     }
+    if let Some(halt) = crate::anlage::hold_capture(ctx, &e, korrektur_von).await? {
+        return Err(halt);
+    }
     // The supplier's Anzahlungsrechnung of an own Anzahlung booked gross before it (bank_transaction.clarify,
     // beleg_folgt with prepayment_for): captured into that Vorgang, it is paid by the Anzahlung.
     // ponytail: a correction (korrektur_von) does not clear again; its old clearing stays with the Storno.

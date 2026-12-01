@@ -481,6 +481,8 @@ impl Command for Lesen {
     type Output = MandantInfo;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<MandantInfo, Error> {
         let id = ctx.target.id();
+        // Also who stored both before the change that compares them hears of it.
+        warn_own_ust_idnr(ctx).await?;
         let (anzeigename, art, rechtsform, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort): MandantRow =
             sqlx::query_as(
                 "select anzeigename, mandantenart, rechtsform, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort
@@ -929,8 +931,8 @@ pub async fn warn_own_ust_idnr(ctx: &mut Ctx) -> Result<(), Error> {
     if differs {
         ctx.warn(
             "own_ust_idnr_differs",
-            "Two different USt-IdNr. are stored as your own, in the master data and the invoice details; a business has one. Until you correct one, only the one of the master data counts as yours on incoming invoices.",
-            "In den Stammdaten und den Rechnungsangaben stehen verschiedene eigene USt-IdNr.; ein Unternehmen hat nur eine. Bis du eine berichtigst, zählt auf Eingangsrechnungen nur die der Stammdaten als deine.",
+            "Two different USt-IdNr. are stored as your own, in the master data and the invoice details; a business has one. Until you correct one, only the one of the master data counts as yours on incoming invoices; without one there, none does.",
+            "In den Stammdaten und den Rechnungsangaben stehen verschiedene eigene USt-IdNr.; ein Unternehmen hat nur eine. Bis du eine berichtigst, zählt auf Eingangsrechnungen nur die der Stammdaten als deine; steht dort keine, zählt keine.",
         );
     }
     Ok(())

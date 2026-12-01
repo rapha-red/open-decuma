@@ -954,16 +954,22 @@ impl Command for KategorieVorschlagen {
             }
         }
         if offen.is_empty() {
+            if !vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await? {
+                return Ok(nichts);
+            }
             // Asked first when a line may be an asset.
-            let proposed = vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await?
-                && crate::anlage::asset_settled(ctx, p.vorgang_id).await?;
-            return Ok(match proposed {
-                true => Entschieden {
+            return Ok(match crate::anlage::asset_settled(ctx, p.vorgang_id).await? {
+                Ok(true) => Entschieden {
                     ergebnis: Ergebnis::Vorgeschlagen,
                     rueckfrage_id: None,
                     rueckfrage_ids: vec![],
                 },
-                false => nichts,
+                Ok(false) => nichts,
+                Err(question) => Entschieden {
+                    ergebnis: Ergebnis::Rueckfrage,
+                    rueckfrage_id: Some(question),
+                    rueckfrage_ids: vec![question],
+                },
             });
         }
         let ids = rueckfragen_oeffnen(ctx, p.vorgang_id, &f, offen, entschieden, &[]).await?;

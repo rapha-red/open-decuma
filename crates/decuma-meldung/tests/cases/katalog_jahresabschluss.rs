@@ -454,7 +454,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                         line: &line,
                         positions: &[],
                         incidental: Betrag::ZERO,
-                        limited_right: z.get("nur_befristetes_recht").and_then(Value::as_bool) == Some(true),
+                        period: z.get("nur_befristetes_recht").and_then(Value::as_bool) == Some(true),
                         description: s(z, "beschreibung"),
                         to_euro: Some(Betrag::ONE),
                     },
@@ -462,6 +462,11 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 );
                 let soll = arr(e, "ergebnis").iter().find(|x| i(x, "nr") == i(z, "nr"));
                 let soll = soll.and_then(|x| x.get("frage")?.as_bool());
+                // A Kategorie the person chose is asked about when she answers the question for it, not
+                // when she captures the Beleg herself (buchung.record).
+                if s(z, "kategorie_gewaehlt_von") == Some("Person") {
+                    diff.push(format!("line {:?}: the person's own capture asks nothing", i(z, "nr")));
+                }
                 if soll != Some(asked != anlage::MayBeAsset::No) {
                     diff.push(format!("line {:?}: {asked:?}", i(z, "nr")));
                 }

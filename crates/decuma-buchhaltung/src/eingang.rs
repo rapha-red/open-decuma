@@ -768,7 +768,7 @@ pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(),
     sqlx::query(
         "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
          where vorgang_id = $1 and zustand = 'offen'
-           and (art in ('kategorie_waehlen', $3, $6) or (art = $4 and bezug->>'question_kind' = any($5)))",
+           and (art in ('kategorie_waehlen', $3) or (art = $6 and $7) or (art = $4 and bezug->>'question_kind' = any($5)))",
     )
     .bind(vorgang)
     .bind(ctx.now)
@@ -776,6 +776,7 @@ pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(),
     .bind(crate::reading::QUESTION)
     .bind(&answered)
     .bind(crate::anlage::ASSET_QUESTION)
+    .bind(crate::reading::by_person(ctx))
     .execute(ctx.db())
     .await?;
     let open: Vec<String> = sqlx::query_scalar(
@@ -1660,7 +1661,11 @@ pub(crate) async fn abschliessen(
     if kein_vorschlag && hat_vorschlag && crate::reading::open_own_supply_date_question(ctx, v, beleg, felder).await? {
         held.push(crate::reading::OWN_SUPPLY_DATE.into());
     }
-    if !kein_vorschlag && crate::anlage::asset_guard(ctx, v).await?.is_some() {
+    let asset = match kein_vorschlag {
+        true => crate::anlage::withdraw(ctx, v).await?,
+        false => crate::anlage::asset_guard(ctx, v).await?,
+    };
+    if asset.is_some() {
         held.push(crate::anlage::ASSET_QUESTION.into());
     }
     if !kein_vorschlag {
@@ -3792,7 +3797,7 @@ pub struct RueckfrageBeantworten;
 
 impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
-    const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
+    const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     const BATCH: bool = true;
@@ -3939,6 +3944,15 @@ impl Command for RueckfrageBeantworten {
                 .next("Correct the opening balance (bank_account.update) or choose another answer.")
                 .next_de("Korrigiere den Anfangssaldo oder wähle eine andere Antwort."));
             }
+        }
+        if art == crate::anlage::ASSET_QUESTION && !crate::reading::by_person(ctx) {
+            crate::anlage::propose_answer(ctx, p.rueckfrage_id, &p.antwort).await?;
+            return Ok(Beantwortet {
+                rueckfrage_id: p.rueckfrage_id,
+                vorgang_id: vorgang,
+                zustand: "rueckfrage".into(),
+                buchung_id: None,
+            });
         }
         sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
             .bind(p.rueckfrage_id)
@@ -4121,18 +4135,11 @@ impl Command for RueckfrageBeantworten {
                 }
                 // A gating flag of the reading holds the capture: the answer is kept, nothing is
                 // booked (reading::flag_hold, the same gate as erfassen).
-                let halt = match e.beleg_id {
-                    Some(b) => crate::reading::flag_hold(ctx, b, crate::reading::Booking::Capture(&e), None).await?,
-                    None => None,
-                };
-                if halt.is_none() {
+                if !held_capture(ctx, &e).await? {
                     buchung_id = crate::erfassung::erfassen(ctx, e, None, None, None)
                         .await
                         .map_err(Error::without_retry)?
                         .buchung_id;
-                } else {
-                    let (en, de) = crate::reading::HELD_BY_READING;
-                    ctx.warn("held_by_reading", en, de);
                 }
             }
         }
@@ -4183,6 +4190,22 @@ impl Command for RueckfrageZurueckziehen {
                 "this Rückfrage holds lines of a statement that count in the balance; give their booking day (bank_transaction.set_posting_date)",
                 "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an.",
             ));
+        }
+        if art == crate::anlage::ASSET_QUESTION {
+            if !crate::reading::by_person(ctx) {
+                return Err(Error::new(
+                    Code::NeedsHuman,
+                    "whether a line is an asset only a person states: this question is withdrawn by a person",
+                )
+                .de("Ob eine Zeile ein Wirtschaftsgut ist, sagt eine Person: Diese Rückfrage zieht eine Person zurück.")
+                .next("A person answers it (question.answer).")
+                .next_de("Beantworte die Rückfrage selbst."));
+            }
+            ctx.warn(
+                "proposal_withdrawn",
+                "The proposal that waited for this answer is withdrawn with the question: capture the Beleg (buchung.record).",
+                "Der Vorschlag, der auf diese Antwort wartete, entfällt mit der Rückfrage: Erfasse den Beleg selbst.",
+            );
         }
         sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")
             .bind(p.rueckfrage_id)
@@ -4302,10 +4325,37 @@ pub(crate) async fn kurs_rueckfrage_beantworten(ctx: &mut Ctx, id: Uuid) -> Resu
     };
     let mut e = v.erfassung;
     e.vorgang_id = Some(vorgang);
+    // The rate is kept, the Beleg waits.
+    if held_capture(ctx, &e).await? {
+        return Ok(None);
+    }
     Ok(crate::erfassung::erfassen(ctx, e, None, None, None)
         .await
         .map_err(Error::without_retry)?
         .buchung_id)
+}
+
+/// Whether a gate holds the capture an answer would book (reading::flag_hold, anlage::hold_capture):
+/// the answer is kept, nothing is booked, and the warning says why.
+async fn held_capture(ctx: &mut Ctx, e: &Erfassung) -> Result<bool, Error> {
+    let halt = match e.beleg_id {
+        Some(b) => crate::reading::flag_hold(ctx, b, crate::reading::Booking::Capture(e), None).await?,
+        None => None,
+    };
+    let halt = match halt {
+        Some(x) => Some(x),
+        None => crate::anlage::hold_capture(ctx, e, None).await?,
+    };
+    let Some(halt) = halt else { return Ok(false) };
+    let (en, de) = crate::reading::HELD_BY_READING;
+    if halt.code == Code::NeedsHuman {
+        let en = format!("Your answer is kept; the Beleg is not booked yet: {}.", halt.message);
+        let de = halt.message_de.unwrap_or_else(|| de.into());
+        ctx.warn("needs_human", &en, &format!("Deine Antwort ist gespeichert; gebucht wird der Beleg noch nicht. {de}"));
+    } else {
+        ctx.warn("held_by_reading", en, de);
+    }
+    Ok(true)
 }
 
 /// The Belegdaten of the first page that is a structured E-Rechnung (an XML file, or a PDF with

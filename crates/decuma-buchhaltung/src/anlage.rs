@@ -4,6 +4,8 @@
 //! The limits are rule data (`grenze` `gwg`). And the question before a line that may be such an
 //! acquisition is proposed as an expense (`asset_guard`).
 
+use crate::eingang::{Feld, PositionFelder, ZeileFelder, Zustand};
+use crate::erfassung::BelegdatenEingabe;
 use decuma_commands::{Ctx, Error};
 use decuma_core::{Betrag, Uuid};
 use rust_decimal::RoundingStrategy;
@@ -202,7 +204,7 @@ pub fn gebaeude_satz(
 }
 
 /// The Kategorien that can hold an asset (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem
-/// Wirtschaftsgut bei laufenden Ausgaben"); a key of a service from abroad holds none.
+/// Wirtschaftsgut bei laufenden Ausgaben").
 // ponytail: a list beside supply_kind's; a mark of the rule data once the table changes.
 const CAN_HOLD_ASSET: [&str; 10] = [
     "buerobedarf",
@@ -223,63 +225,128 @@ pub const ASSET: &str = "asset";
 pub const CONSUMPTION: &str = "consumption";
 pub const ONGOING: &str = "ongoing_service";
 
-/// A Kategorie asked only when the Beleg names a thing supplied or made, or describes nothing readable
+/// A Kategorie asked when the Beleg names a thing supplied or made, or describes nothing readable
 /// (same table; § 6 Abs. 2 Satz 1 EStG: "Anschaffungs- oder Herstellungskosten").
 const ASKED_FOR_A_THING: &str = "fremdleistung_inland";
 
-/// Words of a description that name a thing supplied or made, or a program.
-// ponytail: a word list that only asks; a fact of the reading once the port gives one.
-const THING: [&str; 12] = [
-    "liefer",
+/// The Kategorien of services and consumption, asked only when the Beleg names the supply of a thing
+/// or a Mietkauf (same table). The keys of advertising from abroad are those of a service (§ 13b
+/// Abs. 1 and 2 Nr. 1 UStG) and hold no thing by themselves either.
+const SERVICES: [&str; 15] = [
+    "miete_ohne_ust",
+    "miete_mit_ust",
+    "versicherung",
+    "bankgebuehren",
+    "beratung",
+    "jahresabschluss",
+    "buchfuehrung",
+    "porto",
+    "fortbildung",
+    "beitraege",
+    "bewirtung",
+    "plattform_eu",
+    "plattform_drittland",
+    "werbung_eu",
+    "werbung_drittland",
+];
+
+// ponytail: word lists that only ask; a fact of the reading once the port gives one.
+/// Words of a description that name a movable thing.
+const THINGS: [&str; 17] = [
+    "gerät",
+    "maschine",
+    "möbel",
+    "hardware",
+    "notebook",
+    "laptop",
+    "computer",
+    "monitor",
+    "bildschirm",
+    "drucker",
+    "schreibtisch",
+    "stuhl",
+    "regal",
+    "schrank",
+    "kamera",
+    "smartphone",
+    "mobiltelefon",
+];
+/// Words for making or installing something, or for a program.
+const MAKING: [&str; 13] = [
     "herstell",
     "anfertig",
     "fertigung",
     "programm",
     "software",
     "entwickl",
-    "gerät",
-    "maschine",
-    "möbel",
-    "hardware",
     "einrichtung",
+    "website",
+    "webseite",
+    "webshop",
+    "homepage",
+    "einbau",
+    "montage",
 ];
+const HIRE_PURCHASE: &str = "mietkauf";
+const SUPPLY: &str = "liefer";
 
-/// The Kategorie of shipping: an incidental cost of the delivery on the same Beleg belongs to the
-/// cost of the thing (§ 255 Abs. 1 Satz 2 HGB).
-const INCIDENTAL: &str = "porto";
+/// Whether the description of a Beleg names what makes its line in this Kategorie a question.
+fn names_thing(category: &str, text: &str) -> bool {
+    // A printer is a thing, a printing house is none.
+    let text = text.to_lowercase().replace("druckerei", "");
+    let any = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    let app = || text.split(|c: char| !c.is_alphanumeric()).any(|w| w == "app" || w == "apps");
+    // To rent or insure a thing is no supply of it; to carry or serve is what the Kategorie is for.
+    let things = !matches!(category, "miete_ohne_ust" | "miete_mit_ust" | "versicherung");
+    let supply = !matches!(category, "porto" | "bewirtung");
+    any(&[HIRE_PURCHASE])
+        || (things && any(&THINGS))
+        || (supply && any(&[SUPPLY]))
+        || (category == ASKED_FOR_A_THING && (any(&MAKING) || app()))
+}
+
+/// The Kategorien of shipping, assembly and other incidental costs of a delivery on the same Beleg:
+/// they belong to the cost of the thing (§ 255 Abs. 1 Satz 2 HGB).
+const INCIDENTAL: [&str; 2] = ["porto", ASKED_FOR_A_THING];
 
 /// What a proposed line may be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MayBeAsset {
     No,
-    /// Asked; `consumption` is proposed when the itemised positions show no single price above the
-    /// limit (a person confirms it: positions may still be parts of one asset).
+    /// Asked, with the answer proposed if any, which a person confirms: `consumption` when the
+    /// itemised positions show no single price above the limit (they may still be parts of one
+    /// asset), `ongoing_service` for software with a period on the Beleg (which may be one of use or
+    /// of a service beside a purchase).
     Ask {
-        proposed: bool,
+        proposed: Option<&'static str>,
     },
 }
 
 /// A line proposed as an expense, with what its Beleg says about it.
 pub struct AssetLine<'a> {
     pub category: Option<&'a str>,
-    pub line: &'a crate::eingang::ZeileFelder,
-    pub positions: &'a [crate::eingang::PositionFelder],
+    pub line: &'a ZeileFelder,
+    pub positions: &'a [PositionFelder],
     /// The net incidental costs of the delivery in other lines.
     pub incidental: Betrag,
-    /// The Beleg names a period of the right to use it; such software is no asset.
-    pub limited_right: bool,
+    /// The Beleg names a period for the line.
+    pub period: bool,
     /// What the Beleg is for, as read.
     pub description: Option<&'a str>,
     /// The rate into euro, none when not known (asked).
     pub to_euro: Option<Betrag>,
 }
 
-fn wert(x: &Option<crate::eingang::Feld<Betrag>>) -> Option<Betrag> {
+fn wert(x: &Option<Feld<Betrag>>) -> Option<Betrag> {
     x.as_ref().map(|x| x.wert)
 }
 
+fn cent(b: Betrag) -> Betrag {
+    b.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+}
+
 /// The net price of a line: printed, or computed; without a rate the whole price.
-fn net(z: &crate::eingang::ZeileFelder) -> Option<Betrag> {
+fn net(z: &ZeileFelder) -> Option<Betrag> {
     let (gross, rate) = (wert(&z.brutto), wert(&z.steuersatz));
     wert(&z.netto)
         .or_else(|| Some(gross? - wert(&z.steuer)?))
@@ -287,14 +354,23 @@ fn net(z: &crate::eingang::ZeileFelder) -> Option<Betrag> {
         .or(gross)
 }
 
+/// The gross price of a line: printed, or computed.
+fn gross(z: &ZeileFelder) -> Option<Betrag> {
+    let (net, rate) = (wert(&z.netto), wert(&z.steuersatz));
+    wert(&z.brutto)
+        .or_else(|| Some(net? + wert(&z.steuer)?))
+        .or_else(|| Some(cent(net? * (Betrag::ONE_HUNDRED + rate?) / Betrag::ONE_HUNDRED)))
+        .or(net)
+}
+
 /// Whether all positions of the line's rate are read and add up to the line: their amounts.
-fn itemised(z: &crate::eingang::ZeileFelder, positions: &[crate::eingang::PositionFelder]) -> Option<Vec<Betrag>> {
+fn itemised(z: &ZeileFelder, positions: &[PositionFelder]) -> Option<Vec<Betrag>> {
     let rate = wert(&z.steuersatz);
     let of_rate: Vec<_> = positions.iter().filter(|p| wert(&p.steuersatz) == rate).collect();
     let amounts: Vec<Betrag> = of_rate
         .iter()
         .filter_map(|p| p.brutto.as_ref())
-        .filter(|b| b.zustand == crate::eingang::Zustand::Gelesen && b.wert > Betrag::ZERO)
+        .filter(|b| b.zustand == Zustand::Gelesen && b.wert > Betrag::ZERO)
         .map(|b| b.wert)
         .collect();
     let sum = Some(amounts.iter().sum::<Betrag>());
@@ -307,39 +383,43 @@ fn itemised(z: &crate::eingang::ZeileFelder, positions: &[crate::eingang::Positi
 /// Satz 1 and 2 EStR); a price without tax counts whole.
 pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     let category = l.category.unwrap_or_default();
-    let names_thing = || {
-        let texts = l
-            .description
-            .into_iter()
-            .chain(l.positions.iter().map(|p| p.text.wert.as_str()));
-        let text = texts.collect::<Vec<_>>().join(" ").to_lowercase();
-        !text.chars().any(char::is_alphabetic) || THING.iter().any(|w| text.contains(w))
+    let described = || {
+        let texts = l.description.into_iter();
+        let texts = texts.chain(l.positions.iter().map(|p| p.text.wert.as_str()));
+        texts.collect::<Vec<_>>().join(" ")
     };
-    let held = CAN_HOLD_ASSET.contains(&category) || category == ASKED_FOR_A_THING && names_thing();
-    if !held || (l.limited_right && category.starts_with("software_")) {
+    let held = match category {
+        c if CAN_HOLD_ASSET.contains(&c) => true,
+        ASKED_FOR_A_THING => {
+            let text = described();
+            !text.chars().any(char::is_alphabetic) || names_thing(category, &text)
+        }
+        c if SERVICES.contains(&c) => names_thing(category, &described()),
+        _ => false,
+    };
+    if !held {
         return MayBeAsset::No;
     }
     let (Some(to_euro), Some(net)) = (l.to_euro, net(l.line)) else {
-        return MayBeAsset::Ask { proposed: false };
+        return MayBeAsset::Ask { proposed: None };
     };
-    let cent = |b: Betrag| (b * to_euro).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
-    if cent(net + l.incidental) <= limit {
+    let euro = |b: Betrag| cent(b * to_euro);
+    if euro(net + l.incidental) <= limit {
         return MayBeAsset::No;
     }
     let single = itemised(l.line, l.positions).is_some_and(|amounts| {
         let sum: Betrag = amounts.iter().sum();
-        amounts.iter().all(|a| cent(*a * net / sum) <= limit)
+        amounts.iter().all(|a| euro(*a * net / sum) <= limit)
     });
     MayBeAsset::Ask {
-        proposed: single && l.incidental.is_zero(),
+        proposed: if single && l.incidental.is_zero() {
+            Some(CONSUMPTION)
+        } else if l.period && category.starts_with("software_") {
+            Some(ONGOING)
+        } else {
+            None
+        },
     }
-}
-
-/// A line that costs no more than when the earlier answer was given: a position nobody read would
-/// raise it.
-fn no_more_than(now: &Value, then: &Value) -> bool {
-    let amount = |l: &Value| -> Option<Betrag> { ["netto", "brutto"].iter().find_map(|k| l[k].as_str()?.parse().ok()) };
-    matches!((amount(now), amount(then)), (Some(n), Some(t)) if n <= t)
 }
 
 /// The description of a line's Beleg without numbers and months, to compare it with an earlier one.
@@ -374,9 +454,272 @@ fn description(text: &str) -> String {
         .join(" ")
 }
 
+/// The lines of a proposal or capture that may be an asset, and what an answer about them rests on.
+struct Found {
+    /// `{line, category, netto, brutto, net, currency}` each.
+    lines: Vec<Value>,
+    /// Per line: all its positions are read.
+    itemised: Vec<bool>,
+    proposed: Option<&'static str>,
+    limit: Betrag,
+    /// Every line is above the limit, with its incidental costs where `incidental`.
+    known: bool,
+    incidental: bool,
+    issuer: Option<String>,
+    /// Issuer, Betrieb, currency, description, positions and Kategorien: what an ongoing service
+    /// repeats; none when the issuer or the description is not read.
+    matter: Option<Value>,
+    data: Option<Uuid>,
+}
+
+/// `by_row`: a capture of a program, whose split of one read line into several counts as the one.
+async fn find(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    beleg: Option<Uuid>,
+    d: &BelegdatenEingabe,
+    by_row: bool,
+) -> Result<Option<Found>, Error> {
+    let Some(day) = d.leistungsdatum.or(d.belegdatum) else {
+        return Ok(None);
+    };
+    let data = match beleg {
+        Some(b) => crate::eingang::verlauf(ctx, b).await?.into_iter().next(),
+        None => None,
+    };
+    let limit = match crate::erfassung::gwg_jahr(ctx, betrieb, day).await {
+        Ok((_, g, _)) => g.aufwand,
+        // No rule data for that day: the capture refuses it as well.
+        Err(e) if e.code == decuma_commands::Code::Validation => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let given = d.felder();
+    let (id, f) = data.map_or((None, given.clone()), |x| (Some(x.id), x.felder));
+    let currency = |w: &Option<String>| w.as_ref().map(|w| w.trim().to_uppercase());
+    let read_currency = f.waehrung.as_ref().map(|w| w.wert.trim().to_uppercase());
+    let currency = currency(&d.waehrung).or(read_currency).unwrap_or_else(|| "EUR".into());
+    let to_euro = if currency == "EUR" {
+        Some(Betrag::ONE)
+    } else {
+        let total = f.brutto_gesamt().filter(|t| !t.is_zero());
+        let euro = crate::reading::total_in_euro(ctx, &f).await?;
+        euro.zip(total).map(|(euro, total)| euro / total)
+    };
+    // The row as read where its price is the same (its net price also beside a gross one booked
+    // without Vorsteuer), else as given.
+    let mut rows: Vec<(usize, Option<String>, ZeileFelder)> = given
+        .zeilen
+        .into_iter()
+        .zip(&d.zeilen)
+        .enumerate()
+        .filter(|(_, (_, e))| e.wirtschaftsgut.is_none())
+        .map(|(n, (z, e))| {
+            let read = f.zeilen.get(n).filter(|r| gross(r).is_some() && gross(r) == gross(&z));
+            (n + 1, e.kategorie.clone(), read.cloned().unwrap_or(z))
+        })
+        .collect();
+    if by_row && (id.is_none() || d.zeilen.len() > f.zeilen.len()) {
+        rows = merged(rows);
+    }
+    let description_read = f.leistung.as_ref().map(|l| l.wert.as_str());
+    let mut found = Found {
+        lines: vec![],
+        itemised: vec![],
+        proposed: None,
+        limit,
+        known: true,
+        incidental: false,
+        issuer: f.aussteller.as_ref().map(|a| a.wert.clone()),
+        matter: None,
+        data: id,
+    };
+    let mut proposals = vec![];
+    for (i, (n, category, z)) in rows.iter().enumerate() {
+        let others = rows.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, r)| r);
+        let incidental: Betrag = others
+            .filter(|(_, k, _)| k.as_deref().is_some_and(|k| INCIDENTAL.contains(&k)))
+            .filter_map(|(.., z)| net(z))
+            .sum();
+        let m = may_be_asset(
+            &AssetLine {
+                category: category.as_deref(),
+                line: z,
+                positions: &f.positions,
+                incidental,
+                period: z.supply_from.is_some() || f.supply_from.is_some(),
+                description: description_read,
+                to_euro,
+            },
+            limit,
+        );
+        let MayBeAsset::Ask { proposed } = m else { continue };
+        proposals.push(proposed);
+        let price = net(z).map(cent);
+        let alone = price.zip(to_euro).map(|(p, r)| cent(p * r) > limit);
+        found.known &= alone.is_some();
+        found.incidental |= alone == Some(false);
+        found.itemised.push(itemised(z, &f.positions).is_some());
+        found.lines.push(json!({ "line": n, "category": category, "netto": wert(&z.netto), "brutto": wert(&z.brutto),
+            "net": price, "currency": currency }));
+    }
+    found.proposed = match proposals.first() {
+        Some(p) if proposals.iter().all(|x| x == p) => *p,
+        _ => None,
+    };
+    let text = description_read.map(description).filter(|t| !t.is_empty());
+    if let (Some(issuer), Some(text)) = (crate::reading::issuer_key(&f), text) {
+        let mut positions: Vec<String> = f.positions.iter().map(|p| description(&p.text.wert)).collect();
+        positions.sort();
+        found.matter = Some(json!({ "issuer_key": issuer, "betrieb_id": betrieb, "currency": currency,
+            "description": text, "positions": positions,
+            "categories": found.lines.iter().map(|l| &l["category"]).collect::<Vec<_>>() }));
+    }
+    Ok(Some(found))
+}
+
+/// Rows of one Kategorie and rate as one: a line split into several is still that line.
+fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option<String>, ZeileFelder)> {
+    let mut out: Vec<(usize, Option<String>, ZeileFelder)> = vec![];
+    for (n, k, z) in rows {
+        let rate = wert(&z.steuersatz);
+        match out.iter_mut().find(|(_, c, o)| *c == k && wert(&o.steuersatz) == rate) {
+            None => out.push((n, k, z)),
+            Some((.., o)) => {
+                let sum = |x: Option<Betrag>, y: Option<Betrag>| {
+                    Some(Feld {
+                        wert: x? + y?,
+                        zustand: Zustand::Gelesen,
+                    })
+                };
+                let (nets, grosses) = (sum(net(o), net(&z)), sum(gross(o), gross(&z)));
+                (o.netto, o.brutto, o.steuer) = (nets, grosses, None);
+            }
+        }
+    }
+    out
+}
+
+/// Whether the earlier lines are these: each of the same Kategorie, currency and price.
+fn covers(then: &Value, now: &[Value]) -> bool {
+    let mut then: Vec<&Value> = then.as_array().into_iter().flatten().collect();
+    let amount = |l: &Value, k: &str| l[k].as_str().and_then(|s| s.parse::<Betrag>().ok());
+    now.iter().all(|l| {
+        // A Buchung posted by hand names every Kategorie of its Konto.
+        let category = |t: &Value| l["category"] == t["category"] || l["categories"].as_array().is_some_and(|c| c.contains(&t["category"]));
+        let price = |t: &Value| match (amount(l, "net"), amount(t, "net")) {
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        };
+        let at = then
+            .iter()
+            .position(|t| category(t) && l["currency"] == t["currency"] && price(t));
+        at.map(|i| then.remove(i)).is_some()
+    })
+}
+
+/// What persons answered about these lines.
+#[derive(PartialEq)]
+enum Settled {
+    Open,
+    /// One is an asset: never an expense.
+    Asset,
+    /// None is.
+    Expense,
+}
+
+/// The persons' answers in these cases, newest first, with the lines they are about; a revoked one
+/// answers nothing.
+async fn answers(ctx: &mut Ctx, cases: &[Uuid]) -> Result<Vec<(String, Value)>, Error> {
+    Ok(sqlx::query_as(
+        "select antwort, bezug->'lines' from rueckfrage where vorgang_id = any($1) and art = $2 and zustand = 'beantwortet'
+           and bezug->>'answered_by_person' = 'true' and bezug->>'revoked_at' is null
+         order by beantwortet_am desc, id",
+    )
+    .bind(cases)
+    .bind(ASSET_QUESTION)
+    .fetch_all(ctx.db())
+    .await?)
+}
+
+async fn settled(ctx: &mut Ctx, case: Option<Uuid>, beleg: Option<Uuid>, found: &Found) -> Result<Settled, Error> {
+    let cases: Vec<Uuid> = case.into_iter().collect();
+    let here = answers(ctx, &cases).await?;
+    if let Some((a, _)) = here.iter().find(|(_, then)| covers(then, &found.lines)) {
+        return Ok(if a == ASSET { Settled::Asset } else { Settled::Expense });
+    }
+    let Some(matter) = &found.matter else {
+        return Ok(Settled::Open);
+    };
+    // The person's newest answer in the matter counts; a revoked one asks again.
+    let earlier: Option<(Uuid, Value)> = sqlx::query_as(
+        "select id, bezug from rueckfrage where art = $1 and zustand = 'beantwortet' and bezug->'matter' = $2
+           and bezug->>'answered_by_person' = 'true' order by beantwortet_am desc, id limit 1",
+    )
+    .bind(ASSET_QUESTION)
+    .bind(matter)
+    .fetch_optional(ctx.db())
+    .await?
+    .filter(|(_, b): &(Uuid, Value)| b["ongoing"] == true && b["revoked_at"].is_null());
+    let Some((id, then)) = earlier else {
+        return Ok(Settled::Open);
+    };
+    // A position nobody read shows only in the price: the same price, where not all are read.
+    if !found.itemised.iter().all(|x| *x) && !covers(&then["lines"], &found.lines) {
+        return Ok(Settled::Open);
+    }
+    if let Some(beleg) = beleg {
+        sqlx::query(
+            "update rueckfrage set bezug = bezug || jsonb_build_object('used_for',
+               (coalesce(bezug->'used_for', '[]') - $2::text) || to_jsonb($2::text)) where id = $1",
+        )
+        .bind(id)
+        .bind(beleg.to_string())
+        .execute(ctx.db())
+        .await?;
+    }
+    ctx.warn(
+        "ongoing_service_by_issuer_answer",
+        "An earlier answer for this issuer applies: an ongoing service, no asset. issuer_answer.list shows it, issuer_answer.revoke ends it.",
+        "Es gilt eine frühere Antwort zu diesem Aussteller: laufende Leistung, kein Wirtschaftsgut. Du kannst sie jederzeit zurücknehmen.",
+    );
+    Ok(Settled::Expense)
+}
+
+async fn open_question(ctx: &mut Ctx, cases: &[Uuid]) -> Result<Option<Uuid>, Error> {
+    Ok(sqlx::query_scalar(
+        "select id from rueckfrage where vorgang_id = any($1) and art = $2 and zustand = 'offen' order by id limit 1",
+    )
+    .bind(cases)
+    .bind(ASSET_QUESTION)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// Withdraws the open question of a case whose data ask it no more; it stays open when a program
+/// changed them (its answer follows the new data). Some: the question that stays.
+pub(crate) async fn withdraw(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Uuid>, Error> {
+    let Some(id) = open_question(ctx, &[vorgang]).await? else {
+        return Ok(None);
+    };
+    if !(crate::reading::by_person(ctx) || matches!(ctx.actor, decuma_commands::Actor::System { .. })) {
+        crate::eingang::zustand_setzen(ctx, vorgang, "rueckfrage").await?;
+        sqlx::query("update vorgang set vorschlag = null where id = $1")
+            .bind(vorgang)
+            .execute(ctx.db())
+            .await?;
+        return Ok(Some(id));
+    }
+    sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")
+        .bind(id)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    Ok(None)
+}
+
 /// Asks about the proposal of a case with such a line: the proposal waits in the question, the case
 /// has none until the answer (`answer_asset`). The same lines, answered before, are not asked again:
-/// an asset has no proposal, any other answer keeps it. Some: the question it opened.
+/// an asset has no proposal, any other answer keeps it. Some: the question that is open.
 pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Uuid>, Error> {
     use crate::eingang;
     let (waiting, betrieb): (Option<Value>, Uuid) =
@@ -384,165 +727,73 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
             .bind(vorgang)
             .fetch_one(ctx.db())
             .await?;
-    let Some(v) = waiting
+    let proposal = waiting
         .clone()
-        .and_then(|v| serde_json::from_value::<eingang::Vorschlag>(v).ok())
+        .and_then(|v| serde_json::from_value::<eingang::Vorschlag>(v).ok());
+    let found = match &proposal {
+        Some(v) if v.erfassung.beleg_id.is_some() => {
+            find(ctx, betrieb, v.erfassung.beleg_id, &v.erfassung.belegdaten, false).await?
+        }
+        _ => None,
+    };
+    let Some((found, beleg)) = found
+        .filter(|f| !f.lines.is_empty())
+        .zip(proposal.and_then(|v| v.erfassung.beleg_id))
     else {
-        return Ok(None);
+        return withdraw(ctx, vorgang).await;
     };
-    let d = &v.erfassung.belegdaten;
-    let (Some(beleg), Some(day)) = (v.erfassung.beleg_id, d.leistungsdatum.or(d.belegdatum)) else {
-        return Ok(None);
-    };
-    let Some(data) = eingang::verlauf(ctx, beleg).await?.into_iter().next() else {
-        return Ok(None);
-    };
-    let f = data.felder;
-    let limit = match crate::erfassung::gwg_jahr(ctx, betrieb, day).await {
-        Ok((_, g, _)) => g.aufwand,
-        // No rule data for that day: the capture refuses the proposal as well.
-        Err(e) if e.code == decuma_commands::Code::Validation => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let to_euro = match (&f.waehrung, f.brutto_gesamt()) {
-        (Some(w), total) if w.wert.trim().to_uppercase() != "EUR" => crate::reading::total_in_euro(ctx, &f)
-            .await?
-            .zip(total.filter(|t| !t.is_zero()))
-            .map(|(euro, total)| euro / total),
-        _ => Some(Betrag::ONE),
-    };
-    let incidental: Betrag = d
-        .zeilen
-        .iter()
-        .zip(&f.zeilen)
-        .filter(|(z, _)| z.kategorie.as_deref() == Some(INCIDENTAL))
-        .filter_map(|(_, read)| net(read))
-        .sum();
-    let found: Vec<(usize, &crate::erfassung::ZeileErfassung, MayBeAsset)> = d
-        .zeilen
-        .iter()
-        .enumerate()
-        .filter(|(_, z)| z.wirtschaftsgut.is_none())
-        .filter_map(|(n, z)| {
-            let read = f.zeilen.get(n)?;
-            let line = AssetLine {
-                category: z.kategorie.as_deref(),
-                line: read,
-                positions: &f.positions,
-                incidental,
-                // A printed month is the time of a supply, no limited right.
-                limited_right: read.supply_from.is_some() || f.supply_from.is_some(),
-                description: f.leistung.as_ref().map(|l| l.wert.as_str()),
-                to_euro,
-            };
-            Some((n, z, may_be_asset(&line, limit)))
-        })
-        .filter(|(.., m)| *m != MayBeAsset::No)
-        .collect();
-    let proposed = found.iter().all(|(.., m)| *m == MayBeAsset::Ask { proposed: true });
-    let lines: Vec<Value> = found
-        .iter()
-        .map(|(n, z, _)| {
-            let read = &f.zeilen[*n];
-            json!({ "line": n + 1, "category": z.kategorie, "netto": read.netto.as_ref().map(|x| x.wert), "brutto": read.brutto.as_ref().map(|x| x.wert) })
-        })
-        .collect();
-    let open: Option<Uuid> =
-        sqlx::query_scalar("select id from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'offen'")
-            .bind(vorgang)
-            .bind(ASSET_QUESTION)
-            .fetch_optional(ctx.db())
-            .await?;
-    if let Some(id) = open {
-        sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")
-            .bind(id)
-            .bind(ctx.now)
-            .execute(ctx.db())
-            .await?;
-    }
-    if lines.is_empty() {
-        return Ok(None);
-    }
-    let answered: Option<String> = sqlx::query_scalar(
-        "select antwort from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'beantwortet'
-           and bezug->'lines' = $3 order by beantwortet_am desc limit 1",
+    // Asked again, about the lines of now.
+    sqlx::query(
+        "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
+         where vorgang_id = $1 and art = $3 and zustand = 'offen'",
     )
     .bind(vorgang)
+    .bind(ctx.now)
     .bind(ASSET_QUESTION)
-    .bind(json!(lines))
-    .fetch_optional(ctx.db())
+    .execute(ctx.db())
     .await?;
-    if answered.as_deref().is_some_and(|a| a != ASSET) {
+    let settled = settled(ctx, Some(vorgang), Some(beleg), &found).await?;
+    if settled == Settled::Expense {
         return Ok(None);
-    }
-    let issuer = crate::reading::issuer_key(&f);
-    let text = f
-        .leistung
-        .as_ref()
-        .map(|l| description(&l.wert))
-        .filter(|t| !t.is_empty());
-    let mut positions: Vec<String> = f.positions.iter().map(|p| description(&p.text.wert)).collect();
-    positions.sort();
-    let matter = json!({ "issuer_key": issuer, "description": text, "positions": positions,
-        "categories": lines.iter().map(|l| &l["category"]).collect::<Vec<_>>() });
-    if answered.is_none() && issuer.is_some() && text.is_some() {
-        // The person's newest answer in the matter counts; a revoked one asks again.
-        let earlier: Option<(Uuid, Value)> = sqlx::query_as(
-            "select id, bezug from rueckfrage where art = $1 and zustand = 'beantwortet' and bezug->'matter' = $2
-               and bezug->>'answered_by_person' = 'true' order by beantwortet_am desc, id limit 1",
-        )
-        .bind(ASSET_QUESTION)
-        .bind(&matter)
-        .fetch_optional(ctx.db())
-        .await?
-        .filter(|(_, b): &(Uuid, Value)| b["ongoing"] == true && b["revoked_at"].is_null());
-        if let Some((id, then)) = earlier
-            && found.iter().zip(&lines).enumerate().all(|(i, ((n, ..), line))| {
-                itemised(&f.zeilen[*n], &f.positions).is_some() || no_more_than(line, &then["lines"][i])
-            })
-        {
-            sqlx::query(
-                "update rueckfrage set bezug = bezug || jsonb_build_object('used_for',
-                   (coalesce(bezug->'used_for', '[]') - $2::text) || to_jsonb($2::text)) where id = $1",
-            )
-            .bind(id)
-            .bind(beleg.to_string())
-            .execute(ctx.db())
-            .await?;
-            ctx.warn(
-                "ongoing_service_by_issuer_answer",
-                "An earlier answer for this issuer applies: an ongoing service, no asset. issuer_answer.list shows it, issuer_answer.revoke ends it.",
-                "Es gilt eine frühere Antwort zu diesem Aussteller: laufende Leistung, kein Wirtschaftsgut. Du kannst sie jederzeit zurücknehmen.",
-            );
-            return Ok(None);
-        }
     }
     sqlx::query("update vorgang set vorschlag = null where id = $1")
         .bind(vorgang)
         .execute(ctx.db())
         .await?;
-    if answered.is_some() {
+    if settled == Settled::Asset {
         eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
         return Ok(None);
     }
-    let at: Vec<String> = lines.iter().map(|l| l["line"].to_string()).collect();
-    let (at, limit_de) = (at.join(", "), crate::DE.eur(limit));
+    let at: Vec<String> = found.lines.iter().map(|l| l["line"].to_string()).collect();
+    let (limit, limit_de) = (found.limit, crate::DE.eur(found.limit));
+    let (lines_de, lines_en) = match at.as_slice() {
+        [n] => (format!("Zeile {n} des Belegs liegt"), format!("Line {n} of the Beleg is")),
+        _ => {
+            let at = at.join(", ");
+            (format!("Die Zeilen {at} des Belegs liegen"), format!("Lines {at} of the Beleg are"))
+        }
+    };
+    let (how_de, how_en) = match (found.known, found.incidental) {
+        (false, _) => ("vielleicht über", "possibly above"),
+        (true, true) => ("mit den Nebenkosten der Lieferung über", "with the incidental costs of the delivery above"),
+        (true, false) => ("über", "above"),
+    };
     let id = eingang::rueckfrage_anlegen(
         ctx,
         vorgang,
         ASSET_QUESTION,
         &[ASSET, CONSUMPTION, ONGOING],
         json!({
-            "frage_de": format!("Zeile {at} des Belegs liegt über {limit_de} netto. Ist etwas davon ein Gegenstand, der länger als ein Jahr im Betrieb bleibt?"),
-            "frage_en": format!("Line {at} of the Beleg is above {limit} euro net. Is any of it an object that stays in the business for more than a year?"),
+            "frage_de": format!("{lines_de} {how_de} {limit_de} netto. Ist etwas davon ein Gegenstand, der länger als ein Jahr im Betrieb bleibt?"),
+            "frage_en": format!("{lines_en} {how_en} {limit} euro net. Is any of it an object that stays in the business for more than a year?"),
             "antwort_texte_de": { ASSET: "Ja, ein Wirtschaftsgut", CONSUMPTION: format!("Verbrauch oder einzelne Gegenstände bis {limit_de}"), ONGOING: "Laufende Leistung, kein Gegenstand" },
             "antwort_texte_en": { ASSET: "Yes, an asset", CONSUMPTION: format!("Consumables or single objects up to {limit} euro"), ONGOING: "An ongoing service, no object" },
             "beleg_id": beleg,
-            "belegdaten_id": data.id,
-            "lines": lines,
-            "matter": matter,
-            "issuer_name": f.aussteller.as_ref().map(|a| &a.wert),
-            "proposed": proposed.then_some(CONSUMPTION),
+            "belegdaten_id": found.data,
+            "lines": found.lines,
+            "matter": found.matter,
+            "issuer_name": found.issuer,
+            "proposed": found.proposed,
             "waiting": waiting,
         }),
     )
@@ -550,19 +801,37 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
     Ok(Some(id))
 }
 
-/// Whether the proposal of the case stands after the guard.
-pub(crate) async fn asset_settled(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
-    asset_guard(ctx, vorgang).await?;
-    Ok(
-        sqlx::query_scalar("select vorschlag is not null from vorgang where id = $1")
-            .bind(vorgang)
-            .fetch_one(ctx.db())
-            .await?,
+/// The question an installation's decision left open, or whether its proposal stands.
+pub(crate) async fn asset_settled(ctx: &mut Ctx, vorgang: Uuid) -> Result<Result<bool, Uuid>, Error> {
+    if let Some(question) = asset_guard(ctx, vorgang).await? {
+        return Ok(Err(question));
+    }
+    Ok(Ok(sqlx::query_scalar(
+        "select vorschlag is not null from vorgang where id = $1",
     )
+    .bind(vorgang)
+    .fetch_one(ctx.db())
+    .await?))
 }
 
-/// The answer of `asset_or_consumption`: consumption or an ongoing service gives the case its proposal (from the corrected
-/// Belegdaten, when they changed meanwhile), unbooked; an asset is captured by the person.
+/// The answer of a program: kept for the person, who answers (kb, same section: "die Antwort ... ist
+/// die Angabe der Person", a Vorschlag is one "den eine Person bestätigt").
+pub(crate) async fn propose_answer(ctx: &mut Ctx, question: Uuid, answer: &str) -> Result<(), Error> {
+    sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
+        .bind(question)
+        .bind(json!({ "proposed": answer }))
+        .execute(ctx.db())
+        .await?;
+    ctx.warn(
+        "hold_needs_person",
+        "The answer is kept as the proposal; whether a line is an asset only a person answers (question.answer).",
+        "Die Antwort ist als Vorschlag gespeichert; ob eine Zeile ein Wirtschaftsgut ist, beantwortet eine Person.",
+    );
+    Ok(())
+}
+
+/// The answer of a person: consumption or an ongoing service gives the case its proposal (from the
+/// corrected Belegdaten, when they changed meanwhile), unbooked; an asset is captured by the person.
 pub(crate) async fn answer_asset(
     ctx: &mut Ctx,
     question: Uuid,
@@ -570,13 +839,11 @@ pub(crate) async fn answer_asset(
     answer: &str,
     bezug: &Value,
 ) -> Result<(), Error> {
-    if crate::reading::by_person(ctx) {
-        sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
-            .bind(question)
-            .bind(json!({ "answered_by_person": true, "ongoing": answer == ONGOING }))
-            .execute(ctx.db())
-            .await?;
-    }
+    sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
+        .bind(question)
+        .bind(json!({ "answered_by_person": true, "ongoing": answer == ONGOING }))
+        .execute(ctx.db())
+        .await?;
     if answer == ASSET {
         ctx.warn(
             "capture_as_asset",
@@ -591,9 +858,17 @@ pub(crate) async fn answer_asset(
         .ok_or_else(|| crate::internal("asset question without beleg_id"))?;
     let data = crate::eingang::verlauf(ctx, beleg).await?.into_iter().next();
     match data {
+        // The findings, questions and holds of the new record decide as at a reading.
         Some(d) if json!(d.id) != bezug["belegdaten_id"] => {
-            crate::eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
-            crate::erfassung::vorschlag_nach_korrektur(ctx, beleg, &d.felder).await
+            let mut f = d.felder;
+            let (held, mut no_proposal) = crate::reading::apply(ctx, &mut f).await?;
+            no_proposal |= f.issuer_answer.as_ref().map(|a| a.wert) == Some(crate::reading::IssuerAnswer::PrepaidOther);
+            let flags = crate::reading::stored_flags(ctx, beleg).await?;
+            sqlx::query("update vorgang set vorschlag = null where id = $1")
+                .bind(vorgang)
+                .execute(ctx.db())
+                .await?;
+            crate::eingang::abschliessen(ctx, beleg, vorgang, &f, held, no_proposal, &flags).await
         }
         _ => {
             sqlx::query("update vorgang set vorschlag = $2 where id = $1")
@@ -604,6 +879,178 @@ pub(crate) async fn answer_asset(
             Ok(())
         }
     }
+}
+
+/// `needs_human`: a Regel's booking waits as a confirmation, another program hands the question over.
+fn hold(next: &str, next_de: &str) -> Error {
+    Error::new(
+        decuma_commands::Code::NeedsHuman,
+        "a line above the limit may be an asset that stays in the business for more than a year: whether it is one only a person states",
+    )
+    .de("Eine Zeile über der Grenze kann ein Gegenstand sein, der länger als ein Jahr im Betrieb bleibt: Ob das so ist, sagt eine Person.")
+    .next(next)
+    .next_de(next_de)
+}
+
+fn hold_open() -> Error {
+    hold(
+        "A person answers the open question of this case (question.answer, asset_or_consumption); then record it.",
+        "Beantworte die offene Rückfrage dieses Vorgangs; danach kann gebucht werden.",
+    )
+}
+
+/// The one gate of the bookings of a program (erfassung::erfassen, also the captures an answer, a
+/// Bankumsatz or the Kasse books, and corrections; journal::manuell): a line that may be an asset is
+/// booked as an expense only as a person answered about it (kb buchfuehrung/hardware-gwg-
+/// nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben": a proposal a person
+/// confirms; a Kategorie a program chose does not count). A line a correction keeps passes.
+pub(crate) async fn hold_capture(
+    ctx: &mut Ctx,
+    e: &crate::erfassung::Erfassung,
+    replaced: Option<Uuid>,
+) -> Result<Option<Error>, Error> {
+    if crate::reading::by_person(ctx) || e.erstattung {
+        return Ok(None);
+    }
+    let of_beleg: Option<Uuid> = sqlx::query_scalar::<_, Option<Uuid>>("select vorgang_id from beleg where id = $1")
+        .bind(e.beleg_id)
+        .fetch_optional(ctx.db())
+        .await?
+        .flatten();
+    let case = of_beleg.or(e.vorgang_id);
+    let cases: Vec<Uuid> = case.into_iter().collect();
+    if replaced.is_none() && open_question(ctx, &cases).await?.is_some() {
+        return Ok(Some(hold_open()));
+    }
+    let betrieb = crate::betrieb(ctx, e.betrieb_id).await?;
+    let Some(found) = find(ctx, betrieb, e.beleg_id, &e.belegdaten, true).await? else {
+        return Ok(None);
+    };
+    if let Some(k) = replaced {
+        let before: Option<Value> = sqlx::query_scalar("select erfassung from buchung where id = $1")
+            .bind(k)
+            .fetch_one(ctx.db())
+            .await?;
+        if let Some(b) = before.and_then(|b| serde_json::from_value::<crate::erfassung::Erfassung>(b).ok())
+            && let Some(b) = find(ctx, betrieb, b.beleg_id, &b.belegdaten, true).await?
+            && covers(&json!(b.lines), &found.lines)
+        {
+            return Ok(None);
+        }
+    }
+    if found.lines.is_empty() {
+        // Answered an asset: not booked under a Kategorie that asks nothing either.
+        let newest = answers(ctx, &cases).await?.into_iter().next();
+        let an_asset = newest.is_some_and(|a| a.0 == ASSET);
+        let none = e.belegdaten.zeilen.iter().all(|z| z.wirtschaftsgut.is_none());
+        return Ok((an_asset && none && replaced.is_none()).then(hold_asset));
+    }
+    Ok(match settled(ctx, case, e.beleg_id, &found).await? {
+        Settled::Expense => None,
+        Settled::Asset => Some(hold_asset()),
+        Settled::Open => Some(next_step(case.is_some() && e.beleg_id.is_some())),
+    })
+}
+
+fn hold_asset() -> Error {
+    hold(
+        "It was answered that this is an asset: capture it with wirtschaftsgut on its line (buchung.record).",
+        "Es wurde geantwortet, dass es ein Wirtschaftsgut ist: Erfasse es mit dem Wirtschaftsgut bei der Zeile.",
+    )
+}
+
+fn next_step(read: bool) -> Error {
+    if read {
+        hold(
+            "Store the Kategorie of its lines with beleg_data.correct: that opens the question, which a person answers (question.answer). Or a person records it.",
+            "Trag die Kategorie in die Belegdaten ein und beantworte die Rückfrage dazu, oder buche den Beleg selbst.",
+        )
+    } else {
+        hold("A person records it (buchung.record).", "Buche das selbst.")
+    }
+}
+
+/// The same for the rows of a Buchung posted by hand: an amount on the Konto of such a Kategorie.
+pub(crate) async fn hold_manual(
+    ctx: &mut Ctx,
+    p: &crate::journal::ManuelleBuchung,
+    plan: &crate::journal::Plan,
+    replaced: Option<Uuid>,
+) -> Result<Option<Error>, Error> {
+    if crate::reading::by_person(ctx) {
+        return Ok(None);
+    }
+    let mut cases: Vec<Uuid> = sqlx::query_scalar("select vorgang_id from beleg where id = any($1) and vorgang_id is not null")
+        .bind(&p.belege)
+        .fetch_all(ctx.db())
+        .await?;
+    cases.extend(p.vorgang_id);
+    if replaced.is_none() && open_question(ctx, &cases).await?.is_some() {
+        return Ok(Some(hold_open()));
+    }
+    let Ok((_, kategorien)) = crate::regeln::kategorien(ctx, p.datum).await else {
+        return Ok(None);
+    };
+    let day = p.leistungsdatum.unwrap_or(p.datum);
+    let limit = match crate::erfassung::gwg_jahr(ctx, plan.betrieb, day).await {
+        Ok((_, g, _)) => g.aufwand,
+        Err(e) if e.code == decuma_commands::Code::Validation => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let kept: Vec<(String, Betrag)> =
+        sqlx::query_as("select konto, betrag from buchungszeile where buchung_id = $1 and seite = 'soll'")
+            .bind(replaced)
+            .fetch_all(ctx.db())
+            .await?;
+    let given = answers(ctx, &cases).await?;
+    for z in p.zeilen.iter().filter(|z| z.seite == crate::journal::Seite::Soll) {
+        // ponytail: a gross amount without its tax counts whole; the rate of the key if that asks too much.
+        let price = match z.betrag_ist {
+            crate::journal::BetragIst::Brutto => z.betrag - z.steuer.unwrap_or_default(),
+            _ => z.betrag,
+        };
+        if kept.iter().any(|(k, b)| *k == z.konto && *b == price) {
+            continue;
+        }
+        let f = match z.beleg_id.or(p.belege.first().copied()) {
+            Some(b) => crate::eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
+            None => None,
+        }
+        .unwrap_or_default();
+        let line = ZeileFelder {
+            netto: Some(Feld {
+                wert: price,
+                zustand: Zustand::Gelesen,
+            }),
+            ..Default::default()
+        };
+        let asked: Vec<&str> = kategorien
+            .iter()
+            .filter(|k| k.richtung == "ausgabe" && plan.konto_der_regel(&k.konto).is_ok_and(|n| n == z.konto))
+            .filter(|k| {
+                let line = AssetLine {
+                    category: Some(&k.schluessel),
+                    line: &line,
+                    positions: &f.positions,
+                    incidental: Betrag::ZERO,
+                    period: false,
+                    description: f.leistung.as_ref().map(|l| l.wert.as_str()).or(Some(&p.text)),
+                    to_euro: Some(Betrag::ONE),
+                };
+                may_be_asset(&line, limit) != MayBeAsset::No
+            })
+            .map(|k| k.schluessel.as_str())
+            .collect();
+        if asked.is_empty() {
+            continue;
+        }
+        let now = [json!({ "categories": asked, "net": cent(price), "currency": "EUR" })];
+        match given.iter().find(|(_, then)| covers(then, &now)) {
+            Some((a, _)) if a != ASSET => {}
+            _ => return Ok(Some(next_step(false))),
+        }
+    }
+    Ok(None)
 }
 
 #[cfg(test)]

@@ -1124,10 +1124,12 @@ impl Booking<'_> {
 
 /// Whether `beleg` is the own Beleg of the Buchung `korrigiert` and was last read before it was
 /// posted: then a correction of it is the person's own act on a Beleg booked already, and its
-/// reading holds nothing again. Another Beleg, or one read again since, passes the gate.
+/// reading holds nothing again. Another Beleg, one added to the Buchung later (beleg.assign), or one
+/// read again since, passes the gate.
 async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
-        "select exists(select 1 from buchung_beleg bb where bb.buchung_id = $2 and bb.beleg_id = $1)
+        "select exists(select 1 from buchung_beleg bb join buchung b on b.id = bb.buchung_id
+             where bb.buchung_id = $2 and bb.beleg_id = $1 and bb.hinzugefuegt_am = b.erstellt_am)
            and coalesce((select max(e.seq) from event e where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text), 0)
              < coalesce((select min(e.seq) from event e where e.type = 'buchung.posted' and e.payload->>'buchung_id' = $2::text), 0)",
     )
@@ -1572,6 +1574,7 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
     // A natural person issues its invoices under its own name, with or without a Betrieb: never an
     // expense with Vorsteuer (kb, "Natürliche Person als Mandant", own invoice at the issuer).
     let mut mandant_names = own.names;
+    mandant_names.push(own.display_name);
     for (p, betriebe) in &own.natural {
         mandant_names.push(p.clone());
         mandant_names.extend(betriebe.iter().flat_map(|b| [format!("{p} {b}"), format!("{b} {p}")]));
@@ -1605,6 +1608,9 @@ pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::Manda
     let kleinunternehmer = crate::regeln::status(ctx, heute).await?.kleinunternehmer;
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
     let mut names = own.names;
+    if !names.contains(&own.display_name) {
+        names.push(own.display_name);
+    }
     names.dedup();
     Ok(decuma_ports::MandantContext {
         kleinunternehmer,
@@ -2682,7 +2688,8 @@ pub(crate) async fn answer(
 
 /// A net amount in doubt because the Beleg prints none per rate: read without doubt, the tax of its
 /// rate and the total of the Beleg settle it when the tax fits the rate and all lines add up to the
-/// total exactly (§ 14 Abs. 4 Satz 1 Nr. 7 and 8 UStG: net, rate and tax belong together). The gross
+/// total exactly (§ 14 Abs. 4 Satz 1 Nr. 7 and 8 UStG: net, rate and tax belong together). A rule of
+/// the certainty of the reading, not of the tax: `apply` checks the result as any other. The gross
 /// of such a line follows. One amount that does not fit, or is in doubt itself, leaves every doubt.
 pub(crate) fn net_proved_by_the_printed_amounts(f: &mut Felder) {
     let read = |x: &Option<Feld<Betrag>>| x.as_ref().filter(|x| x.zustand == Zustand::Gelesen).map(|x| x.wert);

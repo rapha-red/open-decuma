@@ -291,10 +291,10 @@ struct ProposedLine {
     steuer: Option<Betrag>,
     brutto: Option<Betrag>,
     #[serde(default)]
-    befristet: bool,
+    zeitraum: bool,
     #[serde(default)]
     positionen: Vec<Betrag>,
-    /// The net shipping in a line of its own Kategorie.
+    /// The net shipping, assembly and other incidental costs in lines of their own Kategorie.
     versand: Option<Betrag>,
     beschreibung: Option<String>,
 }
@@ -308,7 +308,7 @@ struct Frage {
 
 /// Whether a proposed line may be an asset (anlage::may_be_asset).
 fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
-    use decuma_buchhaltung::anlage::{AssetLine, CONSUMPTION, MayBeAsset, may_be_asset};
+    use decuma_buchhaltung::anlage::{AssetLine, CONSUMPTION, MayBeAsset, ONGOING, may_be_asset};
     use decuma_buchhaltung::eingang::{Feld, PositionFelder, ZeileFelder, Zustand};
     let g: Wirtschaftsgut = crate::gegeben(f)?;
     let e: Frage = crate::erwartet(f)?;
@@ -339,7 +339,7 @@ fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     let soll = match (e.frage, e.vorschlag.as_deref()) {
         (false, _) => MayBeAsset::No,
         (true, p) => MayBeAsset::Ask {
-            proposed: p == Some(CONSUMPTION),
+            proposed: [CONSUMPTION, ONGOING].into_iter().find(|x| p == Some(*x)),
         },
     };
     let ist = may_be_asset(
@@ -348,7 +348,7 @@ fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
             line: &z,
             positions: &positions,
             incidental: l.versand.unwrap_or_default(),
-            limited_right: l.befristet,
+            period: l.zeitraum,
             description: l.beschreibung.as_deref(),
             to_euro: Some(1.into()),
         },
