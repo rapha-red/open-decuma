@@ -52,9 +52,8 @@ pub struct ZeileErfassung {
     #[serde(default)]
     pub mitbenutzung: Option<MitbenutzungEingabe>,
     // Internal: kb buchfuehrung/hardware-gwg-nutzungsdauer.md
-    /// The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
-    /// cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
-    /// for the Anlagenverzeichnis.
+    /// The purchase of a movable asset: booked by its cost and the choice of the year (expense, GWG,
+    /// Sammelposten, Anlagenverzeichnis).
     #[serde(default)]
     pub wirtschaftsgut: Option<WirtschaftsgutEingabe>,
     /// The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
@@ -225,9 +224,7 @@ pub struct WirtschaftsgutEingabe {
     /// which the person confirms (R 7.4 Abs. 9 EStR).
     #[serde(default)]
     pub restnutzungsdauer: Option<u32>,
-    /// The useful life in years the person chose (an AfA-Tabelle position or her own figure):
-    /// required for a kind without a single proposal (asset.kinds without `years`, e.g.
-    /// bga_sonstige, maschine), § 7 Abs. 1 EStG.
+    /// The useful life in years the person chose, required for a kind without `years` (asset.kinds).
     #[serde(default)]
     pub useful_life_years: Option<u32>,
 }
@@ -309,7 +306,7 @@ pub struct BelegdatenEingabe {
     /// those of the record before; a correction states them, e.g. that a position is a drink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<Vec<PositionEingabe>>,
-    /// Several sections under one total: asked unless all lead to the same period.
+    /// Sections under one total.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply_sections: Vec<eingang::SupplySection>,
     /// Internal: the end of a period whose beginning the Beleg does not state.
@@ -780,9 +777,8 @@ pub enum Bezahlt {
     NochOffen,
     Bank,
     // Internal: kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag der Leistung, wenn der Beleg keinen nennt", rule 7
-    /// With a card to the Bankkonto of the business (debit card, girocard): paid on the day of the
-    /// card payment, the Belegdatum, not on the booking day of the later bank movement. Booked like
-    /// `bank`; the later bank movement confirms it and moves nothing.
+    /// With a card to the Bankkonto of the business: paid on the Belegdatum; the later bank movement
+    /// confirms it and moves nothing.
     Card,
     /// With a credit card settled by a monthly statement: the day of payment is asked.
     CreditCard,
@@ -863,14 +859,12 @@ pub struct Erfassung {
     #[serde(rename = "amendment_received_on", alias = "berichtigung_zugang")]
     pub berichtigung_zugang: Option<NaiveDate>,
     // Internal: kb buchfuehrung/anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1
-    /// A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the
-    /// amount stands on the Anzahlung Konto of that kind, not on the expense Konto of the
-    /// Kategorie.
+    /// A supplier's Anzahlungsrechnung (before the supply): what was ordered; booked on the Anzahlung
+    /// Konto of that kind.
     #[serde(default)]
     pub prepayment_for: Option<crate::anzahlung::PrepaymentFor>,
-    /// A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it
-    /// settles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:
-    /// asked (Rückfrage `anzahlung_zugehoerig`).
+    /// The own Anzahlungen (Buchungen of their Anzahlungsrechnungen) a supplier's Endrechnung settles;
+    /// empty: no payment made before belongs to it. Asked when absent.
     #[serde(default)]
     pub prepayments: Option<Vec<Uuid>>,
     /// The gross the invoice itself deducts as paid in advance (BT-113), if any.
@@ -880,15 +874,14 @@ pub struct Erfassung {
     /// rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
     #[serde(default)]
     pub e_rechnung_weg: Option<crate::rechnungspruefung::FormWeg>,
-    /// A customer's self-billing credit note that shows more tax than you owe for the supply:
-    /// object to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a
-    /// capture is refused, a Kleinunternehmer can only object.
+    /// A self-billing credit note that shows more tax than you owe: object, or declare the excess in
+    /// Kennzahl 69 (a Kleinunternehmer can only object); asked when absent.
     #[serde(default)]
     pub self_billing_tax: Option<crate::gutschrift::Choice>,
-    /// With exempt_turnover: how much of the tax the recipient owes is deducted, when asked.
+    /// How much of the tax you owe is deducted, when asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_tax_share: Option<regeln::InputTaxShare>,
-    /// What a period bills, when asked; goods: with the day in each row.
+    /// What a period bills, when asked; goods: a day in each row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_kind: Option<crate::supply_date::SupplyKind>,
 }
