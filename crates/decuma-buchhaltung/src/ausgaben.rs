@@ -162,7 +162,7 @@ pub fn wertabgabe(
 #[serde(rename_all = "snake_case")]
 pub enum Nutzungsart {
     /// A service or a consumable (telephone contract, electricity, fuel): only the business share
-    /// is supplied for the business (Aufteilungsgebot, Abschnitt 15.2c Abs. 2 Satz 1 Nr. 1 UStAE).
+    /// is supplied for the business.
     Laufend,
     /// One object (notebook, telephone system): the Zuordnungswahlrecht (Abschnitt 15.2c Abs. 2
     /// Satz 1 Nr. 2 Buchst. b UStAE).

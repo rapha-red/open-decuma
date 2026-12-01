@@ -571,7 +571,8 @@ pub struct OwnSigns {
     pub address: Option<String>,
     pub ust_idnr: Option<String>,
     pub steuernummern: Vec<String>,
-    /// Gesellschafter, the Inhaber and Beschäftigte.
+    /// Gesellschafter and the Inhaber; never employees, whose names a member without "Sieht Lohn"
+    /// could test with a Beleg.
     pub people: Vec<String>,
     /// The Mandant is a natural person: each person with the names of her Betriebe.
     pub natural: Vec<(String, Vec<String>)>,
@@ -686,6 +687,16 @@ impl OwnSigns {
             persons: s.persons,
             unclear_numbers,
         }
+    }
+
+    /// Whether an address is at an own mail domain (a brand that is a domain).
+    pub fn mail(&self, address: Option<&str>) -> bool {
+        let Some((_, domain)) = address.and_then(|a| a.trim().rsplit_once('@')) else {
+            return false;
+        };
+        self.brands
+            .iter()
+            .any(|b| b.contains('.') && b.trim().trim_start_matches('@').eq_ignore_ascii_case(domain))
     }
 
     /// A USt-IdNr. is compared with the own USt-IdNr.; a Steuernummer (digits) only shows the
@@ -1097,6 +1108,13 @@ pub fn recipient_ask(
     let number = f.recipient_ust_idnr.as_ref().map(|n| n.wert.as_str());
     let own_number = own.number(number) == RecipientNumber::Own;
     let address = f.empfaenger_anschrift.as_ref().map(|a| a.wert.as_str());
+    // Ordered from an address of the own mail domain: a sign of the Mandant (kb umsatzsteuer/
+    // rechnungsanforderungen-vorsteuer.md; catalog re-eingang-037).
+    if own.mail(f.order_email.as_ref().map(|m| m.wert.as_str()))
+        && recipient_scope(f, total, limit, kleinunternehmer, abroad) == RecipientScope::ForUs
+    {
+        return RecipientAsk::Nothing;
+    }
     match recipient_scope(f, total, limit, kleinunternehmer, abroad) {
         RecipientScope::TaxCaseFirst => RecipientAsk::TaxCaseFirst,
         RecipientScope::ForUs if for_us_open(name, address, number, own) => RecipientAsk::Ask(RecipientQuestion {
@@ -1210,11 +1228,10 @@ pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
     let betriebe: Vec<(String, Option<String>)> = sqlx::query_as("select bezeichnung, steuernummer from betrieb")
         .fetch_all(ctx.db())
         .await?;
-    let people: Vec<String> = sqlx::query_scalar(
-        "select name from gesellschafter union select name from arbeitnehmer union select vorname || ' ' || nachname from person",
-    )
-    .fetch_all(ctx.db())
-    .await?;
+    let people: Vec<String> =
+        sqlx::query_scalar("select name from gesellschafter union select vorname || ' ' || nachname from person")
+            .fetch_all(ctx.db())
+            .await?;
     let mut steuernummern: Vec<String> = steuernummer.into_iter().collect();
     let mut names = vec![];
     for (b, s) in betriebe {
@@ -1422,7 +1439,8 @@ impl Command for BerichtigungEingegangen {
             .and_then(|v| serde_json::from_value(v).ok())
             .ok_or_else(|| crate::internal("the waiting Buchung has no capture"))?;
         let f: Felder = serde_json::from_value(felder).map_err(crate::internal)?;
-        let zurueck = berichtigung_wirkt_zurueck(&f);
+        let named = crate::reading::tip_recipient_corrected(ctx, p.beleg_id, p.berichtigung_beleg_id, p.zugang).await?;
+        let zurueck = berichtigung_wirkt_zurueck(&f) && !named;
         if let Some(d) = p.belegdaten {
             let mut alt = crate::json(&e.belegdaten)?;
             if let (Some(a), serde_json::Value::Object(neu)) = (alt.as_object_mut(), crate::json(&d)?) {
@@ -1455,6 +1473,8 @@ impl Command for BerichtigungEingegangen {
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
+            let note = format!("Buchung {}", neu.nummer.unwrap_or_default());
+            crate::eingang::close_own_case(ctx, b, neu.vorgang_id, &note).await?;
         }
         sqlx::query(
             "update berichtigung_erwartet set zugang = $2, berichtigung_beleg_id = $3, rueckwirkend = $4, neue_buchung_id = $5

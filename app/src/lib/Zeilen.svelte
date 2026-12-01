@@ -38,7 +38,7 @@
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
     const betrag = (k: Betrag) => (z.auto?.[k] || cent(z[k]) === null ? undefined : dezimal(cent(z[k])!))
-    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, is_service: z.istLeistung, delivered_on: z.geliefertAm, cost_center_id: z.kostenstelle || undefined }
+    return { category: z.kategorie || undefined, netto: betrag('netto'), steuersatz: z.satz || undefined, steuer: betrag('steuer'), brutto: betrag('brutto'), leistungsdatum: z.leistungsdatum || undefined, is_service: z.istLeistung, delivered_on: z.geliefertAm || undefined, cost_center_id: z.kostenstelle || undefined }
   }
 </script>
 

@@ -49,11 +49,11 @@
   <de-gcd:genInfo.company.id.name contextRef="D-AKTJAHR">Muster GmbH</de-gcd:genInfo.company.id.name>
   <de-gcd:genInfo.company.id.legalStatus><de-gcd:genInfo.company.id.legalStatus.legalStatus.GMBH contextRef="D-AKTJAHR"/></de-gcd:genInfo.company.id.legalStatus>
   <de-gcd:genInfo.company.id.idNo><de-gcd:genInfo.company.id.idNo.type.companyId.ST13 contextRef="D-AKTJAHR">9198011310010</de-gcd:genInfo.company.id.idNo.type.companyId.ST13><de-gcd:genInfo.company.id.idNo.type.companyId.STID contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.idNo.type.companyId.STWID contextRef="D-AKTJAHR" xsi:nil="true"/><de-gcd:genInfo.company.id.idNo.type.companyId.BF4 contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.company.id.idNo><!-- leakguard: allow (synthetic) -->
-  <de-gcd:genInfo.company.id.location.street contextRef="D-AKTJAHR">Musterstraße 1</de-gcd:genInfo.company.id.location.street>
-  <de-gcd:genInfo.company.id.location.houseNo contextRef="D-AKTJAHR" xsi:nil="true"/>
+  <de-gcd:genInfo.company.id.location.street contextRef="D-AKTJAHR">Musterstraße</de-gcd:genInfo.company.id.location.street>
+  <de-gcd:genInfo.company.id.location.houseNo contextRef="D-AKTJAHR">1</de-gcd:genInfo.company.id.location.houseNo>
   <de-gcd:genInfo.company.id.location.zipCode contextRef="D-AKTJAHR">12345</de-gcd:genInfo.company.id.location.zipCode>
   <de-gcd:genInfo.company.id.location.city contextRef="D-AKTJAHR">Musterstadt</de-gcd:genInfo.company.id.location.city>
-  <de-gcd:genInfo.company.id.location.country contextRef="D-AKTJAHR" xsi:nil="true"/>
+  <de-gcd:genInfo.company.id.location.country contextRef="D-AKTJAHR">Deutschland</de-gcd:genInfo.company.id.location.country>
   <de-gcd:genInfo.company.id.incomeClassification><de-gcd:genInfo.company.id.incomeClassification.trade contextRef="D-AKTJAHR"/></de-gcd:genInfo.company.id.incomeClassification>
   <de-gcd:genInfo.company.id.business contextRef="D-AKTJAHR" xsi:nil="true"/>
   <de-gcd:genInfo.company.id.entityWithTaxablePurposeBusiness><de-gcd:genInfo.company.id.entityWithTaxablePurposeBusiness.merchantVesselsInInternationalTraffic contextRef="D-AKTJAHR" xsi:nil="true"/></de-gcd:genInfo.company.id.entityWithTaxablePurposeBusiness>

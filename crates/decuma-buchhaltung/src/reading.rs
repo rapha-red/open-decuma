@@ -55,6 +55,15 @@ pub enum FindingCode {
     /// A restaurant bill without itemised positions, or with a position named only by a code: the
     /// proof of the Bewirtung is incomplete (BMF-Schreiben vom 19.11.2025, Rn. 6); a hint only.
     BewirtungItemsUnclear,
+    /// More was charged than the bill asks and nothing names the difference: a tip?
+    TipUnlabelled,
+    /// A tip is printed on the bill and only the total with it exceeds the limit of a
+    /// Kleinbetragsrechnung, but the bill names no recipient.
+    TipRecipientMissing,
+    /// A service charge wholly at the higher rate beside food at the lower one.
+    ServiceChargeRate,
+    /// The tip is named on the card slip only; a hint.
+    TipOnCardSlip,
 }
 
 impl FindingCode {
@@ -67,6 +76,7 @@ impl FindingCode {
                 | FindingCode::IssuerUnknown
                 | FindingCode::KindByTotal
                 | FindingCode::BewirtungItemsUnclear
+                | FindingCode::TipOnCardSlip
         )
     }
 
@@ -84,6 +94,10 @@ impl FindingCode {
             FindingCode::CreditNote => "credit_note",
             FindingCode::BewirtungFoodStandardRate => "bewirtung_food_standard_rate",
             FindingCode::BewirtungItemsUnclear => "bewirtung_items_unclear",
+            FindingCode::TipUnlabelled => "tip_unlabelled",
+            FindingCode::TipRecipientMissing => "tip_recipient_missing",
+            FindingCode::ServiceChargeRate => "service_charge_rate",
+            FindingCode::TipOnCardSlip => "tip_on_card_slip",
         }
     }
 
@@ -133,6 +147,22 @@ impl FindingCode {
                 "This restaurant bill shows a dish at 19 percent; for food served on site 7 percent applies from 1 January 2026, and only the tax legally owed is Vorsteuer. Ask the issuer for a corrected invoice; Decuma proposes no Buchung for it.",
                 "Diese Restaurantrechnung weist eine Speise mit 19 Prozent aus; für Speisen an Ort und Stelle gilt ab dem 01.01.2026 7 Prozent, und Vorsteuer ist nur die gesetzlich geschuldete Steuer. Fordere beim Aussteller eine berichtigte Rechnung an; Decuma schlägt dafür keine Buchung vor.",
             ),
+            FindingCode::TipUnlabelled => (
+                "More was paid than the bill asks. Proposal: a tip for the staff (an expense without Vorsteuer, on a line of its own); confirm it, or say what the difference is.",
+                "Es wurde mehr bezahlt, als die Rechnung verlangt. Vorschlag: Trinkgeld für das Personal (Aufwand ohne Vorsteuer, als eigene Zeile); bestätige es oder sag, wofür der Mehrbetrag ist.",
+            ),
+            FindingCode::TipRecipientMissing => (
+                "With the printed tip the bill exceeds the limit of a Kleinbetragsrechnung and names no recipient. Until it is clear who the recipient is, there is no Vorsteuer. Say in the question of this case whether your name is on the bill; if not, ask the restaurant for a corrected one.",
+                "Mit dem gedruckten Trinkgeld liegt die Rechnung über der Grenze der Kleinbetragsrechnung und nennt keinen Rechnungsempfänger. Bis der Empfänger geklärt ist, gibt es keine Vorsteuer. Sag in der Rückfrage dieses Vorgangs, ob euer Name auf der Rechnung steht; wenn nicht, lass dir eine berichtigte Rechnung geben.",
+            ),
+            FindingCode::ServiceChargeRate => (
+                "The service charge shows only the higher rate although the bill has food at the lower one; it shares the rates of food and drinks. Check the rate, or ask the restaurant for a corrected bill.",
+                "Der Bedienungszuschlag steht ganz unter dem höheren Steuersatz, obwohl die Rechnung Speisen zum niedrigeren Satz enthält; er teilt die Sätze der Speisen und Getränke. Prüfe den Steuersatz oder lass dir eine berichtigte Rechnung geben.",
+            ),
+            FindingCode::TipOnCardSlip => (
+                "The tip stands on the card slip only; have the staff receipt it on the bill next time.",
+                "Das Trinkgeld steht nur auf dem Kartenbeleg; lass es dir beim nächsten Mal vom Personal auf der Rechnung quittieren.",
+            ),
             FindingCode::BewirtungItemsUnclear => (
                 "For the deduction of a Bewirtung the bill names each dish and drink; a total or a mere code is not enough. Ask the restaurant for an itemised bill.",
                 "Für den Abzug einer Bewirtung bezeichnet die Rechnung jede Speise und jedes Getränk einzeln; eine Summe oder eine bloße Nummer reicht nicht. Fordere beim Restaurant eine Rechnung mit Einzelpositionen an.",
@@ -161,6 +191,24 @@ pub struct CheckContext {
     /// The standard rate a restaurant bill may not show on food on the day of the supply (the
     /// question `rueckfrage_einziger_satz` of the Kategorie bewirtung); none before 2026.
     pub bewirtung_food_rate: Option<Betrag>,
+    /// The limit of a Kleinbetragsrechnung that day (§ 33 Satz 1 UStDV).
+    pub small_invoice_limit: Option<Betrag>,
+}
+
+/// A printed tip inside the total of the bill: the total is taken without it, so that the lines add
+/// up and the limit of a Kleinbetragsrechnung is compared without it (kb umsatzsteuer/bewirtung-und-
+/// gemischt-genutzte-kosten.md, "Trinkgeld"; Abschnitt 10.1 Abs. 5 Satz 3 UStAE).
+pub fn tip_outside_total(f: &mut Felder) {
+    let Some(tip) = f.tip.as_ref().map(|t| t.wert) else {
+        return;
+    };
+    let lines: Betrag = f.zeilen.iter().filter_map(|z| z.brutto.as_ref()).map(|b| b.wert).sum();
+    if let Some(b) = f.brutto.as_mut()
+        && !lines.is_zero()
+        && b.wert == lines + tip
+    {
+        b.wert = lines;
+    }
 }
 
 // ponytail: a word list of dishes, no judgement on the bill (kb bewirtung-und-gemischt-genutzte-
@@ -315,6 +363,32 @@ pub fn reading_checks(f: &Felder, c: &CheckContext) -> Vec<Finding> {
     }
     if !datum.is_empty() {
         add(FindingCode::DateOutOfRange, datum);
+    }
+    let total = f.brutto_gesamt();
+    let tip = f.tip.as_ref().map(|t| t.wert).filter(|t| *t > Betrag::ZERO);
+    let evidence = f.tip_evidence.as_ref().map(|e| e.wert);
+    if let (Some(t), Some(paid)) = (total, f.amount_charged.as_ref().map(|a| a.wert))
+        && paid > t + tip.unwrap_or_default()
+    {
+        add(FindingCode::TipUnlabelled, vec!["amount_charged".into()]);
+    }
+    if let (Some(t), Some(tip), Some(limit)) = (total, tip, c.small_invoice_limit)
+        && evidence == Some(crate::eingang::TipEvidence::Printed)
+        && t <= limit
+        && t + tip > limit
+        && f.empfaenger.is_none()
+    {
+        add(FindingCode::TipRecipientMissing, vec!["empfaenger".into()]);
+    }
+    if tip.is_some() && evidence == Some(crate::eingang::TipEvidence::CardSlip) {
+        add(FindingCode::TipOnCardSlip, vec!["tip".into()]);
+    }
+    let rate = |z: &crate::eingang::ZeileFelder| z.steuersatz.as_ref().map(|s| s.wert);
+    if let Some(low) = f.zeilen.iter().filter_map(rate).min()
+        && !f.service_charge.is_empty()
+        && f.service_charge.iter().filter_map(rate).all(|r| r > low)
+    {
+        add(FindingCode::ServiceChargeRate, vec!["service_charge".into()]);
     }
     let eigener_name = f
         .aussteller
@@ -604,6 +678,29 @@ pub const HANDWRITTEN_ANSWERS: [(&str, &str, &str, &str, &str); 4] = [
         "Es gilt der gedruckte Betrag: Buche die Rechnung mit den gedruckten Beträgen und fordere beim Aussteller eine berichtigte Rechnung an (§ 31 Abs. 5 UStDV).",
     ),
 ];
+/// The marker of a question whose answer is only recorded, in its `bezug`.
+const RECORD_ONLY: &str = "record_only";
+
+/// Opens a question with choices that only a person answers; the answer is recorded, nothing is booked by it.
+pub async fn ask(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    (en, de): (&str, &str),
+    answers: &[(&str, &str, &str)],
+) -> Result<(), Error> {
+    let c: Vec<Choice> = answers
+        .iter()
+        .map(|(code, en, de)| choice(code, en, de, vec![]))
+        .collect();
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!(en);
+    bezug["frage_de"] = json!(de);
+    bezug[RECORD_ONLY] = json!(true);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
+}
+
 /// The marker of the question on a handwritten amount in its `bezug`.
 pub const HANDWRITTEN: &str = "handwritten_amount";
 
@@ -633,6 +730,154 @@ pub(crate) async fn open_handwritten_question(ctx: &mut Ctx, vorgang: Uuid, bele
     bezug[HANDWRITTEN] = json!(true);
     crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
     Ok(())
+}
+
+/// The marker of the question on the recipient of a bill whose printed tip lifts it over the limit, in its `bezug`.
+pub const TIP_RECIPIENT: &str = "tip_recipient";
+pub const NAME_ON_INVOICE: &str = "name_on_invoice";
+pub const NAME_NOT_ON_INVOICE: &str = "name_not_on_invoice";
+pub const CORRECTED_DOCUMENT: &str = "corrected_document";
+/// The inputs of `corrected_document`.
+const CORRECTED_BELEG: &str = "corrected_beleg_id";
+const CORRECTED_RECEIVED: &str = "amendment_received_on";
+
+/// Opens the question whether the own name stands on such a bill, once per Beleg (kb umsatzsteuer/bewirtung-und-
+/// gemischt-genutzte-kosten.md, "Ergebnis"; catalog re-lesen-023): a typed name changes nothing on the invoice
+/// (Abschnitt 14.11 Abs. 2 Satz 3 UStAE).
+pub(crate) async fn open_tip_recipient_question(ctx: &mut Ctx, vorgang: Uuid, beleg: Uuid) -> Result<(), Error> {
+    if tip_recipient(ctx, beleg).await?.is_some() {
+        return Ok(());
+    }
+    let input = |field: &str, input| ChoiceInput {
+        field: field.into(),
+        input,
+        proposal: None,
+        options: vec![],
+    };
+    let c = vec![
+        choice(
+            NAME_ON_INVOICE,
+            "Our name is on the invoice (overlooked when reading)",
+            "Unser Name steht auf der Rechnung (beim Lesen übersehen)",
+            vec![],
+        ),
+        choice(
+            CORRECTED_DOCUMENT,
+            "The restaurant corrected the invoice (the corrected Beleg is filed)",
+            "Der Bewirtungsbetrieb hat die Rechnung berichtigt (der berichtigte Beleg liegt vor)",
+            vec![
+                input(CORRECTED_BELEG, ChoiceInputKind::Id),
+                input(CORRECTED_RECEIVED, ChoiceInputKind::Date),
+            ],
+        ),
+        choice(
+            NAME_NOT_ON_INVOICE,
+            "Our name is not on it",
+            "Unser Name steht nicht darauf",
+            vec![],
+        ),
+    ];
+    let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
+    let mut bezug = choices_bezug(&c, None, None);
+    bezug["frage_en"] = json!(
+        "With the printed tip this bill exceeds the limit of a Kleinbetragsrechnung and no recipient was read. Is your name on it?"
+    );
+    bezug["frage_de"] = json!(
+        "Mit dem gedruckten Trinkgeld liegt diese Rechnung über der Grenze der Kleinbetragsrechnung, und ein Empfänger wurde nicht gelesen. Steht euer Name darauf?"
+    );
+    bezug["beleg_id"] = json!(beleg);
+    bezug[TIP_RECIPIENT] = json!(true);
+    crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
+    Ok(())
+}
+
+/// The question of [`open_tip_recipient_question`] on a Beleg, if asked: its answer and, with a corrected document,
+/// the day that arrived.
+async fn tip_recipient(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<(Option<String>, Option<NaiveDate>)>, Error> {
+    let r: Option<(Option<String>, Option<String>)> = sqlx::query_as(
+        "select case when zustand = 'beantwortet' then antwort end, bezug->>$4 from rueckfrage
+          where art = $2 and bezug->>'beleg_id' = $1::text and bezug->>$3 = 'true' order by erstellt_am desc limit 1",
+    )
+    .bind(beleg)
+    .bind(QUESTION)
+    .bind(TIP_RECIPIENT)
+    .bind(CORRECTED_RECEIVED)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(r.map(|(a, d)| (a, d.and_then(|d| d.parse().ok()))))
+}
+
+/// The answer to it.
+pub(crate) async fn tip_recipient_answer(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<String>, Error> {
+    Ok(tip_recipient(ctx, beleg).await?.and_then(|t| t.0))
+}
+
+/// The answer in the Vorschlag; true when the question holds the case no longer.
+pub(crate) async fn apply_tip_recipient(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    e: Option<&mut crate::erfassung::Erfassung>,
+) -> Result<bool, Error> {
+    let (answer, received) = tip_recipient(ctx, beleg).await?.unwrap_or_default();
+    if let Some(e) = e {
+        e.auf_berichtigung_warten |= answer.as_deref() == Some(NAME_NOT_ON_INVOICE);
+        e.berichtigung_zugang = e.berichtigung_zugang.or(received);
+    }
+    Ok(answer.is_some())
+}
+
+fn not_in_the_future(ctx: &Ctx, received: NaiveDate) -> Result<(), Error> {
+    if received <= ctx.heute() {
+        return Ok(());
+    }
+    Err(crate::validation(
+        "the correction cannot have arrived after today",
+        "Die Berichtigung kann nicht nach heute eingegangen sein.",
+    )
+    .next("Give the day it arrived.")
+    .next_de("Gib den Tag an, an dem sie da war."))
+}
+
+/// The corrected bill arrived after "not on it" (incoming_invoice.receive_amendment): true when the Beleg carries
+/// that question. Only the corrected document itself settles it.
+pub(crate) async fn tip_recipient_corrected(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    corrected: Option<Uuid>,
+    received: NaiveDate,
+) -> Result<bool, Error> {
+    // Not asked, or the name is on it: another detail was waited for.
+    match tip_recipient(ctx, beleg).await? {
+        None => return Ok(false),
+        Some((Some(a), _)) if a == NAME_ON_INVOICE => return Ok(false),
+        Some(_) => {}
+    }
+    not_in_the_future(ctx, received)?;
+    if !by_person(ctx) {
+        return Err(Error::new(
+            decuma_commands::Code::NeedsHuman,
+            "a person says that the corrected bill names the own company",
+        )
+        .de("Dass die berichtigte Rechnung auf euren Namen lautet, bestätigt ein Mensch.")
+        .next("Ask a person of the Mandant to record the corrected bill.")
+        .next_de("Bitte eine Person, die Berichtigung zu erfassen."));
+    }
+    let Some(corrected) = corrected.filter(|c| *c != beleg) else {
+        return Err(hold_tip_not_on_invoice());
+    };
+    sqlx::query(
+        "update rueckfrage set antwort = $3, bezug = bezug || $4, zustand = 'beantwortet', beantwortet_am = $5
+          where art = $2 and bezug->>'beleg_id' = $1::text and bezug->>$6 = 'true'",
+    )
+    .bind(beleg)
+    .bind(QUESTION)
+    .bind(CORRECTED_DOCUMENT)
+    .bind(json!({ CORRECTED_BELEG: corrected, CORRECTED_RECEIVED: received }))
+    .bind(ctx.now)
+    .bind(TIP_RECIPIENT)
+    .execute(ctx.db())
+    .await?;
+    Ok(true)
 }
 
 /// The marker of the question on the day of the supply of an own invoice in its `bezug`.
@@ -1016,6 +1261,24 @@ fn hold_handwritten() -> Error {
     .next_de("Beantworte die offene Rückfrage dieses Vorgangs: wer den Betrag geändert hat und warum.")
 }
 
+fn hold_tip_recipient() -> Error {
+    crate::validation(
+        "with the printed tip this bill exceeds the limit of a Kleinbetragsrechnung and names no recipient; a name you enter does not put it on the bill",
+        "Mit dem gedruckten Trinkgeld liegt diese Rechnung über der Grenze der Kleinbetragsrechnung und nennt keinen Empfänger; ein eingetragener Name steht damit nicht auf der Rechnung.",
+    )
+    .next("Answer the open question of this case: is your name on the bill?")
+    .next_de("Beantworte die offene Rückfrage dieses Vorgangs: Steht euer Name auf der Rechnung?")
+}
+
+fn hold_tip_not_on_invoice() -> Error {
+    crate::validation(
+        "your name is not on this bill: no Vorsteuer and no deductible expense until the restaurant corrected it",
+        "Euer Name steht nicht auf dieser Rechnung: keine Vorsteuer und kein Abzug, bis der Bewirtungsbetrieb sie berichtigt hat.",
+    )
+    .next("Book it with wait_for_amendment and ask for a corrected bill; when it is there, record it with its Beleg (incoming_invoice.receive_amendment, berichtigung_beleg_id).")
+    .next_de("Buche sie mit „auf die berichtigte Rechnung warten“ und fordere eine berichtigte Rechnung an; ist sie da, erfasse die Berichtigung mit ihrem Beleg.")
+}
+
 fn hold_may_not_show() -> Error {
     crate::validation(
         "you answered that the issuer may not show tax: he owes it, and it is no Vorsteuer",
@@ -1182,6 +1445,31 @@ pub(crate) async fn flag_hold(
         && !matches!(korrigiert, Some(k) if own_and_read_before(ctx, beleg, k).await?)
     {
         return Ok(Some(hold_own_name()));
+    }
+    // Also for a correction: what is booked without the name is not corrected to a deduction by typing it.
+    if let Some((answer, day)) = tip_recipient(ctx, beleg).await? {
+        let p = booking.probe(ctx).await?;
+        let vorsteuer = p.regeln.iter().flatten().any(|r| r.vorsteuer_aus_rechnung());
+        let received =
+            matches!(&booking, Booking::Capture(e) if e.berichtigung_zugang.is_some() && e.berichtigung_zugang == day);
+        match answer.as_deref() {
+            Some(NAME_ON_INVOICE) => {}
+            Some(NAME_NOT_ON_INVOICE) if p.waits => {}
+            // Never back to the day of the bill, which named no recipient (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+            Some(CORRECTED_DOCUMENT) if received || !vorsteuer => {}
+            Some(CORRECTED_DOCUMENT) => {
+                return Ok(Some(
+                    crate::validation(
+                        "the Vorsteuer of a corrected bill counts from the day the correction arrived",
+                        "Die Vorsteuer einer berichtigten Rechnung zählt ab dem Tag, an dem die Berichtigung da war.",
+                    )
+                    .next("Capture it with amendment_received_on.")
+                    .next_de("Erfasse sie mit dem Zugang der Berichtigung."),
+                ));
+            }
+            Some(_) => return Ok(Some(hold_tip_not_on_invoice())),
+            None => return Ok(Some(hold_tip_recipient())),
+        }
     }
     let flags = stored_flags(ctx, beleg).await?;
     let e_invoice = e_invoice_answer(ctx, beleg).await?;
@@ -1586,7 +1874,9 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
         Err(e) if e.code == decuma_commands::Code::Validation => None,
         Err(e) => return Err(e),
     };
+    let small_invoice_limit = crate::rechnungspruefung::kleinbetrag_grenze(ctx, tag).await.ok();
     Ok(CheckContext {
+        small_invoice_limit,
         bewirtung_food_rate,
         today: ctx.heute(),
         rates,
@@ -1795,10 +2085,16 @@ pub const SUPPLY_DATE_WARNING: (&str, &str) = (
 pub fn supply_date_choices(f: &Felder, grenze: Betrag) -> Option<Choices> {
     let datum = f.belegdatum.as_ref()?.wert;
     let q = crate::supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), f.brutto_gesamt(), grenze);
+    // Only the end of a period is stated: that day (kb Nummer 1c); only its beginning: none.
+    let proposal = match (&f.supply_from, &f.supply_to) {
+        (None, Some(end)) => Some(end.wert),
+        (Some(_), None) => None,
+        _ => Some(q.proposal),
+    };
     let tag = ChoiceInput {
         field: "leistungsdatum".into(),
         input: ChoiceInputKind::Date,
-        proposal: Some(q.proposal.to_string()),
+        proposal: proposal.map(|p| p.to_string()),
         options: vec![],
     };
     if !q.only_same_month {
@@ -2587,7 +2883,7 @@ pub(crate) async fn answer(
     }
     // A program's answer who changed the amount is kept (the log, and preselected for the person);
     // the hold stays until a person answers (kb "Wer die Wahl trifft"; re-lesen-015).
-    if bezug[HANDWRITTEN] == json!(true) && !by_person(ctx) {
+    if (bezug[HANDWRITTEN] == json!(true) || bezug[TIP_RECIPIENT] == json!(true)) && !by_person(ctx) {
         sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
             .bind(rueckfrage)
             .bind(json!({ "proposed": antwort }))
@@ -2595,9 +2891,37 @@ pub(crate) async fn answer(
             .await?;
         ctx.warn(
             "hold_needs_person",
-            "The answer is saved; the Beleg stays held until a person answers the question on the changed amount.",
-            "Die Antwort ist gespeichert; der Beleg bleibt angehalten, bis eine Person die Frage zum geänderten Betrag beantwortet hat.",
+            "The answer is saved; the Beleg stays held until a person answers this question.",
+            "Die Antwort ist gespeichert; der Beleg bleibt angehalten, bis eine Person diese Frage beantwortet hat.",
         );
+        return Ok(());
+    }
+    if bezug[RECORD_ONLY] == json!(true) {
+        if !by_person(ctx) {
+            return Err(
+                Error::new(decuma_commands::Code::NeedsHuman, "a person answers this question")
+                    .de("Diese Frage beantwortet ein Mensch.")
+                    .next("Ask a person of the Mandant to answer it.")
+                    .next_de("Bitte eine Person, sie zu beantworten."),
+            );
+        }
+        sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
+            .bind(rueckfrage)
+            .bind(antwort)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        // A case that was only this question ends with it.
+        let rest: bool = sqlx::query_scalar(
+            "select exists(select 1 from beleg where vorgang_id = $1) or exists(select 1 from buchung where vorgang_id = $1)
+                 or exists(select 1 from rueckfrage where vorgang_id = $1 and zustand <> 'beantwortet')",
+        )
+        .bind(vorgang)
+        .fetch_one(ctx.db())
+        .await?;
+        if !rest {
+            crate::eingang::erledigen(ctx, vorgang, "sonstiges", Some(antwort)).await?;
+        }
         return Ok(());
     }
     let beleg: Uuid = bezug["beleg_id"]
@@ -2614,7 +2938,38 @@ pub(crate) async fn answer(
         Some(field) => set_field(&alt, field, antwort.trim())?,
         None => alt,
     };
-    for (field, value) in inputs.iter().filter(|(f, _)| *f != CREDITED_ON) {
+    if bezug[TIP_RECIPIENT] == json!(true) && antwort == CORRECTED_DOCUMENT {
+        let corrected: Option<Uuid> = inputs.get(CORRECTED_BELEG).and_then(|i| i.trim().parse().ok());
+        let there: bool =
+            sqlx::query_scalar("select exists(select 1 from beleg where id = $1 and id <> $2 and eigenbeleg is null)")
+                .bind(corrected)
+                .bind(beleg)
+                .fetch_one(ctx.db())
+                .await?;
+        if !there {
+            return Err(crate::validation(
+                "the corrected bill is another Beleg of this Mandant",
+                "Die berichtigte Rechnung ist ein anderer Beleg dieses Mandanten.",
+            )
+            .next("File the corrected bill as a Beleg and give its id.")
+            .next_de("Lege die berichtigte Rechnung als Beleg ab und gib ihn an."));
+        }
+        if let Some(d) = inputs.get(CORRECTED_RECEIVED).and_then(|d| d.trim().parse().ok()) {
+            not_in_the_future(ctx, d)?;
+        }
+        if let Some(c) = corrected {
+            crate::eingang::close_own_case(ctx, c, vorgang, "Berichtigte Rechnung").await?;
+        }
+        sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
+            .bind(rueckfrage)
+            .bind(json!({ CORRECTED_BELEG: corrected, CORRECTED_RECEIVED: inputs.get(CORRECTED_RECEIVED).map(|d| d.trim()) }))
+            .execute(ctx.db())
+            .await?;
+    }
+    for (field, value) in inputs
+        .iter()
+        .filter(|(f, _)| ![CREDITED_ON, CORRECTED_BELEG, CORRECTED_RECEIVED].contains(&f.as_str()))
+    {
         felder = set_field(&felder, field, value.trim())?;
     }
     let issuer_answer = IssuerAnswer::of(antwort).filter(|_| bezug[RECIPIENT_OWED] == json!(true));
