@@ -13098,11 +13098,11 @@ export interface components {
              * Format: date
              * @description The first and the last day of the period (a Voranmeldungszeitraum or several).
              */
-            from: string;
+            first_day: string;
+            /** Format: date */
+            last_day: string;
             /** Format: uuid */
             payment_provider_id: string;
-            /** Format: date */
-            to: string;
         };
         /** @description An answer about the contract. */
         ContractAnswer: {
@@ -20696,11 +20696,11 @@ export interface components {
             /** Format: date-time */
             confirmed_at: string;
             /** Format: date */
-            from: string;
+            first_day: string;
+            /** Format: date */
+            last_day: string;
             /** Format: uuid */
             payment_provider_id: string;
-            /** Format: date */
-            to: string;
         };
         PayoutMarked: {
             /** Format: uuid */

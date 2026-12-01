@@ -3904,9 +3904,9 @@ pub struct ConfirmPaymentsPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub complete: Option<bool>,
     /// The first and the last day of the period (a Voranmeldungszeitraum or several).
-    pub from: chrono::NaiveDate,
+    pub first_day: chrono::NaiveDate,
+    pub last_day: chrono::NaiveDate,
     pub payment_provider_id: uuid::Uuid,
-    pub to: chrono::NaiveDate,
 }
 
 /// An answer about the contract.
@@ -11573,9 +11573,9 @@ pub struct PaymentProvider {
 pub struct PaymentsConfirmed {
     pub complete: bool,
     pub confirmed_at: chrono::DateTime<chrono::Utc>,
-    pub from: chrono::NaiveDate,
+    pub first_day: chrono::NaiveDate,
+    pub last_day: chrono::NaiveDate,
     pub payment_provider_id: uuid::Uuid,
-    pub to: chrono::NaiveDate,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

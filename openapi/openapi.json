@@ -11251,24 +11251,24 @@
               "null"
             ]
           },
-          "from": {
+          "first_day": {
             "description": "The first and the last day of the period (a Voranmeldungszeitraum or several).",
+            "format": "date",
+            "type": "string"
+          },
+          "last_day": {
             "format": "date",
             "type": "string"
           },
           "payment_provider_id": {
             "format": "uuid",
             "type": "string"
-          },
-          "to": {
-            "format": "date",
-            "type": "string"
           }
         },
         "required": [
           "payment_provider_id",
-          "from",
-          "to"
+          "first_day",
+          "last_day"
         ],
         "type": "object"
       },
@@ -33618,24 +33618,24 @@
             "format": "date-time",
             "type": "string"
           },
-          "from": {
+          "first_day": {
+            "format": "date",
+            "type": "string"
+          },
+          "last_day": {
             "format": "date",
             "type": "string"
           },
           "payment_provider_id": {
             "format": "uuid",
             "type": "string"
-          },
-          "to": {
-            "format": "date",
-            "type": "string"
           }
         },
         "required": [
           "complete",
           "payment_provider_id",
-          "from",
-          "to",
+          "first_day",
+          "last_day",
           "confirmed_at"
         ],
         "type": "object"

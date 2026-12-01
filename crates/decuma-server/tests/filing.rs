@@ -1912,7 +1912,7 @@ async fn a_check_opened_after_the_freigabe_holds_the_transmission() {
     assert_eq!(s, 409, "{e}");
     assert!(e["detail"].as_str().unwrap().contains("Muster Pay"), "{e}");
     p = p["payment_provider_id"].take();
-    let confirm = json!({ "payment_provider_id": p, "from": "2026-04-01", "to": "2026-04-30" });
+    let confirm = json!({ "payment_provider_id": p, "first_day": "2026-04-01", "last_day": "2026-04-30" });
     i.ok(&t, &m, "payment_provider.confirm_payments", confirm).await;
     i.ok(&t, &m, "filing.transmit", transmit).await;
     i.ok(

@@ -12,6 +12,8 @@ case "${1:-}" in
   check)
     (cd sdk/typescript && npm ci --silent && npm run -s gen >/dev/null && npm run -s build)
     python3 sdk/generate.py
+    # A field named like a keyword is found here, not only by the test against an instance.
+    python3 -m compileall -q sdk/python/decuma >/dev/null || { echo "sdk/python does not compile"; exit 1; }
     git diff --exit-code --stat -- sdk || { echo "sdk/ is out of date: run scripts/sdk.sh check and commit"; exit 1; }
     if [ -n "$(git status --porcelain -- sdk)" ]; then git status --porcelain -- sdk; exit 1; fi
     echo "sdk: up to date with openapi/openapi.json"
