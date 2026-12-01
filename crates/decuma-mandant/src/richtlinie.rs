@@ -487,20 +487,21 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
              where b.betrag < 0
                and upper(replace(b.iban, ' ', '')) in
                    (select upper(replace(k.iban, ' ', '')) from arbeitnehmer_bankverbindung k where k.iban is not null)
+         ), e(id, monat, art) as (
+           select id, min(monat), min(art) from h group by id
          ), nur(id, monat, art) as (
-           select bb.beleg_id, h.monat, h.art from h join buchung_beleg bb on bb.buchung_id = h.id
-             where not exists (select 1 from buchung_beleg o where o.beleg_id = bb.beleg_id and o.buchung_id not in (select id from h))
-               and not exists (select 1 from bankumsatz v where v.beleg_id = bb.beleg_id)
+           select bb.beleg_id, min(e.monat), min(e.art) from buchung_beleg bb left join e on e.id = bb.buchung_id
+             where not exists (select 1 from bankumsatz v where v.beleg_id = bb.beleg_id)
+             group by bb.beleg_id having bool_and(e.id is not null)
          ), alle(id, monat, art) as (
            select id, monat, art from h
            union all select beleg_id, monat, 'lauf' from lohnlauf
            union all select id, monat, art from nur
-           union all select b.vorgang_id, h.monat, h.art from h join buchung b on b.id = h.id
-             where b.vorgang_id is not null
-               and not exists (select 1 from buchung x where x.vorgang_id = b.vorgang_id and x.id not in (select id from h))
-           union all select y.vorgang_id, n.monat, n.art from nur n join beleg y on y.id = n.id
-             where y.vorgang_id is not null
-               and not exists (select 1 from buchung x where x.vorgang_id = y.vorgang_id and x.id not in (select id from h))
+           union all select b.vorgang_id, min(e.monat), min(e.art) from buchung b left join e on e.id = b.id
+             where b.vorgang_id is not null group by b.vorgang_id having bool_and(e.id is not null)
+           union all select y.vorgang_id, min(n.monat), min(n.art) from nur n join beleg y on y.id = n.id
+             left join buchung x on x.vorgang_id = y.vorgang_id left join e on e.id = x.id
+             where y.vorgang_id is not null group by y.vorgang_id having bool_and(x.id is null or e.id is not null)
            union all select id, monat, 'bank' from u
            union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
            union all select r.id, u.monat, 'bank' from rueckfrage r

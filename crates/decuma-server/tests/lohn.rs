@@ -5560,9 +5560,11 @@ async fn every_query_hides_payroll_without_the_right() {
             if hat("format") {
                 mit("format", json!("csv"));
             }
-            for f in ["year", "bis"] {
+            for f in ["year", "bis", "payload"] {
                 if hat(f) && !pflicht.iter().any(|x| x == f) {
-                    mit(f, werte(f).remove(0));
+                    for x in werte(f) {
+                        mit(f, x);
+                    }
                 }
             }
         }
