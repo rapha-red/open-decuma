@@ -3886,6 +3886,47 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     .unwrap()
     .rows_affected();
     assert_eq!(n, 1);
+    // Nor an item of a batch that names it (ADR 0056).
+    let (u, z): (decuma_core::Uuid, decuma_core::Uuid) = sqlx::query_as(
+        "select u.id, z.buchung_id from bankumsatz u, lohn_zahlung z
+         where u.bankreferenz = 'BANKREF-X' and z.schluessel like 'nettolohn-%' and z.buchung_id is not null limit 1",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let v = i
+        .ok(
+            &ohne,
+            &m,
+            "command.batch",
+            json!({ "command": "bank_transaction.assign", "items": [{ "payload": { "bank_transaction_id": u, "zahlung_buchung_id": z } }] }),
+        )
+        .await;
+    assert_eq!(
+        (&v["results"][0]["status"], &v["results"][0]["code"]),
+        (&json!("refused"), &json!("not_found")),
+        "{v}"
+    );
+    // Nor a confirmation whose Command names it: it says no more than that Command would.
+    let b = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select mandant_id, $1, id, 'bank_transaction.assign', $2, 'Regel x, batch', 'offen', now() from regel limit 1",
+    )
+    .bind(b)
+    .bind(json!({ "bank_transaction_id": u, "zahlung_buchung_id": z }))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let v = i
+        .ok(
+            &ohne,
+            &m,
+            "command.batch",
+            json!({ "command": "confirmation.accept", "items": [{ "payload": { "bestaetigung_id": b } }] }),
+        )
+        .await;
+    assert_eq!(v["results"][0]["code"], "not_found", "{v}");
     let v = i.ok(&ohne, &m, "bank_transaction.assign_matching", json!({})).await;
     assert_eq!(v["count"], 0, "{v}");
     let v = i.ok(&t, &m, "bank_transaction.assign_matching", json!({})).await;
@@ -4580,6 +4621,30 @@ async fn export_without_payroll_holds_no_payroll() {
         assert!(v["output"].is_object(), "{v}");
         codes(&v["output"]).contains(&"no_export".to_string())
     };
+    // An item of a batch stands in the log with its batch (ADR 0056), in every export of it.
+    let regel = json!({ "rule": { "name": "Sammel", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "webhook.send", "payload": {} } } });
+    let regel = i.ok(&t, &m, "rule.create", regel).await["rule_id"].clone();
+    let bestaetigung = decuma_core::Uuid::new_v4();
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select mandant_id, $1, id, 'webhook.send', '{}', 'Regel Sammel', 'offen', now() from regel where id = $2",
+    )
+    .bind(bestaetigung)
+    .bind(regel.as_str().unwrap().parse::<decuma_core::Uuid>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let batch = i
+        .ok(
+            &t,
+            &m,
+            "command.batch",
+            json!({ "command": "confirmation.reject", "items": [{ "payload": { "bestaetigung_id": bestaetigung } }] }),
+        )
+        .await;
+    assert_eq!(batch["done"], 1, "{batch}");
+    let batch = format!("\"batch_id\" : {}", batch["batch_id"]);
     for name in ["mandant.export", "beleg.export_zip"] {
         let key = i
             .ok(
@@ -4640,6 +4705,7 @@ async fn export_without_payroll_holds_no_payroll() {
     let (_, name, zip) = laden(t.clone(), url(&r)).await;
     assert!(!name.contains("ohne-lohn"), "{name}");
     let voll = zip_dateien(&zip);
+    assert!(String::from_utf8_lossy(&voll["verlauf/command_log.jsonl"]).contains(&batch));
     let manifest: Value = serde_json::from_slice(&voll["manifest.json"]).unwrap();
     assert_eq!(
         (&manifest["complete"], &manifest["payroll_included"]),
@@ -4657,6 +4723,7 @@ async fn export_without_payroll_holds_no_payroll() {
     let r = i.ok(&ohne, &m, "mandant.export", json!({})).await;
     let (_, _, zip) = laden(ohne.clone(), url(&r)).await;
     let teil = zip_dateien(&zip);
+    assert!(String::from_utf8_lossy(&teil["verlauf/command_log.jsonl"]).contains(&batch));
     let tabelle = |d: &std::collections::BTreeMap<String, Vec<u8>>, t: &str| -> Vec<Value> {
         serde_json::from_slice(&d[&format!("tabellen/{t}.json")]).unwrap()
     };

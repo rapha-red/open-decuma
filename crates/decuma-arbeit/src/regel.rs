@@ -133,6 +133,7 @@ impl RegelDaten {
                     && !e.fuer_team
                     && e.run_by == decuma_commands::RunBy::Anyone
                     && e.freigabeklasse.is_some()
+                    && e.name != decuma_commands::batch::NAME
             });
         if !ok {
             return Err(ungueltig(
@@ -1251,8 +1252,33 @@ impl Command for Annehmen {
     /// The confirmed Command's result may carry its own secret fields (a new key, a webhook
     /// secret); its own log entry holds it redacted, so this entry keeps it out entirely.
     const SECRET: &'static [&'static str] = &["result"];
+    const BATCH: bool = true;
     type Payload = BestaetigungPayload;
     type Output = Entschieden;
+    /// The Regel's capture of a case's proposal unchanged, or the unambiguous bank match, of one
+    /// Regel as it is now; whoever may not run that Command hears nothing about its payload.
+    async fn batch_check(p: BestaetigungPayload, ctx: &mut Ctx) -> Result<decuma_commands::batch::Checked, Error> {
+        let b = offene(ctx, p.bestaetigung_id).await?;
+        let registry = ctx.registry.clone();
+        if let Some(e) = registry.get(&b.command) {
+            decuma_mandant::richtlinie::im_rahmen(ctx, e, &b.payload).await?;
+        }
+        if !matches!(b.command.as_str(), "buchung.record" | "bank_transaction.assign") {
+            return Err(decuma_commands::batch::excluded(
+                "this confirmation is given on its own",
+                "diese Bestätigung gibst du einzeln.",
+            ));
+        }
+        ctx.batch_check_of(&b.command, b.payload).await?;
+        let changed: DateTime<Utc> = sqlx::query_scalar("select geaendert_am from regel where id = $1")
+            .bind(b.regel_id)
+            .fetch_one(ctx.db())
+            .await?;
+        Ok(decuma_commands::batch::Checked {
+            group: json!({ "rule_id": b.regel_id, "changed_at": changed, "command": b.command }),
+            seen: None,
+        })
+    }
     async fn handle(p: BestaetigungPayload, ctx: &mut Ctx) -> Result<Entschieden, Error> {
         if !matches!(ctx.actor, Actor::Human { .. }) {
             return Err(Error::new(Code::NotAllowed, "only a person confirms").de("Bestätigen kann nur ein Mensch."));
@@ -1279,8 +1305,12 @@ impl Command for Ablehnen {
     const NAME: &'static str = "confirmation.reject";
     const DESCRIPTION: &'static str = "Decline a Command of a Regel; nothing runs.";
     const FUER_TEAM: bool = true;
+    const BATCH: bool = true;
     type Payload = BestaetigungPayload;
     type Output = Entschieden;
+    async fn batch_check(_: BestaetigungPayload, _: &mut Ctx) -> Result<decuma_commands::batch::Checked, Error> {
+        Ok(Default::default())
+    }
     async fn handle(p: BestaetigungPayload, ctx: &mut Ctx) -> Result<Entschieden, Error> {
         if !matches!(ctx.actor, Actor::Human { .. }) {
             return Err(Error::new(Code::NotAllowed, "only a person declines").de("Ablehnen kann nur ein Mensch."));

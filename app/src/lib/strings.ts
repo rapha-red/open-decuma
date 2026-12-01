@@ -34,6 +34,7 @@ import { GRUENDER } from './strings/gruender.ts'
 import { ESTBESCHEID } from './strings/estbescheid.ts'
 import { LEISTUNGSORT } from './strings/leistungsort.ts'
 import { PRIVATNUTZUNG } from './strings/privatnutzung.ts'
+import { SAMMELN } from './strings/sammeln.ts'
 import { FRAGEN } from './strings/fragen.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
@@ -2031,6 +2032,7 @@ export const S = {
   ...LEISTUNGSORT,
   ...PRIVATNUTZUNG,
   ...FRAGEN,
+  ...SAMMELN,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

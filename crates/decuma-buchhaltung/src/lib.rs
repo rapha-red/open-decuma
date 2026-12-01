@@ -15,6 +15,7 @@ pub mod automatik;
 pub mod bank;
 pub mod bank_port;
 pub mod bankformat;
+pub mod batch;
 pub mod datev;
 pub mod eingang;
 pub mod erechnung;
@@ -77,6 +78,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::RueckfrageBeantworten>(),
         entry::<reading::IssuerAnswerList>(),
         entry::<reading::IssuerAnswerRevoke>(),
+        entry::<batch::Groups>(),
         entry::<eingang::RueckfrageZurueckziehen>(),
         entry::<kategorie_vorschlag::KategorieVorschlagen>(),
         entry::<kategorie_vorschlag::BankumsatzKategorieVorschlagen>(),

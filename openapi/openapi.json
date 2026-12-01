@@ -6726,6 +6726,205 @@
         ],
         "type": "object"
       },
+      "BatchItem": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "default": null,
+            "description": "Without it the key of the call counts, with the item's position.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payload": true,
+          "rationale": {
+            "default": null,
+            "description": "Stored with this item's log entry; an Agent gives one per item. Without it the rationale of\nthe call counts (a person's or an API-Schlüssel's).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seen": {
+            "default": null,
+            "description": "`seen` of the list the item was chosen from (`inbox.list`, `question.groups`): the item runs\nonly while that still holds. Required of a person for `buchung.record` and `question.answer`.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "type": "object"
+      },
+      "BatchOutput": {
+        "properties": {
+          "batch_id": {
+            "description": "In the history of every item that ran now (`history.list`, filter batch_id); `results` names\nthe batch of each item.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "done": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "not_done": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "results": {
+            "description": "One per item, in order.",
+            "items": {
+              "$ref": "#/components/schemas/BatchResult"
+            },
+            "type": "array"
+          },
+          "shared_warnings": {
+            "description": "Each once, with the items it holds for.",
+            "items": {
+              "$ref": "#/components/schemas/BatchWarning"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "done",
+          "not_done",
+          "results",
+          "shared_warnings"
+        ],
+        "type": "object"
+      },
+      "BatchPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "One Command for all items.",
+            "type": "string"
+          },
+          "items": {
+            "description": "1 to 100 items, at most 256 KiB together.",
+            "items": {
+              "$ref": "#/components/schemas/BatchItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "command",
+          "items"
+        ],
+        "type": "object"
+      },
+      "BatchResult": {
+        "properties": {
+          "batch_id": {
+            "description": "The batch its log entry names: this one, or of an item run before (a repeated key) the one it\nran in; absent when it ran in none or did not run.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_command": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "position": {
+            "description": "Of the item in the batch, from 0.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "replayed": {
+            "description": "Run before under its idempotency key: its first result, nothing ran now.",
+            "type": "boolean"
+          },
+          "result": {
+            "description": "Of the result: its ids and state."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BatchStatus"
+          }
+        },
+        "required": [
+          "position",
+          "status"
+        ],
+        "type": "object"
+      },
+      "BatchStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "done",
+              "refused"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "needs_human",
+            "description": "The Freigaberichtlinie asks a person; nothing ran (a confirmation may wait, see next_step).",
+            "type": "string"
+          },
+          {
+            "const": "not_run",
+            "description": "The batch stopped at a fault of the installation before this item; send it again.",
+            "type": "string"
+          }
+        ]
+      },
+      "BatchWarning": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "positions": {
+            "description": "The items it holds for.",
+            "items": {
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "positions"
+        ],
+        "type": "object"
+      },
       "Beantwortet": {
         "properties": {
           "buchung_id": {
@@ -35242,6 +35441,118 @@
         ],
         "type": "object"
       },
+      "QuestionGroup": {
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/EingangSchritt"
+            },
+            "type": "array"
+          },
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionGroupItem"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "total": {
+            "description": "The sum of the EUR amounts.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "without_total": {
+            "description": "Items with another currency or no amount, not in `total`.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "question",
+          "issuer",
+          "answers",
+          "count",
+          "total",
+          "without_total",
+          "items"
+        ],
+        "type": "object"
+      },
+      "QuestionGroupItem": {
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "case_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currency": {
+            "description": "ISO 4217, when not EUR.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "description": "Issuer, date and invoice number of its Beleg.",
+            "type": "string"
+          },
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "seen": {
+            "description": "For `seen` of its item of command.batch.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "case_id",
+          "seen",
+          "line"
+        ],
+        "type": "object"
+      },
+      "QuestionGroups": {
+        "properties": {
+          "groups": {
+            "description": "Two or more questions one answer fits, the largest first.",
+            "items": {
+              "$ref": "#/components/schemas/QuestionGroup"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "type": "object"
+      },
       "QuestionKind": {
         "oneOf": [
           {
@@ -44305,6 +44616,13 @@
               "null"
             ]
           },
+          "batch_id": {
+            "description": "The batch the entry was an item of (`command.batch`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "change": {
             "items": {
               "$ref": "#/components/schemas/Aenderung"
@@ -44461,6 +44779,13 @@
             "type": "string"
           },
           "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "batch_id": {
+            "description": "The batch the entry was an item of (`command.batch`).",
             "type": [
               "string",
               "null"
@@ -45140,6 +45465,13 @@
           },
           "question_open": {
             "type": "boolean"
+          },
+          "seen": {
+            "description": "Of a proposal: the fingerprint of it and of the Belegdaten it rests on, for `seen` of an item\nof command.batch with buchung.record.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "state": {
             "type": "string"
@@ -57195,6 +57527,103 @@
         "summary": "Record the person's answer to a question of the closing of a Wirtschaftsjahr (an amount, a period, a decision or a decline); an amount of judgement is accepted from a person or an API-Schlüssel of the Mandant, never from a Regel or the Agent.",
         "tags": [
           "closing"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/command.batch": {
+      "post": {
+        "operationId": "command.batch",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BatchPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchOutput"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Run one Command for up to 100 items (question.answer of one kind with one answer, buchung.record of proposals unchanged, bank_transaction.assign to the only match, confirmation.accept and .reject). Each item runs on its own, with its own rationale, policy decision and log entry; what is refused is listed per item and the others run. dry_run checks the items without executing them.",
+        "tags": [
+          "command"
         ],
         "x-decuma": {
           "approvalClass": "ledger_write",
@@ -93996,6 +94425,89 @@
           "idempotent": false,
           "kind": "query",
           "scope": "installation",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/question.groups": {
+      "post": {
+        "operationId": "question.groups",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionGroups"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.",
+        "tags": [
+          "question"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
           "secondFactor": false
         }
       }

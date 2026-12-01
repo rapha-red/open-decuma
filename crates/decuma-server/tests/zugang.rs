@@ -2377,6 +2377,27 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
 
     // 23:30 UTC is already the next day in Berlin, the day that counts for kein_export below.
     i.clock.set("2026-03-02T23:30:00Z".parse().unwrap());
+    // An item of a batch is in the chain the export is checked by (ADR 0056).
+    let regel = json!({ "rule": { "name": "Sammel", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "webhook.send", "payload": {} } } });
+    let (s, r) = i.cmd("rule.create", Some(&t), Some(&m), regel).await;
+    assert_eq!(s, 200, "{r}");
+    let bestaetigung = Uuid::new_v4();
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select mandant_id, $1, id, 'webhook.send', '{}', 'Regel Sammel', 'offen', now() from regel where id = $2",
+    )
+    .bind(bestaetigung)
+    .bind(r["rule_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+    .execute(&mut admin)
+    .await
+    .unwrap();
+    let items =
+        json!({ "command": "confirmation.reject", "items": [{ "payload": { "bestaetigung_id": bestaetigung } }] });
+    let (s, r) = i.cmd("command.batch", Some(&t), Some(&m), items).await;
+    assert!(s == 200 && r["done"] == 1, "{r}");
+    let batch = format!("\"batch_id\" : {}", r["batch_id"]);
+
     let (s, r) = i.cmd("mandant.export", Some(&t), Some(&m), json!({})).await;
     assert_eq!(s, 200, "{r}");
     // A second instance over the same database serves the reference: nothing is kept in memory.
@@ -2438,6 +2459,9 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     std::io::Read::read_to_string(&mut archiv.by_name("tabellen/probe_spaeter.csv").unwrap(), &mut csv).unwrap();
     assert_eq!(csv, format!("mandant_id,notiz\n{m},später\n"));
     assert!(namen.iter().any(|n| n.starts_with("belege/")) && namen.contains("verlauf/command_log.jsonl"));
+    let mut verlauf = String::new();
+    std::io::Read::read_to_string(&mut archiv.by_name("verlauf/command_log.jsonl").unwrap(), &mut verlauf).unwrap();
+    assert!(verlauf.contains(&batch), "the batch is in the exported log");
 
     // The script in the test suite verifies the export from the file alone, and catches an extra file.
     let datei = std::env::temp_dir().join(format!("decuma-export-{}.zip", Uuid::new_v4().simple()));

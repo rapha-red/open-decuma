@@ -2534,3 +2534,61 @@ async fn the_end_to_end_reference_matches_before_the_reference_text() {
     assert_eq!(a["umsatz"]["ende_zu_ende_referenz"], "ER-300");
     i.ende().await;
 }
+
+/// A bank match in a batch (ADR 0056): only the unambiguous candidate, as it is when the item runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_batch_links_only_the_unambiguous_match() {
+    let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("sammel@example.com", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let mut posten = vec![];
+    for (nr, partner, brutto) in [
+        ("RE-1", "Beispiel AG", "476.00"),
+        ("MK-1", "Muster KG", "100.00"),
+        ("MK-2", "Muster KG", "100.00"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let e = i
+            .ok(
+                &t,
+                &m,
+                "buchung.record",
+                json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
+                "belegart": "rechnung", "issuer": partner, "belegdatum": "2026-11-20", "leistungsdatum": "2026-11-20",
+                "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-11-20",
+                "rows": [{ "category": "buerobedarf", "brutto": brutto, "steuersatz": "19" }] } }),
+            )
+            .await;
+        posten.push(e["buchung_id"].clone());
+    }
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-12-08", "-476.00", "Beispiel AG", "RE-1"),
+                ("2026-12-08", "-100.00", "Muster KG", "Danke"),
+            ],
+        )
+        .await;
+    let v = i
+        .ok(
+            &t,
+            &m,
+            "command.batch",
+            json!({ "command": "bank_transaction.assign", "items": [
+                { "payload": { "bank_transaction_id": u[1], "posten": [posten[1]] } },
+                { "payload": { "bank_transaction_id": u[0], "posten": [posten[0]] } }] }),
+        )
+        .await;
+    let r = &v["results"];
+    assert_eq!(
+        (&r[0]["status"], &r[0]["code"], &r[1]["status"]),
+        (&json!("refused"), &json!("not_allowed"), &json!("done")),
+        "{v}"
+    );
+    i.ende().await;
+}
