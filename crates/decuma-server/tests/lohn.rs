@@ -2969,6 +2969,37 @@ async fn payroll_bank_lines_in_search_and_logged_warnings() {
             assert_eq!((s, r.to_string().contains(&offen)), (200, sieht), "{text}: {r}");
         }
     }
+    // A credit of the same name on another account: a payment without an invoice on the hidden line is
+    // offered as refundable only to who sees payroll.
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.assign",
+        json!({ "bank_transaction_id": offen, "erfassung": { "eigenbeleg": { "rationale": "x", "empfaenger": "y", "zweck": "z" },
+            "belegdaten": { "belegdatum": tag, "rows": [{ "category": "bankgebuehren", "brutto": betrag }] } } }),
+    )
+    .await;
+    let credit: String = sqlx::query_scalar(
+        "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
+             'kennung', '\\x' || repeat('ef', 32), 'position', 902, 'name', 'Anna Beispiel', 'iban', 'KONTO-FREMD',
+             'verwendungszweck', 'Gutschrift', 'betrag', 1.00))).*
+         from bankumsatz u where u.id = $1::uuid returning id::text",
+    )
+    .bind(&offen)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+        let (s, g) = i
+            .q(
+                wer,
+                &m,
+                "bank_transaction.get",
+                json!({ "bank_transaction_id": credit }),
+            )
+            .await;
+        assert_eq!((s, g["refundable"].to_string().contains(&offen)), (200, sieht), "{g}");
+    }
     // By the IBAN of the employee's account and the bank's reference: no hit, and none counted.
     sqlx::query(
         "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),

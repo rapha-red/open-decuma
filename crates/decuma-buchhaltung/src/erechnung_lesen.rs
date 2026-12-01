@@ -113,7 +113,8 @@ impl EInvoice {
 }
 
 /// (path of local names joined by '/', text) for every element with text; an amount with a currency
-/// also as `path@<currency>` (a second tax total, BT-111, differs from the first only by it); the
+/// also as `path@<currency>` (a second tax total, BT-111, differs from the first only by it); a unit code
+/// as `path@unit`; the
 /// syntax error else.
 fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
     if xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY") {
@@ -134,6 +135,12 @@ fn knoten(xml: &str) -> Result<Vec<(String, String)>, String> {
                     .map_err(|e| fehler(&e, &r))?
                     .map(|a| String::from_utf8_lossy(&a.value).into_owned());
                 stapel.push(String::from_utf8_lossy(e.local_name().as_ref()).into_owned());
+                if let Some(u) = e.try_get_attribute("unitCode").map_err(|e| fehler(&e, &r))? {
+                    out.push((
+                        format!("{}@unit", stapel.join("/")),
+                        String::from_utf8_lossy(&u.value).into_owned(),
+                    ));
+                }
             }
             Event::End(_) => {
                 if stapel.pop().is_none() {
@@ -193,6 +200,10 @@ impl K {
             .filter(|(p, _)| p.ends_with(pfad))
             .map(|x| x.1.clone())
             .collect()
+    }
+    fn units(&self, pfade: &[&str]) -> Vec<String> {
+        let all: std::collections::BTreeSet<String> = pfade.iter().flat_map(|p| self.alle(p)).collect();
+        all.into_iter().collect()
     }
     fn betrag(&self, pfad: &str) -> Option<Betrag> {
         self.erst(pfad).and_then(|x| x.parse().ok())
@@ -346,6 +357,10 @@ fn ubl(k: &K) -> Felder {
         waehrung: k.erst("DocumentCurrencyCode").filter(|w| w != "EUR").and_then(feld),
         tax_total_euro: tax_total_euro(k, "DocumentCurrencyCode", "TaxCurrencyCode", "TaxTotal/TaxAmount"),
         brutto: k.betrag("LegalMonetaryTotal/TaxInclusiveAmount").and_then(feld),
+        units: Some(k.units(&[
+            "InvoiceLine/InvoicedQuantity@unit",
+            "CreditNoteLine/CreditedQuantity@unit",
+        ])),
         zeilen: zeilen(
             k.alle("TaxTotal/TaxSubtotal/TaxableAmount"),
             k.alle("TaxTotal/TaxSubtotal/TaxAmount"),
@@ -431,6 +446,7 @@ fn cii(k: &K) -> Felder {
         brutto: k
             .betrag("SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount")
             .and_then(feld),
+        units: Some(k.units(&["SpecifiedLineTradeDelivery/BilledQuantity@unit"])),
         zeilen: zeilen(
             k.alle(&format!("{st}BasisAmount")),
             k.alle(&format!("{st}CalculatedAmount")),
@@ -595,6 +611,11 @@ mod tests {
             Some("2026-10-31")
         );
         assert_eq!(day(&without), None);
+        // BT-130 (re-lesen-022): the unit codes of the positions.
+        let Gelesen::ERechnung { felder, .. } = xml(&t) else {
+            panic!("not read")
+        };
+        assert_eq!(felder.units, Some(vec!["C62".into(), "HUR".into()]));
     }
 
     /// The worked example of the kb (section 7.3, accepted by the KoSIT validator) read back.

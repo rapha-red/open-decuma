@@ -22,12 +22,6 @@ use crate::ustva::{self, Buchung, Gegeben, Zahlung};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Datei {
-    fall: Vec<KFall>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct KFall {
     id: String,
     #[serde(default)]
@@ -106,6 +100,28 @@ struct KGegeben {
     ereignisse: Vec<toml::Value>,
     #[serde(default)]
     warenbezuege: Vec<toml::Value>,
+    /// Payments through a provider counted on the day of the payout so far (ustva-ist-014).
+    #[serde(default)]
+    zahlungen: Vec<ProviderPayment>,
+    /// Credits asked which payment they refund (ustva-rc-erstattung-003).
+    #[serde(default)]
+    kontoumsaetze: Vec<toml::Value>,
+    /// Belege of an issuer asked or not (ustva-rc-ohne-zeitpunkt-004), credit by its day (-guthaben-005).
+    #[serde(default)]
+    belege: Vec<toml::Value>,
+    /// Answers about an Organschaft (ustva-organ-001).
+    #[serde(default)]
+    lagen: Vec<toml::Value>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct ProviderPayment {
+    nr: u32,
+    netto: Betrag,
+    steuer: Betrag,
+    kunde: NaiveDate,
+    bank: NaiveDate,
 }
 
 #[derive(Default, Deserialize, serde::Serialize)]
@@ -150,6 +166,12 @@ struct Mandant {
     ust_idnr_gegenueber_lieferer_verwendet: Option<bool>,
     #[serde(default)]
     verzicht_auf_erwerbsschwelle: Option<bool>,
+    /// What the contract with the payment provider says, and the day counted before.
+    #[serde(default)]
+    dienstleister: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    bisheriger_tag: Option<String>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -190,6 +212,9 @@ struct Vorgang {
     leistung_von: Option<NaiveDate>,
     #[serde(default)]
     leistung_bis: Option<NaiveDate>,
+    /// Refunds of a payment without an invoice (ustva-rc-erstattung-*).
+    #[serde(default)]
+    erstattungen: Vec<Refund>,
     // Prepaid credits (catalog ustva-rc-guthaben-*): what they are for, the day credited, their
     // use; and what a person confirmed once per issuer. No input of the product yet.
     #[serde(default)]
@@ -258,10 +283,17 @@ struct Vorgang {
     #[serde(default)]
     #[allow(dead_code)]
     skonto: Option<Betrag>,
+    /// What the contract with the payment provider says.
+    #[serde(default)]
+    dienstleister: Option<String>,
+    /// The order of a direct debit: never the receipt.
+    #[serde(default)]
+    #[allow(dead_code)]
+    auftrag_der_lastschrift: Option<NaiveDate>,
     #[serde(default)]
     zahlung_des_kunden_an_zahlungsdienstleister: Option<KZahlung>,
+    /// The payout of a payment through a provider.
     #[serde(default)]
-    /// A payment through a provider: the credit to the own Bankkonto is the receipt the product records.
     gutschrift_der_auszahlung_auf_bankkonto: Option<Auszahlung>,
     #[serde(default)]
     auslaendische_steuer: Option<Betrag>,
@@ -290,6 +322,18 @@ struct Vorgang {
     /// The items of a Beleg with their own rates (a restaurant Beleg: Speisen, Getränke).
     #[serde(default)]
     posten: Vec<Posten>,
+}
+
+#[derive(Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Refund {
+    datum: NaiveDate,
+    #[serde(default)]
+    betrag: Option<Betrag>,
+    #[serde(default)]
+    betrag_fremdwaehrung: Option<String>,
+    #[serde(default)]
+    bankgutschrift: Option<Betrag>,
 }
 
 #[derive(Clone, Deserialize, serde::Serialize)]
@@ -658,7 +702,9 @@ fn betrag(s: &str) -> Betrag {
 
 fn tag(s: &str) -> NaiveDate {
     let d = s.trim_start_matches("ab ");
-    NaiveDate::parse_from_str(d, "%d.%m.%Y").expect("a date dd.mm.yyyy")
+    d.parse()
+        .or_else(|_| NaiveDate::parse_from_str(d, "%d.%m.%Y"))
+        .expect("a date dd.mm.yyyy or ISO")
 }
 
 /// The master data and Buchungen of the product for the case.
@@ -833,19 +879,18 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         }
         // A supplier's Anzahlungsrechnung (ustva-vst-007): booked as captured, its payment decides
         // the Vorsteuer (zahlung::zaehlt); the Endrechnung carries the rest.
-        // A payment through a provider: the bank credit is marked as the provider's payout
-        // (bank_transaction.mark_payout); the provider of the case has no receipt method yet.
-        if v.zahlung_des_kunden_an_zahlungsdienstleister.is_some()
-            && let Some(a) = &v.gutschrift_der_auszahlung_auf_bankkonto
-        {
-            decuma_buchhaltung::zahlungsdienstleister::receipt_day(
-                "the payment provider",
-                None,
+        let receipt = match (
+            &v.zahlung_des_kunden_an_zahlungsdienstleister,
+            &v.gutschrift_der_auszahlung_auf_bankkonto,
+        ) {
+            (Some(paid), Some(a)) => Some(provider_receipt(
+                v.dienstleister.as_deref(),
                 g.besteuerungsart.as_deref() == Some("ist"),
+                paid.datum,
                 a.datum,
-            )
-            .map_err(|e| format!("refused: {}", e.message))?;
-        }
+            )?),
+            _ => None,
+        };
         let ort = ort_schluessel(r, g.kleinunternehmer, v)?;
         let Some(mut key) = (if ort.is_some() { ort } else { schluessel(v)? }) else {
             continue;
@@ -952,13 +997,43 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             (v.netto, v.brutto, steuer)
         };
         nr_index.insert(v.nr, g.buchung.len());
+        // Paid in advance without an invoice (bank_transaction.clarify, paid_in_advance): the payment
+        // is the day of the supply and, without one, of the invoice.
+        let paid_on = v
+            .zahlungen
+            .first()
+            .filter(|_| v.leistung().is_none() && v.rechnungsdatum.is_none())
+            .map(|z| z.datum);
+        let fx = |s: &str| s.split(' ').next().map(betrag);
+        let mut refund = vec![];
+        for e in &v.erstattungen {
+            let x = match (e.betrag, &e.betrag_fremdwaehrung, &v.betrag_fremdwaehrung, netto) {
+                (Some(x), ..) => x,
+                (_, Some(r), Some(p), Some(n)) => {
+                    decuma_buchhaltung::refund::base(n, fx(p).ok_or("currency")?, fx(r).ok_or("currency")?)
+                }
+                _ => return Err(nicht_abbildbar("a refund without an amount")),
+            };
+            if let (Some(bank), Some(kurs)) = (e.bankgutschrift, k.erwartet.get("kursertrag").and_then(|x| x.as_str()))
+                && bank - x != betrag(kurs)
+            {
+                return Err(format!("exchange gain {}", bank - x));
+            }
+            refund.push(Zahlung {
+                storniert: None,
+                datum: e.datum,
+                betrag: Some(x),
+            });
+        }
         g.buchung.push(Buchung {
             schluessel: key,
             netto,
             brutto,
             steuer,
-            leistung: v.leistung().or(v.eust_entstanden_am),
-            rechnung: v.rechnungsdatum,
+            leistung: v.leistung().or(v.eust_entstanden_am).or(paid_on),
+            rechnung: v.rechnungsdatum.or(paid_on),
+            section: v.leistung_von.is_some(),
+            refund,
             erhalten: v.erhalten(),
             eingang: v
                 .eingang_in_decuma
@@ -975,9 +1050,9 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
                     datum: z.datum,
                     betrag: Some(z.brutto),
                 })
-                .chain(v.gutschrift_der_auszahlung_auf_bankkonto.as_ref().map(|a| Zahlung {
+                .chain(receipt.map(|datum| Zahlung {
                     storniert: None,
-                    datum: a.datum,
+                    datum,
                     betrag: None,
                 }))
                 .collect(),
@@ -1151,6 +1226,389 @@ fn kennung(d: NaiveDate, quartal: bool) -> String {
         format!("{}-Q{}", d.year(), d.month0() / 3 + 1)
     } else {
         format!("{}-{:02}", d.year(), d.month())
+    }
+}
+
+/// The receipt of a payment through a provider, as bank_transaction.assign decides it.
+pub(crate) fn provider_receipt(
+    contract: Option<&str>,
+    ist: bool,
+    paid: NaiveDate,
+    credit: NaiveDate,
+) -> Result<NaiveDate, String> {
+    use decuma_buchhaltung::zahlungsdienstleister::{PayoutDays, ProviderContract, receipt_day};
+    let contract = contract
+        .is_some_and(|c| c.starts_with("zieht die Entgelte"))
+        .then_some(ProviderContract::Collects);
+    receipt_day(
+        "the payment provider",
+        contract,
+        ist,
+        PayoutDays {
+            credit,
+            customer_paid_on: Some(paid),
+            stated: None,
+            same_period: (paid.year(), paid.month()) == (credit.year(), credit.month()),
+        },
+    )
+    .map_err(|e| format!("refused: {}", e.message))
+}
+
+/// Answers about an Organschaft (ustva-organ-001): open until a person answers, no proposal; from its
+/// day the Organträger files; a changed answer names the transmitted periods it concerns.
+fn organ_fall(k: &KFall) -> Result<Gedeckt, String> {
+    use decuma_commands::{Actor, Command};
+    use decuma_meldung::OrgankreisStand;
+    let month = |m: &str| ustva::zeitraum(m);
+    let stand = |antwort: &str, ab: Option<NaiveDate>| OrgankreisStand {
+        antwort: antwort.into(),
+        ab,
+        bis: None,
+    };
+    let mut diff = vec![];
+    for (l, e) in k
+        .gegeben
+        .lagen
+        .iter()
+        .zip(k.erwartet["ergebnis"].as_array().ok_or("ergebnis")?)
+    {
+        let s = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_str()).map(str::to_string);
+        let seit = s(l, "seit").map(|d| tag(&d));
+        let antwort = s(l, "antwort").unwrap_or_default();
+        let ja = antwort.contains("ja, Organgesellschaft");
+        let now = match antwort.as_str() {
+            "keine" => stand("offen", None),
+            _ if ja => stand("ja", seit),
+            _ => stand("nein", None),
+        };
+        // Only a person answers: no other Actor ever runs the Command.
+        let program = Actor::ApiSchluessel { id: Uuid::nil() };
+        let person = s(l, "von").as_deref() == Some("Person");
+        let accepted = person || decuma_meldung::befehle::Organkreis::RUN_BY.admits(&program);
+        if e.get("angenommen")
+            .and_then(|x| x.as_bool())
+            .is_some_and(|x| x != accepted)
+        {
+            diff.push(format!("{antwort}: accepted {accepted}"));
+        }
+        let z = month(seit.map_or("2026-04".into(), |d| kennung(d, false)).as_str())?;
+        if let Some(f) = e.get("frage").and_then(|x| x.as_bool())
+            && f != (now.im_zeitraum(&z) == "offen")
+        {
+            diff.push(format!("{antwort}: question"));
+        }
+        match s(e, "eigene_voranmeldung").as_deref() {
+            Some("ja") if now.im_zeitraum(&z) != "nein" => diff.push(format!("{antwort}: no own Voranmeldung")),
+            Some(own) if own != "ja" => {
+                let text = now.wechsel_text(decuma_commands::Sprache::De, &z);
+                let next = month(&kennung(z.bis.succ_opt().ok_or("day")?, false))?;
+                if now.im_zeitraum(&z) != "wechsel" || !text.contains(own) || now.im_zeitraum(&next) != "ja" {
+                    diff.push(format!("{antwort}: {text}"));
+                }
+            }
+            _ => {}
+        }
+        if let Some(named) = e.get("genannte_zeitraeume").and_then(|x| x.as_array()) {
+            let mut filed = vec![];
+            for m in l.get("uebermittelt").and_then(|x| x.as_array()).into_iter().flatten() {
+                let m = m.as_str().unwrap_or_default();
+                if now.changes(&stand("nein", None), &month(m)?) {
+                    filed.push(toml::Value::from(m));
+                }
+            }
+            if &filed != named {
+                diff.push(format!("{antwort}: names {filed:?}"));
+            }
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+/// Payments counted on the day of the payout, linked again on their day at the provider (the
+/// reversal keeps the deciding day, journal::storno): each period as transmitted, as it is now, and
+/// the difference a person releases (ustva-ist-014).
+fn payout_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let mut g = abbilden(r, k)?;
+    let mut vorher = g.clone();
+    for z in &k.gegeben.zahlungen {
+        let tag = provider_receipt(k.gegeben.mandant.dienstleister.as_deref(), true, z.kunde, z.bank)?;
+        let buchung = |zahlung| Buchung {
+            schluessel: "UST_19".into(),
+            netto: Some(z.netto),
+            tag: Some(z.kunde),
+            zahlung,
+            ..Default::default()
+        };
+        let pay = |datum, storniert| Zahlung {
+            storniert,
+            datum,
+            betrag: Some(z.netto + z.steuer),
+        };
+        vorher.buchung.push(buchung(vec![pay(z.bank, None)]));
+        g.buchung.push(buchung(vec![
+            pay(z.bank, NaiveDate::from_ymd_opt(2026, 4, 10)),
+            pay(tag, None),
+        ]));
+    }
+    let mut diff = vec![];
+    for e in k.erwartet["ergebnis"].as_array().ok_or("ergebnis")? {
+        let s = |n: &str| e.get(n).and_then(|x| x.as_str());
+        let p = s("zeitraum").ok_or("zeitraum")?;
+        let wert = |g: &Gegeben, f: &str| -> Result<Betrag, String> {
+            Ok(melden(r, k, g, p)?
+                .and_then(|l| l.ergebnis.wert(f).map(|w| w.gemeldet))
+                .unwrap_or_default())
+        };
+        let jetzt = wert(&g, "81")?;
+        if s("kz_81_richtig").map(betrag) != Some(jetzt) {
+            diff.push(format!("{p}: Kz 81 {jetzt}"));
+        }
+        if let Some(u) = s("kz_81_uebermittelt") {
+            let unterschied = wert(&g, "83")? - wert(&vorher, "83")?;
+            if betrag(u) != wert(&vorher, "81")? || s("steuer_unterschied").map(betrag) != Some(unterschied) {
+                diff.push(format!(
+                    "{p}: transmitted {} difference {unterschied}",
+                    wert(&vorher, "81")?
+                ));
+            }
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+/// Which periods not transmitted yet wait for an open payout or an advance (ustva-ist-016). The notice of
+/// a correction after the link (number 4) is proved by the database runner (payouts_to_review).
+fn open_payout_fall(k: &KFall) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::zahlungsdienstleister::{Advance, Unsettled};
+    let mut diff = vec![];
+    for (l, e) in k
+        .gegeben
+        .lagen
+        .iter()
+        .zip(k.erwartet["wartet"].as_array().ok_or("wartet")?)
+    {
+        let s = |f: &str| l.get(f).and_then(|x| x.as_str());
+        let list = |v: &toml::Value, f: &str| -> Vec<String> {
+            let x = v.get(f).and_then(|x| x.as_array());
+            x.into_iter()
+                .flatten()
+                .filter_map(|m| m.as_str().map(str::to_string))
+                .collect()
+        };
+        let advance = s("vorschuss");
+        let o = Unsettled {
+            umsatz_id: Uuid::nil(),
+            payment_provider_id: Uuid::nil(),
+            provider_name: "P".into(),
+            credit: tag(advance.or(s("auszahlung")).ok_or("auszahlung")?),
+            linked: None,
+            contract_known: s("vertrag").is_none(),
+            earliest: s("posten_fruehester_tag").map(tag),
+            advance: advance.map(|_| Advance {
+                customer_paid_on: s("eingang").filter(|d| *d != "unbekannt").map(tag),
+            }),
+        };
+        let (reports, filed) = (list(l, "berichte"), list(l, "uebermittelt"));
+        let mut waits = vec![];
+        // A person's answer settles the day: the payout is open no more.
+        if s("antwort_einer_person").is_none() {
+            // Periods before the first transmitted one are out of the case.
+            let first = filed.first().cloned().unwrap_or_default();
+            for m in (1..=6)
+                .map(|m| format!("2026-{m:02}"))
+                .filter(|m| *m > first && !filed.contains(m))
+            {
+                let z = ustva::zeitraum(&m)?;
+                if o.holds(z.von, z.bis, reports.contains(&m)) {
+                    waits.push(m);
+                }
+            }
+        }
+        if waits != list(e, "zeitraeume") {
+            diff.push(format!("{l}: waits {waits:?}"));
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+/// Credit (ustva-rc-guthaben-005): the period and the rate month of the day, the deduction by the day
+/// itself; the last day of the month is computed only.
+fn credit_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::supply_date::{IssuerAnswer, credit_counts_with};
+    let mut diff = vec![];
+    for (b, e) in k
+        .gegeben
+        .belege
+        .iter()
+        .zip(k.erwartet["ergebnis"].as_array().ok_or("ergebnis")?)
+    {
+        let day = |f: &str| b.get(f).and_then(|x| x.as_str()).map(tag);
+        let s = |f: &str| e.get(f).and_then(|x| x.as_str()).unwrap_or_default();
+        let credited = day("gutschrift").ok_or("gutschrift")?;
+        let invoice = credited;
+        let recorded = IssuerAnswer::PrepaidOwnServices
+            .day(invoice, Some(credited))
+            .ok_or("day")?;
+        if recorded != credited {
+            diff.push(format!("{credited}: recorded as {recorded}"));
+        }
+        let mut g = Gegeben {
+            besteuerungsart: Some("soll".into()),
+            kleinunternehmer: day("uebergang_zur_regelbesteuerung").is_some(),
+            regelbesteuerung_ab: day("uebergang_zur_regelbesteuerung"),
+            ..Default::default()
+        };
+        let counts = credit_counts_with(recorded);
+        g.buchung = vec![Buchung {
+            schluessel: "RC_EU_19".into(),
+            netto: Some("50.00".parse().unwrap()),
+            leistung: Some(counts),
+            rechnung: Some(invoice),
+            // erfassung takes the status of the recorded day.
+            vorsteuer_abziehbar: Some(!ustva::Stammdaten(&g).kleinunternehmer(recorded)),
+            ..Default::default()
+        }];
+        let l = melden(r, k, &g, s("zeitraum"))?.ok_or("no Meldung")?;
+        for f in ["46", "47", "67"] {
+            let ist = l.ergebnis.wert(f).map(|w| w.gemeldet).unwrap_or_default();
+            if betrag(s(&format!("kz_{f}"))) != ist {
+                diff.push(format!("{credited}: Kz {f} {ist}"));
+            }
+        }
+        if counts.format("%Y-%m").to_string() != s("kursmonat") {
+            diff.push(format!("{credited}: rate month of {counts}"));
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+/// How far an answer for an issuer reaches (ustva-rc-ohne-zeitpunkt-004): the first Beleg of a
+/// software service, 46/47, is answered "in the month of the invoice"; a later one of 04.05.2026.
+fn remembered_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::supply_date::{IssuerAnswer as A, IssuerFacts, Remembered, remembered};
+    let facts = IssuerFacts {
+        ust_idnr: Some("a".into()),
+        name: Some("muster".into()),
+        seat: "eu".into(),
+        treatment: "46".into(),
+        categories: vec!["software_eu".into()],
+    };
+    let mut diff = vec![];
+    for (b, e) in k
+        .gegeben
+        .belege
+        .iter()
+        .zip(k.erwartet["ergebnis"].as_array().ok_or("ergebnis")?)
+    {
+        let s = |f: &str| b.get(f).and_then(|x| x.as_str());
+        let nr = b.get("nr").and_then(|x| x.as_integer()).unwrap_or_default();
+        // Only a person's answer stands.
+        let mut standing = vec![];
+        if s("antwort_von") == Some("Person") {
+            standing.push((facts.clone(), A::SuppliedInInvoiceMonth));
+        }
+        if s("weitere_geltende_antwort").is_some() {
+            standing.push((facts.clone(), A::PrepaidOther));
+        }
+        let mut later = facts.clone();
+        // ustva-rc-ohne-zeitpunkt-005: the Kategorie by what persons booked for the issuer.
+        if let Some(booked) = b.get("gebuchte_kategorien_des_ausstellers").and_then(|x| x.as_array()) {
+            let key = |x: &str| if x == "Software" { "software_eu" } else { "werbung_eu" };
+            let booked: Vec<&str> = booked
+                .iter()
+                .filter(|_| s("gebucht_von") != Some("Programm"))
+                .filter_map(|x| x.as_str())
+                .map(key)
+                .collect();
+            later.categories = match s("gelesene_kategorie") {
+                Some("keine") => decuma_buchhaltung::supply_date::category_by_booking(&booked)
+                    .into_iter()
+                    .collect(),
+                Some(x) => vec![key(x).into()],
+                None => vec![],
+            };
+            standing.push((facts.clone(), A::SuppliedInInvoiceMonth));
+            if e.get("kategorie_vorschlag")
+                .is_some_and(|x| x.as_str() != Some("Software"))
+                || e.get("kategorie_vorschlag").is_some() && later.categories != ["software_eu"]
+            {
+                diff.push(format!("{nr}: {:?}", later.categories));
+            }
+        }
+        if s("kategorie").is_some() {
+            later.categories = vec!["werbung_eu".into()];
+        }
+        if s("ust_idnr_des_ausstellers").is_some() {
+            later.ust_idnr = Some("b".into());
+        }
+        if s("behandlung").is_some() {
+            later.treatment = "84".into();
+        }
+        let invoice = tag("2026-05-04");
+        let stated = s("beleg_nennt")
+            .and_then(|z| z.split_once(" bis "))
+            .map(|(_, to)| tag(to));
+        let answer = remembered(&standing, &later, s("vorsteuerabzug") != Some("keiner"));
+        let day = stated.or(match answer {
+            Remembered::Holds(a) => a.day(invoice, None),
+            _ => None,
+        });
+        if e.get("frage").and_then(|x| x.as_bool()) != Some(day.is_none()) {
+            diff.push(format!("{nr}: {answer:?}"));
+            continue;
+        }
+        if e.get("vorschlag").is_some() && answer != Remembered::Proposal(A::SuppliedInInvoiceMonth) {
+            diff.push(format!("{nr}: proposal {answer:?}"));
+        }
+        if let (Some(p), Some(day)) = (e.get("zeitraum").and_then(|x| x.as_str()), day) {
+            let g = Gegeben {
+                besteuerungsart: Some("soll".into()),
+                buchung: vec![Buchung {
+                    schluessel: "RC_EU_19".into(),
+                    netto: Some("80.00".parse().unwrap()),
+                    leistung: Some(day),
+                    section: stated.is_some(),
+                    rechnung: Some(invoice),
+                    zahlung: vec![Zahlung {
+                        storniert: None,
+                        datum: tag(s("bezahlt").unwrap_or("2026-06-10")),
+                        betrag: None,
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            for m in ["2026-04", "2026-05", "2026-06"] {
+                let kz = melden(r, k, &g, m)?
+                    .and_then(|l| l.ergebnis.wert("46").map(|w| w.gemeldet))
+                    .unwrap_or_default();
+                let soll = if m == p { betrag("80") } else { Betrag::ZERO };
+                if kz != soll {
+                    diff.push(format!("{nr}: {m} Kz 46 {kz}"));
+                }
+            }
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
     }
 }
 
@@ -1939,9 +2397,13 @@ fn issuer_answers(k: &mut KFall) -> Result<(), String> {
             x => return Err(nicht_abbildbar(&format!("an answer per issuer {x:?}"))),
         };
         match (a, v.rechnungsdatum) {
-            (Some(a), Some(b)) => match a.day(b, v.gutschrift) {
+            (Some(a), Some(b)) => match a.day(b, v.gutschrift).or(a.credit().then_some(b)) {
                 Some(d) => out.push(Vorgang {
-                    leistungsdatum: Some(d),
+                    leistungsdatum: Some(if a.credit() {
+                        decuma_buchhaltung::supply_date::credit_counts_with(d)
+                    } else {
+                        d
+                    }),
                     ..v
                 }),
                 None => {
@@ -1995,6 +2457,41 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if !k.gegeben.ereignisse.is_empty() {
         return verzicht_fall(k);
+    }
+    if !k.gegeben.zahlungen.is_empty() {
+        return payout_day_fall(r, k);
+    }
+    if k.id == "ustva-ist-016" {
+        return open_payout_fall(k);
+    }
+    if k.id.starts_with("ustva-organ-") && !k.gegeben.lagen.is_empty() {
+        return organ_fall(k);
+    }
+    if !k.gegeben.belege.is_empty() {
+        return if k.gegeben.belege[0].get("gutschrift").is_some() {
+            credit_day_fall(r, k)
+        } else {
+            remembered_fall(r, k)
+        };
+    }
+    // A credit refunds a payment in these books, within it (refund::check); else it is asked.
+    if !k.gegeben.kontoumsaetze.is_empty() {
+        let amount = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_str()).map(betrag);
+        for u in &k.gegeben.kontoumsaetze {
+            let paid = u
+                .get("fruehere_zahlungen")
+                .and_then(|x| x.as_array())
+                .and_then(|x| x.first());
+            let e = decuma_buchhaltung::refund::check(
+                paid.and_then(|p| amount(p, "betrag")),
+                paid.and_then(|p| amount(p, "schon_erstattet")).unwrap_or_default(),
+                amount(u, "betrag").ok_or("betrag")?,
+            );
+            if !e.is_err_and(|e| e.next_step_de.is_some()) {
+                return Err(format!("expected the question which payment is refunded: {u}"));
+            }
+        }
+        return Ok(Gedeckt::new());
     }
     if let Some(x) = erwerb_ku_fall(k) {
         return x;
@@ -2181,6 +2678,22 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             }
             (Some(l), _) => {
                 let mut d = vergleichen(r, &k.id, p, &l);
+                if let Some(soll) = k.erwartet.get("abweichung").and_then(|x| x.as_array()) {
+                    let ist = formular::tax_by_sum(&l.ergebnis);
+                    let same = soll.len() == ist.len()
+                        && soll.iter().zip(&ist).all(|(s, i)| {
+                            let x = |f: &str| s.get(f).and_then(|x| x.as_str()).unwrap_or_default();
+                            (
+                                x("kz"),
+                                betrag(x("gebucht")),
+                                betrag(x("gemeldet")),
+                                betrag(x("differenz")),
+                            ) == (i.kennzahl.as_str(), i.booked, i.declared, i.difference)
+                        });
+                    if !same {
+                        d.push(format!("tax by sum {ist:?}, expected {soll:?}"));
+                    }
+                }
                 // A Vorgang without a Rechnung on a key whose tax the recipient owes: the capture warns.
                 if p.warnung.as_deref().is_some_and(|w| w.contains("keine Rechnung"))
                     && !k.gegeben.vorgaenge.iter().any(|v| {
@@ -2306,15 +2819,29 @@ pub fn alle(r: &Regeln) -> Ergebnis {
     })
     .collect();
     for pfad in dateien {
-        let d: Datei = match toml::from_str(&std::fs::read_to_string(&pfad).unwrap()) {
+        let d: toml::Table = match toml::from_str(&std::fs::read_to_string(&pfad).unwrap()) {
             Ok(d) => d,
             Err(x) => {
                 e.fehler.push(format!("{}: {x}", pfad.display()));
                 continue;
             }
         };
-        for mut k in d.fall {
+        for v in d["fall"].as_array().into_iter().flatten() {
             e.n += 1;
+            let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+            let mut k: KFall = match v.clone().try_into() {
+                Ok(k) => k,
+                // Facts the runner does not know: only of a case known as not built.
+                Err(_) if bekannt.contains_key(id.as_str()) => {
+                    ids.insert(id.clone());
+                    e.abweichend.push(id);
+                    continue;
+                }
+                Err(x) => {
+                    e.fehler.push(format!("{id}: {x}"));
+                    continue;
+                }
+            };
             // A Rechnung naming only a month (§ 31 Abs. 4 UStDV, ustva-vst-024): the person enters a
             // day of that month as the Leistungsdatum; every day gives the same period.
             for v in &mut k.gegeben.vorgaenge {

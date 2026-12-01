@@ -10,7 +10,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtLeistung, fragtVorab, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtLeistung, fragtVorab, fragtWare, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { zeitraumName } from '../lib/lohn'
   import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
@@ -583,7 +583,9 @@
           <h3><Glosse text={t('vorgang.belegdaten')} /></h3>
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
+          {#if bd?.felder.issuer_answer}<p class="quiet small" data-testid="aus-frueherer-antwort">{t('leistung.frueher')}</p>{/if}
           {#if bearbeitbar && !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
+          {#if bearbeitbar && fragtWare(error)}<div class="actions left" data-testid="ware"><button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.istLeistung)} onclick={() => zeilen.forEach((z) => ((z.istLeistung = true), (z.geliefertAm = undefined)))}>{t('ware.dienstleistung')}</button>{#if f.leistungsdatum}<button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.geliefertAm)} onclick={() => zeilen.forEach((z) => ((z.geliefertAm = f.leistungsdatum), (z.istLeistung = undefined)))}>{t('ware.geliefert', { tag: datum(f.leistungsdatum) })}</button>{/if}</div>{/if}
           {#if bearbeitbar && fragtVorab(error)}<div class="actions left" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
           {#if bearbeitbar && vorsteuer && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}

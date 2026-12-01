@@ -37,6 +37,7 @@ pub mod reading;
 pub mod rechnung;
 pub mod rechnungsbesitz;
 pub mod rechnungspruefung;
+pub mod refund;
 pub mod regeln;
 pub mod serie;
 pub mod skonto;
@@ -129,9 +130,11 @@ pub fn commands() -> Vec<Entry> {
         entry::<abgleich::Loesen>(),
         entry::<abgleich::Klaeren>(),
         entry::<zahlungsdienstleister::Create>(),
-        entry::<zahlungsdienstleister::SetReceiptMethod>(),
+        entry::<zahlungsdienstleister::SetContract>(),
+        entry::<zahlungsdienstleister::ConfirmPayments>(),
         entry::<zahlungsdienstleister::List>(),
         entry::<zahlungsdienstleister::MarkPayout>(),
+        entry::<zahlungsdienstleister::UnmarkPayout>(),
         entry::<zahlung::ZahlungErfassen>(),
         entry::<zahlung::OffenePostenListe>(),
         entry::<zahlung::OffenerPostenLesen>(),

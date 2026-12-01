@@ -84,7 +84,9 @@ class Abgleich(TypedDict):
     case_id: NotRequired[str | None]
     matches: bool
     offen: Decimal | str
+    payout: NotRequired[PayoutOf | None]
     question: NotRequired[EingangRueckfrage | None]
+    refundable: list[RefundablePayment]
     state: str
     umsatz: Bankumsatz
 
@@ -108,7 +110,10 @@ class AbgleichKlaerenPayload(TypedDict):
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     paid_in_advance: NotRequired[bool]
     prepayment_for: NotRequired[PrepaymentFor | None]
+    refund_in_currency: NotRequired[Decimal | str | None]
+    refund_of: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
+    supply_from: NotRequired[str | None]
     supply_to: NotRequired[str | None]
 
 
@@ -121,10 +126,13 @@ class AbgleichZugeordnet(TypedDict):
 
 class AbgleichZuordnenPayload(TypedDict):
     bank_transaction_id: str
+    customer_paid_on: NotRequired[str | None]
     difference: NotRequired[AbgleichDifferenz | None]
     erfassung: NotRequired[Erfassung | None]
     fixkosten_lauf_id: NotRequired[str | None]
     posten: NotRequired[list[str] | None]
+    provider_payments: NotRequired[list[str] | None]
+    receipt_day: NotRequired[str | None]
     transfer_bank_transaction_id: NotRequired[str | None]
     zahlung_buchung_id: NotRequired[str | None]
 
@@ -392,6 +400,10 @@ class Adresse(TypedDict):
 
 class AdressePayload(TypedDict):
     name: NotRequired[str | None]
+
+
+class AdvanceInput(TypedDict):
+    customer_paid_on: NotRequired[str | None]
 
 
 class Aenderung(TypedDict):
@@ -1525,6 +1537,7 @@ class BelegdatenEingabe(TypedDict):
     leistung: NotRequired[str | None]
     leistungsdatum: NotRequired[str | None]
     positions: NotRequired[list[BelegPositionInput] | None]
+    prepaid_credit: NotRequired[bool | None]
     received_latest: NotRequired[ReceivedLatest | None]
     rechnung_erhalten_am: NotRequired[str | None]
     rechnungsnummer: NotRequired[str | None]
@@ -1553,6 +1566,11 @@ class BelegfeldNaiveDate(TypedDict):
 
 class BelegfeldSkonto(TypedDict):
     wert: Skonto
+    zustand: Zustand
+
+
+class BelegfeldUuid(TypedDict):
+    wert: str
     zustand: Zustand
 
 
@@ -2102,6 +2120,11 @@ class CalendarPayload(TypedDict):
     year: int
 
 
+class CheckProvider(TypedDict):
+    name: str
+    payment_provider_id: str
+
+
 class Checklist(TypedDict):
     steps: list[Step]
 
@@ -2150,6 +2173,24 @@ class CommandBasis(TypedDict):
     bank_match: NotRequired[BankMatch | None]
     precedent: NotRequired[Precedent | None]
     rule: NotRequired[BasisRule | None]
+
+
+class ConfirmPaymentsPayload(TypedDict):
+    complete: NotRequired[bool | None]
+    from: str
+    payment_provider_id: str
+    to: str
+
+
+class ContractAnswer(TypedDict):
+    "An answer about the contract."
+    answered_at: str
+    contract: ProviderContract
+
+
+class ContractPayload(TypedDict):
+    contract: ProviderContract
+    payment_provider_id: str
 
 
 class ContributionEstimate(TypedDict):
@@ -2335,6 +2376,16 @@ class DauerfristJahrPayload(TypedDict):
 class DauerfristVermerkenPayload(TypedDict):
     transferticket: str
     year: int
+
+
+class DayByAnswer(TypedDict):
+    "A Beleg of a period whose time of the supply comes from an earlier answer for the issuer."
+    beleg_id: str
+    beleg_number: int
+    buchung_id: str
+    issuer: NotRequired[str | None]
+    leistungsdatum: NotRequired[str | None]
+    question_id: str
 
 
 class DaysSplit(TypedDict):
@@ -3515,11 +3566,13 @@ class Felder(TypedDict):
     empfaenger: NotRequired[Belegfeldstring | None]
     empfaenger_anschrift: NotRequired[Belegfeldstring | None]
     invoice_type_code: NotRequired[Belegfeldstring | None]
+    issuer_answer: NotRequired[BelegfeldUuid | None]
     issuer_ust_idnr: NotRequired[Belegfeldstring | None]
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
     lohnsteuerbescheinigung: NotRequired[dict[str, BelegfeldDecimal]]
     positions: NotRequired[list[PositionFelder]]
+    prepaid_credit: NotRequired[Belegfeldboolean | None]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
     recipient_ust_idnr: NotRequired[Belegfeldstring | None]
     skonto: NotRequired[BelegfeldSkonto | None]
@@ -3528,6 +3581,7 @@ class Felder(TypedDict):
     supply_period: NotRequired[Belegfeldstring | None]
     supply_to: NotRequired[BelegfeldNaiveDate | None]
     tax_total_euro: NotRequired[BelegfeldDecimal | None]
+    units: NotRequired[list[str] | None]
     waehrung: NotRequired[Belegfeldstring | None]
     zeilen: NotRequired[list[ZeileFelder]]
 
@@ -3783,6 +3837,7 @@ class FormularPruefung(TypedDict):
     code: str
     kennzahl: NotRequired[str | None]
     ok: bool
+    payment_provider: NotRequired[CheckProvider | None]
     text: str
 
 
@@ -4494,6 +4549,11 @@ class IssuerAnswer(TypedDict):
 
 
 class IssuerAnswerId(TypedDict):
+    question_id: str
+
+
+class IssuerAnswerRevoked(TypedDict):
+    beleg_ids: list[str]
     question_id: str
 
 
@@ -5938,6 +5998,7 @@ class ManuelleBuchung(TypedDict):
 
 
 class MarkPayoutPayload(TypedDict):
+    advance: NotRequired[AdvanceInput | None]
     bank_transaction_id: str
     payment_provider_id: str
 
@@ -5954,6 +6015,7 @@ class Meldung(TypedDict):
     berichtigte_anmeldung: bool
     besteuerungsart: str
     checks: list[FormularPruefung]
+    days_by_answer: list[DayByAnswer]
     deviations: list[Abweichung]
     formular: Formular
     frist: NotRequired[Frist | None]
@@ -5976,6 +6038,7 @@ class Meldung(TypedDict):
     stand_hash: str
     state: str
     steuernummer: NotRequired[str | None]
+    tax_by_sum: list[TaxBySum]
     unpaid_sections: list[UnpaidSection]
     version: int
     versions: list[MeldungVersion]
@@ -6115,11 +6178,6 @@ class Meldungszeile(TypedDict):
     version: int
     von: str
     year: str
-
-
-class MethodPayload(TypedDict):
-    payment_provider_id: str
-    receipt_method: ReceiptMethod
 
 
 class MinijobErgebnis(TypedDict):
@@ -6482,6 +6540,7 @@ class OrgankreisAntwort(TypedDict):
     answer: str
     answered_at: str
     bis: NotRequired[str | None]
+    filed_periods: list[str]
 
 
 class OrgankreisPayload(TypedDict):
@@ -6580,18 +6639,46 @@ class Pausiert(TypedDict):
 
 
 class PaymentProvider(TypedDict):
+    contract: NotRequired[ProviderContract | None]
+    contract_answers: list[ContractAnswer]
     created_at: str
+    filed_periods: list[str]
     name: str
     payment_provider_id: str
-    receipt_method: NotRequired[ReceiptMethod | None]
-    receipt_method_since: NotRequired[str | None]
+    payouts_to_review: list[PayoutToReview]
     seat: Seat
+
+
+class PaymentsConfirmed(TypedDict):
+    complete: bool
+    confirmed_at: str
+    from: str
+    payment_provider_id: str
+    to: str
 
 
 class PayoutMarked(TypedDict):
     bank_transaction_id: str
     payment_provider_id: str
     question_id: NotRequired[str | None]
+
+
+class PayoutOf(TypedDict):
+    contract: NotRequired[ProviderContract | None]
+    day_needed: bool
+    name: str
+    payment_provider_id: str
+
+
+class PayoutToReview(TypedDict):
+    "A payout linked to its payments on the day it was credited, while the contract counts another\nday (or is open): the day of each payment is taken from the provider's report."
+    amount: Decimal | str
+    bank_transaction_id: str
+    counted_on: str
+
+
+class PayoutUnmarked(TypedDict):
+    bank_transaction_id: str
 
 
 class PayrollDocument(TypedDict):
@@ -6897,8 +6984,8 @@ class ProviderList(TypedDict):
 
 
 class ProviderNew(TypedDict):
+    contract: NotRequired[ProviderContract | None]
     name: str
-    receipt_method: NotRequired[ReceiptMethod | None]
     seat: Seat
 
 
@@ -7369,6 +7456,17 @@ class ReferenceRateInput(TypedDict):
 class ReferenceRateListPayload(TypedDict):
     currency: NotRequired[str | None]
     since: NotRequired[str | None]
+
+
+class RefundablePayment(TypedDict):
+    "An earlier payment a credit may refund."
+    amount: Decimal | str
+    bank_transaction_id: str
+    currency: NotRequired[str | None]
+    date: str
+    name: NotRequired[str | None]
+    paid_in_currency: NotRequired[Decimal | str | None]
+    remainder: Decimal | str
 
 
 class Regel(TypedDict):
@@ -8283,6 +8381,14 @@ class Tat(TypedDict):
     seq: NotRequired[int | None]
 
 
+class TaxBySum(TypedDict):
+    "A Kennzahl whose declared tax differs from the sum of its booked tax lines."
+    booked: Decimal | str
+    declared: Decimal | str
+    difference: Decimal | str
+    kennzahl: str
+
+
 class TaxOffice(TypedDict):
     "A Finanzamt supported by ELSTER: its Bundesfinanzamtsnummer and its name in the exact wording."
     bufa_number: str
@@ -8686,6 +8792,10 @@ class UmstiegZurueckgenommen(TypedDict):
 
 class UmstiegZuruecknehmenPayload(TypedDict):
     umstieg_id: str
+
+
+class UnmarkPayload(TypedDict):
+    bank_transaction_id: str
 
 
 class UnpaidSection(TypedDict):
@@ -9306,6 +9416,7 @@ class ZahlungEingabe(TypedDict):
     date: str
     difference: NotRequired[AbgleichDifferenz | None]
     gesellschafter_id: NotRequired[str | None]
+    payment_provider_id: NotRequired[str | None]
     posten: list[PostenBetrag]
     refunded: NotRequired[bool | None]
     text: NotRequired[str | None]
@@ -9392,7 +9503,9 @@ class ZeileErfassung(TypedDict):
     brutto: NotRequired[Decimal | str | None]
     category: NotRequired[str | None]
     cost_center_id: NotRequired[str | None]
+    delivered_on: NotRequired[str | None]
     foreign_vat: NotRequired[Decimal | str | None]
+    is_service: NotRequired[bool | None]
     leistungsdatum: NotRequired[str | None]
     mitbenutzung: NotRequired[MitbenutzungEingabe | None]
     netto: NotRequired[Decimal | str | None]
@@ -9763,7 +9876,7 @@ AndererWeg = Literal["post", "eigenes_mailprogramm", "persoenlich"]
 AngebotZustand = Literal["offen", "angenommen", "abgelehnt"]
 Anmeldungszeitraum = Literal["monat", "vierteljahr", "jahr"]
 Antrag = AntragFristverlaengerung | AntragVorauszahlungAnpassen | AntragBankverbindung | AntragAdresse | AntragSonstigeNachricht
-Antwort = Literal["beleg_folgt", "kein_beleg", "privat"]
+Antwort = Literal["beleg_folgt", "kein_beleg", "privat", "refund_of_payment"]
 Art = Literal["natuerliche_person", "kapitalgesellschaft"]
 AttentionKind = Literal["release", "filing", "frist", "year_end", "question", "beleg", "bank_transaction", "notice"]
 AusfallGrund = Literal["insolvenz", "vorlaeufiger_verwalter", "abweisung_mangels_masse", "uneinbringlich"]
@@ -9846,10 +9959,10 @@ PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangib
 ProduktArt = Literal["leistung", "lieferung"]
 ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year", "full_year"]
 ProofKind = Literal["authority_certificate", "other"]
+ProviderContract = Literal["collects", "buys_claim", "platform_is_customer"]
 QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind", "missing_supply_date", "other_recipient"]
 ReadingOutcome = ReadingOutcomeFilled | ReadingOutcomeQuestion | ReadingOutcomeNotABeleg | ReadingOutcomeRecapture | ReadingOutcomeFlagged
 ReceiptEvidence = Literal["email_time", "receipt_stamp", "portal_log", "own_transfer", "own_letter"]
-ReceiptMethod = Literal["customer_payment", "available_balance", "bank_credit"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]
 Rechtsform = Literal["gmbh", "ug", "gbr", "partg", "partg_mbb", "ohg", "kg", "gmbh_co_kg", "ag", "eg", "ev"]
@@ -9877,7 +9990,7 @@ Veranlagungsart = Literal["zusammenveranlagung", "einzelveranlagung", "einzelver
 Voranmeldungszeitraum = Literal["monat", "quartal", "befreit"]
 Vorzeichen = VorzeichenImBetrag | VorzeichenKennzeichen
 ZahlungArt = Literal["forderung", "verbindlichkeit", "anzahlung"]
-ZahlungWeg = Literal["bank", "bar", "privat_ausgelegt"]
+ZahlungWeg = Literal["bank", "bar", "privat_ausgelegt", "payment_provider"]
 Zeitanteil = Literal["monate_mit_abgangsmonat", "monate_ohne_abgangsmonat", "tage"]
 Zugriffsart = Literal["teammitglied", "berater"]
 Zustand = Literal["gelesen", "bitte_pruefen"]
@@ -9992,6 +10105,8 @@ BankTransactionSetPostingDatePayload = BuchungstagFestlegung
 BankTransactionSetPostingDateOutput = VorgelegtEntschieden
 BankTransactionUnassignPayload = UmsatzId
 BankTransactionUnassignOutput = Geloest
+BankTransactionUnmarkPayoutPayload = UnmarkPayload
+BankTransactionUnmarkPayoutOutput = PayoutUnmarked
 BelegAssignPayload = EingangZuordnenPayload
 BelegAssignOutput = EingangZugeordnet
 BelegDeliverPayload = EinliefernPayload
@@ -10251,7 +10366,7 @@ InvoiceDetailsSetSenderIdentityOutput = Rechnungsangaben
 InvoiceReceiptConfirmPayload = BestaetigenPayload
 InvoiceReceiptConfirmOutput = Bestaetigt
 IssuerAnswerRevokePayload = IssuerAnswerId
-IssuerAnswerRevokeOutput = IssuerAnswerId
+IssuerAnswerRevokeOutput = IssuerAnswerRevoked
 JahresabschlussPreparePayload = AbschlussJahrPayload
 JahresabschlussPrepareOutput = Gespeichert
 JahresabschlussRecordDisclosurePayload = OffenlegungPayload
@@ -10370,10 +10485,12 @@ PayableWriteOffPayload = VerbindlichkeitPayload
 PayableWriteOffOutput = Ausgebucht
 PaymentRecordPayload = ZahlungEingabe
 PaymentRecordOutput = ZahlungErfasst
+PaymentProviderConfirmPaymentsPayload = ConfirmPaymentsPayload
+PaymentProviderConfirmPaymentsOutput = PaymentsConfirmed
 PaymentProviderCreatePayload = ProviderNew
 PaymentProviderCreateOutput = PaymentProvider
-PaymentProviderSetReceiptMethodPayload = MethodPayload
-PaymentProviderSetReceiptMethodOutput = PaymentProvider
+PaymentProviderSetContractPayload = ContractPayload
+PaymentProviderSetContractOutput = PaymentProvider
 PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload
 PayrollConfirmKirchensteuerRateOutput = LohnOk
 PayrollRecordChecklistStepPayload = RecordStepPayload
@@ -11146,7 +11263,7 @@ class Methods:
         return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
-        "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person."
+        "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person."
         return self.command("bank_transaction.clarify", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_decide_held_back(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
@@ -11162,7 +11279,7 @@ class Methods:
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
-        "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung without a receipt method for the provider a question asks for it, and the Voranmeldung of the credit's period waits for the answer. Linking the payout to its Posten (bank_transaction.assign) takes the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
+        "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
         return self.command("bank_transaction.mark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
@@ -11176,6 +11293,10 @@ class Methods:
     def bank_transaction_unassign(self, payload: UmsatzId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geloest:
         "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen."
         return self.command("bank_transaction.unassign", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_unmark_payout(self, payload: UnmarkPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutUnmarked:
+        "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only."
+        return self.command("bank_transaction.unmark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_assign(self, payload: EingangZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZugeordnet:
         "Add a Beleg as further evidence to an existing Buchung (no second Buchung); its own case is closed."
@@ -11697,8 +11818,8 @@ class Methods:
         "Confirm the day of receipt (and, for a Beleg that names none, the day of the supply: supply_date) of one or many Belege (the proposal of invoice_receipt.pending or another day; the day of receipt between Belegdatum and inbox in Decuma). The capture of each Beleg then takes that day; the result lists each Beleg with the period of its Vorsteuer and, for a period transmitted already, the berichtigte Voranmeldung or the Jahreserklärung as the next step."
         return self.command("invoice_receipt.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def issuer_answer_revoke(self, payload: IssuerAnswerId, *, idempotency_key: str | None = None, rationale: str | None = None) -> IssuerAnswerId:
-        "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays."
+    def issuer_answer_revoke(self, payload: IssuerAnswerId, *, idempotency_key: str | None = None, rationale: str | None = None) -> IssuerAnswerRevoked:
+        "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for."
         return self.command("issuer_answer.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def jahresabschluss_prepare(self, payload: AbschlussJahrPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Gespeichert:
@@ -11934,16 +12055,20 @@ class Methods:
         return self.command("payable.write_off", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_record(self, payload: ZahlungEingabe, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZahlungErfasst:
-        "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount."
+        "Record a payment by hand on one or several Offene Posten (date, amount, way: bank, bar, privat_ausgelegt, payment_provider): posts the payment Buchung and reduces the remainders. No bank file needed; a payment the bank statement already shows is linked from its Bankumsatz instead (bank_transaction.assign), and a warning names an open Bankumsatz of the same amount."
         return self.command("payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def payment_provider_confirm_payments(self, payload: ConfirmPaymentsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentsConfirmed:
+        "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. Run by a person only."
+        return self.command("payment_provider.confirm_payments", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def payment_provider_create(self, payload: ProviderNew, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally the method that decides the day of receipt under Istversteuerung (customer_payment, available_balance, bank_credit), chosen once per provider, by a person only: a program leaves receipt_method out."
+        "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally what the contract says (contract: collects, buys_claim, platform_is_customer), by a person only: a program leaves it out."
         return self.command("payment_provider.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def payment_provider_set_receipt_method(self, payload: MethodPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Choose, once per payment provider, which day counts as the receipt of a payment through it under Istversteuerung: customer_payment, available_balance or bank_credit. Stored with the date, applied to every payout; open questions for it are settled. A different method later is refused. In time order the customer's payment comes first and the bank credit last. Run by a person only: the choice is made once for every payout and is not taken back."
-        return self.command("payment_provider.set_receipt_method", payload, idempotency_key=idempotency_key, rationale=rationale)
+    def payment_provider_set_contract(self, payload: ContractPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
+        "Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract."
+        return self.command("payment_provider.set_contract", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
         "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."
@@ -12870,7 +12995,7 @@ class Methods:
         return self.query("opening_ebilanz.get", payload)
 
     def payment_provider_list(self, payload: Leer | None = None) -> ProviderList:
-        "The payment providers of the Mandant with seat and receipt method, by name."
+        "The payment providers of the Mandant with seat, what the contract says, and the payouts to review, by name."
         return self.query("payment_provider.list", payload)
 
     def payroll_calendar(self, payload: CalendarPayload) -> Calendar:

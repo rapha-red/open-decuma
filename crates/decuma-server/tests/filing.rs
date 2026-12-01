@@ -1931,3 +1931,57 @@ async fn a_person_or_installation_only_command_is_no_tool_of_a_program() {
     );
     i.ende().await;
 }
+
+/// A check that opens after the Freigabe (an Istversteuerer names a payment provider) changes no value:
+/// the Übermittlung waits for it as the Freigabe does; a ticket of a return already sent is recorded.
+#[tokio::test]
+async fn a_check_opened_after_the_freigabe_holds_the_transmission() {
+    let i = start("2026-05-04T10:00:00Z", None).await;
+    let (t, m) = i.gmbh("pruefung-danach@example.org").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "ist" }),
+    )
+    .await;
+    i.rechnung(&t, &m, "R-1", "2026-04-10", "erloes_inland_19", "100.00")
+        .await;
+    let (s, r) = i.freigeben(&t, &m, "ustva-2026-04").await;
+    assert_eq!(s, 200, "{r}");
+    let mut p = i
+        .ok(
+            &t,
+            &m,
+            "payment_provider.create",
+            json!({ "name": "Muster Pay", "seat": "inland" }),
+        )
+        .await;
+    let transmit = json!({ "meldung": "ustva-2026-04", "weg": "von_hand" });
+    let (s, e) = i.cmd(&t, &m, "filing.transmit", transmit.clone()).await;
+    assert_eq!(s, 409, "{e}");
+    assert!(e["detail"].as_str().unwrap().contains("Muster Pay"), "{e}");
+    p = p["payment_provider_id"].take();
+    let confirm = json!({ "payment_provider_id": p, "from": "2026-04-01", "to": "2026-04-30" });
+    i.ok(&t, &m, "payment_provider.confirm_payments", confirm).await;
+    i.ok(&t, &m, "filing.transmit", transmit).await;
+    i.ok(
+        &t,
+        &m,
+        "payment_provider.create",
+        json!({ "name": "Zweiter Dienst", "seat": "inland" }),
+    )
+    .await;
+    let (s, e) = i
+        .cmd(
+            &t,
+            &m,
+            "filing.mark_as_transmitted",
+            json!({ "meldung": "ustva-2026-04", "transferticket": "MUSTER-TICKET" }),
+        )
+        .await;
+    // The return is sent by then: its ticket is recorded, with a warning.
+    assert_eq!(s, 200, "{e}");
+    assert!(codes(&e).iter().any(|c| c == "check_open_since"), "{e}");
+    i.ende().await;
+}

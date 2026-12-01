@@ -969,13 +969,25 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .get("erwartet")
         .and_then(|e| e.get("nach_ereignis"))
         .and_then(Value::as_array);
+    // A provider that collects (op-ist-005): the customer's payment settles the Posten
+    // (payment.record, weg payment_provider), the payout books nothing on it.
+    let collects = g
+        .get("mandant")
+        .and_then(|m| s(m, "dienstleister"))
+        .is_some_and(|d| d.starts_with("zieht die Entgelte"));
+    let provider = |x: &Value| {
+        collects
+            && s(x, "art").is_some_and(|a| a.starts_with("Zahlung des Kunden an") || a.starts_with("Auszahlung des"))
+    };
     // Only the tax effect of payments under Ist on one Forderung at 19 % is run without a
     // database; Posten states, bookings, matching, import and Verzug need the database runner.
     let (Some(nach), true, [p]) = (nach, ist, posten.as_slice()) else {
         return Err("not expressible without the database: Posten, bookings, matching, statements, Verzug".into());
     };
     if s(p, "art") != Some("Forderung")
-        || ereignisse.iter().any(|x| s(x, "art") != Some("Zahlungseingang"))
+        || ereignisse
+            .iter()
+            .any(|x| s(x, "art") != Some("Zahlungseingang") && !provider(x))
         || nach.iter().any(|x| x.get("umsatzsteuer").is_none())
     {
         return Err("not expressible without the database: events other than payments of one Forderung".into());
@@ -985,14 +997,23 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let leistung = tag(p, "leistungsdatum").or(tag(p, "datum")).ok_or("datum")?;
     let zahlungen: Vec<crate::ustva::Zahlung> = ereignisse
         .iter()
+        .filter(|x| s(x, "art").is_some_and(|a| !a.starts_with("Auszahlung")))
         .map(|x| {
+            let mut datum = tag(x, "buchungsdatum").or(tag(x, "datum")).ok_or("datum")?;
+            if collects {
+                let payout = ereignisse
+                    .iter()
+                    .find(|x| s(x, "art").is_some_and(|a| a.starts_with("Auszahlung")));
+                let credit = payout.and_then(|x| tag(x, "datum")).ok_or("Auszahlung")?;
+                datum = crate::katalog::provider_receipt(Some("zieht die Entgelte"), true, datum, credit)?;
+            }
             Ok(crate::ustva::Zahlung {
                 storniert: None,
-                datum: tag(x, "buchungsdatum").or(tag(x, "datum")).ok_or("datum")?,
+                datum,
                 betrag: b(x, "betrag"),
             })
         })
-        .collect::<Result<_, &str>>()?;
+        .collect::<Result<_, String>>()?;
     let mut g = crate::ustva::Gegeben {
         zeitraum: String::new(),
         besteuerungsart: Some("ist".into()),

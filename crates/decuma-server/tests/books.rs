@@ -1954,11 +1954,41 @@ async fn a_person_answers_once_per_issuer_until_revoked() {
     .await;
     let (q, day, _) = deliver("W-3", "Wolke Muster Ltd").await;
     assert!(q.len() == 1 && day.is_null(), "{q:?} {day}");
+    // Another USt-IdNr. under the same name, and another Kategorie, are asked (Nummer 3a).
+    answer(
+        &q[0],
+        "supplied_in_invoice_month",
+        json!({ "leistungsdatum": "2026-03-10" }),
+    )
+    .await;
+    for (nr, change) in [
+        ("W-4", json!({ "issuer_ust_idnr": g("IE9999999XX") })), // leakguard: allow
+        (
+            "W-5",
+            json!({ "zeilen": [{ "netto": g("80.00"), "brutto": g("80.00"), "kategorie": g("werbung_eu") }] }),
+        ),
+        ("W-6", json!({})),
+    ] {
+        let mut f = json!({ "belegart": g("rechnung"), "aussteller": g("Wolke Muster Ltd"), "belegdatum": g("2026-03-10"),
+            "rechnungsnummer": g(nr), "brutto": g("80.00"),
+            "zeilen": [{ "netto": g("80.00"), "brutto": g("80.00"), "kategorie": g("software_eu") }] });
+        for (k, v) in change.as_object().unwrap() {
+            f[k] = v.clone();
+        }
+        let b = gelesen_mit(&i, &t, &m, nr, Some(f), json!({ "outcome": "filled" })).await;
+        let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+        let f = &d["belegdaten"]["felder"];
+        assert_eq!(f["issuer_answer"].is_object(), nr == "W-6", "{nr}: {f}");
+        assert_eq!(f["leistungsdatum"].is_object(), nr == "W-6", "{nr}: {f}");
+    }
     // Credit: own services count with the month of the credit; any other use is no supply.
     let (q, _, _) = deliver("G-1", "Guthaben Muster AG").await;
     answer(&q[0], "prepaid_own_services", json!({ "credited_on": "2026-03-10" })).await;
-    let (q, day, _) = deliver("G-2", "Guthaben Muster AG").await;
-    assert!(q.is_empty() && day == "2026-03-31", "{q:?} {day}");
+    // The last day of the month is computed, never recorded as the day of the supply.
+    let (q, day, proposal) = deliver("G-2", "Guthaben Muster AG").await;
+    let d = &proposal["erfassung"]["belegdaten"];
+    assert!(q.is_empty() && day.is_null(), "{q:?} {day}");
+    assert!(d["prepaid_credit"] == true && d["leistungsdatum"].is_null(), "{d}");
     let (q, _, _) = deliver("P-1", "Plattform Muster AG").await;
     answer(&q[0], "prepaid_other", json!({})).await;
     let (q, day, proposal) = deliver("P-2", "Plattform Muster AG").await;
@@ -2461,6 +2491,81 @@ async fn a_structured_e_rechnung_reaches_the_decision_step() {
         "{b}"
     );
     assert_eq!(bereit(&i, &b).await, 1);
+    i.ende().await;
+}
+
+/// An E-Rechnung over the turn of a Voranmeldungszeitraum with pieces (C62) and hours, Kategorie open
+/// (catalog re-lesen-022; kb belegfunktion-und-aufbewahrung.md, Nummer 1c): the capture asks goods or
+/// service, also when only its last day comes with the capture; a person's "service" holds for the
+/// issuer's next invoice of the Kategorie; software never asks; goods count with their day.
+#[tokio::test]
+async fn an_e_rechnung_over_a_period_asks_goods_or_service() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("ware@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
+    )
+    .await;
+    let xml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+    ))
+    .unwrap()
+    .replace("2026-11-24", "2026-03-24")
+    .replace("2026-12-08", "2026-04-08")
+    .replace("Beispiel Handel GmbH", "Muster GmbH");
+    let (a, e) = (xml.find("<cac:Delivery>").unwrap(), "</cac:Delivery>");
+    let z = xml.find(e).unwrap() + e.len();
+    let period = "<cac:InvoicePeriod><cbc:StartDate>2026-03-15</cbc:StartDate><cbc:EndDate>2026-04-14</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>";
+    let xml = format!("{}{}", &xml[..a], &xml[z..]).replace("<cac:AccountingSupplierParty>", period);
+    let record = async |nr: &str, category: &str, leistung: Option<&str>, row: Value| {
+        let (s, d) = i
+            .hochladen(&t, &m, xml.replace("RE-2026-0100", nr).into_bytes(), "application/xml")
+            .await;
+        assert_eq!(s, 200, "{d}");
+        let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+        let mut z = json!({ "category": category, "netto": "1099.99", "steuersatz": "19", "steuer": "209.00" });
+        for (k, v) in row.as_object().unwrap() {
+            z[k] = v.clone();
+        }
+        let mut d = json!({ "belegdatum": "2026-03-24", "rechnung_erhalten_am": "2026-03-24", "rows": [z] });
+        if let Some(l) = leistung {
+            d["leistungsdatum"] = json!(l);
+        }
+        i.cmd(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": b["beleg_id"], "belegdaten": d, "paid": "noch_offen" }),
+        )
+        .await
+    };
+    for (nr, l) in [("W-1", None), ("W-2", Some("2026-04-14"))] {
+        let (s, e) = record(nr, "buerobedarf", l, json!({})).await;
+        assert_eq!(
+            (s, &e["retry_payload"]["belegdaten"]["rows"][0]["is_service"]),
+            (422, &json!(true)),
+            "{e}"
+        );
+    }
+    let (s, r) = record("W-3", "software_inland", None, json!({})).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = record("W-4", "buerobedarf", None, json!({ "delivered_on": "2026-03-20" })).await;
+    assert_eq!(s, 200, "{r}");
+    let b = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert!(
+        b.to_string().contains("2026-03-2") && !b.to_string().contains("2026-04-14"),
+        "{b}"
+    );
+    let (s, r) = record("W-5", "buerobedarf", None, json!({ "is_service": true })).await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = record("W-6", "buerobedarf", None, json!({})).await;
+    assert_eq!(s, 200, "{r}");
     i.ende().await;
 }
 
