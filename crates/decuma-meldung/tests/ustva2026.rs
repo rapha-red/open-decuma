@@ -48,9 +48,11 @@ fn every_kennzahl_has_a_source_and_every_form_line_is_covered_or_listed() {
     }
     let felder: BTreeSet<&str> = d.felder.iter().filter_map(|f| f.kennzahl.as_deref()).collect();
     for k in &d.vordruck.kennzahlen {
+        // A Nachtrag may add the field of a Kennzahl its version listed with a reason (versions never change in
+        // place, ADR 0016); the field then supersedes the reason (Definition::nicht_unterstuetzt).
         assert!(
-            felder.contains(k.kennzahl.as_str()) != k.grund.is_some(),
-            "Kennzahl {}: a field or a reason, not both",
+            felder.contains(k.kennzahl.as_str()) || k.grund.is_some(),
+            "Kennzahl {}: a field or a reason",
             k.kennzahl
         );
     }
