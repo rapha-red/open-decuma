@@ -1124,12 +1124,10 @@ impl Booking<'_> {
 
 /// Whether `beleg` is the own Beleg of the Buchung `korrigiert` and was last read before it was
 /// posted: then a correction of it is the person's own act on a Beleg booked already, and its
-/// reading holds nothing again. Another Beleg, one added to the Buchung later (beleg.assign), or one
-/// read again since, passes the gate.
+/// reading holds nothing again. Another Beleg, or one read again since, passes the gate.
 async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Result<bool, Error> {
     Ok(sqlx::query_scalar(
-        "select exists(select 1 from buchung_beleg bb join buchung b on b.id = bb.buchung_id
-             where bb.buchung_id = $2 and bb.beleg_id = $1 and bb.hinzugefuegt_am = b.erstellt_am)
+        "select exists(select 1 from buchung_beleg bb where bb.buchung_id = $2 and bb.beleg_id = $1)
            and coalesce((select max(e.seq) from event e where e.type = 'beleg.reading_outcome' and e.payload->>'beleg_id' = $1::text), 0)
              < coalesce((select min(e.seq) from event e where e.type = 'buchung.posted' and e.payload->>'buchung_id' = $2::text), 0)",
     )

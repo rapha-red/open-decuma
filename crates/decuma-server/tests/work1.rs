@@ -1835,12 +1835,13 @@ async fn a_beleg_with_only_the_persons_name_is_booked_by_a_person() {
     assert!(l.contains(b["case_id"].as_str().unwrap()), "{l}");
     let r = i.ok(&t, &m, "buchung.record", e).await;
     assert_eq!(i.kz(&t, &m, "ustva-2026-04", "66").await.as_deref(), Some("45.6"));
-    // Nor by adding another such Beleg to the Buchung, read before it, and correcting it to that Beleg.
+    // Nor by adding another such Beleg to the Buchung, read before it, and correcting it to that Beleg,
+    // whose case is closed.
     let a = json!({ "beleg_id": added["beleg_id"], "buchung_id": r["buchung_id"] });
     i.exec_als(agent.clone(), &m, "beleg.assign", a).await.unwrap();
     let c = json!({ "buchung_id": r["buchung_id"], "neu": { "erfassung": e0 } });
     let r = i.exec_als(agent.clone(), &m, "buchung.correct", c).await;
-    assert_eq!(r.unwrap_err().code, decuma_commands::Code::NeedsHuman);
+    assert_eq!(r.unwrap_err().code, decuma_commands::Code::Conflict);
     i.zustellen().await;
     // A Regel: its booking waits as a confirmation, which the person gives.
     let draft = json!({ "case_id": b["case_id"] });
