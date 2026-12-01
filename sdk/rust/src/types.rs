@@ -2640,8 +2640,7 @@ pub struct BelegdatenEingabe {
     /// The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_from: Option<chrono::NaiveDate>,
-    /// Several sections on one Beleg with one total for them: refused with the question for the amount
-    /// per section unless every section leads to the same period.
+    /// Several sections under one total: asked unless all lead to the same period.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_sections: Option<Vec<SupplySection>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5191,8 +5190,7 @@ pub struct Erfassung {
     /// together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gift: Option<GiftCapture>,
-    /// With tax-free turnovers (master data exempt_turnover): how much of the tax the recipient owes
-    /// on this supply is deducted; asked for a section over the turn of the year.
+    /// With exempt_turnover: how much of the tax the recipient owes is deducted, when asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_tax_share: Option<InputTaxShare>,
     /// Without it the Buchung is booked as noch offen, with a warning.
@@ -5227,9 +5225,7 @@ pub struct Erfassung {
     /// capture is refused, a Kleinunternehmer can only object.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub self_billing_tax: Option<SelfBillingTax>,
-    /// What an E-Rechnung with a period bills, where its category does not say it and the days of the
-    /// period lead to different periods of the Vorsteuer: for a service the last day counts; for goods
-    /// give the day of the delivery as leistungsdatum.
+    /// What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_kind: Option<SupplyKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

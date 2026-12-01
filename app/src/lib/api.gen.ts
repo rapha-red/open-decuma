@@ -11858,10 +11858,7 @@ export interface components {
              * @description The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
              */
             supply_from?: string | null;
-            /**
-             * @description Several sections on one Beleg with one total for them: refused with the question for the amount
-             *     per section unless every section leads to the same period.
-             */
+            /** @description Several sections under one total: asked unless all lead to the same period. */
             supply_sections?: components["schemas"]["SupplySection"][];
             /** Format: date */
             supply_to?: string | null;
@@ -14345,10 +14342,7 @@ export interface components {
              * @default null
              */
             gift?: components["schemas"]["GiftCapture"] | null;
-            /**
-             * @description With tax-free turnovers (master data exempt_turnover): how much of the tax the recipient owes
-             *     on this supply is deducted; asked for a section over the turn of the year.
-             */
+            /** @description With exempt_turnover: how much of the tax the recipient owes is deducted, when asked. */
             input_tax_share?: components["schemas"]["InputTaxShare"] | null;
             /**
              * @description Without it the Buchung is booked as noch offen, with a warning.
@@ -14397,11 +14391,7 @@ export interface components {
              * @default null
              */
             self_billing_tax?: components["schemas"]["SelfBillingTax"] | null;
-            /**
-             * @description What an E-Rechnung with a period bills, where its category does not say it and the days of the
-             *     period lead to different periods of the Vorsteuer: for a service the last day counts; for goods
-             *     give the day of the delivery as leistungsdatum.
-             */
+            /** @description What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum. */
             supply_kind?: components["schemas"]["SupplyKind"] | null;
             /** @default null */
             text?: string | null;
