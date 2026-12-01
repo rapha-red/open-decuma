@@ -5068,6 +5068,10 @@ const AGGREGATES: &[(&str, &str)] = &[
     ),
     ("cash_box.list", "the balance of the box"),
     ("chart_of_accounts.get", "balances"),
+    (
+        "closing.proposals",
+        "balances of Konten (the Anlagenverzeichnis against the Journal)",
+    ),
     ("closing.workbook", "balances"),
     ("distribution.available", "balances"),
     ("jahresabschluss.get", "balances"),
@@ -5260,34 +5264,33 @@ fn optionale(name: &str, feld: &Value) -> Vec<Value> {
         _ => {}
     }
     let mut out = vec![];
-    for s in [feld]
-        .into_iter()
-        .chain(feld["anyOf"].as_array().into_iter().flatten())
-        .chain(feld["oneOf"].as_array().into_iter().flatten())
-    {
-        out.extend(
-            s["enum"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|x| !x.is_null())
-                .cloned(),
-        );
-        out.extend(s.get("const").cloned());
-        let typ = |t: &str| s["type"] == t || s["type"].as_array().is_some_and(|l| l.iter().any(|x| x == t));
-        if typ("boolean") {
-            out.extend([json!(true), json!(false)]);
-        } else if s["format"] == "date" {
-            out.push(json!(if name.ends_with("von") {
-                "2026-01-01"
-            } else {
-                "2026-12-31"
-            }));
-        } else if typ("integer") && name != "year" {
-            out.push(json!(1));
-        } else if typ("number") {
-            out.push(json!("1.00"));
+    for teil in ["anyOf", "oneOf"] {
+        for s in feld[teil].as_array().into_iter().flatten() {
+            out.extend(optionale(name, s));
         }
+    }
+    out.extend(
+        feld["enum"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|x| !x.is_null())
+            .cloned(),
+    );
+    out.extend(feld.get("const").cloned());
+    let typ = |t: &str| feld["type"] == t || feld["type"].as_array().is_some_and(|l| l.iter().any(|x| x == t));
+    if typ("boolean") {
+        out.extend([json!(true), json!(false)]);
+    } else if feld["format"] == "date" {
+        out.push(json!(if name.ends_with("von") {
+            "2026-01-01"
+        } else {
+            "2026-12-31"
+        }));
+    } else if typ("integer") && name != "year" {
+        out.push(json!(1));
+    } else if typ("number") {
+        out.push(json!("1.00"));
     }
     out
 }
@@ -5877,8 +5880,8 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
                 &m,
                 "bank_transaction.deliver",
                 json!({ "bank_account_id": konto,
-                    "opening_balance": { "amount": "-3159.68", "date": "2026-12-31" },
-                    "closing_balance": { "amount": "-12513.18", "date": "2026-12-31" },
+                    "opening_balance": { "amount": "-3059.68", "date": "2026-12-30" },
+                    "closing_balance": { "amount": "-12413.18", "date": "2026-12-31" },
                     "umsaetze": [
                         { "posting_date": "2026-12-31", "amount": "-2277.50", "name": "Muster-Krankenkasse", "remittance_info": "Beitrag Dezember", "bank_reference": "R1" },
                         { "posting_date": "2026-12-31", "amount": "-4698.50", "name": "Muster Leasing GmbH", "remittance_info": "V-0001", "bank_reference": "R2" },
@@ -6279,7 +6282,9 @@ async fn mixed_cases_and_statements_without_the_right() {
         ("question.groups", json!({})),
         ("attention.list", json!({})),
     ] {
-        let (_, v) = i.q(&ohne, &m, name, p).await;
+        let (_, mut v) = i.q(&ohne, &m, name, p).await;
+        // What the caller typed is no news.
+        v["text"] = Value::Null;
         pruefe(sauber(&v), &format!("3 {name}"), &v);
     }
     // Its page is no page of another Beleg, no logo, no invoice.
