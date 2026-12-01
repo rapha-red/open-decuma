@@ -223,7 +223,7 @@ test('Extern abgegeben: andere Werte, die Abweichung steht je Kennzahl', async (
   await a11y(page)
   await sheet.getByLabel('Kz 81').fill('900')
   await sheet.getByLabel('Kz 83').fill('133,00')
-  await sheet.getByLabel('Transferticket').fill('et-extern-0003')
+  await sheet.getByLabel('Transferticket', { exact: true }).fill('et-extern-0003')
   await sheet.getByLabel('Abgegeben am').fill('2027-01-04')
   if (isMobile) await keinQuerscrollen(page)
   await sheet.getByRole('button', { name: 'Speichern' }).click()
