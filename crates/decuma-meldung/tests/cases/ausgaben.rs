@@ -314,6 +314,7 @@ fn reading(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         max_age_days: rd::MAX_AGE_DAYS,
         max_supply_gap_days: rd::MAX_SUPPLY_GAP_DAYS,
         bewirtung_food_rate: Some(19.into()),
+        small_invoice_limit: Some(limit),
     };
     let found = rd::reading_checks(&felder, &c);
     let mut codes: Vec<String> = found.iter().map(|x| x.code.as_str().to_string()).collect();
@@ -537,6 +538,41 @@ fn feld_text(s: &str) -> Option<decuma_buchhaltung::eingang::Feld<String>> {
     })
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Frage {
+    frage: bool,
+}
+
+/// Goods or a service: the period of a record, received on 2026-03-30.
+fn zeitraum(f: &Fall) -> Result<Gedeckt, String> {
+    use decuma_buchhaltung::supply_date::{SupplyPeriod, billed_by_time, supply_kind};
+    let g: Gelesen = crate::gegeben(f)?;
+    let e: Frage = crate::erwartet(f)?;
+    let mut felder = als_feld(&g.felder);
+    if let Some(u) = g.felder.get("units") {
+        felder["units"] = u.clone();
+    }
+    let felder: decuma_buchhaltung::eingang::Felder =
+        serde_json::from_value(felder).map_err(|x| format!("felder: {x}"))?;
+    let day = |x: &Option<decuma_buchhaltung::eingang::Feld<chrono::NaiveDate>>| x.as_ref().map(|x| x.wert);
+    let p = SupplyPeriod {
+        from: day(&felder.supply_from).ok_or("supply_from")?,
+        to: day(&felder.supply_to).ok_or("supply_to")?,
+        held: chrono::NaiveDate::from_ymd_opt(2026, 3, 30).unwrap(),
+        paid: None,
+    };
+    let month = |d: chrono::NaiveDate| d.format("%Y-%m").to_string();
+    let same = month(p.vorsteuer(p.from)) == month(p.vorsteuer(p.to));
+    let kind = supply_kind(None, felder.units.as_deref().unwrap_or_default());
+    let ist = !billed_by_time(&felder) && p.asks(kind, same);
+    if ist == e.frage {
+        Ok(Gedeckt::new())
+    } else {
+        Err(format!("frage {ist}, expected {}", e.frage))
+    }
+}
+
 pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     match f.id.split('.').nth(1) {
         Some("angebot" | "sitz" | "schluessel" | "erinnerung") => kategorieangebot(f, r),
@@ -544,6 +580,7 @@ pub fn fall(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         Some("mitbenutzung") => mitbenutzung(f),
         Some("kleinbetragsrechnung") => kleinbetragsrechnung(f, r),
         Some("eingang") => eingang(f, r),
+        Some("zeitraum") => zeitraum(f),
         _ => kleindifferenz(f, r),
     }
 }

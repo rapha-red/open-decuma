@@ -30,6 +30,10 @@
   let gwgAusSeit = $state<string | null>(null)
   let gwgAb = $state(String(Number(heute().slice(0, 4)) - 1))
   let bufa = $state('')
+  /** Tax-free turnovers without the deduction of Vorsteuer (null: not stated), and the kind of the business. */
+  let exempt = $state<boolean | null>(null)
+  let art25 = $state('')
+  let artGespeichert = $state('')
   let bufaGespeichert = $state<string | null>(null)
   // The Finanzämter of ELSTER the field offers (test Finanzämter left out) and the name of the one entered.
   let aemter = $state<Schemas['TaxOffice'][]>([])
@@ -52,6 +56,9 @@
       gwgAusSeit = g && g.wert === false ? g.valid_from.slice(0, 4) : null
       // A change for the same year corrects it (the newest entry wins).
       if (g) gwgAb = g.valid_from.slice(0, 4)
+      exempt = (letzter('exempt_turnover')?.wert as boolean | undefined) ?? null
+      artGespeichert = (letzter('business_kind')?.wert as string | undefined) ?? ''
+      art25 = artGespeichert
       bufaGespeichert = (letzter('bundesfinanzamtsnummer')?.wert as string | undefined) ?? null
       bufa = bufaGespeichert ?? ''
       const eintraege = alle.filter((v) => v.feld === 'dauerfristverlaengerung' && v.valid_from <= heute())
@@ -195,6 +202,26 @@
         {/if}
       {/if}
     </li>
+    <li class="row">
+      <span class="row-label"><span class="term" use:tip={t('einst.exempt.tip')}>{t('einst.exempt')}</span></span>
+      <label class="row-value">
+        <span class="sr">{t('einst.exempt')}</span>
+        <select data-testid="exempt-turnover" value={exempt === null ? '' : String(exempt)} disabled={busy} onchange={(x) => setzen({ valid_from: `${heute().slice(0, 4)}-01-01`, exempt_turnover: x.currentTarget.value === 'true' })}>
+          {#if exempt === null}<option value="">{t('einst.offen')}</option>{/if}
+          <option value="true">{t('einst.exempt.ja')}</option><option value="false">{t('einst.exempt.nein')}</option>
+        </select>
+      </label>
+      <span></span>
+    </li>
+    {#if e.gewinnermittlung_vorschlag === 'bilanz'}
+      <li class="row">
+        <span class="row-label"><span class="term" use:tip={t('einst.art25.tip')}>{t('einst.art25')}</span></span>
+        <form id="art25-form" class="row-value" onsubmit={(ev) => (ev.preventDefault(), setzen({ valid_from: heute(), business_kind: art25.trim() }))}>
+          <label><span class="sr">{t('einst.art25')}</span><input maxlength="25" data-testid="business-kind" bind:value={art25} required /></label>
+        </form>
+        <button form="art25-form" class="link-btn" aria-label={t('einst.art25.speichern')} disabled={busy || art25.trim() === artGespeichert}>{t('aktion.speichern')}</button>
+      </li>
+    {/if}
     <li class="row">
       <span class="row-label">{t('einst.fa')}</span>
       <span class="row-value">{fa}</span>

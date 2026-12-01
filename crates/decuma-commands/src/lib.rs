@@ -26,6 +26,7 @@ pub mod outbox;
 pub mod runtime;
 pub mod surface;
 pub mod tresor;
+pub mod turn;
 pub mod zeitzone;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -204,12 +205,15 @@ pub enum Code {
     IdempotencyConflict,
     NotFound,
     Conflict,
+    /// Another Command of the Mandant holds its turn, or all places of the installation for such work are
+    /// taken: nothing was done, the same call goes through later. Never an answer to the call itself.
+    Busy,
     Internal,
 }
 
 impl Code {
     /// Every code, for tests over all of them.
-    pub const ALL: [Code; 10] = [
+    pub const ALL: [Code; 11] = [
         Code::Validation,
         Code::NotAuthenticated,
         Code::NotAllowed,
@@ -219,6 +223,7 @@ impl Code {
         Code::IdempotencyConflict,
         Code::NotFound,
         Code::Conflict,
+        Code::Busy,
         Code::Internal,
     ];
 
@@ -260,6 +265,10 @@ impl Code {
             Code::Conflict => (
                 "Read the current state, then retry with a change that fits it.",
                 "Lies den aktuellen Stand und versuche es dann mit einer Änderung, die dazu passt.",
+            ),
+            Code::Busy => (
+                "Nothing was done. Try again in a few minutes with the same call.",
+                "Es wurde nichts getan. Versuche es in ein paar Minuten noch einmal.",
             ),
             Code::Internal => (
                 "Retry later; if it persists, report it to the operator of the installation.",
@@ -319,6 +328,12 @@ impl Code {
         }
     }
 
+    /// Nothing was decided: whoever works through a list, a queue or Events tries the same again, and
+    /// never counts it as the answer.
+    pub fn transient(self) -> bool {
+        matches!(self, Code::Busy | Code::Internal)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Code::Validation => "validation",
@@ -330,6 +345,7 @@ impl Code {
             Code::IdempotencyConflict => "idempotency_conflict",
             Code::NotFound => "not_found",
             Code::Conflict => "conflict",
+            Code::Busy => "busy",
             Code::Internal => "internal",
         }
     }
@@ -667,6 +683,9 @@ pub trait Command: Send + Sync + 'static {
     /// A critical Command (ADR 0036): a person without a second factor is refused with
     /// `second_factor_required` and sets it up first; the app does that at this moment and retries.
     const ZWEITER_FAKTOR: bool = false;
+    /// Takes the turn of the calling person's Account before that of the Mandant: it ends with both, in
+    /// the order of a Command of the Account that reaches into its Mandanten.
+    const ACCOUNT_FIRST: bool = false;
     /// The Inhaber's alone, also for a team member with Verwalten: deleting the Mandant,
     /// transferring it, managing the team.
     const NUR_INHABER: bool = false;
@@ -753,6 +772,7 @@ pub struct Entry {
     pub public: bool,
     pub fuer_team: bool,
     pub zweiter_faktor: bool,
+    pub account_first: bool,
     pub nur_inhaber: bool,
     /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
     pub betrag: fn(&Value) -> Option<Betrag>,
@@ -948,6 +968,7 @@ pub fn entry<C: Command>() -> Entry {
         public: C::PUBLIC,
         fuer_team: C::FUER_TEAM,
         zweiter_faktor: C::ZWEITER_FAKTOR,
+        account_first: C::ACCOUNT_FIRST,
         nur_inhaber: C::NUR_INHABER,
         betrag: betrag::<C>,
         freigabe_ort: C::FREIGABE_ORT,
@@ -1114,6 +1135,8 @@ pub struct Ctx {
     pub actor: Actor,
     pub target: Target,
     pub now: DateTime<Utc>,
+    /// For a moment later than `now`, in a handler that waits for something outside.
+    pub clock: Arc<dyn Clock>,
     /// The session the call came with, if any.
     pub session: Option<Uuid>,
     /// The caller's network address, if known.
@@ -1131,6 +1154,9 @@ pub struct Ctx {
     pub dry_run: bool,
     /// The batch this Command is an item of; logged with every entry of the call.
     batch: Option<Uuid>,
+    /// True while a Command runs inside another one ([`Ctx::ausfuehren`]: a confirmation, a Regel) or
+    /// as an item of a batch: what leaves the installation for good runs only as a call of its own.
+    pub nested: bool,
     /// The running Command's [`Command::BOOKS_BELEGE`].
     books_belege: bool,
     events: Vec<(String, Value)>,
@@ -1255,9 +1281,15 @@ impl Ctx {
             .bind(target.id().to_string())
             .execute(&mut *self.tx)
             .await?;
-        chain::lock(&mut self.tx, target).await?;
+        self.hold(target).await?;
         self.target = target;
         Ok(())
+    }
+    /// Takes the turn of another Mandant or Account until this Command ends, without switching to it:
+    /// before anything a rollback does not undo.
+    pub async fn hold(&mut self, target: Target) -> Result<(), Error> {
+        let limit = turn::limit(&self.services);
+        chain::lock(&mut self.tx, target, limit).await
     }
     /// Runs another registered Command inside this transaction, for the same Actor and target:
     /// the policy (with the capabilities of a team member) is asked, "human Inhaber only" is
@@ -1305,7 +1337,9 @@ impl Ctx {
         }
         let logged = redact(&payload, entry.secret);
         let outer = std::mem::replace(&mut self.books_belege, entry.books_belege);
+        let outer_nested = std::mem::replace(&mut self.nested, true);
         let out = (entry.run)(payload, self).await;
+        self.nested = outer_nested;
         self.books_belege = outer;
         let out = out?;
         chain::append(
@@ -1740,8 +1774,7 @@ impl Executor {
         }
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
         betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
-        let now = truncate(self.clock.now());
-        let mut result = self.try_execute(entry, &call, now, batch).await;
+        let mut result = self.try_execute(entry, &call, batch).await;
         if let (Err(e), Some(vormerken)) = (&result, entry.bei_nachfrage)
             && e.code == Code::NeedsHuman
             && !matches!(
@@ -1783,32 +1816,43 @@ impl Executor {
         };
         tracing::info!(command = entry.name, actor = call.actor.kind(), outcome, "command");
         if let Err(e) = &result
-            && !matches!(e.code, Code::NotFound | Code::NotAuthenticated)
+            && !matches!(e.code, Code::NotFound | Code::NotAuthenticated | Code::Busy)
             && !matches!(call.actor, Actor::Anonymous)
         {
-            self.record_attempt(entry, &call, now, e).await;
+            self.record_attempt(entry, &call, truncate(self.clock.now()), e).await;
         }
         result
     }
 
-    async fn try_execute(
-        &self,
-        entry: &Entry,
-        call: &Call,
-        now: DateTime<Utc>,
-        batch: Option<&batch::Batch>,
-    ) -> Result<Value, Error> {
+    async fn try_execute(&self, entry: &Entry, call: &Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
+        let first = first_turn(entry, call);
+        let _first = turn::within(first, turn::limit(&self.services)).await?;
+        let _turn = turn::within(call.target, turn::limit(&self.services)).await?;
         let mut tx = begin(&self.pool, call.target).await?;
         let access = self.policy.admit(&mut tx, &call.actor, call.target).await?;
         if let Some(o) = &call.origin {
             origin_reserviert(&mut tx, call.target, o).await?;
         }
+        if !first.id().is_nil() {
+            chain::lock(&mut tx, first, turn::limit(&self.services)).await?;
+        }
         // An anonymous call (registration, sign-in) learns its Account in the handler.
         if !call.target.id().is_nil() {
-            chain::lock(&mut tx, call.target).await?;
+            chain::lock(&mut tx, call.target, turn::limit(&self.services)).await?;
         }
+        // After the wait: a Command that waited is not older than what it waited for.
+        let now = truncate(self.clock.now());
         let payload = redact(&call.payload, entry.secret);
-        let geprueft = pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, call, entry).await?;
+        let geprueft = pruefen(
+            self.policy.as_ref(),
+            &self.pool,
+            &self.services,
+            &mut tx,
+            access,
+            call,
+            entry,
+        )
+        .await?;
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
         ctx.books_belege = entry.books_belege;
         if let Geprueft::Wiederholung(first) = geprueft {
@@ -1826,6 +1870,7 @@ impl Executor {
             return (entry.replayed)(first, &mut ctx).await;
         }
         if let Some(b) = batch {
+            ctx.nested = true;
             ctx.in_batch(entry, &call.payload, b).await?;
         }
         if let Geprueft::Fragen = geprueft {
@@ -1856,9 +1901,10 @@ impl Executor {
                     origin: call.origin.as_ref(),
                     batch: batch.map(|b| b.id),
                 },
-                call.idempotency_key
-                    .as_deref()
-                    .map(|k| (k, payload_hash(k, &call.payload))),
+                call.idempotency_key.as_deref().map(|k| {
+                    let t = self.services.get::<tresor::Tresor>().ok();
+                    (k, payload_digest(t.as_deref(), entry.secret, k, &call.payload))
+                }),
             )
             .await?;
             outbox::insert(&mut tx, target, log_seq, now, events).await?;
@@ -1884,6 +1930,7 @@ impl Executor {
             actor: call.actor.clone(),
             target: call.target,
             now,
+            clock: self.clock.clone(),
             session: call.session,
             address: call.address.clone(),
             sprache: call.sprache,
@@ -1892,6 +1939,7 @@ impl Executor {
             origin: call.origin.clone(),
             dry_run,
             batch: None,
+            nested: false,
             books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
@@ -1965,6 +2013,7 @@ impl Executor {
                 .next_de("Prüfe den Aufruf mit command.check.")
         })?;
         let services = Arc::new((dry.0)(&self.services));
+        let _turn = turn::within(call.target, turn::limit(&self.services)).await?;
         let now = truncate(self.clock.now());
         let res = async {
             let mut tx = begin(&self.pool, call.target).await?;
@@ -1972,14 +2021,28 @@ impl Executor {
             if let Some(o) = &call.origin {
                 origin_reserviert(&mut tx, call.target, o).await?;
             }
-            chain::lock(&mut tx, call.target).await?;
-            let geprueft = pruefen(self.policy.as_ref(), &self.pool, &mut tx, access, &call, entry).await?;
+            let first = first_turn(entry, &call);
+            if !first.id().is_nil() {
+                chain::lock(&mut tx, first, turn::limit(&self.services)).await?;
+            }
+            chain::lock(&mut tx, call.target, turn::limit(&self.services)).await?;
+            let geprueft = pruefen(
+                self.policy.as_ref(),
+                &self.pool,
+                &self.services,
+                &mut tx,
+                access,
+                &call,
+                entry,
+            )
+            .await?;
             let mut ctx = self.ctx(tx, &call, now, services, true);
             ctx.books_belege = entry.books_belege;
             if let Geprueft::Wiederholung(first) = geprueft {
                 return (entry.replayed)(first, &mut ctx).await;
             }
             if let Some(b) = batch {
+                ctx.nested = true;
                 ctx.in_batch(entry, &call.payload, b).await?;
             }
             // Held for a person: the verdict only, never what the handler would return.
@@ -2018,6 +2081,8 @@ impl Executor {
                 handler_ran: true,
                 output: Some(out),
             },
+            // Not checked at all.
+            Err(e) if e.code == Code::Busy => return Err(e),
             Err(e) => pruefung(&e, None),
         };
         serde_json::to_value(p).map_err(internal)
@@ -2075,6 +2140,7 @@ impl Executor {
             actor: call.actor,
             target: call.target,
             now: self.clock.now(),
+            clock: self.clock.clone(),
             session: call.session,
             address: call.address,
             sprache: call.sprache,
@@ -2083,6 +2149,7 @@ impl Executor {
             origin: None,
             dry_run: false,
             batch: None,
+            nested: false,
             books_belege: false,
             events: Vec::new(),
             warnungen: Vec::new(),
@@ -2242,6 +2309,7 @@ pub(crate) enum Geprueft {
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
     pool: &PgPool,
+    services: &Services,
     db: &mut PgConnection,
     access: Access,
     call: &Call,
@@ -2295,7 +2363,7 @@ pub(crate) async fn pruefen(
         .next("Say in begruendung why you issue this Command; it is stored in the Verlauf.")
         .next_de("Schreib in begruendung, warum du diesen Befehl gibst; das steht im Verlauf."));
     }
-    let frueher = match wiederholung(&mut *db, entry, call).await {
+    let frueher = match wiederholung(&mut *db, services, entry, call).await {
         Ok(Some(first)) => return Ok(Geprueft::Wiederholung(first)),
         // A failed read is no refusal of the key: nothing more runs in this transaction.
         Err(e) if e.code == Code::Internal => return Err(e),
@@ -2335,6 +2403,14 @@ pub(crate) fn needs_confirmation(entry: &Entry, payload: &Value) -> Error {
 /// The refusal of a Command marked "human Inhaber only" for an Actor that does not pass it.
 /// Whether the Account has its second factor on. Reads the Account table of the open layer
 /// (decuma-mandant) in a transaction of its own, as the Account.
+/// [`Command::ACCOUNT_FIRST`]; else the installation, which has no turn.
+fn first_turn(entry: &Entry, call: &Call) -> Target {
+    match call.actor {
+        Actor::Human { account_id } if entry.account_first => Target::Account(account_id),
+        _ => Target::Installation,
+    }
+}
+
 fn zweiter_faktor_fehlt(entry: &Entry) -> Error {
     Error::new(
         Code::SecondFactorRequired,
@@ -2464,10 +2540,69 @@ pub(crate) fn payload_hash(key: &str, payload: &Value) -> Vec<u8> {
     h.finalize().to_vec()
 }
 
+/// Secret payload fields that are documents, not credentials: long, so an unkeyed hash gives nothing
+/// away. Every other secret field counts as guessable.
+const DOCUMENTS: &[&str] = &["content", "message"];
+
+fn has_credentials(secret: &[&str], payload: &Value) -> bool {
+    secret
+        .iter()
+        .any(|f| !DOCUMENTS.contains(f) && payload.get(f).is_some_and(|v| !v.is_null()))
+}
+
+fn payload_mac(tresor: Option<&tresor::Tresor>, key: &str, payload: &Value) -> Option<Vec<u8>> {
+    let mut data = key.as_bytes().to_vec();
+    data.push(0);
+    data.extend(serde_jcs::to_vec(payload).expect("canonical JSON"));
+    tresor?.mac("idempotency", &data)
+}
+
+/// What is stored of the payload of an idempotency key: for a Command with secret fields a MAC under
+/// the instance key. Without an instance key a payload with credentials stores what no payload
+/// matches, so a repeat is refused rather than answered.
+fn payload_digest(tresor: Option<&tresor::Tresor>, secret: &[&str], key: &str, payload: &Value) -> Vec<u8> {
+    if secret.is_empty() {
+        return payload_hash(key, payload);
+    }
+    payload_mac(tresor, key, payload).unwrap_or_else(|| {
+        if has_credentials(secret, payload) {
+            [Uuid::new_v4().into_bytes(), Uuid::new_v4().into_bytes()].concat()
+        } else {
+            payload_hash(key, payload)
+        }
+    })
+}
+
+/// Whether a repeated idempotency key came with the payload of its first use. Protective: what cannot
+/// be shown equal (a lost or changed instance key, an entry without a hash of secret fields) is not.
+/// An entry from before the MAC holds the SHA-256 of the whole payload and matches exactly it.
+fn same_payload(
+    tresor: Option<&tresor::Tresor>,
+    secret: &[&str],
+    key: &str,
+    payload: &Value,
+    stored: Option<&[u8]>,
+    logged: &Value,
+) -> bool {
+    match stored {
+        Some(h) => {
+            h == payload_hash(key, payload)
+                || (!secret.is_empty() && payload_mac(tresor, key, payload).is_some_and(|m| m == h))
+        }
+        // An entry from before any hash was stored: the log holds no secret to compare.
+        None => !has_credentials(secret, payload) && *logged == redact(payload, secret),
+    }
+}
+
 /// Idempotency (after the checks, before the handler): the first result of this key for this
 /// Command and Actor, a conflict when the key came with another payload, a refusal when the
 /// Command takes no key.
-async fn wiederholung(tx: &mut PgConnection, entry: &Entry, call: &Call) -> Result<Option<Value>, Error> {
+async fn wiederholung(
+    tx: &mut PgConnection,
+    services: &Services,
+    entry: &Entry,
+    call: &Call,
+) -> Result<Option<Value>, Error> {
     let Some(key) = &call.idempotency_key else {
         return Ok(None);
     };
@@ -2491,10 +2626,9 @@ async fn wiederholung(tx: &mut PgConnection, entry: &Entry, call: &Call) -> Resu
     .bind(sqlx::types::Json(&call.actor))
     .fetch_optional(&mut *tx)
     .await?;
-    let gleich = |logged: &Value, hash: &Option<Vec<u8>>| match hash {
-        Some(h) => *h == payload_hash(key, &call.payload),
-        // An entry from before the hash was stored.
-        None => *logged == redact(&call.payload, entry.secret),
+    let t = services.get::<tresor::Tresor>().ok();
+    let gleich = |logged: &Value, hash: &Option<Vec<u8>>| {
+        same_payload(t.as_deref(), entry.secret, key, &call.payload, hash.as_deref(), logged)
     };
     match first {
         None => Ok(None),
@@ -2546,6 +2680,38 @@ mod tests {
 
     /// A person in the web app never reads a header, a CLI command, a schema or a token; API,
     /// CLI and MCP callers keep the technical texts.
+    /// A repeat is the same only when every field is, secret ones too; entries from before the MAC
+    /// match exactly their payload; without the key of the first use nothing with a credential does.
+    #[test]
+    fn a_repeat_with_another_secret_never_matches() {
+        let (t, other) = (tresor::Tresor::mit([1; 32]), tresor::Tresor::mit([2; 32]));
+        let secret: &[&str] = &["password", "content"];
+        let p = serde_json::json!({ "a": 1, "password": "eins", "content": "x" });
+        let q = serde_json::json!({ "a": 1, "password": "zwei", "content": "x" });
+        let (logged, k) = (redact(&p, secret), "k");
+        let same = |t: Option<&tresor::Tresor>, v: &Value, h: Option<&[u8]>| same_payload(t, secret, k, v, h, &logged);
+        let mac = payload_digest(Some(&t), secret, k, &p);
+        assert!(mac != payload_hash(k, &p) && same(Some(&t), &p, Some(&mac)));
+        for (t, v) in [(Some(&t), &q), (Some(&other), &p), (None, &p), (None, &q)] {
+            assert!(!same(t, v, Some(&mac)));
+        }
+        let keyless = payload_digest(None, secret, k, &p);
+        for v in [&p, &q] {
+            assert!(!same(None, v, Some(&keyless)) && !same(Some(&t), v, Some(&keyless)));
+        }
+        let before = payload_hash(k, &p);
+        for t in [Some(&t), None] {
+            assert!(same(t, &p, Some(&before)) && !same(t, &q, Some(&before)));
+        }
+        assert!(!same(Some(&t), &p, None) && !same(None, &q, None), "no hash: no replay");
+        // A document alone keeps its repeat, with and without a key.
+        let d = serde_json::json!({ "content": "x" });
+        for t in [Some(&t), None] {
+            let h = payload_digest(t, &["content"], k, &d);
+            assert!(same_payload(t, &["content"], k, &d, Some(&h), &d));
+        }
+    }
+
     #[test]
     fn a_person_in_the_web_app_reads_no_technical_text() {
         for code in Code::ALL {

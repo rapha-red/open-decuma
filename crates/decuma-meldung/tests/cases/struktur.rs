@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
 use decuma_meldung::formular::Definition;
+use serde_json::json;
 
 /// The element order of the record (Kennzahlen only; Jahr, Zeitraum and Steuernummer come first).
 const REIHENFOLGE: &[&str] = &[
@@ -101,8 +102,8 @@ pub fn pruefen(werte: &[(String, String)]) -> Result<(), String> {
 }
 
 /// The values of a Meldungsstand as the record carries them: the fields with a Kennzahl in the
-/// element order, Kennzahl 70 as TT.MM.JJJJ. (No transmission writer exists yet; this is the
-/// mapping it has to apply, ADR 0038.)
+/// element order, Kennzahl 70 as TT.MM.JJJJ. (The mapping the writer `decuma_meldung::elster`
+/// applies, derived here on its own, ADR 0038.)
 pub fn aus_meldungsstand(def: &Definition, werte: &BTreeMap<String, String>) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = def
         .felder
@@ -133,30 +134,18 @@ pub fn meldungsstand_pruefen(
 ) -> Result<(), String> {
     let satz = aus_meldungsstand(def, werte);
     pruefen(&satz).map_err(|r| format!("the Meldungsstand fails the record check: {r}"))?;
-    let (jahr, z) = zeitraum.split_once('-').ok_or("zeitraum")?;
-    crate::eric_satz(
-        &format!("UStVA-{jahr}"),
-        &format!("{id}-{zeitraum}"),
-        &ustva_xml(jahr, z, &satz),
-    );
+    let jahr = zeitraum.get(..4).ok_or("zeitraum")?;
+    // Only a period of the form year of the rule data has a data set.
+    if jahr != def.gueltig_ab.format("%Y").to_string() {
+        return Ok(());
+    }
+    // Synthetic declarant, an official test Steuernummer (ERiC-Entwicklerhandbuch, Tabelle 6-5).
+    let stand = json!({ "zeitraum": zeitraum, "werte": werte, "declarant": {
+        "name": "Muster GmbH", "street": "Musterstrasse 1", "postal_code": "12345", "city": "Musterstadt",
+        "steuernummer": format!("{}0{}", 9198, "11310010"), "recipient": { "number": "9198" } } });
+    let erstellt = NaiveDate::from_ymd_opt(2027, 1, 15).ok_or("date")?;
+    let d = decuma_meldung::elster::ustva(def, &stand, erstellt, decuma_ports::eric::Mode::Test)
+        .map_err(|e| format!("the writer of the data set refuses the Meldungsstand: {e}"))?;
+    crate::eric_satz(&format!("UStVA-{jahr}"), &format!("{id}-{zeitraum}"), &d.xml);
     Ok(())
-}
-
-/// The UStVA data set of a record, for the official check only: the product has no writer of it yet
-/// (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md, "Elektronischer Datensatz und Prüfungen der
-/// Schnittstelle"), so this proves the values of the Meldungsstand, not a writer. Synthetic Unternehmer, an
-/// official test Steuernummer (ERiC-Entwicklerhandbuch, Tabelle 6-5).
-fn ustva_xml(jahr: &str, zeitraum: &str, satz: &[(String, String)]) -> String {
-    // A quarter is 41 to 44.
-    let z = zeitraum.replace('Q', "4");
-    let steuernummer = format!("{}0{}", 9198, "11310010");
-    let kz: String = std::iter::once(("09".to_string(), "00000".to_string()))
-        .chain(satz.iter().cloned())
-        .map(|(k, w)| format!("<Kz{k}>{w}</Kz{k}>"))
-        .collect();
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<Elster xmlns="http://www.elster.de/elsterxml/schema/v11"><TransferHeader version="11"><Verfahren>ElsterAnmeldung</Verfahren><DatenArt>UStVA</DatenArt><Vorgang>send-Auth</Vorgang><Testmerker>700000004</Testmerker><HerstellerID>00000</HerstellerID><DatenLieferant>Muster GmbH</DatenLieferant><Datei><Verschluesselung>CMSEncryptedData</Verschluesselung><Kompression>GZIP</Kompression></Datei></TransferHeader><DatenTeil><Nutzdatenblock><NutzdatenHeader version="11"><NutzdatenTicket>1</NutzdatenTicket><Empfaenger id="F">9198</Empfaenger></NutzdatenHeader><Nutzdaten><Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>20270115</Erstellungsdatum><DatenLieferant><Name>Muster GmbH</Name><Strasse>Musterstrasse 1</Strasse><PLZ>12345</PLZ><Ort>Musterstadt</Ort></DatenLieferant><Steuerfall><Unternehmer><Bezeichnung>Muster GmbH</Bezeichnung><Str>Musterstrasse</Str><Hausnummer>1</Hausnummer><Ort>Musterstadt</Ort><PLZ>12345</PLZ></Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern></Nutzdaten></Nutzdatenblock></DatenTeil></Elster>
-"#
-    )
 }

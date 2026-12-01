@@ -49,6 +49,11 @@ bankumsatz = "a line of a bank statement is a fact; a known line is skipped, nev
 meldung_freigabe = "a Freigabe is a fact bound to one Meldungsstand (ADR 0009, 0025)"
 uebermittlung = "an Übermittlung is a fact; its result is a row of its own"
 uebermittlung_ergebnis = "the result of an Übermittlung with its Transferticket"
+eric_attempt = "the intent to send, a fact before the worker starts"
+eric_attempt_result = "what the worker answered"
+eric_attempt_resolution = "what a person found out about an unknown transmission"
+eric_journal_resolution = "what a person found out about a transmission only the journal knows"
+eric_journal = "the journal of this Mandant, since its first live transmission"
 uebermittelt = "the accepted version of a Meldung: the Festschreibung"
 sondervorauszahlung = "a record of what was anmeldet; a later record replaces it for the deduction"
 # Books 2: payments and Abgleich (ADR 0028)
@@ -189,6 +194,12 @@ ausschuettung_beschluss = "the Verwaltung has its own seed (muster-gmbh-verwaltu
 ausschuettung_unterschrift = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the reference seed does not hold it"
 ausschuettung = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the reference seed does not hold it"
 steuerbescheinigung = "the Verwaltung has its own seed (muster-gmbh-verwaltung); the reference seed does not hold it"
+elster_certificate = "only a person stores a certificate (flag eric, off by default)"
+eric_attempt = "only the flag eric writes it, off by default"
+eric_attempt_result = "only the flag eric writes it, off by default"
+eric_attempt_resolution = "only the flag eric writes it, off by default"
+eric_journal = "only the flag eric writes it, off by default"
+eric_journal_resolution = "only the flag eric writes it, off by default"
 push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 steuerausweis_berichtigung = "the reference seed corrects no tax shown under § 14c UStG"
@@ -213,7 +224,8 @@ zahlungsdienstleister_vertrag = "the reference seed takes no payment through a p
 [not_exported]
 datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"
 oauth_token = "hashes of short-lived codes and tokens of connected apps; a credential never leaves the installation"
-geheimnis = "encrypted webhook signing secrets; a secret never leaves the installation"
+geheimnis = "encrypted webhook signing secrets and ELSTER certificates with their PIN; a secret never leaves the installation"
+elster_certificate = "which certificate the installation holds; the certificate itself never leaves it"
 stammdaten_stand = "a view: the newest entry of stammdaten_verlauf per field and day; the export holds every entry of stammdaten_verlauf"
 
 # The export for a person without "Sieht Lohn" (mandant.export, decuma-server/src/ohne_lohn.rs). Every
@@ -239,7 +251,8 @@ lohnlauf_korrektur = "the corrections of payroll runs"
 lsta_zahl_arbeitnehmer = "the number of employees in the Lohnsteuer-Anmeldung"
 sv_meldung_vermerk = "the marks on the Meldungen to the Sozialversicherung"
 
-# Tables exported without the rows that name payroll (an id, a payroll Command, a Lohnsteuer-Anmeldung).
+# Tables exported without the rows that name payroll (an id, the account of an employee, a payroll
+# Command, a Lohnsteuer-Anmeldung) or were read from a bank statement.
 # A table belongs here only when each payroll row in it names payroll that way.
 [without_payroll_rows]
 tables = [
@@ -285,6 +298,11 @@ tables = [
   "einreichung_schritt",
   "email_adresse",
   "email_nachricht",
+  "eric_attempt",
+  "eric_attempt_resolution",
+  "eric_attempt_result",
+  "eric_journal",
+  "eric_journal_resolution",
   "est_angabe",
   "est_erklaerung",
   "est_hinweis",

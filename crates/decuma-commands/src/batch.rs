@@ -403,7 +403,7 @@ impl Executor {
                     }
                 }
                 Err(e) => {
-                    stopped = e.code == Code::Internal;
+                    stopped = e.code.transient();
                     o.status = if e.code == Code::NeedsHuman {
                         Status::NeedsHuman
                     } else {

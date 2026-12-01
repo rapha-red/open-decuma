@@ -32,11 +32,11 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible as a pure case: the estimate takes the steuerpflichtiger Gewinn of line 98 of the Anlage EÜR (decuma_erklaerung::euer_befehle::rechnen_bis), which keeps Gewerbesteuer booked as an expense in Zeile 68 nicht abziehbar and so out of the profit; that rule is the case est-ba-001 and est-ba-010 of the Betriebsausgaben catalog."
 
 [[abweichung]]
-id = "vw-zahl-023"
+id = "vw-zahl-024"
 urteil = "nicht_gebaut"
-herleitung = "Not built yet: a row of the payment plan from a bank line whose filing is not recorded (opening claim, else prepayments, with the question). Recording such a filing without its Transferticket is built (filing.record_external, proved by crates/decuma-server/tests/filing.rs). Until then the refund stays an open Bankumsatz; nothing is booked as income."
+herleitung = "Built: the claim is the net of the opening balances, never booked against one of them, without the 1/11 outside the last period. Not built: the Konto of the Umsatzsteuer of the year before and its Umbuchung; the person names the Konto with a Begründung until then."
 
 [[abweichung]]
 id = "vw-idm-008"
 urteil = "nicht_gebaut"
-herleitung = "Not built yet: a W-IdNr. in the master data and its field in the Voranmeldung and the E-Bilanz. Until then it is left out or NIL, which the official library accepts (a hint only)."
+herleitung = "Built: the W-IdNr. of the master data in the E-Bilanz (STWID, numbers 5 and 6; ja-ebilanz-055). Not built: its field in the Voranmeldung, the Dauerfristverlängerung and the Sondervorauszahlung; it is left out there, which the official library accepts (a hint only)."

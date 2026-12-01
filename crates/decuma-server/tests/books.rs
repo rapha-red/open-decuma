@@ -2553,7 +2553,7 @@ async fn an_e_rechnung_over_a_period_asks_goods_or_service() {
     }
     let (s, r) = record("W-3", "software_inland", None, json!({})).await;
     assert_eq!(s, 200, "{r}");
-    let (s, r) = record("W-4", "buerobedarf", None, json!({ "delivered_on": "2026-03-20" })).await;
+    let (s, r) = record("W-4", "fachliteratur", None, json!({ "delivered_on": "2026-03-20" })).await;
     assert_eq!(s, 200, "{r}");
     let b = i
         .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
@@ -2894,6 +2894,8 @@ async fn a_batch_holds_only_what_its_closed_list_names() {
     }
     for name in [
         "filing.release",
+        "filing.transmit",
+        "zusammenfassende_meldung.transmit",
         "approval_policy.set_cell",
         "invoice.send",
         "buchung.post",

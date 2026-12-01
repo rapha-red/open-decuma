@@ -638,6 +638,9 @@ pub struct MandantDaten {
     ort: String,
     nummer: String,
     rechtsform: &'static str,
+    w_idnr: Option<String>,
+    art_des_unternehmens: Option<String>,
+    vorjahr: Option<(NaiveDate, NaiveDate)>,
 }
 
 impl MandantDaten {
@@ -649,6 +652,9 @@ impl MandantDaten {
             ort: &self.ort,
             steuernummer: &self.nummer,
             rechtsform: self.rechtsform,
+            w_idnr: self.w_idnr.as_deref(),
+            art_des_unternehmens: self.art_des_unternehmens.as_deref(),
+            vorjahr: self.vorjahr,
         }
     }
 }
@@ -657,6 +663,27 @@ impl MandantDaten {
 /// fixes no entity identifier for the Bundesfinanzamtsnummer); the next step is to transmit it once
 /// the Steuernummer has arrived, which costs no Frist (kb jahresabschluss/e-bilanz-xbrl-instanz.md,
 /// "Eröffnungsbilanz", ja-ebilanz-040).
+/// The Wirtschaftsjahr before the calendar year `year` (kb jahresabschluss/e-bilanz-xbrl-instanz.md, "Woher diese drei
+/// Stammdaten kommen"; ja-ebilanz-056): a recorded one; a Buchung before it, the whole calendar year; else from the day
+/// of its Eröffnungsbilanz, else from the day the business began; none without one of them.
+pub fn previous_year(
+    year: i32,
+    recorded: Option<(NaiveDate, NaiveDate)>,
+    first_booking: Option<NaiveDate>,
+    opened: Option<NaiveDate>,
+    begun: Option<NaiveDate>,
+) -> Option<(NaiveDate, NaiveDate)> {
+    let vor = |m, d| NaiveDate::from_ymd_opt(year - 1, m, d).expect("date");
+    recorded.or_else(|| {
+        first_booking
+            .filter(|g| *g < vor(1, 1))
+            .or(opened)
+            .or(begun)
+            .filter(|b| *b <= vor(12, 31))
+            .map(|b| (b.max(vor(1, 1)), vor(12, 31)))
+    })
+}
+
 pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> Result<MandantDaten, Error> {
     type Mandant = (
         String,
@@ -722,7 +749,35 @@ pub async fn mandant_daten(ctx: &mut Ctx, ende: NaiveDate, eroeffnung: bool) -> 
             ));
         }
     };
+    let w_idnr: Option<String> = sqlx::query_scalar::<_, Option<String>>("select wirtschafts_idnr from mandant")
+        .fetch_one(ctx.db())
+        .await?
+        .filter(|w| decuma_mandant::merkmale::w_idnr_ok(w));
+    let art_des_unternehmens: Option<String> = sqlx::query_scalar::<_, Value>(
+        "select wert from stammdaten_stand where feld = 'business_kind' order by gueltig_ab desc limit 1",
+    )
+    .fetch_optional(ctx.db())
+    .await?
+    .and_then(|v| v.as_str().map(str::to_string));
+    let vor = |m, d| NaiveDate::from_ymd_opt(chrono::Datelike::year(&ende) - 1, m, d).expect("date");
+    let (begonnen, gebucht): (Option<NaiveDate>, Option<NaiveDate>) =
+        sqlx::query_as("select (select min(taetigkeit_beginn) from betrieb), (select min(datum) from buchung)")
+            .fetch_one(ctx.db())
+            .await?;
+    let eroeffnet: Option<NaiveDate> = sqlx::query_scalar(
+        "select max(b.datum) from buchung b where b.erfassung ? 'eroeffnungsbilanz' and b.storno_von is null
+           and b.datum between $1 and $2 and not exists (select 1 from buchung s where s.storno_von = b.id)",
+    )
+    .bind(vor(1, 1))
+    .bind(vor(12, 31))
+    .fetch_one(ctx.db())
+    .await?;
+    let vorjahr =
+        previous_year(chrono::Datelike::year(&ende), None, gebucht, eroeffnet, begonnen).filter(|_| !eroeffnung);
     Ok(MandantDaten {
+        w_idnr,
+        art_des_unternehmens,
+        vorjahr,
         name,
         strasse: strasse.unwrap_or_default(),
         plz: plz.unwrap_or_default(),

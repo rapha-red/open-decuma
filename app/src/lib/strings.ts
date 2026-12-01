@@ -4,6 +4,7 @@
 // German domain terms stay German in English text.
 
 import { EINNAHMEN } from './strings-einnahmen.ts'
+import { ELSTER } from './strings/elster.ts'
 import { EST } from './strings/est.ts'
 import { LOHN } from './strings/lohn.ts'
 import { LOHNDOKU } from './strings/lohndoku.ts'
@@ -676,8 +677,6 @@ export const S = {
   'beleg.feld.aussteller': { de: "Aussteller", en: "Aussteller (issuer)" },
   'beleg.feld.belegdatum': { de: "Belegdatum", en: "Belegdatum (document date)" },
   'leistung.frueher': { de: 'Leistungszeitpunkt aus früherer Antwort zu diesem Aussteller', en: 'Time of the supply from an earlier answer for this issuer' },
-  'ware.dienstleistung': { de: 'Dienstleistung', en: 'Service' },
-  'ware.geliefert': { de: 'Ware, geliefert am {tag}', en: 'Goods, delivered on {tag}' },
   'beleg.feld.leistungsdatum': { de: "Leistungsdatum", en: "Leistungsdatum (date of service)" },
   'beleg.feld.rechnung_erhalten_am': { de: "Rechnung erhalten am", en: "Invoice received on" },
   'beleg.feld.rechnung_erhalten_am.tip': { de: "Der Tag, an dem die Rechnung bei dir eingegangen ist.", en: "The day the invoice reached you." },
@@ -1541,6 +1540,15 @@ export const S = {
   'kst.bezeichnung': { de: 'Bezeichnung', en: 'Label' },
   'kst.anlegen': { de: 'Kostenstelle anlegen', en: 'Create Kostenstelle' },
   'kst.angelegt': { de: 'Kostenstelle angelegt.', en: 'Kostenstelle created.' },
+  'aussteller.titel': { de: 'Gemerkte Antworten zu Ausstellern', en: 'Remembered answers for issuers' },
+  'aussteller.text': { de: 'Sie gelten für spätere Belege desselben Ausstellers, auf denen kein Zeitpunkt der Leistung steht. Nach dem Widerruf wird wieder gefragt; was gebucht ist, bleibt.', en: 'They apply to later Belege of the same issuer that name no time of the supply. Once revoked, the question is asked again; what is booked stays.' },
+  'aussteller.ohne_name': { de: 'Aussteller ohne Namen', en: 'Issuer without a name' },
+  'aussteller.antwort.supplied_in_invoice_month': { de: 'im Monat der Rechnung erbracht', en: 'supplied in the month of the invoice' },
+  'aussteller.antwort.prepaid_own_services': { de: 'Guthaben nur für eigene Leistungen', en: 'credit for its own services only' },
+  'aussteller.antwort.prepaid_other': { de: 'Guthaben auch für anderes verwendbar', en: 'credit usable for other things too' },
+  'aussteller.widerrufen': { de: 'Widerrufen', en: 'Revoke' },
+  'aussteller.widerrufen.ok': { de: 'Widerrufen. Beim nächsten Beleg wird wieder gefragt.', en: 'Revoked. The next Beleg asks again.' },
+  'aussteller.widerrufen_am': { de: 'widerrufen am {tag}', en: 'revoked on {tag}' },
   'kst.archivieren': { de: 'Archivieren', en: 'Archive' },
   'kst.archiviert': { de: 'archiviert', en: 'archived' },
   'kst.archiviert.toast': { de: 'Kostenstelle archiviert. Sie bleibt in den Auswertungen.', en: 'Kostenstelle archived. It stays in the reports.' },
@@ -2009,6 +2017,7 @@ export const S = {
   'email.grund.ohne_anhang': { de: 'abgelehnt: kein Anhang', en: 'refused: no attachment' },
   'email.grund.zu_gross': { de: 'abgelehnt: zu groß', en: 'refused: too large' },
   'email.grund.null': { de: 'abgelehnt', en: 'refused' },
+  ...ELSTER,
   ...EST,
   ...LOHN,
   ...LOHNDOKU,

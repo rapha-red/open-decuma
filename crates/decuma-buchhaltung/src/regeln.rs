@@ -329,6 +329,50 @@ impl KategorieRegel {
     }
 }
 
+/// How far the tax of a supply the Mandant owes is deducted (the Merkmal of the single supply).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InputTaxShare {
+    Full,
+    Partial,
+    None,
+}
+
+/// What an unpaid section over the turn of the year asks before it is booked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum YearTurn {
+    /// Full deduction: the last day counts unasked.
+    Nothing,
+    /// Not full: proposal the last day.
+    LastDay,
+    /// Whether the Mandant has exempt turnovers, first.
+    MasterDatum,
+    /// The share of this supply, first.
+    Share,
+}
+
+/// Judged per supply, not per Mandant (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Voller
+/// Vorsteuerabzug"; § 13b Abs. 3, § 15 Abs. 1a, 1b, 2, 4 UStG; catalog ustva-rc-abschnitt-007): a
+/// Kleinunternehmer in either year, a cut line, or with exempt turnovers a share that is not full.
+pub fn year_turn(
+    kleinunternehmer: bool,
+    cut: bool,
+    exempt_turnover: Option<bool>,
+    exempt_booked: bool,
+    share: Option<InputTaxShare>,
+) -> YearTurn {
+    if kleinunternehmer || cut {
+        return YearTurn::LastDay;
+    }
+    match (exempt_turnover == Some(true), exempt_booked, share) {
+        (false, true, _) => YearTurn::MasterDatum,
+        (false, false, Some(InputTaxShare::None)) => YearTurn::LastDay,
+        (false, false, _) | (true, _, Some(InputTaxShare::Full)) => YearTurn::Nothing,
+        (true, _, None) => YearTurn::Share,
+        (true, _, Some(_)) => YearTurn::LastDay,
+    }
+}
+
 /// The keys valid on a day.
 pub async fn schluessel(ctx: &mut Ctx, datum: NaiveDate) -> Result<(Version, Vec<SchluesselRegel>), Error> {
     let v = version(ctx, "steuerschluessel", STEUERSCHLUESSEL, datum).await?;
@@ -799,5 +843,24 @@ mod tests {
         );
         assert_eq!(t(None, b, None, None), Err("leistungsdatum"));
         assert_eq!(t(l, None, None, None), Err("belegdatum"), "no invoice, no Vorsteuer");
+    }
+}
+
+/// The table of catalog ustva-rc-abschnitt-007 (numbers 1 to 7 and 9; 8 stays in one year).
+#[test]
+fn the_turn_of_the_year_is_asked_per_supply() {
+    use InputTaxShare as S;
+    use YearTurn as T;
+    for (nr, ku, cut, exempt, booked, share, soll) in [
+        (1, false, false, Some(false), false, Some(S::Full), T::Nothing),
+        (2, true, false, Some(false), false, Some(S::None), T::LastDay),
+        (3, true, false, Some(false), false, Some(S::Full), T::LastDay),
+        (4, false, false, Some(true), false, Some(S::Full), T::Nothing),
+        (5, false, false, Some(true), false, Some(S::Partial), T::LastDay),
+        (6, false, false, Some(true), false, None, T::Share),
+        (7, false, false, Some(false), true, Some(S::Full), T::MasterDatum),
+        (9, false, true, Some(false), false, Some(S::Full), T::LastDay),
+    ] {
+        assert_eq!(year_turn(ku, cut, exempt, booked, share), soll, "Nr. {nr}");
     }
 }

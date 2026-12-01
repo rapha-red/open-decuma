@@ -6,7 +6,7 @@
   // "Kopieren" per value and the Transferticket; after that the confirmation.
   import { t, datum } from '../lib/i18n.svelte'
   import { command, ohneBefehle } from '../lib/api'
-  import { app, berater } from '../lib/app.svelte'
+  import { app, berater, flag } from '../lib/app.svelte'
   import Pruefvermerk from '../lib/Pruefvermerk.svelte'
   import { seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
@@ -19,6 +19,8 @@
   import Refusal from '../lib/Refusal.svelte'
   import Organkreis from '../lib/Organkreis.svelte'
   import Blatt from '../lib/Blatt.svelte'
+  import Absender from '../lib/Absender.svelte'
+  import ElsterWeg from '../lib/ElsterWeg.svelte'
 
   const id = seg()[1]
   let m = $state<Meldung | null>(null)
@@ -35,6 +37,13 @@
       error = e
     }
   }
+  // Directly to ELSTER (flag eric): its way; the rest is ElsterWeg. `wieder`: released once more after
+  // the Freigabe was used (a test transmission).
+  let weg = $state('von_hand')
+  let wieder = $state(false)
+  const probe = $derived(m?.wege.some((w) => w.weg === weg && w.mode === 'test') ?? false)
+  const ELSTER_HINWEISE = ['accepted_twice', 'transmission_unknown', 'transmission_not_recorded']
+  const elster = $derived(m?.notices.filter((h) => ELSTER_HINWEISE.includes(h.code)) ?? [])
   laden()
 
   let geprueft = $state(false)
@@ -69,13 +78,14 @@
     try {
       const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.flatMap((b) => (b.bank_transaction_id ? [{ bank_transaction_id: b.bank_transaction_id, reason: gruende[b.bank_transaction_id] }] : [])) } : {}) })
       warnungen = r.warnings ?? []
-      await ausfuehren('filing.transmit', { meldung: id, weg: 'von_hand' })
+      wieder = false
+      await ausfuehren('filing.transmit', { meldung: id, weg })
       geprueft = false
       await laden()
     } catch (e) {
       error = e
-      // a changed Meldungsstand: show the values as they are now
-      m = await meldungLesen(id).catch(() => m)
+      // a changed Meldungsstand: show the values as they are now; released but not sent: the next step
+      await laden()
     } finally {
       busy = false
     }
@@ -149,18 +159,21 @@
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(`meldung.weg.${letzte.weg}` as Key)}</dd></div>
         <div class="fact"><dt>{t(Number(m.result.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</dt><dd><strong>{geld(String(m.result.gemeldet).replace('-', ''))}</strong>{#if m.frist && Number(m.result.gemeldet) > 0}&nbsp;· {t('frist.zahlbar', { datum: datum(m.frist.payment_until) })}{/if}</dd></div>
       </dl>
+      {#each elster as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
       <Naechster text={m.next_step.text} action={t('fertig.zurueck')} href="#/steuern/fristen" />
       <p class="note">{t('fertig.nachher')}</p>
     </main>
-  {:else if m.state === 'freigegeben' && blatt}
+  {:else if m.state === 'freigegeben' && blatt && !wieder}
     <main class="col">
       <div class="head">
         <h1>{t('hand.titel')}</h1>
         <p class="status attn"><span use:tip={t('zustand.freigegeben.tip')}>{t('hand.stand', { datum: datum(m.release?.am ?? '') })}</span></p>
       </div>
       {#each warnungen as w}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
-      <Naechster text={t('hand.naechster')} attn />
+      <Naechster text={t(m.wege.some((w) => w.weg === 'eric' && !w.refusal) ? 'fr.eric.naechster' : 'hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#each elster.filter((h) => h.code !== 'transmission_unknown') as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
+      {#if flag('eric')}<ElsterWeg meldung={id} befehl="filing.transmit" wege={m.wege} release={m.release} begonnen={m.release?.uebermittlung?.state === 'begonnen'} veraltet={blatt.outdated} {laden} erneut={() => (wieder = true)} />{/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('hand.blatt.tip')}>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         <Blatt {blatt} />
@@ -182,6 +195,7 @@
       </div>
       <Organkreis {m} neu={laden} />
       {#if m.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#each elster as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
       {#if m.frist?.folge}<p class="note attn">{(Number(m.result.gemeldet) <= 0 && m.frist.folge_ohne_zahllast) || m.frist.folge}</p>{/if}
 
       <section>
@@ -202,6 +216,8 @@
           </li>
         </ul>
       </section>
+
+      <Absender stand={m.stand} />
 
       <Pruefvermerk meldung={id} />
 
@@ -262,10 +278,15 @@
         <fieldset class="wege">
           <legend class="label">{t('fr.weg')}</legend>
           {#each m.wege as w (w.weg)}
-            <label class="opt on">
-              <input type="radio" name="weg" value={w.weg} checked />
-              <strong><span class="term" use:tip={t('fr.weg.von_hand.tip')}>{t('fr.weg.von_hand')}</span></strong>
-              <span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>
+            <label class="opt" class:on={weg === w.weg}>
+              <input type="radio" name="weg" value={w.weg} bind:group={weg} disabled={!!w.refusal} />
+              {#if w.weg === 'eric'}
+                <strong>{t('fr.weg.eric')}</strong>
+                <span class="quiet weg-zeile">{w.refusal ?? t(w.mode === 'test' ? 'fr.eric.probe' : 'fr.weg.eric.side')}</span>
+              {:else}
+                <strong><span class="term" use:tip={t('fr.weg.von_hand.tip')}>{t('fr.weg.von_hand')}</span></strong>
+                <span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>
+              {/if}
             </label>
           {/each}
         </fieldset>
@@ -287,9 +308,9 @@
           <Refusal {error} />
           <label class="check big"><input type="checkbox" bind:checked={geprueft} /> <span>{t('fr.geprueft')}</span></label>
           <div class="knopf">
-            <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t('fr.knopf')}</button>
+            <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t(probe ? 'fr.eric.knopf.probe' : weg === 'eric' ? 'fr.eric.knopf' : 'fr.knopf')}</button>
             <p class="quiet" aria-live="polite" data-testid="fehlt">
-              {#if fehlt}{fehlt.text}{#if fehlt.href} <a href={fehlt.href}>{t('schritt.steuernummer_fehlt')}</a>{/if}{:else}{t('fr.danach')}{/if}
+              {#if fehlt}{fehlt.text}{#if fehlt.href} <a href={fehlt.href}>{t('schritt.steuernummer_fehlt')}</a>{/if}{:else}{t(probe ? 'fr.eric.danach.probe' : weg === 'eric' ? 'fr.eric.danach' : 'fr.danach')}{/if}
             </p>
           </div>
         </section>

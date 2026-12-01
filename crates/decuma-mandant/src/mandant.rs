@@ -1020,6 +1020,14 @@ pub struct AbPayload {
     /// second year after it (§ 1a Abs. 4 Satz 3 UStG).
     #[serde(default)]
     pub erwerbsschwelle: Option<Erwerbsschwelle>,
+    /// Whether there are tax-free turnovers without the deduction of Vorsteuer (§ 15 Abs. 2 Satz 1
+    /// Nr. 1 UStG).
+    #[serde(default)]
+    pub exempt_turnover: Option<bool>,
+    /// What the company does in a few words ("Art des Unternehmens"), at most 25 characters; a person states it.
+    #[serde(default)]
+    #[schemars(length(max = 25))]
+    pub business_kind: Option<String>,
 }
 
 // kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8.
@@ -1190,6 +1198,22 @@ impl Command for StammdatenAbSetzen {
             .de("gesamtumsatz_vorjahr ist der Umsatz des vorangegangenen Kalenderjahres (0 oder mehr), gültig ab dem 1. Januar.")
             .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
+        if let Some(k) = p.business_kind.as_deref().map(str::trim) {
+            if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
+                return Err(Error::new(Code::NeedsHuman, "a person states the kind of the business")
+                    .de("Die Art des Unternehmens gibt ein Mensch an.")
+                    .next("Ask a person of the Mandant to enter it.")
+                    .next_de("Bitte eine Person, sie einzutragen."));
+            }
+            if k.is_empty() || k.chars().count() > 25 {
+                return Err(
+                    Error::new(Code::Validation, "the kind of the business has 1 to 25 characters")
+                        .de("Die Art des Unternehmens hat 1 bis 25 Zeichen.")
+                        .next("Shorten it to a few words.")
+                        .next_de("Kürze sie auf wenige Wörter."),
+                );
+            }
         }
         let jahresanfang = (p.gueltig_ab.month(), p.gueltig_ab.day()) == (1, 1);
         if !jahresanfang
@@ -1457,6 +1481,8 @@ impl Command for StammdatenAbSetzen {
             ("fehlbetrag_festgestellt", json!(p.fehlbetrag_festgestellt)),
             ("requested_returns", json!(p.requested_returns)),
             ("erwerbsschwelle", json!(p.erwerbsschwelle)),
+            ("exempt_turnover", json!(p.exempt_turnover)),
+            ("business_kind", json!(p.business_kind.as_deref().map(str::trim))),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;
@@ -2014,7 +2040,7 @@ impl Command for BrandsSet {
     const NAME: &'static str = "mandant.set_brands";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about.";
+    const DESCRIPTION: &'static str = "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. An entry that is a mail domain (muster.example) is the own domain of orders: an invoice for an order of an address at it is the Mandant's too.";
     type Payload = BrandsPayload;
     type Output = Brands;
     async fn handle(p: BrandsPayload, ctx: &mut Ctx) -> Result<Brands, Error> {
@@ -2309,6 +2335,42 @@ impl Command for BetriebMerkmaleSetzen {
 #[derive(Clone)]
 pub struct ObjekteLoeschen(pub Arc<dyn Fn(MandantId) -> BoxFuture<'static, Result<(), Error>> + Send + Sync>);
 
+/// The advisory lock a transmission to ELSTER holds until its answer is recorded (ADR 0055).
+pub fn attempt_lock(attempt: Uuid) -> String {
+    format!("eric_attempt:{attempt}")
+}
+
+/// Whether nobody works on a transmission: its task holds the lock until its result is written.
+pub async fn attempt_ended(ctx: &mut Ctx, attempt: Uuid) -> Result<bool, Error> {
+    Ok(
+        sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(attempt_lock(attempt))
+            .fetch_one(ctx.db())
+            .await?,
+    )
+}
+
+/// A transmission may run on after its Command (the caller hung up): its answer is recorded, and in the
+/// export, before its Mandant can be deleted. None begins meanwhile: the caller holds the turn of the Mandant.
+pub(crate) async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
+    let open: Vec<(Uuid, chrono::DateTime<chrono::Utc>)> = sqlx::query_as(
+        "select a.id, a.started_at from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id where r.attempt_id is null",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    for (id, started_at) in open {
+        // A lost connection frees the lock; none takes longer than ten minutes.
+        if !attempt_ended(ctx, id).await? || ctx.now - started_at < chrono::Duration::minutes(10) {
+            return Err(Error::new(
+                Code::Busy,
+                "a transmission to ELSTER of this Mandant is still running; nothing was deleted",
+            )
+            .de("Eine Übermittlung dieses Mandanten an ELSTER läuft noch; es wurde nichts gelöscht."));
+        }
+    }
+    Ok(())
+}
+
 /// Deletes one Mandant of `account`: its objects, then every row through the deletion
 /// procedure (tombstone), then the Account's reference to it.
 /// ponytail: objects go before the commit; a failed commit leaves a Mandant without Belege
@@ -2318,6 +2380,10 @@ pub async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> 
         .bind(mandant.to_string())
         .execute(ctx.db())
         .await?;
+    // Whatever may have to wait, before the objects: they do not come back with a rollback.
+    ctx.hold(Target::Account(account)).await?;
+    ctx.hold(Target::Mandant(mandant)).await?;
+    none_transmitting(ctx).await?;
     if !ctx.dry_run {
         let objekte = ctx.services.get::<ObjekteLoeschen>()?;
         (objekte.0)(mandant).await?;
@@ -2352,6 +2418,7 @@ pub struct MandantLoeschen;
 
 impl Command for MandantLoeschen {
     const NAME: &'static str = "mandant.delete";
+    const ACCOUNT_FIRST: bool = true;
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
         "Delete this Mandant with all its data and Belege. Needs your password. Cannot be undone.";

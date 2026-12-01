@@ -9,7 +9,7 @@
 //! one nothing changes.
 
 use decuma_commands::outbox::{Consumer, Event};
-use decuma_commands::{Actor, BoxFuture, Call, Code, Error, Executor, Sprache, Target};
+use decuma_commands::{Actor, BoxFuture, Call, Error, Executor, Sprache, Target};
 use decuma_core::Uuid;
 use serde_json::json;
 
@@ -116,8 +116,8 @@ impl Entscheider {
             })
             .await;
         match res {
-            // A refusal means the case is none for the question; only a fault is retried.
-            Err(e) if e.code == Code::Internal => Err(e),
+            // A refusal means the case is none for the question; only a fault or a busy Mandant is retried.
+            Err(e) if e.code.transient() => Err(e),
             _ => Ok(()),
         }
     }

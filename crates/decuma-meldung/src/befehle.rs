@@ -9,7 +9,7 @@ use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Scope, Sp
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{Frist, Lage as FristLage, Zeitraum};
 use decuma_mandant::mandant::Voranmeldungszeitraum;
-use decuma_ports::{Sendung, Uebermittlungsweg, Uebermittlungswege, VonHand};
+use decuma_ports::{Auftrag, Sendung, Uebermittlungsweg, Uebermittlungswege, VonHand};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -199,6 +199,10 @@ pub struct Weg {
     pub weg: String,
     #[serde(rename = "name")]
     pub bezeichnung: String,
+    /// Of a way that sends itself: test (nothing is filed) or live.
+    pub mode: Option<String>,
+    /// Why this way is not possible now (no certificate, an expired one).
+    pub refusal: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -369,7 +373,7 @@ fn abweichungen(d: &Definition, alt: &BTreeMap<String, String>, neu: &BTreeMap<S
         .collect()
 }
 
-fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
+pub(crate) fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
     ctx.services
         .get::<Uebermittlungswege>()
         .map(|w| w.0.clone())
@@ -381,6 +385,15 @@ const LOHN_OFFEN: (&str, &str) = (
     "A payroll payment of this period is not resolved: a person with the right \"Sees payroll\" settles it or gives the Freigabe.",
     "Eine Lohnzahlung dieses Zeitraums ist nicht geklärt: Eine Person mit dem Recht „Sieht Lohn“ klärt sie oder gibt die Meldung frei.",
 );
+
+/// The ways of this installation for a Meldungsart.
+pub(crate) async fn wege_der(ctx: &mut Ctx, art: &str) -> Result<Vec<Weg>, Error> {
+    let mut out = vec![];
+    for w in wege(ctx).into_iter().filter(|w| w.meldungsarten().contains(&art)) {
+        out.push(crate::eric::way(ctx, w.as_ref()).await?);
+    }
+    Ok(out)
+}
 
 fn lohn_offen(s: &Stand) -> Schritt {
     let (en, de) = LOHN_OFFEN;
@@ -880,6 +893,30 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
+    let follows = if s.bereits_uebermittelt() {
+        vec![]
+    } else {
+        decuma_buchhaltung::anzahlung::follows_open(ctx, s.z.bis).await?
+    };
+    if !follows.is_empty() {
+        let names = follows
+            .iter()
+            .map(|f| {
+                format!("{} {}", f.payee.as_deref().unwrap_or_default(), s.sp.eur(f.betrag))
+                    .trim()
+                    .to_string()
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        hinweise.push(hinweis(
+            "invoices_to_follow",
+            tx(
+                s.sp,
+                format!("Paid without Vorsteuer, the invoice follows: {names}. Is an invoice here? Then capture it into its case."),
+                format!("Ohne Vorsteuer gebucht, die Rechnung folgt: {names}. Ist eine Rechnung da? Dann erfasse sie in ihrem Vorgang."),
+            ),
+        ));
+    }
     let days_by_answer = decuma_buchhaltung::reading::days_by_answer(ctx, s.z.von, s.z.bis).await?;
     if !days_by_answer.is_empty() {
         let n: Vec<String> = days_by_answer.iter().map(|b| b.beleg_number.to_string()).collect();
@@ -928,14 +965,10 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
-    let wege = wege(ctx)
-        .into_iter()
-        .filter(|w| w.meldungsarten().contains(&MELDUNGSART))
-        .map(|w| Weg {
-            weg: w.name().into(),
-            bezeichnung: w.bezeichnung().into(),
-        })
-        .collect();
+    let wege = wege_der(ctx, MELDUNGSART).await?;
+    for (code, en, de) in crate::eric::notices(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis).await? {
+        hinweise.push(hinweis(code, tx(s.sp, en, de)));
+    }
     Ok(Meldung {
         meldung: s.meldung.clone(),
         meldungsart: MELDUNGSART.into(),
@@ -1616,7 +1649,7 @@ impl Command for Einstellungen {
 
 // ---------- Freigabe ----------
 
-fn stammdaten(s: &Stand) -> Value {
+pub(crate) fn stammdaten(s: &Stand) -> Value {
     json!({ "voranmeldungszeitraum": s.vaz, "besteuerungsart": if s.status.ist { "ist" } else { "soll" } })
 }
 
@@ -1686,43 +1719,7 @@ impl Command for Freigeben {
     type Output = Freigegeben;
     async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Freigegeben, Error> {
         let s = stand(ctx, &p.meldung).await?;
-        crate::umstieg::vor_dem_stichtag(ctx, s.z.bis).await?;
-        match s.organkreis.as_str() {
-            "offen" => {
-                return Err(conflict(
-                    "the question whether the business belongs to an Organkreis is open",
-                    "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
-                    "Answer the question above the Meldung (organkreis.answer).",
-                    "Rückfrage über der Meldung beantworten",
-                ));
-            }
-            "wechsel" => {
-                return Err(conflict(
-                    s.organkreis_stand.wechsel_text(Sprache::En, &s.z),
-                    s.organkreis_stand.wechsel_text(Sprache::De, &s.z),
-                    "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (filing.record_external), or correct the dates (organkreis.answer).",
-                    "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
-                ));
-            }
-            "ja" => {
-                return Err(conflict(
-                    "the business belongs to an Organkreis: the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG), which this product does not compute; no Freigabe here",
-                    "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet für den ganzen Organkreis (§ 2 Abs. 2 Nr. 2 UStG), das rechnet das Produkt nicht; hier gibt es keine Freigabe.",
-                    "Change the answer if it was wrong; as the Organträger, file the whole Organkreis in Mein ELSTER.",
-                    "Antwort ändern, falls sie nicht stimmt; als Organträger den ganzen Organkreis in Mein ELSTER melden",
-                ));
-            }
-            _ => {}
-        }
-        if s.steuernummer.is_none() {
-            return Err(conflict(
-                "the Mandant has no Steuernummer; a Meldung cannot be released without it",
-                "Die Steuernummer fehlt; ohne sie gibt es keine Freigabe.",
-                "Enter the Steuernummer in Konto > Unternehmen.",
-                "Steuernummer in Konto > Unternehmen eintragen",
-            ));
-        }
-        checks_pass(&s)?;
+        may_file(ctx, &s).await?;
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
@@ -1842,6 +1839,23 @@ impl Command for Freigeben {
             let folge = f.folge.clone().unwrap_or_default();
             ctx.warn("frist_expired", &folge, &folge);
         }
+        // The bank showed a payment for this period filed elsewhere (tax_payment.reconcile): another
+        // transmission would correct it (§ 153 AO).
+        if let Some(period) = s.meldung.strip_prefix("ustva-").filter(|_| s.gesendet.is_empty()) {
+            let filed_elsewhere: bool = sqlx::query_scalar(
+                "select exists(select 1 from steuerzahlung where art = 'bank' and schluessel like 'bank-%' and right(schluessel, length($1)) = $1)",
+            )
+            .bind(period)
+            .fetch_one(ctx.db())
+            .await?;
+            if filed_elsewhere {
+                ctx.warn(
+                    "period_filed_elsewhere",
+                    "The Finanzamt already paid or collected for this period: a Voranmeldung was filed elsewhere. Transmitting this one would be a corrected Voranmeldung; record the first one as filed elsewhere (filing.record_external) if that is what it is.",
+                    "Für diesen Zeitraum hat das Finanzamt schon gezahlt oder eingezogen: Eine Voranmeldung wurde außerhalb abgegeben. Diese wäre eine berichtigte Voranmeldung; erfasse die erste als extern abgegeben, wenn das so ist.",
+                );
+            }
+        }
         Ok(Freigegeben {
             freigabe_id: id,
             meldung: s.meldung,
@@ -1858,18 +1872,65 @@ impl Command for Freigeben {
 pub struct UebermittelnPayload {
     pub meldung: String,
     pub weg: String,
+    /// A person confirms that she did not file it by hand, after the input sheet was opened.
+    #[serde(default)]
+    pub not_filed_by_hand: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Uebermittelt {
     pub uebermittlung_id: Uuid,
-    /// begonnen, angenommen or abgelehnt.
+    /// begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a
+    /// person resolves it) and test_accepted (nothing is filed).
     #[serde(rename = "state")]
     pub zustand: String,
     pub transferticket: Option<String>,
     #[serde(rename = "reason")]
     pub grund: Option<String>,
-    pub eingabeblatt: EingabeblattAusgabe,
+    /// None when only an earlier transmission was recorded.
+    pub eingabeblatt: Option<EingabeblattAusgabe>,
+}
+
+/// What has to hold for the Freigabe and again for the Übermittlung: none of it changes a value, so
+/// the hash alone does not see it.
+async fn may_file(ctx: &mut Ctx, s: &Stand) -> Result<(), Error> {
+    crate::umstieg::vor_dem_stichtag(ctx, s.z.bis).await?;
+    match s.organkreis.as_str() {
+        "offen" => {
+            return Err(conflict(
+                "the question whether the business belongs to an Organkreis is open",
+                "Die Rückfrage ist offen: Gehört das Unternehmen zu einem Organkreis?",
+                "Answer the question above the Meldung (organkreis.answer).",
+                "Rückfrage über der Meldung beantworten",
+            ));
+        }
+        "wechsel" => {
+            return Err(conflict(
+                s.organkreis_stand.wechsel_text(Sprache::En, &s.z),
+                s.organkreis_stand.wechsel_text(Sprache::De, &s.z),
+                "File this Meldung by hand in Mein ELSTER and record it as filed elsewhere (filing.record_external), or correct the dates (organkreis.answer).",
+                "Meldung von Hand in Mein ELSTER abgeben und hier als extern abgegeben erfassen, oder die Daten des Organkreises korrigieren",
+            ));
+        }
+        "ja" => {
+            return Err(conflict(
+                "the business belongs to an Organkreis: the Organträger files for the whole Organkreis (§ 2 Abs. 2 Nr. 2 UStG), which this product does not compute; no Freigabe here",
+                "Das Unternehmen gehört zu einem Organkreis: der Organträger meldet für den ganzen Organkreis (§ 2 Abs. 2 Nr. 2 UStG), das rechnet das Produkt nicht; hier gibt es keine Freigabe.",
+                "Change the answer if it was wrong; as the Organträger, file the whole Organkreis in Mein ELSTER.",
+                "Antwort ändern, falls sie nicht stimmt; als Organträger den ganzen Organkreis in Mein ELSTER melden",
+            ));
+        }
+        _ => {}
+    }
+    if s.steuernummer.is_none() {
+        return Err(conflict(
+            "the Mandant has no Steuernummer; a Meldung cannot be released without it",
+            "Die Steuernummer fehlt; ohne sie gibt es keine Freigabe.",
+            "Enter the Steuernummer in Konto > Unternehmen.",
+            "Steuernummer in Konto > Unternehmen eintragen",
+        ));
+    }
+    checks_pass(s)
 }
 
 /// The checks hold the Freigabe, and the Übermittlung of a Freigabe given before one opened: an open
@@ -2023,7 +2084,18 @@ impl Command for Uebermitteln {
     type Payload = UebermittelnPayload;
     type Output = Uebermittelt;
     async fn handle(p: UebermittelnPayload, ctx: &mut Ctx) -> Result<Uebermittelt, Error> {
+        // First, from the stored Freigabe: the Meldung may no longer exist as it was sent.
+        if let Some(done) = crate::eric::settle(ctx, MELDUNGSART, &p.meldung).await? {
+            return Ok(Uebermittelt {
+                uebermittlung_id: done.id,
+                zustand: done.state.into(),
+                transferticket: done.transferticket,
+                grund: done.reason,
+                eingabeblatt: None,
+            });
+        }
         let s = stand(ctx, &p.meldung).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, None).await?;
         let weg = wege(ctx)
             .into_iter()
             .find(|w| w.name() == p.weg && w.meldungsarten().contains(&MELDUNGSART))
@@ -2040,10 +2112,48 @@ impl Command for Uebermitteln {
             return Err(schon_uebermittelt());
         }
         let f = valid_release(&s)?;
-        checks_pass(&s)?;
         let eingabeblatt = blatt(&s, &f, false)?;
         let blatt_json = serde_json::to_value(&eingabeblatt).map_err(internal)?;
-        weg.pruefen(&f.stand).await.map_err(|g| {
+        may_file(ctx, &s).await?;
+        if let Some(mode) = weg.electronic() {
+            let heute = ctx.heute();
+            crate::elster::form_year(&s.b.def, &f.stand)?;
+            let datensatz = crate::elster::ustva(&s.b.def, &f.stand, heute, mode).map_err(crate::eric::no_data_set)?;
+            let done = crate::eric::transmit(
+                ctx,
+                weg,
+                crate::eric::Job {
+                    meldung: s.meldung.clone(),
+                    meldungsart: MELDUNGSART,
+                    von: s.z.von,
+                    bis: s.z.bis,
+                    version: f.version,
+                    freigabe_id: f.id,
+                    released_by: f.actor.clone(),
+                    hash: f.hash.clone(),
+                    stand: f.stand.clone(),
+                    stammdaten: stammdaten(&s),
+                    eingabeblatt: blatt_json,
+                    datensatz,
+                    not_filed_by_hand: p.not_filed_by_hand,
+                },
+            )
+            .await?;
+            return Ok(Uebermittelt {
+                uebermittlung_id: done.id,
+                zustand: done.state.into(),
+                transferticket: done.transferticket,
+                grund: done.reason,
+                eingabeblatt: Some(eingabeblatt),
+            });
+        }
+        let auftrag = Auftrag {
+            stand: &f.stand,
+            eingabeblatt: &blatt_json,
+            datensatz: None,
+            zertifikat: None,
+        };
+        weg.pruefen(auftrag).await.map_err(|g| {
             conflict(
                 format!("the way refuses the Meldungsstand: {g}"),
                 format!("Der Weg lehnt den Stand ab: {g}"),
@@ -2051,18 +2161,23 @@ impl Command for Uebermitteln {
                 "Meldung korrigieren und erneut freigeben",
             )
         })?;
-        let sendung = weg.senden(&f.stand, &blatt_json).await;
+        let sendung = weg.senden(auftrag).await;
         let protokoll = match &sendung {
             Sendung::Begonnen { protokoll }
             | Sendung::Angenommen { protokoll, .. }
-            | Sendung::Abgelehnt { protokoll, .. } => protokoll.clone(),
+            | Sendung::Abgelehnt { protokoll, .. }
+            | Sendung::Unklar { protokoll, .. } => protokoll.clone(),
         };
         let id = uebermittlung_anlegen(ctx, &s, Some(f.id), weg.name(), &f.stand, &f.hash, Some(&protokoll)).await?;
         let heute = ctx.heute();
         let (zustand, ticket, grund) = match sendung {
             Sendung::Begonnen { .. } => ("begonnen", None, None),
-            Sendung::Angenommen { transferticket, .. } => {
-                ergebnis_speichern(ctx, &s, id, Some(&transferticket), None, Some(&protokoll), None, heute).await?;
+            // Begun and open: the person enters the Transferticket once she knows it arrived.
+            Sendung::Unklar { grund, .. } => ("begonnen", None, Some(grund)),
+            Sendung::Angenommen {
+                transferticket, datei, ..
+            } => {
+                ergebnis_speichern(ctx, &s, id, Some(&transferticket), None, Some(&protokoll), datei, heute).await?;
                 ("angenommen", Some(transferticket), None)
             }
             Sendung::Abgelehnt { grund, .. } => {
@@ -2075,7 +2190,7 @@ impl Command for Uebermitteln {
             zustand: zustand.into(),
             transferticket: ticket,
             grund,
-            eingabeblatt,
+            eingabeblatt: Some(eingabeblatt),
         })
     }
 }
@@ -2121,6 +2236,7 @@ impl Command for Vermerken {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, None).await?;
         let f = valid_release(&s)?;
         // The return is sent by then: its ticket is a fact and is recorded.
         if let Err(e) = checks_pass(&s) {
@@ -2213,14 +2329,19 @@ impl Command for ExternErfassen {
             .next("Enter the date of the transmission as the portal's confirmation shows it.")
             .next_de("Trag das Datum der Übermittlung ein, wie es die Bestätigung des Portals zeigt."));
         }
-        let s = stand(ctx, &p.meldung).await?;
-        if !s.gesendet.is_empty() {
-            return Err(conflict(
-                "this period is already festgeschrieben; only a Berichtigung follows",
-                "Dieser Zeitraum ist schon festgeschrieben; es folgt nur eine Berichtigung.",
-                "Check and release the Berichtigung.",
-                "Berichtigung prüfen und freigeben",
-            ));
+        let mut s = stand(ctx, &p.meldung).await?;
+        // A version sent after the backup this database was restored from: the period may be filed already.
+        match crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, Some(&ticket)).await? {
+            Some(version) => s.nummer = version,
+            None if s.gesendet.is_empty() => {}
+            None => {
+                return Err(conflict(
+                    "this period is already festgeschrieben; only a Berichtigung follows",
+                    "Dieser Zeitraum ist schon festgeschrieben; es folgt nur eine Berichtigung.",
+                    "Check and release the Berichtigung.",
+                    "Berichtigung prüfen und freigeben",
+                ));
+            }
         }
         let def = &s.b.def;
         let mut werte = BTreeMap::new();

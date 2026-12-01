@@ -15,6 +15,7 @@
   import Warnungen from '../lib/Warnungen.svelte'
   import Regel from './Regel.svelte'
   import Freigaberichtlinie from './Freigaberichtlinie.svelte'
+  import AntwortenAussteller from './AntwortenAussteller.svelte'
   import Schnittstellen from './Schnittstellen.svelte'
 
   type R = Schemas['Automatisierungsregel']
@@ -89,6 +90,8 @@
       {/each}
     </ul>
   {/if}
+
+  <AntwortenAussteller />
 
   <h2 class="list-head">{t('fp.titel')}</h2>
   <ul class="rows">

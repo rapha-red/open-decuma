@@ -4,6 +4,7 @@
 //! the provider is the operator's (ADR 0049, ADR 0051, docs/ports.md).
 
 pub mod bank;
+pub mod eric;
 pub mod runtime;
 
 use std::future::Future;
@@ -731,11 +732,28 @@ pub enum Sendung {
     Angenommen {
         transferticket: String,
         protokoll: serde_json::Value,
+        /// The protocol file of the way (PDF), if it has one.
+        datei: Option<Vec<u8>>,
     },
     Abgelehnt {
         grund: String,
         protokoll: serde_json::Value,
     },
+    /// It may have left: nothing is sent again until a person resolved it (ADR 0055).
+    Unklar {
+        grund: String,
+        protokoll: serde_json::Value,
+    },
+}
+
+/// What a way is given: the released Meldungsstand and its input sheet, for an electronic way the
+/// data set made from it, and for sending the Mandant's certificate.
+#[derive(Clone, Copy)]
+pub struct Auftrag<'a> {
+    pub stand: &'a serde_json::Value,
+    pub eingabeblatt: &'a serde_json::Value,
+    pub datensatz: Option<&'a eric::DataSet>,
+    pub zertifikat: Option<&'a eric::Certificate>,
 }
 
 /// A way to transmit a Meldung (ADR 0009, architecture section 7). The Freigabe check, the
@@ -748,14 +766,15 @@ pub trait Uebermittlungsweg: Send + Sync {
     fn bezeichnung(&self) -> &'static str;
     /// The Meldungsarten it serves.
     fn meldungsarten(&self) -> &'static [&'static str];
+    /// Set for a way that sends a data set itself with the Mandant's certificate, with the mode of
+    /// the installation: the layer above commits the attempt before `senden` and its result after.
+    fn electronic(&self) -> Option<eric::Mode> {
+        None
+    }
     /// Dry run on a released Meldungsstand; Err names what the way cannot take.
-    fn pruefen<'a>(&'a self, stand: &'a serde_json::Value) -> BoxFuture<'a, Result<(), String>>;
-    /// Sends the Meldungsstand with its input sheet.
-    fn senden<'a>(
-        &'a self,
-        stand: &'a serde_json::Value,
-        eingabeblatt: &'a serde_json::Value,
-    ) -> BoxFuture<'a, Sendung>;
+    fn pruefen<'a>(&'a self, a: Auftrag<'a>) -> BoxFuture<'a, Result<(), String>>;
+    /// Sends the Meldungsstand.
+    fn senden<'a>(&'a self, a: Auftrag<'a>) -> BoxFuture<'a, Sendung>;
 }
 
 /// "Von Hand in Mein ELSTER": sending renders the input sheet; the person types it into the
@@ -772,13 +791,13 @@ impl Uebermittlungsweg for VonHand {
     fn meldungsarten(&self) -> &'static [&'static str] {
         &["umsatzsteuer_voranmeldung"]
     }
-    fn pruefen<'a>(&'a self, _: &'a serde_json::Value) -> BoxFuture<'a, Result<(), String>> {
+    fn pruefen<'a>(&'a self, _: Auftrag<'a>) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async { Ok(()) })
     }
-    fn senden<'a>(&'a self, _: &'a serde_json::Value, eingabeblatt: &'a serde_json::Value) -> BoxFuture<'a, Sendung> {
+    fn senden<'a>(&'a self, a: Auftrag<'a>) -> BoxFuture<'a, Sendung> {
         Box::pin(async move {
             Sendung::Begonnen {
-                protokoll: eingabeblatt.clone(),
+                protokoll: a.eingabeblatt.clone(),
             }
         })
     }

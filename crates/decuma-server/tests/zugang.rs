@@ -101,6 +101,24 @@ impl Command for BelegAblegen {
     }
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+struct Inhaber {
+    account: Uuid,
+}
+
+/// Stands in for a maintenance of the host that deletes a Mandant, without a person.
+struct MandantLoeschen;
+impl Command for MandantLoeschen {
+    const NAME: &'static str = "beispiel.mandant_loeschen";
+    const DESCRIPTION: &'static str = "Sample deletion by the installation.";
+    type Payload = Inhaber;
+    type Output = Value;
+    async fn handle(p: Inhaber, ctx: &mut Ctx) -> Result<Value, Error> {
+        let (m, a) = (MandantId(ctx.target.id()), AccountId(p.account));
+        Ok(json!({ "tombstone": decuma_mandant::mandant::loeschen(ctx, m, a).await? }))
+    }
+}
+
 fn registry() -> Registry {
     let mut e: Vec<Entry> = decuma_server::entries();
     e.extend([
@@ -110,6 +128,7 @@ fn registry() -> Registry {
         entry::<Verwalten>(),
         entry::<BelegAblegen>(),
         entry::<BestaetigtAusfuehren>(),
+        entry::<MandantLoeschen>(),
     ]);
     Registry::new(e, &decuma_server::declared_flags(), &[])
 }
@@ -1621,6 +1640,75 @@ async fn shipped_default_policy() {
     i.db.drop().await.unwrap();
 }
 
+/// A deletion that has to wait for its Account in vain deletes nothing, not a Beleg either; and it waits
+/// before it holds the Mandant, the order in which the deletion of the Account takes both.
+#[tokio::test]
+async fn a_deletion_that_waits_in_vain_leaves_every_beleg() {
+    let mut i = start().await;
+    let (acc, t) = i.account("wartet@example.com").await;
+    let m = i.gmbh(&t, "Wartet GmbH").await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let p = json!({ "content": "Quittung 100,00 EUR" });
+    assert_eq!(i.cmd("beispiel.beleg_ablegen", Some(&t), Some(&m), p).await.0, 200);
+    let wait = std::time::Duration::from_millis(1500);
+    i.app.exec.services = Arc::new(
+        (*i.app.exec.services)
+            .clone()
+            .with(decuma_commands::turn::TurnWait(wait)),
+    );
+    i.url = crate::common::serve(&i.app).await;
+    let mut other = sqlx::PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("account:{acc}"))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let objects = || std::fs::read_dir(i.ablage_dir.join(&m)).map(|d| d.count()).unwrap_or(0);
+    let delete = async || {
+        i.cmd("mandant.delete", Some(&t), Some(&m), json!({ "password": PASSWORT }))
+            .await
+    };
+    let free = async {
+        tokio::time::sleep(wait / 2).await;
+        let free: bool = sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("mandant:{m}"))
+            .fetch_one(&mut other)
+            .await
+            .unwrap();
+        free
+    };
+    let ((s, r), free) = tokio::join!(delete(), free);
+    println!("R4-1 {s} {}; Belege {}; the Mandant free {free}", r["code"], objects());
+    assert_eq!((s, r["code"].as_str(), objects()), (503, Some("busy"), 1), "{r}");
+    assert!(free, "the Mandant before the Account");
+    // The one that has no person (a maintenance of the host): the handler's part alone.
+    let e = i
+        .app
+        .exec
+        .execute(Call {
+            actor: Actor::System { name: "test".into() },
+            session: None,
+            address: None,
+            sprache: Default::default(),
+            target: Target::Mandant(MandantId(m.parse().unwrap())),
+            name: "beispiel.mandant_loeschen".into(),
+            payload: json!({ "account": acc }),
+            idempotency_key: None,
+            begruendung: Some("Test".into()),
+            origin: None,
+        })
+        .await
+        .unwrap_err();
+    println!("R4-1 without a person: {}; Belege {}", e.code.as_str(), objects());
+    assert_eq!((e.code, objects()), (Code::Busy, 1));
+    other.close().await.unwrap();
+    assert_eq!(delete().await.0, 200);
+    assert_eq!(objects(), 0);
+    i.db.drop().await.unwrap();
+}
+
 #[tokio::test]
 async fn deleting_a_mandant_removes_it_and_leaves_the_other_whole() {
     let i = start().await;
@@ -3126,10 +3214,13 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "api_key.create",
         "dauerfristverlaengerung.release",
         "ebilanz.release",
+        "elster.certificate_remove",
+        "elster.certificate_set",
         "est.release",
         "euer.release",
         "feststellungserklaerung.release",
         "filing.release",
+        "filing.resolve_attempt",
         "gewerbesteuererklaerung.release",
         "kapitalertragsteuer_anmeldung.release",
         "koerperschaftsteuererklaerung.release",

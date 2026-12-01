@@ -37,13 +37,15 @@ export class Problem extends Error {
   detail: string
   next_step?: string
   status: number
-  constructor(p: { code: string; detail?: string; next_step?: string; status?: number; title?: string }) {
+  retry_payload?: { case_id?: string; belegdaten?: { leistungsdatum?: string } }
+  constructor(p: { code: string; detail?: string; next_step?: string; status?: number; title?: string; retry_payload?: unknown }) {
     const detail = ohneBefehle(p.detail ?? p.title ?? p.code)
     super(detail)
     this.code = p.code
     this.detail = detail
     this.next_step = p.next_step && ohneBefehle(p.next_step)
     this.status = p.status ?? 0
+    this.retry_payload = p.retry_payload as Problem['retry_payload']
   }
 }
 
