@@ -315,6 +315,9 @@ pub struct BelegdatenEingabe {
     /// Internal: only the beginning of a period is stated.
     #[serde(skip)]
     pub(crate) read_period_open: bool,
+    /// Internal: every period read.
+    #[serde(skip)]
+    pub(crate) read_sections: Vec<(NaiveDate, NaiveDate)>,
     /// Internal: the periods read that may bill goods (Felder::goods_or_service_open); the app sends the last day as
     /// the Leistungsdatum.
     #[serde(skip)]
@@ -437,11 +440,15 @@ impl BelegdatenEingabe {
     /// What the stored record says about the period, beside the fields a capture takes over: every way to a Buchung
     /// asks by it (erfassen).
     pub(crate) fn periods_read(&mut self, read: &Felder) {
-        self.open_periods = std::iter::once((&read.supply_from, &read.supply_to))
+        self.read_sections = std::iter::once((&read.supply_from, &read.supply_to))
             .chain(read.zeilen.iter().map(|z| (&z.supply_from, &z.supply_to)))
-            .filter(|_| read.goods_or_service_open)
             .filter_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
             .collect();
+        self.open_periods = if read.goods_or_service_open {
+            self.read_sections.clone()
+        } else {
+            vec![]
+        };
         let half = read.leistungsdatum.is_none();
         self.read_period_end = read
             .supply_to
@@ -1408,7 +1415,16 @@ pub(crate) async fn erfassen(
             .next_de("Ist sie noch nicht bezahlt, erfasse sie als noch offen; Anzahlungen kommen mit dem Zahlungsabgleich, buche sie bis dahin von Hand. Das hängt von deinem Fall ab. Decuma entscheidet das nicht."));
         }
         // § 13b Abs. 3 UStG: more than a year without billing in between.
-        if empfaenger && let (Some(from), Some(to)) = (z.supply_from.or(d.supply_from), z.supply_to.or(d.supply_to)) {
+        // The app sends the last day of the period read, without the period.
+        let section = z
+            .supply_from
+            .or(d.supply_from)
+            .zip(z.supply_to.or(d.supply_to))
+            .or_else(|| {
+                let day = z.leistungsdatum.or(d.leistungsdatum);
+                d.read_sections.iter().find(|p| Some(p.1) == day).copied()
+            });
+        if empfaenger && let Some((from, to)) = section {
             let net = z.netto.or(z.brutto).unwrap_or_default();
             regeln::dauerleistung_13b(&regel, net, from, to, tage.rechnung, &Default::default())?;
             // Without a full deduction a section over the turn of the year is not booked unasked.

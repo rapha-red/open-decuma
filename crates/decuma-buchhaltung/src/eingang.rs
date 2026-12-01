@@ -1991,6 +1991,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 supply_sections: f.supply_sections.clone(),
                 read_period_end: None,
                 read_period_open: false,
+                read_sections: vec![],
                 open_periods: vec![],
             },
             erstattung: false,

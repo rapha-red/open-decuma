@@ -1920,6 +1920,21 @@ async fn the_turn_of_the_year_asks_for_the_share_of_the_deduction() {
         let (s, r) = section(nr, share, day).await;
         assert_eq!(s, 200, "{nr}: {r}");
     }
+    // As the app sends a Beleg read with its period: the last day alone.
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = json!({ "belegart": f("rechnung"), "aussteller": f("Software Beispiel"), "belegdatum": f("2026-01-20"), "supply_from": f("2025-12-15"),
+        "supply_to": f("2026-01-14"), "rechnungsnummer": f("JW-7"), "brutto": f("100.00"), "zeilen": [{ "netto": f("100.00"), "brutto": f("100.00") }] });
+    let b = i.beleg_gelesen(&t, &m, "JW-7", felder).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "leistungsdatum": "2026-01-14",
+        "rows": [{ "category": "software_eu", "netto": "100.00", "steuersatz": "19" }] } }),
+        )
+        .await;
+    assert!(s == 422 && r.to_string().contains("anteilig"), "{r}");
     i.ende().await;
 }
 
