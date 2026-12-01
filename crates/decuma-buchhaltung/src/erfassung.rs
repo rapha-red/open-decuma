@@ -206,8 +206,7 @@ pub struct MitbenutzungEingabe {
     /// Wholly assigned: the day of the first use (default the Leistungsdatum).
     #[serde(default)]
     pub erstmals_verwendet: Option<NaiveDate>,
-    /// Wholly assigned: the months the cost is spread over, the person's confirmation of the
-    /// proposal (the Berichtigungszeitraum, at most 60, shorter for a shorter useful life).
+    /// Wholly assigned: the months the cost is spread over, as confirmed (Berichtigungszeitraum, at most 60).
     #[serde(default)]
     #[serde(rename = "months")]
     pub monate: Option<u32>,
@@ -216,23 +215,60 @@ pub struct MitbenutzungEingabe {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WirtschaftsgutEingabe {
-    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
+    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); else part of the Anlage in `gehoert_zu`.
     pub selbstaendig_nutzbar: bool,
-    /// The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;
-    /// asked when the asset is activated.
+    /// The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.
     #[serde(default)]
     #[serde(rename = "kind")]
     pub art: Option<String>,
     /// Not usable on its own: the Anlage it belongs to (its nachträgliche Anschaffungskosten).
     #[serde(default)]
     pub gehoert_zu: Option<Uuid>,
-    /// With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-    /// which the person confirms.
+    /// With `gehoert_zu`: that Anlage's remaining useful life at the start of the year (R 7.4 Abs. 9 EStR).
     #[serde(default)]
     pub restnutzungsdauer: Option<u32>,
-    /// The useful life in years the person chose, required for a kind without `years` (asset.kinds).
+    /// Useful life in years, required for a kind without `years` (§ 7 Abs. 1 EStG).
     #[serde(default)]
     pub useful_life_years: Option<u32>,
+    /// Land: what the notarised contract says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub land_purchase: Option<LandPurchase>,
+}
+
+// A purchase of land under the GrEStG (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Alle Fälle des § 13b
+// UStG: Zeile und Kennzahl"; § 13b Abs. 2 Nr. 3, § 4 Nr. 9 Buchst. a, § 9 Abs. 3, § 1 Abs. 1a UStG; catalog
+// ustva-rc-grestg-002). taxed_by_option: the seller opted in the notarised contract (in a Zwangsversteigerung before
+// the bids were called for) and it is no Geschäftsveräußerung im Ganzen, Kennzahl 73 and 74; no_option: tax-free;
+// whole_business: a Geschäftsveräußerung im Ganzen, also with an option as a precaution; incidental_cost: no
+// purchase price (Grunderwerbsteuer, notary, Grundbuch), the line's own key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LandPurchase {
+    TaxedByOption,
+    NoOption,
+    WholeBusiness,
+    IncidentalCost,
+}
+
+/// The kinds of assets that are land.
+const LAND: [&str; 2] = ["grund_und_boden", "grundstueck_unbebaut"];
+
+/// The key of a purchase of land: by the person's answer only, never Kennzahl 84 and 85. None: the line's own key.
+pub fn land_key(n: usize, kind: Option<&str>, answer: Option<LandPurchase>) -> Result<Option<&'static str>, Error> {
+    if !kind.is_some_and(|k| LAND.contains(&k)) {
+        return Ok(None);
+    }
+    match answer {
+        Some(LandPurchase::TaxedByOption) => Ok(Some("RC_GRESTG")),
+        Some(LandPurchase::NoOption | LandPurchase::WholeBusiness) => Ok(Some("VST_KEINE")),
+        Some(LandPurchase::IncidentalCost) => Ok(None),
+        None => Err(validation(
+            format!("line {n}: a purchase of land: whether you owe Umsatzsteuer depends on the notarised contract (option of the seller, Geschäftsveräußerung im Ganzen); nothing is booked without the answer"),
+            format!("Zeile {n}: Grundstückskauf: Hat der Verkäufer im notariellen Vertrag zur Umsatzsteuer optiert (in der Zwangsversteigerung vor der Aufforderung zu Geboten), und ist es eine Geschäftsveräußerung im Ganzen? Ohne Antwort wird nichts gebucht."),
+        )
+        .next("Give wirtschaftsgut.land_purchase: taxed_by_option (opted, no Geschäftsveräußerung), no_option, whole_business, or incidental_cost (Grunderwerbsteuer, notary). The notarised contract can be the invoice: its day is then the Belegdatum.")
+        .next_de("Gib an, was der Vertrag sagt, oder dass es Nebenkosten sind (Grunderwerbsteuer, Notar). Enthält der notarielle Vertrag die Angaben einer Rechnung, ist sein Tag das Belegdatum.")),
+    }
 }
 
 /// The Rückfrage for the choice of the year between Sofortabzug and Sammelposten.
@@ -910,8 +946,7 @@ pub struct Erfassung {
     #[serde(default)]
     #[serde(rename = "refunded", alias = "erstattet")]
     pub erstattet: Option<bool>,
-    /// Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
-    /// payment's or the supply's); asked when absent.
+    /// Paid before a supply in a later month: the Vorsteuer's period (payment's or supply's); asked when absent.
     #[serde(default)]
     pub prepaid_period: Option<PrepaidPeriod>,
     /// A bank line without a Beleg whose service was not over when it was paid: the payment of the
@@ -1400,6 +1435,15 @@ pub(crate) async fn erfassen(
                     ),
                 ));
             }
+        };
+        let land = z.wirtschaftsgut.as_ref();
+        let key = match land_key(
+            n,
+            land.and_then(|w| w.art.as_deref()),
+            land.and_then(|w| w.land_purchase),
+        )? {
+            Some(k) => k.to_string(),
+            None => key,
         };
         let regel = plan.regel(&key)?.clone();
         eu_service_for_xi(n, &key, xi)?;

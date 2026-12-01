@@ -29,6 +29,9 @@ fn every_2026_part_of_the_year_end_sets_has_its_2025_twin() {
         .iter()
         .filter(|n| n.ends_with("-2026-01-01.toml") && saetze.iter().any(|s| n.starts_with(s)))
         .filter(|n| !namen.contains(&n.replace("-2026-01-01", "-2025-01-01")))
+        // Kennzahl 65 for an advance received as a Kleinunternehmer has its source for 2026 only (Anleitung USt 1 E
+        // 2026 zu Zeile 46); a 2025 Voranmeldung with such Nachsteuer is held by the check `nachsteuer`.
+        .filter(|n| n.as_str() != "formulardefinition-ustva_nachtrag_2-2026-01-01.toml")
         .collect();
     assert!(fehlt.is_empty(), "no 2025 version of {fehlt:?}");
 }

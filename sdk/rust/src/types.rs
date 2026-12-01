@@ -734,6 +734,17 @@ pub struct AdvanceInput {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AdvancePeriodPayload {
+    /// One of its answers.
+    pub counts: KuAdvanceCounts,
+    /// The amount of a period under § 19 was declared by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declared: Option<bool>,
+    /// payment_id of kleinunternehmer.status, advances.
+    pub payment_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Aenderung {
     pub alt: serde_json::Value,
     pub feld: String,
@@ -5497,8 +5508,7 @@ pub struct Erfassung {
     /// Without it the Buchung is booked as noch offen, with a warning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paid: Option<Bezahlt>,
-    /// Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
-    /// payment's or the supply's); asked when absent.
+    /// Paid before a supply in a later month: the Vorsteuer's period (payment's or supply's); asked when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepaid_period: Option<PrepaidPeriod>,
     /// A supplier's Anzahlungsrechnung (before the supply): what was ordered; booked on the Anzahlung
@@ -6272,6 +6282,27 @@ pub struct Extern {
     pub version: i32,
 }
 
+/// What a person says about a provider; fields left out stay as they were.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FactsPayload {
+    /// buys_claim: the contract says that the buyer bears the risk of default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyer_bears_risk: Option<bool>,
+    /// Facts given by mistake, taken back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear: Option<Vec<ProviderFact>>,
+    /// The first day of the connection: no customer paid through it before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_since: Option<chrono::NaiveDate>,
+    /// true, after the change to Sollversteuerung: every supply performed under Istversteuerung is recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ist_supplies_recorded: Option<bool>,
+    /// true: customers never pay through it before the supply. false takes that back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_before_supply: Option<bool>,
+    pub payment_provider_id: uuid::Uuid,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FaelligerLauf {
     pub ausstellen: bool,
@@ -6918,6 +6949,9 @@ pub struct FormularPruefung {
     pub code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kennzahl: Option<String>,
+    /// The advance received as a Kleinunternehmer the check is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ku_advance: Option<KuAdvance>,
     pub ok: bool,
     /// The payment provider the check is about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -8797,6 +8831,8 @@ pub struct KleinunternehmerJahrPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KleinunternehmerStatus {
+    /// Advances received as a Kleinunternehmer for a turnover under regular taxation that a person has to act on.
+    pub advances: Vec<KuAdvance>,
     pub folgen: Vec<Folge>,
     pub gesamtumsatz: Umsatz,
     pub grenzen: GrenzenQuelle,
@@ -9157,6 +9193,73 @@ pub enum KsaGrundlage {
     Abs2,
 }
 
+/// An advance of [`open`], as a person sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KuAdvance {
+    pub amount: rust_decimal::Decimal,
+    /// The answers possible, while it is asked or answered.
+    pub answers: Vec<KuAdvanceCounts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counts: Option<KuAdvanceCounts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_number: Option<String>,
+    /// What the amount contains.
+    pub net: rust_decimal::Decimal,
+    pub open_item_id: uuid::Uuid,
+    pub paid_on: chrono::NaiveDate,
+    /// The payment (its buchung_id).
+    pub payment_id: uuid::Uuid,
+    pub state: KuAdvanceState,
+    pub supplied_on: chrono::NaiveDate,
+    pub tax: rust_decimal::Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KuAdvanceByHand {
+    pub day: chrono::NaiveDate,
+    pub net: rust_decimal::Decimal,
+    pub tax: rust_decimal::Decimal,
+}
+
+/// Where a person says the advance counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KuAdvanceCounts {
+    #[serde(rename = "receipt")]
+    Receipt,
+    #[serde(rename = "crossing")]
+    Crossing,
+    #[serde(rename = "supply")]
+    Supply,
+    #[serde(rename = "rest")]
+    Rest,
+    #[serde(rename = "not_taxable")]
+    NotTaxable,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KuAdvancePeriod {
+    /// The Buchung that moves the advance; null: it counts there already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buchung_id: Option<uuid::Uuid>,
+    /// What is left to declare by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_hand: Option<KuAdvanceByHand>,
+    pub counts: KuAdvanceCounts,
+    pub payment_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum KuAdvanceState {
+    #[serde(rename = "asked")]
+    Asked,
+    #[serde(rename = "by_hand")]
+    ByHand,
+    #[serde(rename = "invoice_to_correct")]
+    InvoiceToCorrect,
+    #[serde(rename = "payment_to_rebook")]
+    PaymentToRebook,
+}
+
 /// The legal form of a partner marked as Künstler or Publizist: payments to a juristische Person,
 /// an OHG, a KG or a Verwertungsgesellschaft do not count (§ 25 Abs. 2 Satz 2 KSVG; Künstlersozialkasse,
 /// Bemessungsgrundlage); to a natural person or a GbR they do.
@@ -9314,6 +9417,18 @@ pub enum Land {
     Sh,
     #[serde(rename = "TH")]
     Th,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LandPurchase {
+    #[serde(rename = "taxed_by_option")]
+    TaxedByOption,
+    #[serde(rename = "no_option")]
+    NoOption,
+    #[serde(rename = "whole_business")]
+    WholeBusiness,
+    #[serde(rename = "incidental_cost")]
+    IncidentalCost,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -10966,8 +11081,7 @@ pub struct MitbenutzungEingabe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gesellschafter_id: Option<uuid::Uuid>,
     pub kind: Nutzungsart,
-    /// Wholly assigned: the months the cost is spread over, the person's confirmation of the
-    /// proposal (the Berichtigungszeitraum, at most 60, shorter for a shorter useful life).
+    /// Wholly assigned: the months the cost is spread over, as confirmed (Berichtigungszeitraum, at most 60).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub months: Option<u32>,
     /// A Personengesellschaft: whether that Gesellschafter is a natürliche Person.
@@ -11166,6 +11280,21 @@ pub enum NotABelegKind {
     Contract,
     #[serde(rename = "authority_letter")]
     AuthorityLetter,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotPaid {
+    pub bank_transaction_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotPaidPayload {
+    pub bank_transaction_id: uuid::Uuid,
+    /// The last day up to which the customers have not paid; null takes an earlier statement back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<chrono::NaiveDate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11738,6 +11867,12 @@ pub struct Pausiert {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PaymentProvider {
+    /// buys_claim: the buyer bears the risk of default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyer_bears_risk: Option<bool>,
+    /// The first day of the connection: no customer paid through it before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected_since: Option<chrono::NaiveDate>,
     /// Null until a person answered (payment_provider.set_contract or the Rückfrage).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<ProviderContract>,
@@ -11746,7 +11881,13 @@ pub struct PaymentProvider {
     pub created_at: chrono::DateTime<chrono::Utc>,
     /// The transmitted Voranmeldungen these payouts may have changed; nothing is corrected by itself.
     pub filed_periods: Vec<String>,
+    /// Every supply performed under Istversteuerung up to this day is recorded, as a person confirmed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ist_supplies_recorded_until: Option<chrono::NaiveDate>,
     pub name: String,
+    /// Customers never pay through it before the supply; null: not answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_before_supply: Option<bool>,
     pub payment_provider_id: uuid::Uuid,
     /// Payouts whose payments still count on another day than the contract says.
     pub payouts_to_review: Vec<PayoutToReview>,
@@ -11766,19 +11907,30 @@ pub struct PaymentsConfirmed {
 pub struct PayoutMarked {
     pub bank_transaction_id: uuid::Uuid,
     pub payment_provider_id: uuid::Uuid,
-    /// The Rückfrage about the contract (Istversteuerung, not answered yet).
+    /// The Rückfrage that decides its day, not answered yet: about the contract, or under Sollversteuerung
+    /// whether customers pay through the provider before the supply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub question_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PayoutOf {
+    /// buys_claim: the buyer bears the risk of default; null: not stated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buyer_bears_risk: Option<bool>,
     /// What the contract with the provider says; null: not answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contract: Option<ProviderContract>,
-    /// Under Istversteuerung the day of receipt is needed with the link.
+    /// The day of receipt may be needed with the link (customer_paid_on); false: only for a payment before
+    /// the supply or beyond the invoice.
     pub day_needed: bool,
     pub name: String,
+    /// Customers never pay through the provider before the supply; null: not answered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub never_before_supply: Option<bool>,
+    /// A person stated that the customers of the sold claims have not paid up to this day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_paid_until: Option<chrono::NaiveDate>,
     pub payment_provider_id: uuid::Uuid,
 }
 
@@ -12341,6 +12493,17 @@ pub enum ProviderContract {
     BuysClaim,
     #[serde(rename = "platform_is_customer")]
     PlatformIsCustomer,
+}
+
+/// A fact of [`FactsPayload`] that is taken back; a payment before the supply is taken back with false.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProviderFact {
+    #[serde(rename = "connected_since")]
+    ConnectedSince,
+    #[serde(rename = "buyer_bears_risk")]
+    BuyerBearsRisk,
+    #[serde(rename = "ist_supplies_recorded")]
+    IstSuppliesRecorded,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13456,6 +13619,8 @@ pub enum Rolle {
     Vorsteuer,
     #[serde(rename = "nicht_abziehbar")]
     NichtAbziehbar,
+    #[serde(rename = "nachsteuer")]
+    Nachsteuer,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16430,17 +16595,18 @@ pub struct WirtschaftsgutEingabe {
     /// Not usable on its own: the Anlage it belongs to (its nachträgliche Anschaffungskosten).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gehoert_zu: Option<uuid::Uuid>,
-    /// The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;
-    /// asked when the asset is activated.
+    /// The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
-    /// With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-    /// which the person confirms.
+    /// Land: what the notarised contract says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub land_purchase: Option<LandPurchase>,
+    /// With `gehoert_zu`: that Anlage's remaining useful life at the start of the year (R 7.4 Abs. 9 EStR).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restnutzungsdauer: Option<u32>,
-    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
+    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); else part of the Anlage in `gehoert_zu`.
     pub selbstaendig_nutzbar: bool,
-    /// The useful life in years the person chose, required for a kind without `years` (asset.kinds).
+    /// Useful life in years, required for a kind without `years` (§ 7 Abs. 1 EStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub useful_life_years: Option<u32>,
 }
@@ -17463,6 +17629,8 @@ pub type BankTransactionMarkPayoutPayload = MarkPayoutPayload;
 pub type BankTransactionMarkPayoutOutput = PayoutMarked;
 pub type BankTransactionProposeCategoryPayload = UmsatzPayload;
 pub type BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden;
+pub type BankTransactionSetNotPaidUntilPayload = NotPaidPayload;
+pub type BankTransactionSetNotPaidUntilOutput = NotPaid;
 pub type BankTransactionSetPostingDatePayload = BuchungstagFestlegung;
 pub type BankTransactionSetPostingDateOutput = VorgelegtEntschieden;
 pub type BankTransactionUnassignPayload = UmsatzId;
@@ -17749,6 +17917,8 @@ pub type KapitalertragsteuerAnmeldungReleasePayload = AusschuettungenFreigebenPa
 pub type KapitalertragsteuerAnmeldungReleaseOutput = AusschuettungenAnmeldung;
 pub type KapitalertragsteuerAnmeldungTransmitPayload = ZuflussPayload;
 pub type KapitalertragsteuerAnmeldungTransmitOutput = AusschuettungenAnmeldung;
+pub type KleinunternehmerSetAdvancePeriodPayload = AdvancePeriodPayload;
+pub type KleinunternehmerSetAdvancePeriodOutput = KuAdvancePeriod;
 pub type KoerperschaftsteuererklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload;
 pub type KoerperschaftsteuererklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt;
 pub type KoerperschaftsteuererklaerungRecordExternalPayload = JahrMeldungExternPayload;
@@ -17859,6 +18029,8 @@ pub type PaymentProviderCreatePayload = ProviderNew;
 pub type PaymentProviderCreateOutput = PaymentProvider;
 pub type PaymentProviderSetContractPayload = ContractPayload;
 pub type PaymentProviderSetContractOutput = PaymentProvider;
+pub type PaymentProviderSetFactsPayload = FactsPayload;
+pub type PaymentProviderSetFactsOutput = PaymentProvider;
 pub type PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload;
 pub type PayrollConfirmKirchensteuerRateOutput = LohnOk;
 pub type PayrollRecordChecklistStepPayload = RecordStepPayload;
@@ -18844,7 +19016,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.fetch", payload, opts).await
     }
-    /// Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.
+    /// Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.
     pub async fn bank_transaction_mark_payout(
         &self,
         payload: &MarkPayoutPayload,
@@ -18859,6 +19031,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<KategorieVorschlagEntschieden>, crate::Error> {
         self.command("bank_transaction.propose_category", payload, opts).await
+    }
+    /// State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only.
+    pub async fn bank_transaction_set_not_paid_until(
+        &self,
+        payload: &NotPaidPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<NotPaid>, crate::Error> {
+        self.command("bank_transaction.set_not_paid_until", payload, opts).await
     }
     /// Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
     pub async fn bank_transaction_set_posting_date(
@@ -20023,6 +20203,14 @@ impl crate::Client {
         self.command("kapitalertragsteuer_anmeldung.transmit", payload, opts)
             .await
     }
+    /// Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only.
+    pub async fn kleinunternehmer_set_advance_period(
+        &self,
+        payload: &AdvancePeriodPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<KuAdvancePeriod>, crate::Error> {
+        self.command("kleinunternehmer.set_advance_period", payload, opts).await
+    }
     /// Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount).
     pub async fn koerperschaftsteuererklaerung_mark_as_transmitted(
         &self,
@@ -20462,13 +20650,21 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
         self.command("payment_provider.create", payload, opts).await
     }
-    /// Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.
+    /// Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.
     pub async fn payment_provider_set_contract(
         &self,
         payload: &ContractPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
         self.command("payment_provider.set_contract", payload, opts).await
+    }
+    /// State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.
+    pub async fn payment_provider_set_facts(
+        &self,
+        payload: &FactsPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
+        self.command("payment_provider.set_facts", payload, opts).await
     }
     /// Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it.
     pub async fn payroll_confirm_kirchensteuer_rate(
