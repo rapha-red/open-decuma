@@ -4084,3 +4084,48 @@ fn bewirtung_aufteilen(
     }
     Ok(())
 }
+
+/// What a capture takes from the reading about the period: positions with periods of their own captured in one row
+/// leave the day open with their sections; only the beginning stated proposes nothing (re-lesen-021, numbers 8, 10).
+#[test]
+fn the_day_of_several_sections_or_of_half_a_period_stays_open() {
+    let day = |t: &str| t.parse::<NaiveDate>().unwrap();
+    let feld = |t: &str| {
+        Some(Feld {
+            wert: day(t),
+            zustand: Zustand::Gelesen,
+        })
+    };
+    let line = |from: &str, to: &str| ZeileFelder {
+        supply_from: feld(from),
+        supply_to: feld(to),
+        leistungsdatum: feld(to),
+        ..Default::default()
+    };
+    let read = Felder {
+        zeilen: vec![line("2026-03-01", "2026-03-31"), line("2026-04-01", "2026-04-30")],
+        leistungsdatum: feld("2026-04-30"),
+        ..Default::default()
+    };
+    let rows = |n: usize| -> BelegdatenEingabe {
+        serde_json::from_value(
+            serde_json::json!({ "rows": vec![serde_json::json!({ "netto": "50.00", "steuersatz": "19" }); n] }),
+        )
+        .unwrap()
+    };
+    let mut one = rows(1);
+    one.complete_from(&read, true).unwrap();
+    assert_eq!((one.leistungsdatum, one.supply_sections.len()), (None, 2));
+    let mut two = rows(2);
+    two.complete_from(&read, true).unwrap();
+    assert_eq!(
+        two.zeilen.iter().map(|z| z.leistungsdatum).collect::<Vec<_>>(),
+        [Some(day("2026-03-31")), Some(day("2026-04-30"))]
+    );
+    let mut half = rows(1);
+    half.periods_read(&Felder {
+        supply_from: feld("2026-03-15"),
+        ..Default::default()
+    });
+    assert!(half.read_period_open && half.read_period_end.is_none());
+}
