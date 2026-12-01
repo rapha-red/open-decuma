@@ -32,6 +32,15 @@
               "null"
             ]
           },
+          "business_kind": {
+            "default": null,
+            "description": "What the company does in a few words (\"Art des Unternehmens\"), at most 25 characters; a person states it.",
+            "maxLength": 25,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dauerfristverlaengerung": {
             "default": null,
             "description": "Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets\nit (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).",
@@ -7934,7 +7943,7 @@
             ]
           },
           "supply_sections": {
-            "description": "Several sections under one total: asked unless all lead to the same period.",
+            "description": "Sections under one total.",
             "items": {
               "$ref": "#/components/schemas/SupplySection"
             },
@@ -9894,7 +9903,7 @@
           },
           {
             "const": "card",
-            "description": "With a card to the Bankkonto of the business (debit card, girocard): paid on the day of the\ncard payment, the Belegdatum, not on the booking day of the later bank movement. Booked like\n`bank`; the later bank movement confirms it and moves nothing.",
+            "description": "With a card to the Bankkonto of the business: paid on the Belegdatum; the later bank movement\nconfirms it and moves nothing.",
             "type": "string"
           },
           {
@@ -15072,7 +15081,7 @@
                 "type": "null"
               }
             ],
-            "description": "With exempt_turnover: how much of the tax the recipient owes is deducted, when asked."
+            "description": "How much of the tax you owe is deducted, when asked."
           },
           "paid": {
             "anyOf": [
@@ -15108,11 +15117,11 @@
               }
             ],
             "default": null,
-            "description": "A supplier's Anzahlungsrechnung (an own Anzahlung before the supply): what was ordered; the\namount stands on the Anzahlung Konto of that kind, not on the expense Konto of the\nKategorie."
+            "description": "A supplier's Anzahlungsrechnung (before the supply): what was ordered; booked on the Anzahlung\nKonto of that kind."
           },
           "prepayments": {
             "default": null,
-            "description": "A supplier's Endrechnung: the own Anzahlungen (Buchungen of their Anzahlungsrechnungen) it\nsettles; empty: none belongs to it. Absent while own Anzahlungen to this supplier are open:\nasked (Rückfrage `anzahlung_zugehoerig`).",
+            "description": "The own Anzahlungen (Buchungen of their Anzahlungsrechnungen) a supplier's Endrechnung settles;\nempty: no payment made before belongs to it. Asked when absent.",
             "items": {
               "format": "uuid",
               "type": "string"
@@ -15153,7 +15162,7 @@
               }
             ],
             "default": null,
-            "description": "A customer's self-billing credit note that shows more tax than you owe for the supply:\nobject to it, or declare the excess in Kennzahl 69 (§ 14c Abs. 1 UStG); without it such a\ncapture is refused, a Kleinunternehmer can only object."
+            "description": "A self-billing credit note that shows more tax than you owe: object, or declare the excess in\nKennzahl 69 (a Kleinunternehmer can only object); asked when absent."
           },
           "supply_kind": {
             "anyOf": [
@@ -15164,7 +15173,7 @@
                 "type": "null"
               }
             ],
-            "description": "What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum."
+            "description": "What a period bills, when asked; goods: a day in each row."
           },
           "text": {
             "default": null,
@@ -17862,7 +17871,7 @@
             "description": "the recipient's address."
           },
           "goods_or_service_open": {
-            "description": "An E-Rechnung whose positions are not billed by time: its period does not say whether it is of\ngoods (each delivery its own day) or of a service (the last day).",
+            "description": "An invoice with a period whose positions are not billed by time: the period does not say whether it is of\ngoods (each delivery its own day) or of a service (the last day).",
             "type": "boolean"
           },
           "invoice_type_code": {
@@ -41160,7 +41169,7 @@
         "type": "object"
       },
       "SupplyKind": {
-        "description": "What a period of an E-Rechnung bills.",
+        "description": "What a period of an invoice bills.",
         "enum": [
           "goods",
           "service"
@@ -46752,7 +46761,7 @@
           },
           "useful_life_years": {
             "default": null,
-            "description": "The useful life in years the person chose (an AfA-Tabelle position or her own figure):\nrequired for a kind without a single proposal (asset.kinds without `years`, e.g.\nbga_sonstige, maschine), § 7 Abs. 1 EStG.",
+            "description": "The useful life in years the person chose, required for a kind without `years` (asset.kinds).",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -47589,7 +47598,7 @@
               }
             ],
             "default": null,
-            "description": "The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its\ncost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset\nfor the Anlagenverzeichnis."
+            "description": "The purchase of a movable asset: booked by its cost and the choice of the year (expense, GWG,\nSammelposten, Anlagenverzeichnis)."
           }
         },
         "type": "object"

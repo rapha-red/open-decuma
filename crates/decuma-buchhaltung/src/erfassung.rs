@@ -4066,8 +4066,12 @@ fn bewirtung_aufteilen(
     let Some(i) = zeilen.iter().position(|z| z.rolle == Some(journal::Rolle::Basis)) else {
         return Ok(());
     };
+    // The whole gross: also the tax that is no Vorsteuer, which stands on the same Konto.
     if name_missing {
-        zeilen[i].konto = nicht_abziehbar;
+        let konto = zeilen[i].konto.clone();
+        for z in zeilen.iter_mut().filter(|z| z.konto == konto) {
+            z.konto = nicht_abziehbar.clone();
+        }
         return Ok(());
     }
     let (abziehbar, nicht) = crate::ausgaben::bewirtung(zeilen[i].betrag, Betrag::from(70));

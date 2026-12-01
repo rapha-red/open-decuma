@@ -1342,7 +1342,7 @@ async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
             .clone()
     };
     let (maerz, april) = (row("2026-03"), row("2026-04"));
-    let reconcile = |z: &Value, konto: Value| json!({ "year": 2026, "schluessel": z["schluessel"], "bank_transaction_id": z["candidate"], "konto": konto, "begruendung": if konto.is_null() { Value::Null } else { json!("so") } });
+    let reconcile = |z: &Value, konto: Value| json!({ "year": 2026, "schluessel": z["schluessel"], "bank_transaction_id": z["candidate"], "konto": konto, "rationale": if konto.is_null() { Value::Null } else { json!("so") } });
     for konto in ["1406", "3806"] {
         let (s, r) = i
             .cmd(&t, &m, "tax_payment.reconcile", reconcile(&maerz, json!(konto)))

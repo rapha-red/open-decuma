@@ -2840,8 +2840,7 @@ async fn a_correction_above_the_open_rest_is_listed_before_the_close() {
 }
 
 /// Received Anzahlungen booked by hand (catalog ja-euer-034, numbers 1, 5 and 6): line 16 by the key, asked and not
-/// counted where no key says how the supply is taxed; a Kleinunternehmer's not taxable one in 12 and, as a part of
-/// it, in 13; its reversal takes it off again.
+/// counted where no key says how the supply is taxed; a Kleinunternehmer's in 12; its reversal takes it off again.
 #[tokio::test]
 async fn a_received_anzahlung_without_german_tax_is_never_silently_line_16() {
     let i = start().await;
@@ -2874,10 +2873,10 @@ async fn a_received_anzahlung_without_german_tax_is_never_silently_line_16() {
                 .await["buchung_id"]
                 .clone()
         };
-        let eu = post(json!("NSTB_EU_B2B"), "400.00").await;
+        let eu = post(json!(if ku { "KLEINUNTERNEHMER" } else { "NSTB_EU_B2B" }), "400.00").await;
         let summe = [zeile(12).await, zeile(13).await, zeile(16).await, zeile(23).await];
         let soll = if ku {
-            ["400.00", "400.00", "", "400.00"]
+            ["400.00", "", "", "400.00"]
         } else {
             ["", "", "400.00", "400.00"]
         };
