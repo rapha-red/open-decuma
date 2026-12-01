@@ -152,7 +152,9 @@ async fn sitzung(s: TcpStream, exec: &Executor) -> std::io::Result<()> {
                 let mut antwort = "250 OK".to_string();
                 for ziel in an.drain(..) {
                     let res = zustellen(exec, &ziel, &v, (!zu_gross).then_some(&daten[..]), zu_gross).await;
+                    // One recipient later: the whole message comes again (who has it already knows it).
                     antwort = match res {
+                        _ if antwort.starts_with("451") => antwort,
                         Ok(x) if x["result"] == "abgelehnt" && x["reason"] == "zu_gross" => {
                             "552 message over the size limit".into()
                         }

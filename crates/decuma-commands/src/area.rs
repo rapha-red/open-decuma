@@ -137,6 +137,7 @@ const TABLE: &[(Area, &str, &[&str])] = &[
             "bescheid",
             "dauerfristverlaengerung",
             "einspruch",
+            "elster",
             "ertragsteuer",
             "est",
             "euer",

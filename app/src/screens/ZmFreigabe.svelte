@@ -14,6 +14,9 @@
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
+  import Absender from '../lib/Absender.svelte'
+  import ElsterWeg from '../lib/ElsterWeg.svelte'
+  import { flag } from '../lib/app.svelte'
 
   let { meldung, druck = false }: { meldung: string; druck?: boolean } = $props()
   const zurueck = $derived(`#/steuern/${meldung}`)
@@ -33,6 +36,10 @@
   laden()
 
   let geprueft = $state(false)
+  // Directly to ELSTER (flag eric), as on the Freigabe of a Voranmeldung.
+  let weg = $state('von_hand')
+  let wieder = $state(false)
+  const probe = $derived(z?.wege.some((w) => w.weg === weg && w.mode === 'test') ?? false)
   let busy = $state(false)
   const hash = $derived(z ? z.stand_hash.slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
   const fehlt = $derived(z?.release_missing?.text ?? (geprueft ? null : t('fr.fehlt.geprueft')))
@@ -43,7 +50,8 @@
     try {
       const r = await command('zusammenfassende_meldung.release', { meldung: z.meldung, hash: z.stand_hash, checked: true })
       warnungen = r.warnings ?? []
-      await command('zusammenfassende_meldung.transmit', { meldung: z.meldung })
+      wieder = false
+      await command('zusammenfassende_meldung.transmit', { meldung: z.meldung, weg })
       await laden()
     } catch (x) {
       error = x
@@ -111,14 +119,16 @@
           <div class="fact"><dt>{t('fertig.ticket')}</dt><dd class="mono" data-testid="transferticket">{letzte.transferticket}</dd></div>
           <div class="fact"><dt>{t('fertig.wann')}</dt><dd>{letzte.transmitted_on ? datum(letzte.transmitted_on) : ''}</dd></div>
         {/if}
-        <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t('fr.weg.von_hand')}</dd></div>
+        <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(letzte?.weg === 'eric' ? 'meldung.weg.eric' : 'fr.weg.von_hand')}</dd></div>
       </dl>
+      {#if flag('eric')}<Warnungen warnungen={(z.warnings ?? []).filter((w) => w.code === 'accepted_twice')} />{/if}
       <Naechster text={z.next_step.text} action={t('zm.zurueck')} href={zurueck} />
-    {:else if z && z.state === 'freigegeben' && blatt}
+    {:else if z && z.state === 'freigegeben' && blatt && !wieder}
       <h1>{t('hand.titel')}</h1>
       <Warnungen warnungen={[...(z?.warnings ?? []), ...warnungen]} />
-      <Naechster text={t('hand.naechster')} attn />
+      <Naechster text={t(z.wege.some((w) => w.weg === 'eric' && !w.refusal) ? 'fr.eric.naechster' : 'hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if flag('eric')}<ElsterWeg meldung={z.meldung} befehl="zusammenfassende_meldung.transmit" wege={z.wege} release={z.release} begonnen={z.begun_by_hand} veraltet={blatt.outdated} {laden} erneut={() => (wieder = true)} />{/if}
       <section>
         <h2 class="label"><span>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${z.meldung}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         {@render eingabeblatt(blatt)}
@@ -133,6 +143,7 @@
         <p class="quiet">{z.name}</p>
       </div>
       {#if z.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if flag('eric')}<Warnungen warnungen={z.warnings ?? []} />{/if}
       <section>
         <h2 class="label"><span>{t('fr.werte')}</span><span class="mono quiet" data-testid="hash">{t('fr.hash', { hash })}</span></h2>
         <ul class="vals">
@@ -140,14 +151,21 @@
           <li class="summe"><span>{t('zm.sum')}</span><span class="num">{geld(z.total)}</span></li>
         </ul>
       </section>
+      <Absender stand={z.stand} zm />
       <fieldset class="wege">
         <legend class="label">{t('fr.weg')}</legend>
-        <label class="opt on"><input type="radio" name="weg" checked /> <strong>{t('fr.weg.von_hand')}</strong></label>
+        {#each z.wege as w (w.weg)}
+          <label class="opt" class:on={weg === w.weg}>
+            <input type="radio" name="weg" value={w.weg} bind:group={weg} disabled={!!w.refusal} />
+            <strong>{t(w.weg === 'eric' ? 'fr.weg.eric' : 'fr.weg.von_hand')}</strong>
+            {#if w.weg === 'eric'}<span class="quiet">{w.refusal ?? t(w.mode === 'test' ? 'fr.eric.probe' : 'fr.weg.eric.side')}</span>{/if}
+          </label>
+        {/each}
       </fieldset>
       <label class="check big"><input type="checkbox" bind:checked={geprueft} disabled={!!z.release_missing} /> <span>{t('fr.geprueft')}</span></label>
       <div class="knopf">
-        <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t('fr.knopf')}</button>
-        <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t('fr.danach')}</p>
+        <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t(probe ? 'fr.eric.knopf.probe' : weg === 'eric' ? 'fr.eric.knopf' : 'fr.knopf')}</button>
+        <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t(probe ? 'fr.eric.danach.probe' : weg === 'eric' ? 'fr.eric.danach' : 'fr.danach')}</p>
       </div>
     {/if}
   </main>
@@ -209,6 +227,24 @@
     border: 0;
     margin: 0;
     padding: 0;
+  }
+  .opt {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--s1) var(--s3);
+    align-items: center;
+    min-height: 52px;
+    padding: var(--s2) 0;
+    border-bottom: var(--hairline);
+  }
+  .opt input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .opt .quiet {
+    grid-column: 2;
   }
   .knopf p {
     margin: var(--s2) 0 0;

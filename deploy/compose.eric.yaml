@@ -1,0 +1,47 @@
+# Filing with ERiC and the own certificate (docs/self-hosting.md), off by default:
+#   COMPOSE_FILE=compose.yaml:deploy/compose.eric.yaml in .env, with the variables below.
+# The worker runs as its own user in its own container: no network of the database, no files of the
+# server, nothing but the library and the socket. The library is yours (DECUMA_ERIC_LIBRARY, the folder
+# that holds lib/libericapi.so); it is in no image.
+services:
+  eric:
+    image: decuma:local
+    user: "10002"
+    entrypoint: ["decuma-eric-worker", "--listen", "/run/decuma-eric/worker.sock"]
+    environment:
+      DECUMA_ERIC_HOME: /opt/eric
+      DECUMA_ERIC_MODE: ${DECUMA_ERIC_MODE:-test}
+    volumes:
+      - ${DECUMA_ERIC_LIBRARY:?the folder that holds lib/libericapi.so}:/opt/eric:ro
+      - eric-socket:/run/decuma-eric
+    tmpfs: ["/tmp:mode=1777,size=64m"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    init: true
+    pids_limit: 64
+    networks: [eric]
+    restart: unless-stopped
+
+  decuma:
+    environment:
+      - DECUMA_ERIC_HOME=/opt/eric
+      - DECUMA_ERIC_WORKER=unix:/run/decuma-eric/worker.sock
+      - DECUMA_ERIC_JOURNAL=/var/lib/decuma/elster-journal
+      - DECUMA_ERIC_MODE=${DECUMA_ERIC_MODE:-test}
+      - DECUMA_ERIC_NOTICE_URL
+    volumes:
+      - eric-socket:/run/decuma-eric
+      # Never restored together with the database.
+      - eric-journal:/var/lib/decuma/elster-journal
+    # A running transmission gets to its answer before the stop.
+    stop_grace_period: 6m
+    depends_on:
+      eric: { condition: service_started }
+
+networks:
+  eric: {}
+
+volumes:
+  eric-socket: {}
+  eric-journal: {}

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool};
 
-use crate::{BoxFuture, Command, Ctx, Error, Kind, Target, begin, chain::Leer};
+use crate::{BoxFuture, Code, Command, Ctx, Error, Kind, Target, begin, chain::Leer};
 
 pub(crate) async fn insert(
     db: &mut PgConnection,
@@ -67,12 +67,21 @@ pub struct Event {
     pub at: DateTime<Utc>,
 }
 
-/// A receiver of Events (Regel engine, webhooks, notifications). Delivery is at least once.
+/// A receiver of Events (Regel engine, webhooks, notifications). Delivery is at least once: an error
+/// delivers the Event again later, [`Dispatcher::max_failures`] times; one of [`Code::Busy`] (its text
+/// is that code, alone or before a colon, as [`Error`] shows itself) as often as it takes.
 pub trait Consumer: Send + Sync {
     /// Stable name; the delivery state is kept under it.
     fn name(&self) -> &'static str;
     fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>>;
 }
+
+/// How long the Commands of consumers wait for a busy Mandant, once per pass: the Events of every other
+/// one wait meanwhile, and a busy delivery comes again. After so many busy passes in a row it waits
+/// longer: a Mandant under steady writes frees its turn only for who stands in the queue.
+const PATIENCE: Duration = Duration::from_secs(2);
+const BUSY_PASSES: u32 = 4;
+const LONGER: u32 = 5;
 
 pub struct Dispatcher {
     pub pool: PgPool,
@@ -82,6 +91,10 @@ pub struct Dispatcher {
     pub max_failures: i32,
     /// Wait after the first failure; doubled after each further one.
     pub backoff: chrono::Duration,
+    /// How long the Commands of the consumers wait for a busy Mandant, together and once per pass.
+    pub patience: Duration,
+    /// Passes in a row in which a Mandant or Account was busy; gone when it caught up.
+    busy: std::sync::Mutex<std::collections::HashMap<Uuid, u32>>,
 }
 
 impl Dispatcher {
@@ -92,6 +105,8 @@ impl Dispatcher {
             consumers,
             max_failures: 5,
             backoff: chrono::Duration::seconds(30),
+            patience: PATIENCE,
+            busy: Default::default(),
         }
     }
 
@@ -118,10 +133,17 @@ impl Dispatcher {
                 Target::Account(AccountId(id))
             };
             let mut done = true;
+            let passes = self.busy.lock().expect("the busy").get(&id).copied().unwrap_or(0);
+            let mut patience = self.patience * if passes >= BUSY_PASSES { LONGER } else { 1 };
             for c in &self.consumers {
-                let (n, caught_up) = self.drain(target, c.as_ref()).await?;
+                let (n, caught_up) = self.drain(target, c.as_ref(), &mut patience).await?;
                 attempted += n;
                 done &= caught_up;
+            }
+            match &mut *self.busy.lock().expect("the busy") {
+                b if patience.is_zero() => drop(b.insert(id, passes + 1)),
+                b if done => drop(b.remove(&id)),
+                _ => {}
             }
             if done {
                 sqlx::query("delete from pending_event where scope = $1 and id = $2 and version = $3")
@@ -137,7 +159,12 @@ impl Dispatcher {
 
     /// Delivers the Events of one target to one consumer in order, one transaction per Event,
     /// holding the consumer's cursor row so that a second dispatcher skips it.
-    async fn drain(&self, target: Target, consumer: &dyn Consumer) -> Result<(usize, bool), Error> {
+    async fn drain(
+        &self,
+        target: Target,
+        consumer: &dyn Consumer,
+        patience: &mut Duration,
+    ) -> Result<(usize, bool), Error> {
         let (prefix, col, _) = target.sql();
         let mut attempted = 0;
         loop {
@@ -188,7 +215,7 @@ impl Dispatcher {
                 "update {prefix}consumer_cursor set delivered_seq = $3, failures = $4, next_attempt_at = $5
                  where {col} = $1 and consumer = $2"
             );
-            match consumer.deliver(&event).await {
+            match crate::turn::patient(*patience, consumer.deliver(&event)).await {
                 Ok(()) => {
                     sqlx::query(sqlx::AssertSqlSafe(update))
                         .bind(target.id())
@@ -200,7 +227,7 @@ impl Dispatcher {
                         .await?;
                     tx.commit().await?;
                 }
-                Err(error) if failures + 1 >= self.max_failures => {
+                Err(error) if failures + 1 >= self.max_failures && !busy(&error) => {
                     tracing::warn!(consumer = consumer.name(), seq, "event moved to dead letters");
                     sqlx::query(sqlx::AssertSqlSafe(format!(
                         "insert into {prefix}dead_letter ({col}, consumer, event_seq, at, error) values ($1, $2, $3, $4, $5)"
@@ -222,8 +249,13 @@ impl Dispatcher {
                         .await?;
                     tx.commit().await?;
                 }
-                Err(_) => {
-                    let wait = self.backoff * 2i32.pow(failures.min(16) as u32);
+                Err(error) => {
+                    // Nothing was tried while the Mandant was busy: no failure, and soon again.
+                    let failures = failures - i32::from(busy(&error));
+                    if busy(&error) {
+                        *patience = Duration::ZERO;
+                    }
+                    let wait = self.backoff * 2i32.pow(failures.clamp(0, 16) as u32);
                     sqlx::query(sqlx::AssertSqlSafe(update))
                         .bind(target.id())
                         .bind(consumer.name())
@@ -238,6 +270,10 @@ impl Dispatcher {
             }
         }
     }
+}
+
+fn busy(error: &str) -> bool {
+    error.split(':').next() == Some(Code::Busy.as_str())
 }
 
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]

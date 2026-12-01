@@ -13,6 +13,7 @@ app/src/screens/PrivatAnlagen.svelte privat
 app/src/screens/PrivatAnlageEingabe.svelte privat
 app/src/screens/PrivatBelege.svelte privat
 app/src/screens/EstFreigabe.svelte privat
+app/src/screens/ElsterZertifikat.svelte mandant
 app/src/screens/ZmFreigabe.svelte zm
 app/src/screens/JahrFreigabe.svelte jahreserklaerung
 app/src/screens/lohn/LstaFreigabe.svelte lohn

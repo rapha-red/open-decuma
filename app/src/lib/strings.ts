@@ -4,6 +4,7 @@
 // German domain terms stay German in English text.
 
 import { EINNAHMEN } from './strings-einnahmen.ts'
+import { ELSTER } from './strings/elster.ts'
 import { EST } from './strings/est.ts'
 import { LOHN } from './strings/lohn.ts'
 import { LOHNDOKU } from './strings/lohndoku.ts'
@@ -2009,6 +2010,7 @@ export const S = {
   'email.grund.ohne_anhang': { de: 'abgelehnt: kein Anhang', en: 'refused: no attachment' },
   'email.grund.zu_gross': { de: 'abgelehnt: zu groß', en: 'refused: too large' },
   'email.grund.null': { de: 'abgelehnt', en: 'refused' },
+  ...ELSTER,
   ...EST,
   ...LOHN,
   ...LOHNDOKU,

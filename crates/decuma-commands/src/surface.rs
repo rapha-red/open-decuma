@@ -283,7 +283,18 @@ impl Command for BefehlPruefen {
                         None => Ok(()),
                     };
                     let geprueft = match reserviert {
-                        Ok(()) => crate::pruefen(policy.as_ref(), &pool, ctx.db(), access, &call, entry).await,
+                        Ok(()) => {
+                            crate::pruefen(
+                                policy.as_ref(),
+                                &pool,
+                                &ctx.services.clone(),
+                                ctx.db(),
+                                access,
+                                &call,
+                                entry,
+                            )
+                            .await
+                        }
                         Err(e) => Err(e),
                     };
                     match geprueft.and_then(|d| match d {
