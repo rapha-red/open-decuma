@@ -5762,13 +5762,40 @@ async fn an_advance_received_as_a_kleinunternehmer() {
         k.status("2026-01-01", json!({ "kleinunternehmer": false })).await;
         let x = k.invoice("RE-961", "2026-01-20", "2026-01-20", eur, "5000.00").await;
         k.pay(&x, "2025-12-15", "2380.00").await;
-        k.pay(&x, "2026-01-25", "3570.00").await;
+        let rest = k.pay(&x, "2026-01-25", "3570.00").await;
         let got = (k.kz("01", "81").await, k.kz("01", "65").await, k.kz("01", "83").await);
         check(
             got == (b("3000"), b("380.00"), b("950.00")) && k.held("01").await.is_empty(),
             format!("2 {art}: {got:?}"),
         );
         k.status("2026-01-01", json!({ "besteuerungsart": other })).await;
+        // The rest booked under Sollversteuerung carries no line of a payment under Istversteuerung: January waits
+        // until it is booked again, then counts it (Kennzahl 81 3000 under Soll and Ist).
+        if other == "ist" {
+            let f =
+                k.i.q(&k.t, &k.m, "filing.get", json!({ "meldung": "ustva-2026-01" }))
+                    .await;
+            let held = f["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["code"] == "paid_before_change" && c["ok"] == false);
+            check(
+                held,
+                format!(
+                    "2 soll, changed after: the rest booked before is not held: {}",
+                    f["checks"]
+                ),
+            );
+            k.i.ok(
+                &k.t,
+                &k.m,
+                "buchung.storno",
+                json!({ "buchung_id": rest["buchung_id"] }),
+            )
+            .await;
+            k.pay(&x, "2026-01-25", "3570.00").await;
+        }
         let got = (k.kz("01", "81").await, k.kz("01", "65").await);
         check(
             got == (b("3000"), b("380.00")),
@@ -5942,7 +5969,7 @@ async fn a_purchase_of_land_is_asked() {
                 "buchung.record",
                 json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": format!("Verkäufer {nr}"),
                     "belegdatum": "2026-06-20", "leistungsdatum": "2026-06-15", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-06-20",
-                    "rows": [{ "category": "hardware", "netto": "100000.00", "steuersatz": "19", "wirtschaftsgut": w }] } }),
+                    "rows": [{ "category": "buerobedarf", "netto": "100000.00", "steuersatz": "19", "wirtschaftsgut": w }] } }),
             )
             .await;
         let booked = s == 200;

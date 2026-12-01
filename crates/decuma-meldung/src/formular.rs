@@ -957,6 +957,27 @@ pub fn ku_advance_open(sp: Sprache, a: &decuma_buchhaltung::ku_advance::KuAdvanc
 }
 
 /// Nachsteuer in a period whose form carries no Kennzahl for it here.
+/// A payment booked under Sollversteuerung for a supply under Istversteuerung since a later recorded change: its tax
+/// is in no line until it is booked again.
+pub fn paid_before_change(sp: Sprache, tag: NaiveDate) -> Pruefung {
+    let d = tag.format("%d.%m.%Y");
+    Pruefung {
+        payment_provider: None,
+        ku_advance: None,
+        code: "paid_before_change".into(),
+        kennzahl: Some("81".into()),
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Die Zahlung vom {d} wurde vor der Umstellung auf Istversteuerung erfasst und zählt jetzt am Tag der Zahlung. Storniere die Zahlung oder löse ihre Zuordnung und erfasse sie erneut."
+            ),
+            Sprache::En => format!(
+                "The payment of {d} was recorded before the change to Istversteuerung and now counts on the day of payment. Take it back and record it again (buchung.storno or bank_transaction.unassign, then payment.record or bank_transaction.assign)."
+            ),
+        },
+    }
+}
+
 pub fn nachsteuer_not_supported(sp: Sprache) -> Pruefung {
     Pruefung {
         payment_provider: None,

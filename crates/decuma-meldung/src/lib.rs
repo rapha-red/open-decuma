@@ -614,6 +614,33 @@ pub(crate) async fn berechnen(
             }
         }
     }
+    // A payment of the period booked while Sollversteuerung applied, for a supply under Istversteuerung now (the change
+    // was recorded after it): its tax counts on the payment (§ 13 Abs. 1 Nr. 1 Buchst. b UStG, Abschnitt 13.6 Abs. 3
+    // UStAE), but no line of it says so. Held until it is booked again (D-262).
+    // ponytail: a gate, not a re-posting; the change could re-post such payments itself.
+    let gebucht_unter_soll: Vec<(NaiveDate, NaiveDate)> = sqlx::query_as(
+        "select z.datum, s.leistung from zahlung z
+           join lateral (select min(l.meldedatum) as leistung from buchungszeile l
+             where l.buchung_id = z.posten_id and l.rolle = 'steuer' and not l.bei_zahlung and l.meldedatum is not null) s on true
+         where z.datum between $1 and $2 and z.betrag > 0 and z.art = 'forderung' and z.weg not in ('verrechnung', 'erlass')
+           and s.leistung is not null
+           and not exists (select 1 from buchung r where r.storno_von = z.buchung_id)
+           and not exists (select 1 from buchungszeile x where x.buchung_id = z.buchung_id and x.steuerschluessel is not null)",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_all(ctx.db())
+    .await?;
+    let v = Verlauf::laden(ctx).await?;
+    if ist_fest.is_none()
+        && let Some((tag, _)) = gebucht_unter_soll
+            .iter()
+            .find(|(_, leistung)| v.am::<String>("besteuerungsart", *leistung).as_deref() == Some("ist"))
+    {
+        ergebnis
+            .pruefungen
+            .push(formular::paid_before_change(ctx.sprache, *tag));
+    }
     let nachsteuer = |r: &Option<String>| r.as_deref() == Some("nachsteuer");
     if zeilen.iter().any(|l| nachsteuer(&l.rolle)) && !def.felder.iter().any(|f| f.kennzahl.as_deref() == Some("65")) {
         ergebnis

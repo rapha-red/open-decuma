@@ -217,43 +217,38 @@ pub struct MitbenutzungEingabe {
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WirtschaftsgutEingabe {
-    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.
+    /// Usable on its own (§ 6 Abs. 2 Satz 2 EStG); else part of the Anlage in `gehoert_zu`.
     pub selbstaendig_nutzbar: bool,
-    /// The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;
-    /// asked when the asset is activated.
+    /// The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.
     #[serde(default)]
     #[serde(rename = "kind")]
     pub art: Option<String>,
     /// Not usable on its own: the Anlage it belongs to (its nachträgliche Anschaffungskosten).
     #[serde(default)]
     pub gehoert_zu: Option<Uuid>,
-    /// With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-    /// which the person confirms (R 7.4 Abs. 9 EStR).
+    /// With `gehoert_zu`: that Anlage's remaining useful life at the start of the year (R 7.4 Abs. 9 EStR).
     #[serde(default)]
     pub restnutzungsdauer: Option<u32>,
-    /// The useful life in years the person chose: required for a kind without a single proposal (asset.kinds
-    /// without `years`), § 7 Abs. 1 EStG.
+    /// Useful life in years, required for a kind without `years` (§ 7 Abs. 1 EStG).
     #[serde(default)]
     pub useful_life_years: Option<u32>,
-    /// A kind of land: what the line is, as the notarised contract says; asked.
+    /// Land: what the notarised contract says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub land_purchase: Option<LandPurchase>,
 }
 
-/// A purchase of land under the GrEStG (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Alle Fälle des § 13b
-/// UStG: Zeile und Kennzahl"; § 13b Abs. 2 Nr. 3, § 4 Nr. 9 Buchst. a, § 9 Abs. 3, § 1 Abs. 1a UStG; catalog
-/// ustva-rc-grestg-002).
+// A purchase of land under the GrEStG (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Alle Fälle des § 13b
+// UStG: Zeile und Kennzahl"; § 13b Abs. 2 Nr. 3, § 4 Nr. 9 Buchst. a, § 9 Abs. 3, § 1 Abs. 1a UStG; catalog
+// ustva-rc-grestg-002). taxed_by_option: the seller opted in the notarised contract (in a Zwangsversteigerung before
+// the bids were called for) and it is no Geschäftsveräußerung im Ganzen, Kennzahl 73 and 74; no_option: tax-free;
+// whole_business: a Geschäftsveräußerung im Ganzen, also with an option as a precaution; incidental_cost: no
+// purchase price (Grunderwerbsteuer, notary, Grundbuch), the line's own key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LandPurchase {
-    /// The seller opted for the Umsatzsteuer in the notarised contract (in a Zwangsversteigerung before the bids
-    /// were called for), and it is no Geschäftsveräußerung im Ganzen: you owe the tax (Kennzahl 73 and 74).
     TaxedByOption,
-    /// No option: tax-free, no Kennzahl.
     NoOption,
-    /// A Geschäftsveräußerung im Ganzen, also when the seller opted as a precaution: no Kennzahl.
     WholeBusiness,
-    /// No purchase price: Grunderwerbsteuer, notary, Grundbuch and the like, with their own treatment.
     IncidentalCost,
 }
 

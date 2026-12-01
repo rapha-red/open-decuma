@@ -888,6 +888,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.set_not_paid_until": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only. */
+        post: operations["bank_transaction.set_not_paid_until"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.set_posting_date": {
         parameters: {
             query?: never;
@@ -3285,6 +3302,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/kleinunternehmer.set_advance_period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only. */
+        post: operations["kleinunternehmer.set_advance_period"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/koerperschaftsteuererklaerung.mark_as_transmitted": {
         parameters: {
             query?: never;
@@ -4229,7 +4263,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim). Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only. */
+        /** State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only. */
         post: operations["payment_provider.set_facts"];
         delete?: never;
         options?: never;
@@ -9987,6 +10021,20 @@ export interface components {
              */
             customer_paid_on?: string | null;
         };
+        AdvancePeriodPayload: {
+            /** @description One of its answers. */
+            counts: components["schemas"]["KuAdvanceCounts"];
+            /**
+             * @description The amount of a period under § 19 was declared by hand.
+             * @default false
+             */
+            declared?: boolean;
+            /**
+             * Format: uuid
+             * @description payment_id of kleinunternehmer.status, advances.
+             */
+            payment_id: string;
+        };
         Aenderung: {
             alt: unknown;
             feld: string;
@@ -15382,12 +15430,19 @@ export interface components {
              * @default null
              */
             buyer_bears_risk?: boolean | null;
+            /** @description Facts given by mistake, taken back. */
+            clear?: components["schemas"]["ProviderFact"][];
             /**
              * Format: date
              * @description The first day of the connection: no customer paid through it before.
              * @default null
              */
             connected_since?: string | null;
+            /**
+             * @description true, after the change to Sollversteuerung: every supply performed under Istversteuerung is recorded.
+             * @default null
+             */
+            ist_supplies_recorded?: boolean | null;
             /**
              * @description true: customers never pay through it before the supply. false takes that back.
              * @default null
@@ -15982,6 +16037,8 @@ export interface components {
         FormularPruefung: {
             code: string;
             kennzahl?: string | null;
+            /** @description The advance received as a Kleinunternehmer the check is about. */
+            ku_advance?: components["schemas"]["KuAdvance"] | null;
             ok: boolean;
             /** @description The payment provider the check is about. */
             payment_provider?: components["schemas"]["CheckProvider"] | null;
@@ -17779,6 +17836,8 @@ export interface components {
             year?: number | null;
         };
         KleinunternehmerStatus: {
+            /** @description Advances received as a Kleinunternehmer for a turnover under regular taxation that a person has to act on. */
+            advances: components["schemas"]["KuAdvance"][];
             folgen: components["schemas"]["Folge"][];
             gesamtumsatz: components["schemas"]["Umsatz"];
             grenzen: components["schemas"]["GrenzenQuelle"];
@@ -18094,6 +18153,50 @@ export interface components {
          * @enum {string}
          */
         KsaGrundlage: "abs1" | "abs2";
+        /** @description An advance of [`open`], as a person sees it. */
+        KuAdvance: {
+            amount: string | number;
+            /** @description The answers possible, while it is asked or answered. */
+            answers: components["schemas"]["KuAdvanceCounts"][];
+            counts?: components["schemas"]["KuAdvanceCounts"] | null;
+            invoice_number?: string | null;
+            /** @description What the amount contains. */
+            net: string | number;
+            /** Format: uuid */
+            open_item_id: string;
+            /** Format: date */
+            paid_on: string;
+            /**
+             * Format: uuid
+             * @description The payment (its buchung_id).
+             */
+            payment_id: string;
+            state: components["schemas"]["KuAdvanceState"];
+            /** Format: date */
+            supplied_on: string;
+            tax: string | number;
+        };
+        KuAdvanceByHand: {
+            /** Format: date */
+            day: string;
+            net: string | number;
+            tax: string | number;
+        };
+        /** @description Where a person says the advance counts. */
+        KuAdvanceCounts: "receipt" | "crossing" | "supply" | "rest" | "not_taxable";
+        KuAdvancePeriod: {
+            /**
+             * Format: uuid
+             * @description The Buchung that moves the advance; null: it counts there already.
+             */
+            buchung_id?: string | null;
+            /** @description What is left to declare by hand. */
+            by_hand?: components["schemas"]["KuAdvanceByHand"] | null;
+            counts: components["schemas"]["KuAdvanceCounts"];
+            /** Format: uuid */
+            payment_id: string;
+        };
+        KuAdvanceState: "asked" | "by_hand" | "invoice_to_correct" | "payment_to_rebook";
         /**
          * @description The legal form of a partner marked as Künstler or Publizist: payments to a juristische Person,
          *     an OHG, a KG or a Verwertungsgesellschaft do not count (§ 25 Abs. 2 Satz 2 KSVG; Künstlersozialkasse,
@@ -18189,6 +18292,8 @@ export interface components {
          * @enum {string}
          */
         Land: "BW" | "BY" | "BE" | "BB" | "HB" | "HH" | "HE" | "MV" | "NI" | "NW" | "RP" | "SL" | "SN" | "ST" | "SH" | "TH";
+        /** @enum {string} */
+        LandPurchase: "taxed_by_option" | "no_option" | "whole_business" | "incidental_cost";
         LaufId: {
             /** Format: uuid */
             lauf_id: string;
@@ -20159,6 +20264,21 @@ export interface components {
             rows: string;
         };
         NotABelegKind: ("private_photo" | "advertising" | "empty_page" | "other" | "delivery_note" | "order_confirmation" | "contract") | "authority_letter";
+        NotPaid: {
+            /** Format: uuid */
+            bank_transaction_id: string;
+            /** Format: date */
+            until?: string | null;
+        };
+        NotPaidPayload: {
+            /** Format: uuid */
+            bank_transaction_id: string;
+            /**
+             * Format: date
+             * @description The last day up to which the customers have not paid; null takes an earlier statement back.
+             */
+            until?: string | null;
+        };
         NurImBescheid: {
             bescheid: string | number;
             name: string;
@@ -20728,6 +20848,11 @@ export interface components {
             created_at: string;
             /** @description The transmitted Voranmeldungen these payouts may have changed; nothing is corrected by itself. */
             filed_periods: string[];
+            /**
+             * Format: date
+             * @description Every supply performed under Istversteuerung up to this day is recorded, as a person confirmed.
+             */
+            ist_supplies_recorded_until?: string | null;
             name: string;
             /** @description Customers never pay through it before the supply; null: not answered. */
             never_before_supply?: boolean | null;
@@ -20761,6 +20886,8 @@ export interface components {
             question_id?: string | null;
         };
         PayoutOf: {
+            /** @description buys_claim: the buyer bears the risk of default; null: not stated. */
+            buyer_bears_risk?: boolean | null;
             /** @description What the contract with the provider says; null: not answered. */
             contract?: components["schemas"]["ProviderContract"] | null;
             /**
@@ -20771,6 +20898,11 @@ export interface components {
             name: string;
             /** @description Customers never pay through the provider before the supply; null: not answered. */
             never_before_supply?: boolean | null;
+            /**
+             * Format: date
+             * @description A person stated that the customers of the sold claims have not paid up to this day.
+             */
+            not_paid_until?: string | null;
             /** Format: uuid */
             payment_provider_id: string;
         };
@@ -21276,6 +21408,11 @@ export interface components {
         ProofKind: "authority_certificate" | "other";
         /** @description What the contract with a payment provider says. */
         ProviderContract: "collects" | "buys_claim" | "platform_is_customer";
+        /**
+         * @description A fact of [`FactsPayload`] that is taken back; a payment before the supply is taken back with false.
+         * @enum {string}
+         */
+        ProviderFact: "connected_since" | "buyer_bears_risk" | "ist_supplies_recorded";
         ProviderList: {
             rows: components["schemas"]["PaymentProvider"][];
         };
@@ -22245,9 +22382,8 @@ export interface components {
         /**
          * @description What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax
          *     that is owed but not deductible and therefore a cost.
-         * @enum {string}
          */
-        Rolle: "basis" | "steuer" | "vorsteuer" | "nicht_abziehbar";
+        Rolle: ("basis" | "steuer" | "vorsteuer" | "nicht_abziehbar") | "nachsteuer";
         RueckfrageId: {
             /** Format: uuid */
             question_id: string;
@@ -25225,24 +25361,23 @@ export interface components {
              */
             gehoert_zu?: string | null;
             /**
-             * @description The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;
-             *     asked when the asset is activated.
+             * @description The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.
              * @default null
              */
             kind?: string | null;
+            /** @description Land: what the notarised contract says. */
+            land_purchase?: components["schemas"]["LandPurchase"] | null;
             /**
              * Format: uint32
-             * @description With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-             *     which the person confirms (R 7.4 Abs. 9 EStR).
+             * @description With `gehoert_zu`: that Anlage's remaining useful life at the start of the year (R 7.4 Abs. 9 EStR).
              * @default null
              */
             restnutzungsdauer?: number | null;
-            /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to. */
+            /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); else part of the Anlage in `gehoert_zu`. */
             selbstaendig_nutzbar: boolean;
             /**
              * Format: uint32
-             * @description The useful life in years the person chose: required for a kind without a single proposal (asset.kinds
-             *     without `years`), § 7 Abs. 1 EStG.
+             * @description Useful life in years, required for a kind without `years` (§ 7 Abs. 1 EStG).
              * @default null
              */
             useful_life_years?: number | null;
@@ -28565,6 +28700,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KategorieVorschlagEntschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.set_not_paid_until": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["NotPaidPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotPaid"];
                 };
             };
             /** @description Problem */
@@ -35322,6 +35505,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AusschuettungenAnmeldung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "kleinunternehmer.set_advance_period": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["AdvancePeriodPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KuAdvancePeriod"];
                 };
             };
             /** @description Problem */
