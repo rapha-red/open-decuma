@@ -7934,7 +7934,7 @@
           },
           "currency": {
             "default": null,
-            "description": "ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line\nwith the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.",
+            "description": "ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line\nwith the BMF monthly rate before any sum.",
             "type": [
               "string",
               "null"
@@ -34917,7 +34917,7 @@
         "type": "object"
       },
       "PrepaymentFor": {
-        "description": "What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands\non until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).",
+        "description": "What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands\non until the supply: never the expense Konto of the Kategorie.",
         "oneOf": [
           {
             "enum": [
@@ -41694,18 +41694,18 @@
       "SupplySection": {
         "additionalProperties": false,
         "properties": {
-          "from": {
+          "first_day": {
             "format": "date",
             "type": "string"
           },
-          "to": {
+          "last_day": {
             "format": "date",
             "type": "string"
           }
         },
         "required": [
-          "from",
-          "to"
+          "first_day",
+          "last_day"
         ],
         "type": "object"
       },

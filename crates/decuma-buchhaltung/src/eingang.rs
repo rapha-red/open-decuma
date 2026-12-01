@@ -478,7 +478,9 @@ pub struct Felder {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SupplySection {
+    #[serde(rename = "first_day")]
     pub from: NaiveDate,
+    #[serde(rename = "last_day")]
     pub to: NaiveDate,
 }
 

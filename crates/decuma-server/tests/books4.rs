@@ -2508,7 +2508,7 @@ async fn one_total_for_several_sections_is_asked() {
         let (st, r) = i
             .cmd(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
                 "belegart": "rechnung", "issuer": "Beispiel Software", "belegdatum": "2026-04-01", "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": nr,
-                "supply_sections": [{ "from": "2026-03-01", "to": "2026-03-31" }, { "from": "2026-04-01", "to": "2026-04-30" }],
+                "supply_sections": [{ "first_day": "2026-03-01", "last_day": "2026-03-31" }, { "first_day": "2026-04-01", "last_day": "2026-04-30" }],
                 "rows": [{ "category": kategorie, "netto": "60.00", "steuersatz": "19" }] } }))
             .await;
         assert_eq!(st, status, "{nr}: {r}");

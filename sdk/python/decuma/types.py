@@ -15,8 +15,10 @@ class AbPayload(TypedDict):
     berater_fuer_erklaerungen: NotRequired[bool | None]
     besteuerungsart: NotRequired[Besteuerungsart | None]
     bundesfinanzamtsnummer: NotRequired[str | None]
+    business_kind: NotRequired[str | None]
     dauerfristverlaengerung: NotRequired[bool | None]
     erwerbsschwelle: NotRequired[Erwerbsschwelle | None]
+    exempt_turnover: NotRequired[bool | None]
     fehlbetrag_festgestellt: NotRequired[bool | None]
     finanzamt_land: NotRequired[Land | None]
     gesamtumsatz_vorjahr: NotRequired[Decimal | str | None]
@@ -113,6 +115,7 @@ class AbgleichKlaerenPayload(TypedDict):
     refund_in_currency: NotRequired[Decimal | str | None]
     refund_of: NotRequired[str | None]
     steuersatz: NotRequired[Decimal | str | None]
+    supplier_seat: NotRequired[Sitz | None]
     supply_from: NotRequired[str | None]
     supply_to: NotRequired[str | None]
 
@@ -1550,6 +1553,7 @@ class BelegdatenEingabe(TypedDict):
     rows: NotRequired[list[ZeileErfassung]]
     skonto: NotRequired[Skonto | None]
     supply_from: NotRequired[str | None]
+    supply_sections: NotRequired[list[SupplySection]]
     supply_to: NotRequired[str | None]
 
 
@@ -1563,6 +1567,11 @@ class BelegfeldDecimal(TypedDict):
     zustand: Zustand
 
 
+class BelegfeldDispatch(TypedDict):
+    wert: Dispatch
+    zustand: Zustand
+
+
 class BelegfeldNaiveDate(TypedDict):
     wert: str
     zustand: Zustand
@@ -1570,6 +1579,11 @@ class BelegfeldNaiveDate(TypedDict):
 
 class BelegfeldSkonto(TypedDict):
     wert: Skonto
+    zustand: Zustand
+
+
+class BelegfeldTipEvidence(TypedDict):
+    wert: TipEvidence
     zustand: Zustand
 
 
@@ -3003,6 +3017,8 @@ class Erfassung(TypedDict):
     eigenbeleg: NotRequired[EigenbelegEingabe | None]
     gesellschafter_id: NotRequired[str | None]
     gift: NotRequired[GiftCapture | None]
+    input_tax_share: NotRequired[InputTaxShare | None]
+    not_paid_before: NotRequired[bool]
     paid: NotRequired[Bezahlt | None]
     prepaid_period: NotRequired[PrepaidPeriod | None]
     prepayment_for: NotRequired[PrepaymentFor | None]
@@ -3560,6 +3576,7 @@ class Fehlversuch(TypedDict):
 
 class Felder(TypedDict):
     "The fields of one Belegdaten record; a field that is absent was not read."
+    amount_charged: NotRequired[BelegfeldDecimal | None]
     aussteller: NotRequired[Belegfeldstring | None]
     aussteller_anschrift: NotRequired[Belegfeldstring | None]
     aussteller_steuernummer: NotRequired[Belegfeldstring | None]
@@ -3567,24 +3584,34 @@ class Felder(TypedDict):
     belegdatum: NotRequired[BelegfeldNaiveDate | None]
     brutto: NotRequired[BelegfeldDecimal | None]
     corrects_invoice_number: NotRequired[Belegfeldstring | None]
+    dispatch: NotRequired[BelegfeldDispatch | None]
+    dispatched_on: NotRequired[BelegfeldNaiveDate | None]
     empfaenger: NotRequired[Belegfeldstring | None]
     empfaenger_anschrift: NotRequired[Belegfeldstring | None]
+    goods_or_service_open: NotRequired[bool]
     invoice_type_code: NotRequired[Belegfeldstring | None]
     issuer_answer: NotRequired[BelegfeldUuid | None]
     issuer_ust_idnr: NotRequired[Belegfeldstring | None]
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
     lohnsteuerbescheinigung: NotRequired[dict[str, BelegfeldDecimal]]
+    occasion: NotRequired[Belegfeldstring | None]
+    order_email: NotRequired[Belegfeldstring | None]
+    participants: NotRequired[Belegfeldstring | None]
     positions: NotRequired[list[PositionFelder]]
     prepaid_credit: NotRequired[Belegfeldboolean | None]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
     recipient_ust_idnr: NotRequired[Belegfeldstring | None]
+    service_charge: NotRequired[list[ZeileFelder]]
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
     supply_from: NotRequired[BelegfeldNaiveDate | None]
     supply_period: NotRequired[Belegfeldstring | None]
+    supply_sections: NotRequired[list[SupplySection]]
     supply_to: NotRequired[BelegfeldNaiveDate | None]
     tax_total_euro: NotRequired[BelegfeldDecimal | None]
+    tip: NotRequired[BelegfeldDecimal | None]
+    tip_evidence: NotRequired[BelegfeldTipEvidence | None]
     units: NotRequired[list[str] | None]
     waehrung: NotRequired[Belegfeldstring | None]
     zeilen: NotRequired[list[ZeileFelder]]
@@ -8192,6 +8219,11 @@ class Summen(TypedDict):
     steuer: list[SteuerZeile]
 
 
+class SupplySection(TypedDict):
+    from: str
+    to: str
+
+
 class SusaAusgabe(TypedDict):
     "The fields every report result carries."
     betrieb_id: str
@@ -9907,6 +9939,7 @@ CreditNoteKind = Literal["correction", "self_billing", "unclear"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
+Dispatch = Literal["goods", "planned", "document", "installation", "delivery_note"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
 EInvoiceClass = Literal["e_rechnung", "sonstige_rechnung"]
@@ -9933,6 +9966,7 @@ Grundlage = GrundlageVorjahr | GrundlageNeu
 Haftung = Literal["vollhafter", "kommanditist"]
 Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt
 InputKind = Literal["forecast", "questionnaire", "business", "wages", "other_income", "capital_income", "vorsorge", "church", "prepayments"]
+InputTaxShare = Literal["full", "partial", "none"]
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]
 KasseArt = Literal["betriebseinnahme", "betriebsausgabe", "privateinlage", "kassendifferenz", "storno", "privatentnahme", "geldtransit", "tagesabschluss"]
@@ -9989,6 +10023,7 @@ Sprache = Literal["de", "en"]
 StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel", "takeover", "relocation"]
 SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
+TipEvidence = Literal["printed", "receipted", "card_slip"]
 Umfang = Literal["ganz", "umsatz", "vorsteuer"]
 UmstiegArt = Literal["jahresbeginn", "laufendes_jahr"]
 Vehicle = Literal["company", "owner", "other"]
@@ -11268,7 +11303,7 @@ class Methods:
         return self.command("bank_transaction.assign_matching", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_clarify(self, payload: AbgleichKlaerenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbgleichGeklaert:
-        "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person."
+        "Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case; or with category, supplier_seat, supply_to and eigenbeleg, the expense of a supplier at home, booked gross without Vorsteuer now; capturing the invoice into the same case moves its tax to the Vorsteuer in the period of the invoice). privat: a Privateinlage of a natürliche Person."
         return self.command("bank_transaction.clarify", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_decide_held_back(self, payload: VorgelegtEntscheidung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
@@ -11924,7 +11959,7 @@ class Methods:
         return self.command("mandant.export", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def mandant_set_brands(self, payload: BrandsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Brands:
-        "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about."
+        "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. An entry that is a mail domain (muster.example) is the own domain of orders: an invoice for an order of an address at it is the Mandant's too."
         return self.command("mandant.set_brands", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def master_data_set(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> StammdatenGesetzt:

@@ -276,7 +276,7 @@ pub struct BelegdatenEingabe {
     #[serde(default)]
     pub brutto: Option<Betrag>,
     /// ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
-    /// with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
+    /// with the BMF monthly rate before any sum.
     #[serde(default)]
     #[serde(rename = "currency", alias = "waehrung")]
     pub waehrung: Option<String>,
