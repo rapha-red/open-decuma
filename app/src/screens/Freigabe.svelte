@@ -4,6 +4,7 @@
   // open Vorgänge with their checkbox, the Übermittlungsweg, "Ich habe die Werte geprüft", the
   // button with one line naming the one thing missing. After the Freigabe: the input sheet with
   // "Kopieren" per value and the Transferticket; after that the confirmation.
+  import KuAdvance from '../lib/KuAdvance.svelte'
   import { t, datum } from '../lib/i18n.svelte'
   import { command, ohneBefehle } from '../lib/api'
   import { app, berater } from '../lib/app.svelte'
@@ -215,6 +216,10 @@
           {#each anbieter('payment_provider_contract') as x (x.payment_provider_id)}
             <div class="actions left" role="group" aria-label={t('fr.contract', { name: x.name })} data-testid="provider-contract"><span class="strong">{t('fr.contract', { name: x.name })}</span>{#each ['collects', 'buys_claim', 'platform_is_customer'] as const as c (c)}<button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.set_contract', { payment_provider_id: x.payment_provider_id, contract: c }))}>{t(`fr.contract.${c}`, { name: x.name })}</button>{/each}</div>
           {/each}
+          {#each anbieter('ist_supplies_unconfirmed') as x (x.payment_provider_id)}
+            <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.set_facts', { payment_provider_id: x.payment_provider_id, ist_supplies_recorded: true }))} data-testid="ist-supplies">{t('fr.ist_supplies')}</button></div>
+          {/each}
+          {#each fehlgeschlagen.filter((p) => p.ku_advance) as p (p.ku_advance!.payment_id + p.ku_advance!.supplied_on)}<KuAdvance a={p.ku_advance!} fertig={laden} />{/each}
           {#each anbieter('provider_payments_unconfirmed') as x (x.payment_provider_id)}
             <div class="actions left"><button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.confirm_payments', { payment_provider_id: x.payment_provider_id, first_day: m!.period.von, last_day: m!.period.bis }))} data-testid="provider-payments">{t('fr.provider_payments', { name: x.name })}</button></div>
           {/each}

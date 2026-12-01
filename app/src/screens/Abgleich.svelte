@@ -112,9 +112,10 @@
     }
   }
 
+  let notPaid = $state('')
   const unmark = () => anbieter('bank_transaction.unmark_payout', { bank_transaction_id: umsatzId })
   const vorLeistung = (nie: boolean) => anbieter('payment_provider.set_facts', { payment_provider_id: a!.payout!.payment_provider_id, never_before_supply: nie })
-  async function anbieter<N extends 'bank_transaction.unmark_payout' | 'payment_provider.set_contract' | 'payment_provider.set_facts'>(name: N, p: Parameters<typeof command<N>>[1]) {
+  async function anbieter<N extends 'bank_transaction.unmark_payout' | 'bank_transaction.set_not_paid_until' | 'payment_provider.set_contract' | 'payment_provider.set_facts'>(name: N, p: Parameters<typeof command<N>>[1]) {
     busy = true
     error = null
     warnungen = []
@@ -355,6 +356,13 @@
         {#if a.payout.never_before_supply !== true}<button type="button" class="btn small" disabled={busy} onclick={() => vorLeistung(true)}>{t('fr.before_supply.never')}</button>{/if}
         {#if a.payout.never_before_supply !== false}<button type="button" class="btn small" disabled={busy} onclick={() => vorLeistung(false)}>{t('fr.before_supply.possible')}</button>{/if}
         {#if a.payout.never_before_supply !== null}<span class="quiet">{t(a.payout.never_before_supply ? 'abgleich.payout.never' : 'abgleich.payout.possible')}</span>{/if}
+      </div>
+    {/if}
+    {#if a.payout?.contract === 'buys_claim' && !zugeordnet.length}
+      <div class="actions left" data-testid="sold-claim">
+        {#if a.payout.buyer_bears_risk !== true}<button type="button" class="btn small" disabled={busy} onclick={() => anbieter('payment_provider.set_facts', { payment_provider_id: a!.payout!.payment_provider_id, buyer_bears_risk: true })}>{t('abgleich.payout.risk', { name: a.payout.name })}</button>{/if}
+        <label class="field"><span>{t('abgleich.payout.not_paid', { name: a.payout.name })}</span><input type="date" bind:value={() => notPaid || (a?.payout?.not_paid_until ?? ''), (v) => (notPaid = v)} max={heute()} /></label>
+        <button type="button" class="btn small" disabled={busy || !notPaid} onclick={() => anbieter('bank_transaction.set_not_paid_until', { bank_transaction_id: umsatzId, until: notPaid })}>{t('abgleich.payout.save')}</button>
       </div>
     {/if}
     {#if a.payout && !zugeordnet.length}<p><button type="button" class="btn small" disabled={busy} onclick={unmark} data-testid="unmark-payout">{t('abgleich.payout.unmark', { name: a.payout.name })}</button></p>{/if}

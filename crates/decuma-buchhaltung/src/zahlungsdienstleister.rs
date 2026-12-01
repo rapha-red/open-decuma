@@ -1062,7 +1062,7 @@ pub fn receipt_day(
 }
 
 /// The day up to which, as a person stated last, the customers of a payout have not paid.
-async fn not_paid_until(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option<NaiveDate>, Error> {
+pub(crate) async fn not_paid_until(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option<NaiveDate>, Error> {
     Ok(
         sqlx::query_scalar("select until from payout_not_paid where umsatz_id = $1 order by nr desc limit 1")
             .bind(umsatz)

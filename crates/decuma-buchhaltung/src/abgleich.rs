@@ -1152,6 +1152,10 @@ pub struct PayoutOf {
     pub day_needed: bool,
     /// Customers never pay through the provider before the supply; null: not answered.
     pub never_before_supply: Option<bool>,
+    /// buys_claim: the buyer bears the risk of default; null: not stated.
+    pub buyer_bears_risk: Option<bool>,
+    /// A person stated that the customers of the sold claims have not paid up to this day.
+    pub not_paid_until: Option<NaiveDate>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -1238,6 +1242,8 @@ impl Command for BankumsatzLesen {
                 name: a.name,
                 contract: a.contract,
                 never_before_supply: a.never_before_supply,
+                buyer_bears_risk: a.buyer_bears_risk,
+                not_paid_until: crate::zahlungsdienstleister::not_paid_until(ctx, u.umsatz_id).await?,
             }),
             None => None,
         };
