@@ -2814,9 +2814,20 @@ async fn the_question_of_an_over_payment_leaves_the_case_booked() {
     let case = expense_to_follow(&i, &t, &m, "-300.00", "Planung Muster").await;
     let bel = i.beleg(&t, &m, "UE-2").await;
     let record = its_invoice(&bel, "UE-2", "Planung Muster", json!({ "case_id": case }));
-    let e = i.ok(&t, &m, "buchung.record", record).await;
-    assert!(over_payment_asked(&i, &t, &m, "UE-2").await.is_some());
-    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": e["buchung_id"] }))
+    let e = i.ok(&t, &m, "buchung.record", record.clone()).await;
+    let asked = over_payment_asked(&i, &t, &m, "UE-2").await;
+    assert!(asked.is_some());
+    // A correction is no Storno of the invoice: the question stays and follows the new Buchung.
+    let c = i
+        .ok(
+            &t,
+            &m,
+            "buchung.correct",
+            json!({ "buchung_id": e["buchung_id"], "neu": { "erfassung": record } }),
+        )
+        .await;
+    assert_eq!(over_payment_asked(&i, &t, &m, "UE-2").await, asked);
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": c["buchung_id"] }))
         .await;
     assert_eq!(over_payment_asked(&i, &t, &m, "UE-2").await, None);
     i.ende().await;
