@@ -868,7 +868,8 @@ pub struct FollowsOpen {
 /// The expenses whose invoice is still to come, up to a day (kb "Ausgabe bezahlt, Rechnung folgt", 1: listed before
 /// every Voranmeldung and the closing).
 pub async fn follows_open(ctx: &mut Ctx, bis: NaiveDate) -> Result<Vec<FollowsOpen>, Error> {
-    let rows: Vec<(Uuid, NaiveDate, Betrag, Option<String>, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    type Row = (Uuid, NaiveDate, Betrag, Option<String>, Option<String>);
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select b.vorgang_id, b.datum, l.betrag, b.erfassung->'invoice_follows'->>'payee', b.erfassung->'invoice_follows'->>'bank_name'
            from buchung b join buchungszeile l on l.buchung_id = b.id and l.seite = 'soll'
           where b.erfassung ? 'invoice_follows' and b.vorgang_id is not null and b.datum <= $1 and {UNSETTLED}
