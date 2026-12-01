@@ -435,8 +435,9 @@ pub struct Lohnzeile {
 /// The payroll rows the Actor of the context may not read one by one (ADR 0040); empty with
 /// "Sieht Lohn". The one filter of every read and of every write by id of Buchungen, Belege and
 /// Bankumsätze: the Buchungen of a payroll run, the payroll payments, their Stornos and
-/// Korrekturen (transitively), the Eigenbelege of the runs, and the Bankumsätze linked to one of
-/// these Buchungen with the case of such a Bankumsatz and the Rückfragen of that case. Aggregates
+/// Korrekturen (transitively), the Eigenbelege of the runs, the Belege and cases that belong to
+/// payroll Buchungen only (no bank document), and the Bankumsätze linked to one of these Buchungen
+/// with the case of such a Bankumsatz and the Rückfragen of that case. Aggregates
 /// (Salden, reports) count them all.
 pub async fn lohn_verborgen(ctx: &mut Ctx) -> Result<std::collections::BTreeMap<Uuid, Lohnzeile>, Error> {
     // Once per query (its transaction reads one state); a Command changes the books, so reads again.
@@ -486,9 +487,20 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
              where b.betrag < 0
                and upper(replace(b.iban, ' ', '')) in
                    (select upper(replace(k.iban, ' ', '')) from arbeitnehmer_bankverbindung k where k.iban is not null)
+         ), nur(id, monat, art) as (
+           select bb.beleg_id, h.monat, h.art from h join buchung_beleg bb on bb.buchung_id = h.id
+             where not exists (select 1 from buchung_beleg o where o.beleg_id = bb.beleg_id and o.buchung_id not in (select id from h))
+               and not exists (select 1 from bankumsatz v where v.beleg_id = bb.beleg_id)
          ), alle(id, monat, art) as (
            select id, monat, art from h
            union all select beleg_id, monat, 'lauf' from lohnlauf
+           union all select id, monat, art from nur
+           union all select b.vorgang_id, h.monat, h.art from h join buchung b on b.id = h.id
+             where b.vorgang_id is not null
+               and not exists (select 1 from buchung x where x.vorgang_id = b.vorgang_id and x.id not in (select id from h))
+           union all select y.vorgang_id, n.monat, n.art from nur n join beleg y on y.id = n.id
+             where y.vorgang_id is not null
+               and not exists (select 1 from buchung x where x.vorgang_id = y.vorgang_id and x.id not in (select id from h))
            union all select id, monat, 'bank' from u
            union all select v.vorgang_id, u.monat, 'bank' from bankumsatz_vorgang v join u on u.id = v.umsatz_id
            union all select r.id, u.monat, 'bank' from rueckfrage r
@@ -504,6 +516,78 @@ pub async fn lohn_zeilen(db: &mut PgConnection) -> Result<std::collections::BTre
         .into_iter()
         .map(|(id, monat, art, tag)| (id, Lohnzeile { monat, art, tag }))
         .collect())
+}
+
+/// The files that hold payroll: of payroll documents and of Belege of payroll (`ids`, the rows of
+/// [`lohn_zeilen`]), once the Mandant has payroll (`hat_lohn`) every bank delivery and statement (it
+/// also holds lines that became no Bankumsatz), the e-mails that brought one of these, and their
+/// prepared copies. Not given out, nor exported, without "Sieht Lohn".
+pub async fn lohn_dateien(
+    db: &mut PgConnection,
+    ids: &[Uuid],
+    hat_lohn: bool,
+) -> Result<std::collections::BTreeSet<Vec<u8>>, Error> {
+    Ok(sqlx::query_scalar::<_, Vec<u8>>(
+        "with b(id) as (
+           select beleg_id from buchung_beleg where buchung_id = any($1)
+           union select id from beleg where id = any($1)
+           union select beleg_id from bankumsatz where $2
+           union select beleg_id from belegdaten where $2 and felder->'belegart'->>'wert' = 'kontoauszug'
+         ), nie(hash) as (
+           select hash from lohn_dokument
+           union select unnest(y.seiten) from beleg y join b on b.id = y.id
+           union select unnest(e.seiten) from einlieferung e where $2 and (e.kanal = 'datei_import'
+             or exists (select 1 from rueckfrage r where r.bezug->>'einlieferung_id' = e.id::text and r.bezug ? 'bankkonto_id'))
+           union select unnest(e.seiten) from einlieferung e join beleg y on y.einlieferung_id = e.id
+             join b on b.id = y.id where not exists (select 1 from beleg z where z.einlieferung_id = e.id and z.id not in (select id from b))
+           union select m.datei from email_nachricht m where m.datei is not null
+             and (m.beleg_ids && array(select id from b)
+               or m.einlieferung_id in (select y.einlieferung_id from beleg y join b on b.id = y.id))
+         )
+         select hash from nie union select d.prepared_hash from datei d join nie on nie.hash = d.hash where d.prepared_hash is not null",
+    )
+    .bind(ids)
+    .bind(hat_lohn)
+    .fetch_all(&mut *db)
+    .await?
+    .into_iter()
+    .collect())
+}
+
+/// Refuses a file that holds payroll ([`lohn_dateien`]) to an Actor without "Sieht Lohn": one of
+/// payroll itself does not exist, a bank statement, whose Beleg they see, says whom to ask.
+pub async fn datei_pruefen(ctx: &mut Ctx, hash: &[u8]) -> Result<(), Error> {
+    if sieht_lohn(ctx).await? {
+        return Ok(());
+    }
+    let ids: Vec<Uuid> = lohn_verborgen(ctx).await?.into_keys().collect();
+    let hat = hat_lohn(ctx).await?;
+    if !lohn_dateien(ctx.db(), &ids, hat).await?.contains(hash) {
+        return Ok(());
+    }
+    let sichtbar: bool =
+        sqlx::query_scalar("select exists(select 1 from beleg where $1 = any(seiten) and not id = any($2))")
+            .bind(hash)
+            .bind(&ids)
+            .fetch_one(ctx.db())
+            .await?;
+    if !sichtbar {
+        return Err(Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."));
+    }
+    Err(Error::new(
+        Code::NotAllowed,
+        "this document may hold payroll, which your Zugriff does not include (the right \"Sees payroll\")",
+    )
+    .de("Dieses Dokument kann Lohn enthalten; dein Zugriff enthält das Recht „Sieht Lohn“ nicht.")
+    .next("Ask the Inhaber for the document or for the right; the lines of a bank statement are in bank_transaction.list.")
+    .next_de("Bitte den Inhaber um das Dokument oder um das Recht; die Zeilen eines Kontoauszugs stehen bei den Bankumsätzen."))
+}
+
+/// Whether the Mandant has (or had) employees.
+pub async fn hat_lohn(ctx: &mut Ctx) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar("select exists(select 1 from arbeitnehmer)")
+        .fetch_one(ctx.db())
+        .await?)
 }
 
 /// The accounts stored for employees, now or earlier (without spaces, upper case), a debit to which

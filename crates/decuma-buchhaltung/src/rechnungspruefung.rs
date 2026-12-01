@@ -1498,6 +1498,8 @@ impl Command for EingangsrechnungListe {
     type Output = decuma_commands::liste::Liste<Eingangsrechnungszeile>;
     async fn handle(q: decuma_commands::liste::Listenabfrage, ctx: &mut Ctx) -> Result<Self::Output, Error> {
         crate::betrieb(ctx, None).await?;
+        // Payroll Belege and Buchungen only with "Sieht Lohn".
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         let rows: Vec<ZeileRow> = sqlx::query_as(
             "select v.id, b.id, v.zustand, d.felder,
                (select x.id from buchung x join buchung_beleg bb on bb.buchung_id = x.id
@@ -1507,11 +1509,13 @@ impl Command for EingangsrechnungListe {
              (select w.fehlend from berichtigung_erwartet w where w.beleg_id = b.id and w.zugang is null)
              from vorgang v join beleg b on b.vorgang_id = v.id
              left join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, nr desc limit 1) d on true
-             where b.eigenbeleg is null",
+             where b.eigenbeleg is null and not b.id = any($1)",
         )
+        .bind(verborgen.keys().copied().collect::<Vec<Uuid>>())
         .fetch_all(ctx.db())
         .await?;
-        let alle = crate::zahlung::alle(ctx, chrono::NaiveDate::MAX, None).await?;
+        let mut alle = crate::zahlung::alle(ctx, chrono::NaiveDate::MAX, None).await?;
+        alle.retain(|p| !verborgen.contains_key(&p.buchung_id));
         // An invoice the Mandant wrote (a revenue Kategorie, or a Forderung) is no incoming one.
         let (_, kats) = crate::regeln::kategorien(ctx, ctx.heute()).await?;
         let erloes: std::collections::HashSet<String> = kats

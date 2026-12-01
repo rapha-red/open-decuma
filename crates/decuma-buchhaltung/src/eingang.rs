@@ -2375,10 +2375,16 @@ impl Command for Zaehler {
     type Payload = Leer;
     type Output = Zahlen;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Zahlen, Error> {
+        // The cases inbox.list shows.
+        let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .into_keys()
+            .collect();
         let (offen, rueckfragen): (i64, i64) = sqlx::query_as(
             "select count(*), count(*) filter (where exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'))
-             from vorgang v where zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+             from vorgang v where zustand not in ('gebucht', 'erledigt_ohne_buchung') and not v.id = any($1)",
         )
+        .bind(verborgen)
         .fetch_one(ctx.db())
         .await?;
         Ok(Zahlen { offen, rueckfragen })
@@ -2560,6 +2566,17 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         &findings,
         ctx.sprache,
     );
+    // What was read from a bank statement may hold its payroll lines (as its file does).
+    let auszug = verlauf
+        .iter()
+        .any(|d| d.felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::Kontoauszug))
+        && !decuma_mandant::richtlinie::sieht_lohn(ctx).await?
+        && decuma_mandant::richtlinie::hat_lohn(ctx).await?;
+    let (verlauf, reading_outcome, hints) = if auszug {
+        (vec![], None, vec![])
+    } else {
+        (verlauf, reading_outcome, hints)
+    };
     let credit_note = match verlauf.first() {
         Some(d) if d.felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) => {
             Some(crate::gutschrift::info(ctx, beleg_id, vorgang_id, &d.felder).await?)

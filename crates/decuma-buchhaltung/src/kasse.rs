@@ -892,6 +892,8 @@ impl Command for Lesen {
         .bind(k.kasse_id)
         .fetch_all(ctx.db())
         .await?;
+        // Payroll without "Sieht Lohn": amount and day stay (the balance adds up), the text does not.
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         let mut bestand = k.anfangsbestand;
         let mut anfang = k.anfangsbestand;
         let mut eintraege = vec![];
@@ -913,8 +915,12 @@ impl Command for Lesen {
                 art,
                 betrag,
                 bestand,
-                text,
-                beleg_id: beleg,
+                text: if verborgen.contains_key(&buchung) {
+                    "Lohnzahlung".into()
+                } else {
+                    text
+                },
+                beleg_id: beleg.filter(|_| !verborgen.contains_key(&buchung)),
                 buchung_id: buchung,
                 storno_von: storno,
             });

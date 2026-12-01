@@ -2156,12 +2156,13 @@ impl Command for Liquiditaet {
                 .collect();
         let mut offen = vec![];
         for seite in 1.. {
-            let l = <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
+            let l = decuma_buchhaltung::zahlung::posten_liste(
                 serde_json::from_value(serde_json::json!({
                     "bis": heute, "filter": {"state": ["offen"]}, "per_page": 500, "page": seite
                 }))
                 .map_err(internal)?,
                 ctx,
+                &Default::default(),
             )
             .await?;
             let n = l.liste.zeilen.len();
@@ -2170,6 +2171,8 @@ impl Command for Liquiditaet {
                 break;
             }
         }
+        // The forecast stays complete: payroll without "Sieht Lohn" as a neutral line.
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         for p in offen.into_iter().filter(|p| eigene.contains(&p.buchung_id)) {
             let v = serde_json::to_value(&p).map_err(internal)?;
             let art = v["kind"].as_str().unwrap_or_default().to_string();
@@ -2179,8 +2182,13 @@ impl Command for Liquiditaet {
                 art,
                 datum: datum.max(start),
                 betrag: rest,
-                text: v["text"].as_str().unwrap_or_default().to_string(),
-                posten_id: serde_json::from_value(v["posten_id"].clone()).ok(),
+                text: match verborgen.get(&p.buchung_id) {
+                    Some(l) => format!("Lohn {}", l.monat.format("%Y-%m")),
+                    None => v["text"].as_str().unwrap_or_default().to_string(),
+                },
+                posten_id: serde_json::from_value(v["posten_id"].clone())
+                    .ok()
+                    .filter(|_| !verborgen.contains_key(&p.buchung_id)),
                 meldung: None,
             });
         }
@@ -2371,10 +2379,12 @@ pub struct UebersichtAusgabe {
 }
 
 pub async fn forderungen(ctx: &mut Ctx, tag: NaiveDate) -> Result<decuma_buchhaltung::zahlung::PostenListe, Error> {
-    <decuma_buchhaltung::zahlung::OffenePostenListe as Command>::handle(
+    // Only its sums are shown.
+    decuma_buchhaltung::zahlung::posten_liste(
         serde_json::from_value(serde_json::json!({"bis": tag, "filter": {"state": ["offen", "guthaben"]}}))
             .map_err(internal)?,
         ctx,
+        &Default::default(),
     )
     .await
 }

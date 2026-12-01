@@ -124,7 +124,10 @@ type LinkRow = (
 
 pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     let umsaetze = bank::umsaetze(ctx).await?;
-    let posten = zahlung::alle(ctx, NaiveDate::MAX, None).await?;
+    // Payroll is no candidate for whoever lacks "Sieht Lohn".
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    let mut posten = zahlung::alle(ctx, NaiveDate::MAX, None).await?;
+    posten.retain(|p| !verborgen.contains_key(&p.buchung_id));
     let rows: Vec<LinkRow> = sqlx::query_as(
         "select o.id, o.umsatz_id, o.buchung_id, b.nummer, o.betrag, o.eigene_buchung, o.angelegt_am, l.geloest_am, l.storno_id,
            exists(select 1 from buchung s where s.storno_von = b.id),
@@ -170,7 +173,7 @@ pub(crate) async fn lage(ctx: &mut Ctx) -> Result<Lage, Error> {
     .await?;
     let frei = frei_rows
         .into_iter()
-        .filter(|r| !links.iter().any(|l| l.lebt && l.buchung_id == r.0))
+        .filter(|r| !verborgen.contains_key(&r.0) && !links.iter().any(|l| l.lebt && l.buchung_id == r.0))
         .map(|r| Frei {
             buchung_id: r.0,
             nummer: r.1,

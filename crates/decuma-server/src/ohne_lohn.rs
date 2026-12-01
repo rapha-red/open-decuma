@@ -6,8 +6,8 @@
 //! 1. The payroll tables (`tables.toml`, `[payroll]`) and every table not classified there are
 //!    left out whole.
 //!    The refused attempts are left out too: their messages are free text.
-//! 2. The payroll ids: the rows of the one filter of every read (`richtlinie::lohn_zeilen`), every
-//!    id of the payroll tables, the Belege and Vorgänge that belong to payroll Buchungen only.
+//! 2. The payroll ids: the rows of the one filter of every read (`richtlinie::lohn_zeilen`) and every
+//!    id of the payroll tables.
 //! 3. A row of any other table is left out when it names a payroll id anywhere (key or value), the
 //!    account of an employee, a payroll Command, or a Lohnsteuer-Anmeldung; its own id then counts as payroll too, until
 //!    nothing more is found (an Event leads to its webhook deliveries, a Freigabe to its
@@ -90,29 +90,10 @@ impl OhneLohn {
         let hat_lohn = !ids.is_empty() || !ibans.is_empty();
         // The files never exported: of payroll documents and of Belege that touch payroll (a bank
         // statement file holds every line), and the e-mails that brought such a Beleg.
-        let mut nie: BTreeSet<Vec<u8>> = sqlx::query_scalar(
-            "with b(id) as (
-               select beleg_id from buchung_beleg where buchung_id = any($1)
-               union select id from beleg where id = any($1)
-               union select beleg_id from bankumsatz where $2
-               union select beleg_id from belegdaten where $2 and felder->'belegart'->>'wert' = 'kontoauszug'
-             )
-             select hash from lohn_dokument
-             union select unnest(y.seiten) from beleg y join b on b.id = y.id
-             union select unnest(e.seiten) from einlieferung e where $2 and (e.kanal = 'datei_import'
-               or exists (select 1 from rueckfrage r where r.bezug->>'einlieferung_id' = e.id::text and r.bezug ? 'bankkonto_id'))
-             union select unnest(e.seiten) from einlieferung e join beleg y on y.einlieferung_id = e.id
-               join b on b.id = y.id where not exists (select 1 from beleg z where z.einlieferung_id = e.id and z.id not in (select id from b))
-             union select m.datei from email_nachricht m where m.datei is not null
-               and (m.beleg_ids && array(select id from b)
-                 or m.einlieferung_id in (select y.einlieferung_id from beleg y join b on b.id = y.id))",
-        )
-        .bind(ids.iter().copied().collect::<Vec<_>>())
-        .bind(hat_lohn)
-        .fetch_all(&mut *db)
-        .await?
-        .into_iter()
-        .collect();
+        let alle_ids: Vec<Uuid> = ids.iter().copied().collect();
+        let mut nie = decuma_mandant::richtlinie::lohn_dateien(db, &alle_ids, hat_lohn)
+            .await
+            .map_err(|e| anyhow::anyhow!("{}", e.message))?;
         // ponytail: reads every row once per round (as a full export does) until no id is new;
         // two or three rounds in practice. Index the references when a Mandant makes it slow.
         let mut bezug: BTreeSet<Vec<u8>>;
@@ -198,26 +179,6 @@ async fn lohn_ids(db: &mut PgConnection, lohn: impl Iterator<Item = &String>) ->
             );
         }
     }
-    // The evidence of payroll Buchungen only (a payslip filed with a payment) and their Vorgänge;
-    // a bank document is not one of them (its lines stay, its file does not).
-    let mehr: Vec<Uuid> = sqlx::query_scalar(
-        "with nur(id) as (
-           select beleg_id from buchung_beleg group by beleg_id having bool_and(buchung_id = any($1))
-         ), b(id) as (
-           select id from nur where not exists (select 1 from bankumsatz u where u.beleg_id = nur.id)
-           union select id from beleg where id = any($1)
-         )
-         select id from b
-         union select vorgang_id from buchung where vorgang_id is not null
-           group by vorgang_id having bool_and(id = any($1))
-         union select y.vorgang_id from beleg y join b on b.id = y.id
-           where y.vorgang_id is not null
-             and not exists (select 1 from buchung x where x.vorgang_id = y.vorgang_id and x.id <> all($1))",
-    )
-    .bind(ids.iter().copied().collect::<Vec<_>>())
-    .fetch_all(&mut *db)
-    .await?;
-    ids.extend(mehr);
     Ok(ids)
 }
 

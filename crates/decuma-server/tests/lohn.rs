@@ -5049,7 +5049,8 @@ async fn every_query_hides_payroll_without_the_right() {
         } else {
             json!([{ "konto": konto, "side": "debit", "amount": betrag }, { "konto": "1800", "side": "credit", "amount": betrag }])
         };
-        let eigen = json!({ "rationale": "KANARIE Grund", "empfaenger": "KANARIE Empfaenger", "zweck": "KANARIE Zweck" });
+        let eigen =
+            json!({ "rationale": "KANARIE Grund", "empfaenger": "KANARIE Empfaenger", "zweck": "KANARIE Zweck" });
         let neu = json!({ "buchung": { "date": "2026-11-30", "text": format!("KANARIE {konto}"), "rows": zeilen, "eigenbeleg": eigen } });
         let r = i
             .ok(&t, &m, "buchung.correct", json!({ "buchung_id": b, "neu": neu }))
@@ -5094,7 +5095,11 @@ async fn every_query_hides_payroll_without_the_right() {
     // Files: a payslip filed with a payroll payment, an ordinary receipt, a bank statement.
     let mut hashes = vec![];
     let mut belege = vec![];
-    for (text, art) in [("KANARIE Zettel", "sonstiges"), ("Quittung", "rechnung"), ("KANARIE Auszug", "kontoauszug")] {
+    for (text, art) in [
+        ("KANARIE Zettel", "sonstiges"),
+        ("Quittung", "rechnung"),
+        ("KANARIE Auszug", "kontoauszug"),
+    ] {
         let r = i
             .http
             .post(format!("{}/v1/files", i.url))
@@ -5200,7 +5205,13 @@ async fn every_query_hides_payroll_without_the_right() {
             "date" | "datum" | "am" => vec![json!("2026-12-30")],
             "von" => vec![json!("2026-01-01")],
             "bis" => vec![json!("2026-12-31")],
-            "konto" => vec![json!("1800"), json!("3720"), json!("3300"), json!("0650"), json!("6020")],
+            "konto" => vec![
+                json!("1800"),
+                json!("3720"),
+                json!("3300"),
+                json!("0650"),
+                json!("6020"),
+            ],
             "text" => vec![json!("KANARIE"), json!("Anna"), json!("4711.22")],
             "kasse_id" => vec![json!(kasse)],
             "business_partner_id" => vec![json!(partner)],
@@ -5218,13 +5229,21 @@ async fn every_query_hides_payroll_without_the_right() {
             "kennung" => vec![json!("SKR04")],
             "meldungsart" => vec![json!("umsatzsteuer_voranmeldung")],
             "abschnitt" => vec![json!("arbeitnehmer")],
-            "rule" => vec![json!({ "name": "x", "kind": "automatisierung", "trigger": "buchung.posted",
-                "action": { "command": "buchung.storno", "payload": { "buchung_id": "{{buchung_id}}" } } })],
+            "rule" => vec![
+                json!({ "name": "x", "kind": "automatisierung", "trigger": "buchung.posted",
+                "action": { "command": "buchung.storno", "payload": { "buchung_id": "{{buchung_id}}" } } }),
+            ],
             _ => vec![],
         }
     };
-    let faelle: Vec<String> = sqlx::query_scalar("select id::text from vorgang").fetch_all(&pool).await.unwrap();
-    let umsaetze: Vec<String> = sqlx::query_scalar("select id::text from bankumsatz").fetch_all(&pool).await.unwrap();
+    let faelle: Vec<String> = sqlx::query_scalar("select id::text from vorgang")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    let umsaetze: Vec<String> = sqlx::query_scalar("select id::text from bankumsatz")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
     let seqs: Vec<i64> = sqlx::query_scalar(
         "select seq from command_log where mandant_id = $1::uuid and (command like 'bank%' or command like 'b%.correct' or command like 'payroll%') order by seq desc limit 12",
     )
