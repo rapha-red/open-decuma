@@ -198,7 +198,7 @@ Commands:
   beleg.read_again
           Read a Beleg again (neu einlesen, OCR) whose reading failed or found nothing (still unread): through the reading port as at the delivery; the case is then gelesen or has its proposal.
   beleg_data.correct
-          Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values.
+          Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): send only the fields to change, the others keep their recorded value (rows replace the lines as a whole; clear removes a field).
   bescheid.comparison
           The comparison of a Bescheid with the declared values, one row per line (erklärt, Bescheid, Abweichung): the declared side is the snapshot of the transmitted Meldung of the period, the values of a Meldung filed elsewhere, or the typed values, and says which.
   bescheid.confirm

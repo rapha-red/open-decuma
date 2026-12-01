@@ -333,7 +333,11 @@
   let korrekturFrage = $state(false)
   const speichern = (buchenAuch = false) =>
     tun(async () => {
-      const r = await command('beleg_data.correct', { beleg_id: beleg!.beleg_id, belegdaten: eingabeDaten(), korrektur_buchen: buchenAuch || undefined }, { begruendung: f.begruendung.trim() || undefined })
+      // A field left out keeps its recorded value: one the person emptied is named.
+      const daten = { ...eingabeDaten(), recipient_ust_idnr: text(fe.recipient_ust_idnr) || undefined }
+      const leer = ([['aussteller', 'issuer'], ['belegdatum', 'belegdatum'], ['leistungsdatum', 'leistungsdatum'], ['rechnungsnummer', 'rechnungsnummer']] as const).filter(([k, p]) => text(fe[k]) && !daten[p]).map(([, p]) => p)
+      const clear = [...leer, ...(!daten.rows.length && bd?.felder.zeilen?.length ? (['rows'] as const) : [])]
+      const r = await command('beleg_data.correct', { beleg_id: beleg!.beleg_id, belegdaten: daten, clear, korrektur_buchen: buchenAuch || undefined }, { begruendung: f.begruendung.trim() || undefined })
       warnungen = r.warnings ?? []
       toast(t(r.buchung_id ? 'toast.korrektur_gebucht' : 'toast.korrektur'))
       korrigieren = false

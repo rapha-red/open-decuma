@@ -1755,7 +1755,7 @@ pub(crate) async fn erfassen(
                 // which captures again; until then the gross expense stands on the Belegdatum.
                 (None, Some(r)) if e.auf_berichtigung_warten => leistung = Some(r),
                 (None, Some(r)) => {
-                    let brutto = d.brutto.or_else(|| d.zeilen.iter().map(|x| x.brutto).sum());
+                    let brutto = d.felder().brutto_gesamt();
                     let grenze = crate::rechnungspruefung::kleinbetrag_grenze(ctx, r).await?;
                     // Only the end of a period is stated: that day is the proposal (kb Nummer 1c).
                     let mut q = crate::supply_date::question(r, d.belegart, brutto, grenze);
@@ -3074,11 +3074,94 @@ impl Command for Erfassen {
 #[serde(deny_unknown_fields)]
 pub struct KorrekturPayload {
     pub beleg_id: Uuid,
+    /// The fields to correct: a field left out (or null) keeps its recorded value. `rows` replace
+    /// the recorded lines as a whole; a line that names no amount keeps the amounts of the recorded
+    /// one when the number of lines is the same.
     pub belegdaten: BelegdatenEingabe,
+    /// The fields whose recorded value is removed (the Beleg does not state it).
+    #[serde(default)]
+    pub clear: Vec<ClearField>,
     /// On a booked Beleg: post the Korrektur (Storno and new Buchung). Without it the Command is
     /// refused, so that the person is asked first.
     #[serde(default)]
     pub korrektur_buchen: bool,
+}
+
+/// A field of the Belegdaten that `beleg_data.correct` can remove, by its name in `belegdaten`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BelegdatenClearField")]
+#[serde(rename_all = "snake_case")]
+pub enum ClearField {
+    Belegart,
+    Issuer,
+    Belegdatum,
+    Leistungsdatum,
+    SupplyFrom,
+    SupplyTo,
+    PrepaidCredit,
+    Rechnungsnummer,
+    RechnungErhaltenAm,
+    ReceivedLatest,
+    Brutto,
+    Currency,
+    IssuerPostalAddress,
+    IssuerSteuernummer,
+    IssuerUstIdnr,
+    RecipientUstIdnr,
+    Empfaenger,
+    RecipientPostalAddress,
+    Leistung,
+    Skonto,
+    Rows,
+    Positions,
+}
+
+impl ClearField {
+    /// Its key in a capture (`BelegdatenEingabe`) and in the record (`Felder`).
+    fn keys(self) -> Result<(String, String), Error> {
+        let key = json(&self)?.as_str().unwrap_or_default().to_string();
+        let record = match self {
+            Self::Issuer => "aussteller",
+            Self::Currency => "waehrung",
+            Self::IssuerPostalAddress => "aussteller_anschrift",
+            Self::IssuerSteuernummer => "aussteller_steuernummer",
+            Self::RecipientPostalAddress => "empfaenger_anschrift",
+            Self::Rows => "zeilen",
+            _ => key.as_str(),
+        }
+        .to_string();
+        Ok((key, record))
+    }
+}
+
+/// `given` laid over `recorded`, whose fields `gone` are removed first; `rows` is the key of the
+/// lines. An absent, null or empty value is not given.
+fn over(recorded: Value, given: Value, rows: &str, gone: &[String]) -> Value {
+    let given_value = |v: &Value| !v.is_null() && v.as_array().is_none_or(|a| !a.is_empty());
+    let (Value::Object(mut out), Value::Object(given)) = (recorded, given) else {
+        return Value::Null;
+    };
+    out.retain(|k, _| !gone.contains(k));
+    for (k, mut v) in given.into_iter().filter(|(_, v)| given_value(v)) {
+        if k == rows
+            && let (Some(old), Some(new)) = (out.get(&k).and_then(Value::as_array), v.as_array_mut())
+            && old.len() == new.len()
+        {
+            for (o, n) in old.iter().zip(new) {
+                // A line that names no amount: those of the recorded one.
+                if ["netto", "steuer", "brutto"].iter().all(|a| n[a].is_null())
+                    && let (Some(o), Some(m)) = (o.as_object(), n.as_object_mut())
+                {
+                    m.retain(|_, x| !x.is_null() && *x != Value::Bool(false));
+                    for (k, x) in o {
+                        m.entry(k.clone()).or_insert_with(|| x.clone());
+                    }
+                }
+            }
+        }
+        out.insert(k, v);
+    }
+    Value::Object(out)
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -3090,11 +3173,21 @@ pub struct Korrigiert {
 }
 
 /// "Korrektur speichern": a new Belegdaten record; on a booked Beleg also the Korrektur.
+///
+/// A field the correction leaves out keeps its recorded value, as everywhere else where Belegdaten
+/// are given beside recorded ones: `buchung.record` completes a capture from the reading
+/// ([`BelegdatenEingabe::complete_from`]), `incoming_invoice.receive_amendment` and
+/// `business_partner.update` change only the fields sent. A whole replacement erased the number, the
+/// issuer and the addresses of a Beleg without a word when a caller named only what was wrong. Null
+/// is no removal, unlike in `business_partner.update`: a stored proposal carries a null for every
+/// field not read, and callers send it back. So a removal is named (`clear`). The record before
+/// stays readable (GoBD, the records are append-only), and a kept field keeps its state: an unsure
+/// value nobody looked at stays to be checked.
 pub struct BelegdatenKorrigieren;
 
 impl Command for BelegdatenKorrigieren {
     const NAME: &'static str = "beleg_data.correct";
-    const DESCRIPTION: &'static str = "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.";
+    const DESCRIPTION: &'static str = "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): send only the fields to change, the others keep their recorded value (rows replace the lines as a whole; clear removes a field). A new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     type Payload = KorrekturPayload;
@@ -3129,14 +3222,91 @@ impl Command for BelegdatenKorrigieren {
         }
         let mut p = p;
         p.belegdaten.days_from_periods()?;
-        let mut felder = p.belegdaten.felder();
         let vorher = eingang::verlauf(ctx, p.beleg_id)
             .await?
             .into_iter()
             .next()
             .map(|d| d.felder);
-        if p.belegdaten.positions.is_none() {
-            felder.positions = vorher.as_ref().map(|f| f.positions.clone()).unwrap_or_default();
+        let d = &p.belegdaten;
+        let given = json(d)?;
+        let mut gone: Vec<String> = vec![];
+        for c in &p.clear {
+            let (key, record) = c.keys()?;
+            if !given[&key].is_null() && given[&key].as_array().is_none_or(|a| !a.is_empty()) {
+                return Err(validation(
+                    format!("{key} is given and cleared at once"),
+                    format!("„{key}“ ist zugleich angegeben und zum Entfernen genannt."),
+                )
+                .next("Give the field in belegdaten, or name it in clear.")
+                .next_de("Gib das Feld an oder entferne es."));
+            }
+            gone.extend([key, record]);
+        }
+        let mut drop = |fields: &[&str]| gone.extend(fields.iter().map(|f| f.to_string()));
+        // Another time of the supply replaces the recorded one as a whole.
+        let recorded_day = vorher.as_ref().and_then(|f| f.leistungsdatum.as_ref()).map(|x| x.wert);
+        if p.clear.contains(&ClearField::Leistungsdatum) || d.leistungsdatum.is_some_and(|x| Some(x) != recorded_day) {
+            drop(&[
+                "supply_from",
+                "supply_to",
+                "supply_period",
+                "supply_date_as_invoice_date",
+                "issuer_answer",
+            ]);
+        }
+        if d.rechnung_erhalten_am.is_some() {
+            drop(&["received_latest"]);
+        }
+        if d.received_latest.is_some() {
+            drop(&["rechnung_erhalten_am"]);
+        }
+        if d.positions.is_some() {
+            drop(&["positions"]);
+        }
+        // The end of half a period read is no day stated (kb Nummer 1c): left out, the period stays open as read.
+        let day = |x: &Option<Feld<NaiveDate>>| x.as_ref().map(|x| x.wert);
+        if d.leistungsdatum.is_none()
+            && vorher.as_ref().is_some_and(|v| {
+                v.supply_from.is_none() && v.supply_to.is_some() && day(&v.leistungsdatum) == day(&v.supply_to)
+            })
+        {
+            drop(&["leistungsdatum"]);
+        }
+        let rows_given = !d.zeilen.is_empty();
+        if rows_given || d.brutto.is_some() {
+            drop(&["tax_total_euro"]);
+        }
+        let mut felder: Felder = serde_json::from_value(over(
+            json(&vorher.clone().unwrap_or_default())?,
+            json(&d.felder())?,
+            "zeilen",
+            &gone,
+        ))
+        .map_err(internal)?;
+        // New lines without a total: the recorded total holds only if they make it.
+        // A total alone: the lines are what is booked, so they have to make it.
+        if let Some(b) = d.brutto.filter(|_| !rows_given)
+            && let Some(lines) = (Felder {
+                brutto: None,
+                ..felder.clone()
+            })
+            .brutto_gesamt()
+            && lines != b
+        {
+            return Err(validation(
+                format!("brutto {b} is not the total of the recorded rows ({lines})"),
+                format!("Der Gesamtbetrag {b} ist nicht die Summe der erfassten Zeilen ({lines})."),
+            )
+            .next("Give the rows with the corrected amounts.")
+            .next_de("Gib die Zeilen mit den richtigen Beträgen an."));
+        }
+        if rows_given && d.brutto.is_none() {
+            felder.brutto = felder.brutto.take().and_then(|b| {
+                (felder.brutto_gesamt() == Some(b.wert)).then_some(Feld {
+                    zustand: Zustand::Gelesen,
+                    ..b
+                })
+            });
         }
         if let Some(v) = &vorher {
             keep_periods(&mut felder, v);
@@ -3168,7 +3338,8 @@ impl Command for BelegdatenKorrigieren {
                 "Diese Buchung wurde von Hand gebucht, nicht erfasst; korrigiere die Buchung selbst.",
             )
         })?;
-        e.belegdaten = p.belegdaten;
+        e.belegdaten = serde_json::from_value(over(json(&e.belegdaten)?, given, "rows", &gone)).map_err(internal)?;
+        e.belegdaten.brutto = felder.brutto.as_ref().map(|b| b.wert);
         e.vorgang_id = vorgang;
         let s = journal::stornieren(ctx, alt).await?;
         let neu = erfassen(ctx, e, Some(alt), Some(belegdaten_id), None).await?;
@@ -4245,6 +4416,41 @@ fn bewirtung_aufteilen(
         zeilen.insert(i + 1, n);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod correction {
+    use super::*;
+
+    /// The correction knows no list of fields: whatever the record holds and the payload does not
+    /// give stays, also a field the payload type (and the app) does not know, also in a line.
+    #[test]
+    fn a_field_unknown_to_the_payload_stays() {
+        let recorded = serde_json::json!({ "added_later": { "wert": "x" }, "leistung": { "wert": "a" },
+            "zeilen": [{ "brutto": { "wert": "119.00" }, "added_later": { "wert": "y" } }] });
+        let given = serde_json::json!({ "leistung": { "wert": "b" }, "added_later": null,
+            "zeilen": [{ "kategorie": { "wert": "k" } }] });
+        let x = over(recorded.clone(), given, "zeilen", &[]);
+        assert_eq!(
+            x,
+            serde_json::json!({ "added_later": { "wert": "x" }, "leistung": { "wert": "b" },
+                "zeilen": [{ "brutto": { "wert": "119.00" }, "kategorie": { "wert": "k" }, "added_later": { "wert": "y" } }] })
+        );
+        // Every field a record can hold, whatever the payload type lists: kept as it was.
+        let nothing = serde_json::to_value(BelegdatenEingabe::default().felder()).unwrap();
+        let schema = serde_json::to_value(schemars::schema_for!(Felder)).unwrap();
+        let all: serde_json::Map<String, Value> = schema["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(|k| (k.clone(), serde_json::json!({ "wert": k })))
+            .collect();
+        assert!(all.len() > 20, "{all:?}");
+        assert_eq!(
+            over(Value::Object(all.clone()), nothing, "zeilen", &[]),
+            Value::Object(all)
+        );
+    }
 }
 
 /// What a capture takes from the reading about the period: positions with periods of their own captured in one row

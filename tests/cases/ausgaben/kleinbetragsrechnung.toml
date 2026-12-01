@@ -26,3 +26,75 @@ deckt = ["grenze.kleinbetragsrechnung.gesamtbetrag"]
 brutto = "250.01"
 [fall.erwartet]
 kleinbetrag = false
+
+# The gross total of Belegdaten that state no total: a line with a net amount and a rate counts with
+# its tax, computed like the Buchung (Abschnitt 14.5 Abs. 20 Satz 2 and 3 UStAE, per Beleg and rate).
+
+[[fall]]
+id = "ausgaben.kleinbetragsrechnung.netto_mit_satz"
+titel = "Beleg nennt nur 240,00 netto und 19 Prozent: 285,60 brutto, alle Angaben"
+klasse = "net and rate only, above the limit with its tax"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+herleitung = "240.00 + 240.00 x 19 % = 240.00 + 45.60 = 285.60."
+[fall.gegeben]
+felder = { zeilen = [{ netto = "240.00", steuersatz = "19" }] }
+[fall.erwartet]
+kleinbetrag = false
+brutto = "285.60"
+
+[[fall]]
+id = "ausgaben.kleinbetragsrechnung.netto_mit_satz_darunter"
+titel = "Beleg nennt nur 210,00 netto und 19 Prozent: 249,90 brutto"
+klasse = "net and rate only, under the limit with its tax"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+herleitung = "210.00 + 39.90 = 249.90."
+[fall.gegeben]
+felder = { zeilen = [{ netto = "210.00", steuersatz = "19" }] }
+[fall.erwartet]
+kleinbetrag = true
+brutto = "249.90"
+
+[[fall]]
+id = "ausgaben.kleinbetragsrechnung.brutto_und_netto_zeile"
+titel = "Eine Zeile nennt brutto, eine nur netto und Satz: beide zählen"
+klasse = "lines with and without a gross amount"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+herleitung = "100.00 + 150.00 + 150.00 x 7 % = 260.50."
+[fall.gegeben]
+felder = { zeilen = [{ brutto = "100.00", steuersatz = "19" }, { netto = "150.00", steuersatz = "7" }] }
+[fall.erwartet]
+kleinbetrag = false
+brutto = "260.50"
+
+[[fall]]
+id = "ausgaben.kleinbetragsrechnung.je_beleg_und_satz"
+titel = "Steuer je Beleg und Satz, nicht je Zeile gerundet"
+klasse = "two net lines of one rate: rounded once"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+herleitung = "210.09 x 19 % = 39.9171, gerundet 39.92, brutto 250.01; je Zeile gerundet wären es 19.12 + 20.79 = 39.91 und 250.00."
+[fall.gegeben]
+felder = { zeilen = [{ netto = "100.65", steuersatz = "19" }, { netto = "109.44", steuersatz = "19" }] }
+[fall.erwartet]
+kleinbetrag = false
+brutto = "250.01"
+
+[[fall]]
+id = "ausgaben.kleinbetragsrechnung.steuer_schuldet_empfaenger"
+titel = "Steuer schuldet der Empfänger: der Nettobetrag ist der Rechnungsbetrag"
+klasse = "a Kategorie whose tax the recipient owes: no tax on top"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md"
+norm = "§ 14a Abs. 5 Satz 2 UStG; Abschnitt 13b.13 Abs. 1 Satz 2 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__14a.html"
+herleitung = "Die Rechnung weist keine deutsche Steuer aus; gezahlt werden 240.00. Geprüft wird hier nur der Gesamtbetrag; dass § 33 UStDV für § 13b UStG nicht gilt, steht bei der Art der Leistung."
+[fall.gegeben]
+felder = { zeilen = [{ kategorie = "software_eu", netto = "240.00", steuersatz = "19" }] }
+[fall.erwartet]
+brutto = "240.00"

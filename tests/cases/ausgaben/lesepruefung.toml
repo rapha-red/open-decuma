@@ -247,3 +247,17 @@ felder = { belegart = "bewirtung_beleg", aussteller = "Papier Muster KG", belegd
 codes = ["bewirtung_food_standard_rate"]
 belegart = "bewirtung_beleg"
 vorschlag = false
+
+[[fall]]
+id = "ausgaben.reading.netto_mit_satz_ist_keine_kleinbetragsrechnung"
+titel = "Nur 240,00 netto und 19 Prozent gelesen: 285,60 brutto sind keine Kleinbetragsrechnung"
+klasse = "kind by the total with the tax of a line that names only net and rate"
+quelle_kb = "umsatzsteuer/rechnungsanforderungen-vorsteuer.md#Kleinbetragsrechnung und Fahrausweis"
+norm = "§ 33 Satz 1 UStDV"
+norm_url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+herleitung = "240.00 + 45.60 = 285.60, mehr als 250.00."
+[fall.gegeben]
+felder = { belegart = "kleinbetragsrechnung", aussteller = "Papier Muster KG", belegdatum = "2026-03-10", zeilen = [{ kategorie = "buerobedarf", netto = "240.00", steuersatz = "19" }] }
+[fall.erwartet]
+codes = []
+belegart = "rechnung"

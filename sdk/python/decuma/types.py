@@ -5121,6 +5121,7 @@ class KontoWert(TypedDict):
 class KorrekturPayload(TypedDict):
     beleg_id: str
     belegdaten: BelegdatenEingabe
+    clear: NotRequired[list[BelegdatenClearField]]
     korrektur_buchen: NotRequired[bool]
 
 
@@ -10008,6 +10009,7 @@ BefehlPruefenErgebnis = Literal["ausfuehrbar", "braucht_menschen", "abgelehnt"]
 Befugnis = Literal["keine", "stark", "zustimmungsvorbehalt", "forderungseinzug", "kassenfuehrung"]
 Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
 Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag", "sonstiges", "eigenbeleg", "lohnsteuerbescheinigung", "kontoauszug", "versicherungsbescheinigung", "spendenquittung", "handwerkerrechnung", "mietunterlage", "rentenbescheinigung", "betriebsunterlage", "credit_note", "dunning_notice", "bewirtung_beleg"]
+BelegdatenClearField = Literal["belegart", "issuer", "belegdatum", "leistungsdatum", "supply_from", "supply_to", "prepaid_credit", "rechnungsnummer", "rechnung_erhalten_am", "received_latest", "brutto", "currency", "issuer_postal_address", "issuer_steuernummer", "issuer_ust_idnr", "recipient_ust_idnr", "empfaenger", "recipient_postal_address", "leistung", "skonto", "rows", "positions"]
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
 Besteuerung = Literal["soll", "ist_umsatz", "ist_befreiung", "ist_freier_beruf"]
 Besteuerungsart = Literal["ist", "soll"]
@@ -11453,7 +11455,7 @@ class Methods:
         return self.command("beleg.read_again", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_data_correct(self, payload: KorrekturPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungKorrigiert:
-        "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent."
+        "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): send only the fields to change, the others keep their recorded value (rows replace the lines as a whole; clear removes a field). A new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent."
         return self.command("beleg_data.correct", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bescheid_confirm(self, payload: BescheideIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
