@@ -263,7 +263,7 @@ pub async fn kalender(ctx: &mut Ctx, jahr: i32) -> Result<Kalender, Error> {
                 format!("Wann begann das erste Geschäftsjahr der Gesellschaft? Vorschlag: {} (der früheste Tag der Gründung); bis du den Tag angibst, gilt er für den Kalender.", b.format("%d.%m.%Y")),
             ),
             None => (
-                "When did the first Geschäftsjahr of the company begin? Duties of Geschäftsjahre ending before it do not apply; until it is stated, every year's duties are listed. State first_fiscal_year_start with obligation.set_inputs.".to_string(),
+                "When did the first Geschäftsjahr of the company begin? Duties of Geschäftsjahre ending before it do not apply; until stated, every year's duties are listed. State first_fiscal_year_start with obligation.set_inputs.".to_string(),
                 "Wann begann das erste Geschäftsjahr der Gesellschaft? Pflichten für Geschäftsjahre, die davor endeten, entfallen; bis du den Tag angibst, stehen die Pflichten jedes Jahres im Kalender.".to_string(),
             ),
         };

@@ -1007,7 +1007,7 @@ async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     if let Some(f) = frist.as_mut()
         && !gesendet.is_empty()
     {
-        f.folge = None;
+        f.clear_consequence();
     }
     Ok(Stand {
         meldung: meldung.into(),

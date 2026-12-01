@@ -9826,6 +9826,13 @@ export interface components {
             solidaritaetszuschlag: string | number;
             summe_abzug: string | number;
         };
+        AccessCommandsPayload: {
+            /**
+             * @description Exactly these areas (core only when named).
+             * @default []
+             */
+            areas?: components["schemas"]["Area"][];
+        };
         AccountBeendet: {
             /** Format: uuid */
             session_id: string;
@@ -10941,6 +10948,8 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        /** @enum {string} */
+        Area: "core" | "belege" | "bank" | "books" | "reports" | "assets" | "sales" | "filings" | "year_end" | "payroll" | "company" | "administration";
         /** @enum {string} */
         Art: "natuerliche_person" | "kapitalgesellschaft";
         ArtenPayload: Record<string, never>;
@@ -12246,8 +12255,7 @@ export interface components {
             form?: components["schemas"]["Form"];
             format?: components["schemas"]["Format"];
             /**
-             * @description Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
-             *     stand before the closing entries.
+             * @description The books before the Abschlussbuchungen of the year-end (and their Stornos).
              * @default false
              */
             ohne_abschlussbuchungen?: boolean;
@@ -15886,7 +15894,8 @@ export interface components {
          *     `auf_berichtigung_warten`).
          */
         FormWeg: "objektiver_nachweis" | "uebergangsregel_angenommen";
-        Format: ("json" | "csv" | "pdf") | "xlsx";
+        /** @enum {string} */
+        Format: "json" | "csv" | "xlsx" | "pdf";
         Formular: {
             /** Format: date */
             abgerufen_am: string;
@@ -17206,7 +17215,7 @@ export interface components {
         JahrMeldungExternPayload: {
             /**
              * Format: uuid
-             * @description The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -17227,7 +17236,7 @@ export interface components {
         JahrMeldungFreigebenPayload: {
             /**
              * Format: uuid
-             * @description The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -17252,7 +17261,7 @@ export interface components {
         JahrMeldungJahrPayload: {
             /**
              * Format: uuid
-             * @description The Betrieb of an Einnahmenüberschussrechnung (one per Betrieb); default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung, one per Betrieb); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -17269,7 +17278,7 @@ export interface components {
         JahrMeldungVermerkenPayload: {
             /**
              * Format: uuid
-             * @description The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+             * @description The Betrieb (Einnahmenüberschussrechnung); default the main one.
              * @default null
              */
             betrieb_id?: string | null;
@@ -18648,10 +18657,7 @@ export interface components {
             filter?: {
                 [key: string]: string[];
             };
-            /**
-             * @description json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
-             *     in `datei`.
-             */
+            /** @description csv: every filtered row, in `csv`; xlsx and pdf: the same rows as a file, in `datei`. */
             format?: components["schemas"]["Format"];
             /**
              * Format: uint32
@@ -19015,8 +19021,8 @@ export interface components {
              */
             faktor?: string | number | null;
             /**
-             * @description The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: "nach Jahr
-             *     und Monat"); shown on the Entgeltbescheinigung, the run takes the monthly amount.
+             * @description The yearly amounts of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;
+             *     the run takes the monthly ones.
              * @default 0
              */
             freibetrag_jahr?: string | number;
@@ -25093,6 +25099,8 @@ export interface components {
              *     administration.
              */
             approval_class?: components["schemas"]["Freigabeklasse"] | null;
+            /** @description Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right. */
+            area?: string | null;
             description: string;
             /** @description Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it. */
             human_only: boolean;
@@ -42352,7 +42360,7 @@ export interface operations {
             content: {
                 "application/json": {
                     origin?: components["schemas"]["Origin"];
-                    payload?: components["schemas"]["Leer"];
+                    payload?: components["schemas"]["AccessCommandsPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };

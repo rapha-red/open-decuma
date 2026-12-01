@@ -927,7 +927,8 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
             .iter()
             .find(|x| x["period"]["kennung"] == k)
             .unwrap();
-        (x["lage"].as_str().unwrap().to_string(), x["folge"].is_null())
+        let without = x["folge"].is_null() && x["folge_ohne_zahllast"].is_null();
+        (x["lage"].as_str().unwrap().to_string(), without)
     };
     assert_eq!(lage("2026-03"), ("erledigt".into(), true));
     assert_eq!(lage("2026-04"), ("abgelaufen".into(), false));
@@ -1410,7 +1411,7 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
     let l = i.q_en(&t, &m, "filing.get", mel.clone()).await;
     assert_eq!(l["state"], "berichtigung_noetig");
     assert!(
-        l["frist"]["folge"].is_null(),
+        l["frist"]["folge"].is_null() && l["frist"]["folge_ohne_zahllast"].is_null(),
         "a filed period is not late: {}",
         l["frist"]
     );

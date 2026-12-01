@@ -128,4 +128,24 @@ fn serde_refusals_get_a_german_sentence_generically() {
             "{de}"
         );
     }
+    // A value refused is not sent back whole: an object sent as text, a file in it included.
+    let text = format!("{{\"content\": \"{}, expected one of x\"}}", "é".repeat(5_000));
+    let e = decuma_commands::aus_serde(serde_json::from_value::<P>(serde_json::json!(text)).unwrap_err());
+    let en = e.detail(decuma_commands::Sprache::En);
+    let unknown = serde_json::json!({ "x".repeat(5_000): 1 });
+    #[derive(serde::Deserialize, Debug)]
+    #[serde(deny_unknown_fields)]
+    struct Empty {}
+    for u in [
+        serde_json::from_value::<P>(unknown.clone()).unwrap_err(),
+        serde_json::from_value::<Empty>(unknown).unwrap_err(),
+    ] {
+        let u = decuma_commands::aus_serde(u);
+        let de = u.detail(decuma_commands::Sprache::De);
+        assert!(u.detail(decuma_commands::Sprache::En).len() < 250, "{u:?}");
+        assert!(de.contains("xxx…“") && !de.contains("expected"), "{de}");
+    }
+    assert!(en.len() < 250 && en.ends_with("expected struct P"), "{en}");
+    let next = e.next_step(decuma_commands::Sprache::En);
+    assert!(next.contains("JSON itself"), "{next}");
 }

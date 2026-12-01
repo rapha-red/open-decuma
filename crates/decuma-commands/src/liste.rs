@@ -17,7 +17,7 @@ pub enum Format {
     #[default]
     Json,
     Csv,
-    /// Excel and PDF: the command layer runs the query as CSV and renders the file (`export`).
+    // Excel and PDF: the command layer runs the query as CSV and renders the file (`export`).
     Xlsx,
     Pdf,
 }
@@ -50,8 +50,7 @@ pub struct Listenabfrage {
     #[serde(default)]
     #[serde(rename = "per_page")]
     pub pro_seite: Option<u32>,
-    /// json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
-    /// in `datei`.
+    /// csv: every filtered row, in `csv`; xlsx and pdf: the same rows as a file, in `datei`.
     #[serde(default)]
     pub format: Format,
 }

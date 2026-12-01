@@ -561,6 +561,13 @@ pub struct Abzug {
     pub summe_abzug: rust_decimal::Decimal,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct AccessCommandsPayload {
+    /// Exactly these areas (core only when named).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub areas: Option<Vec<Area>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccountBeendet {
     pub session_id: uuid::Uuid,
@@ -1609,6 +1616,34 @@ pub struct Arbeitsmappe {
     /// The dates of HGB and GmbHG are the unshifted calendar days.
     pub termine_ohne_verschiebung: bool,
     pub year: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Area {
+    #[serde(rename = "core")]
+    Core,
+    #[serde(rename = "belege")]
+    Belege,
+    #[serde(rename = "bank")]
+    Bank,
+    #[serde(rename = "books")]
+    Books,
+    #[serde(rename = "reports")]
+    Reports,
+    #[serde(rename = "assets")]
+    Assets,
+    #[serde(rename = "sales")]
+    Sales,
+    #[serde(rename = "filings")]
+    Filings,
+    #[serde(rename = "year_end")]
+    YearEnd,
+    #[serde(rename = "payroll")]
+    Payroll,
+    #[serde(rename = "company")]
+    Company,
+    #[serde(rename = "administration")]
+    Administration,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -2968,8 +3003,7 @@ pub struct Berichtsabfrage {
     pub form: Option<Form>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<Format>,
-    /// Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they
-    /// stand before the closing entries.
+    /// The books before the Abschlussbuchungen of the year-end (and their Stornos).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ohne_abschlussbuchungen: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6656,10 +6690,10 @@ pub enum Format {
     Json,
     #[serde(rename = "csv")]
     Csv,
-    #[serde(rename = "pdf")]
-    Pdf,
     #[serde(rename = "xlsx")]
     Xlsx,
+    #[serde(rename = "pdf")]
+    Pdf,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8027,7 +8061,7 @@ pub struct JahrMeldungExternErfasst {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungExternPayload {
-    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub transferticket: String,
@@ -8041,7 +8075,7 @@ pub struct JahrMeldungExternPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungFreigebenPayload {
-    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     /// "Ich habe die Werte geprüft".
@@ -8063,7 +8097,7 @@ pub struct JahrMeldungFreigegeben {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungJahrPayload {
-    /// The Betrieb of an Einnahmenüberschussrechnung (one per Betrieb); default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung, one per Betrieb); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub year: i32,
@@ -8080,7 +8114,7 @@ pub struct JahrMeldungMarkierung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct JahrMeldungVermerkenPayload {
-    /// The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.
+    /// The Betrieb (Einnahmenüberschussrechnung); default the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub transferticket: String,
@@ -9524,8 +9558,7 @@ pub struct Listenabfrage {
     /// Categorical filters: column -> the values to keep.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<std::collections::BTreeMap<String, Vec<String>>>,
-    /// json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file
-    /// in `datei`.
+    /// csv: every filtered row, in `csv`; xlsx and pdf: the same rows as a file, in `datei`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<Format>,
     /// The page, from 1.
@@ -9857,8 +9890,8 @@ pub struct LohnsteuerMerkmale {
     /// Faktor with three decimals (Steuerklasse IV only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faktor: Option<rust_decimal::Decimal>,
-    /// The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: "nach Jahr
-    /// und Monat"); shown on the Entgeltbescheinigung, the run takes the monthly amount.
+    /// The yearly amounts of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;
+    /// the run takes the monthly ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freibetrag_jahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16098,6 +16131,9 @@ pub struct Werkzeug {
     /// administration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_class: Option<Freigabeklasse>,
+    /// Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     pub description: String,
     /// Only a human (the Inhaber, for a Freigabe an allowed team member) may execute it.
     pub human_only: bool,
@@ -17751,7 +17787,6 @@ pub type ZusammenfassendeMeldungReleasePayload = ZmFreigebenPayload;
 pub type ZusammenfassendeMeldungReleaseOutput = ZmFreigegeben;
 pub type ZusammenfassendeMeldungTransmitPayload = ZmPayload;
 pub type ZusammenfassendeMeldungTransmitOutput = ZmBegonnen;
-pub type AccessCommandsPayload = Leer;
 pub type AccessCommandsOutput = Vec<String>;
 pub type AccessFlagsPayload = Leer;
 pub type AccessFlagsOutput = Vec<FlagState>;
@@ -20889,7 +20924,10 @@ impl crate::Client {
         self.command("zusammenfassende_meldung.transmit", payload, opts).await
     }
     /// List the Commands and queries you can use on this Mandant (MCP tools follow it).
-    pub async fn access_commands(&self, payload: &Leer) -> Result<crate::Outcome<Vec<String>>, crate::Error> {
+    pub async fn access_commands(
+        &self,
+        payload: &AccessCommandsPayload,
+    ) -> Result<crate::Outcome<Vec<String>>, crate::Error> {
         self.query("access.commands", payload).await
     }
     /// List the feature flags as they apply to you, and whether each is on.

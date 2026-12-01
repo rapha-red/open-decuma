@@ -1730,6 +1730,20 @@
         ],
         "type": "object"
       },
+      "AccessCommandsPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "areas": {
+            "default": [],
+            "description": "Exactly these areas (core only when named).",
+            "items": {
+              "$ref": "#/components/schemas/Area"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "AccountBeendet": {
         "properties": {
           "session_id": {
@@ -4853,6 +4867,23 @@
           "aufbewahrung"
         ],
         "type": "object"
+      },
+      "Area": {
+        "enum": [
+          "core",
+          "belege",
+          "bank",
+          "books",
+          "reports",
+          "assets",
+          "sales",
+          "filings",
+          "year_end",
+          "payroll",
+          "company",
+          "administration"
+        ],
+        "type": "string"
       },
       "Art": {
         "enum": [
@@ -8653,7 +8684,7 @@
           },
           "ohne_abschlussbuchungen": {
             "default": false,
-            "description": "Leaves out the Abschlussbuchungen of the year-end (and their Stornos): the books as they\nstand before the closing entries.",
+            "description": "The books before the Abschlussbuchungen of the year-end (and their Stornos).",
             "type": "boolean"
           },
           "ohne_vergleich": {
@@ -19247,21 +19278,13 @@
         ]
       },
       "Format": {
-        "oneOf": [
-          {
-            "enum": [
-              "json",
-              "csv",
-              "pdf"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "xlsx",
-            "description": "Excel and PDF: the command layer runs the query as CSV and renders the file (`export`).",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "json",
+          "csv",
+          "xlsx",
+          "pdf"
+        ],
+        "type": "string"
       },
       "Formular": {
         "properties": {
@@ -23302,7 +23325,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -23344,7 +23367,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -23401,7 +23424,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "The Betrieb of an Einnahmenüberschussrechnung (one per Betrieb); default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung, one per Betrieb); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -23450,7 +23473,7 @@
         "properties": {
           "betrieb_id": {
             "default": null,
-            "description": "The Betrieb of an Einnahmenüberschussrechnung; default the main Betrieb.",
+            "description": "The Betrieb (Einnahmenüberschussrechnung); default the main one.",
             "format": "uuid",
             "type": [
               "string",
@@ -27611,7 +27634,7 @@
           },
           "format": {
             "$ref": "#/components/schemas/Format",
-            "description": "json, or csv for every filtered row as CSV in `csv`; xlsx and pdf give the same rows as a file\nin `datei`."
+            "description": "csv: every filtered row, in `csv`; xlsx and pdf: the same rows as a file, in `datei`."
           },
           "page": {
             "default": null,
@@ -28578,7 +28601,7 @@
           },
           "freibetrag_jahr": {
             "default": "0",
-            "description": "The yearly amounts of the ELStAM beside the monthly ones (§ 1 Abs. 1 Nr. 7 EBV: \"nach Jahr\nund Monat\"); shown on the Entgeltbescheinigung, the run takes the monthly amount.",
+            "description": "The yearly amounts of the ELStAM (§ 1 Abs. 1 Nr. 7 EBV), shown on the Entgeltbescheinigung;\nthe run takes the monthly ones.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -46766,6 +46789,13 @@
               }
             ],
             "description": "The row of the Freigaberichtlinie that decides a Command; none for queries and\nadministration."
+          },
+          "area": {
+            "description": "Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "description": {
             "type": "string"
@@ -82375,7 +82405,7 @@
                     "$ref": "#/components/schemas/Origin"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/Leer"
+                    "$ref": "#/components/schemas/AccessCommandsPayload"
                   },
                   "rationale": {
                     "description": "Why the Actor issues this; stored in the Command-Log.",
