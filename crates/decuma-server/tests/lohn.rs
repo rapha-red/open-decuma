@@ -5892,6 +5892,10 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
         )
         .await;
         let wer = if als_mitglied { &ohne } else { &t };
+        let bekannt: String = sqlx::query_scalar("select bankreferenz from bankumsatz where betrag = -100")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
         let u = i
             .ok(
                 wer,
@@ -5899,8 +5903,10 @@ async fn an_import_stores_the_same_for_a_member_without_the_right() {
                 "bank_transaction.deliver",
                 json!({ "bank_account_id": konto,
                     "opening_balance": { "amount": "-3059.68", "date": "2026-12-30" },
-                    "closing_balance": { "amount": "-12413.18", "date": "2026-12-31" },
+                    "closing_balance": { "amount": "-12513.18", "date": "2026-12-31" },
                     "umsaetze": [
+                        // The line of that day known already.
+                        { "posting_date": "2026-12-31", "amount": "-100.00", "name": "Anna Beispiel", "remittance_info": "Vorschuss Januar", "bank_reference": bekannt },
                         { "posting_date": "2026-12-31", "amount": "-2277.50", "name": "Muster-Krankenkasse", "remittance_info": "Beitrag Dezember", "bank_reference": "R1" },
                         { "posting_date": "2026-12-31", "amount": "-4698.50", "name": "Muster Leasing GmbH", "remittance_info": "V-0001", "bank_reference": "R2" },
                         { "posting_date": "2026-12-31", "amount": "-2277.50", "name": "Papier Muster KG", "remittance_info": "Papier", "bank_reference": "R3" },
