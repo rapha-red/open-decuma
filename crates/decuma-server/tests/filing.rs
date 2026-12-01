@@ -3086,13 +3086,11 @@ async fn nothing_is_sent_beside_an_attempt_or_inside_another_command() {
     // A confirmation a Regel left.
     let id = Uuid::new_v4();
     let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
-    sqlx::query("set session_replication_role = replica")
-        .execute(&mut db)
-        .await
-        .unwrap();
     sqlx::query(
-        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
-         values ($1, $2, $2, 'filing.transmit', $3, 'Regel', 'offen', now())",
+        "with r as (insert into regel (mandant_id, id, name, art, ausloeser, aktion, erstellt_am, geaendert_am)
+           values ($1, $2, 'Regel', 'automatisierung', 'x', '{}', now(), now()) returning id)
+         insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         select $1, $2, id, 'filing.transmit', $3, 'Regel', 'offen', now() from r",
     )
     .bind(m.parse::<Uuid>().unwrap())
     .bind(id)
