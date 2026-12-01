@@ -67,6 +67,21 @@ struct Stub {
 /// A process that ends with its test, also a failed one.
 struct Service(std::process::Child);
 
+impl Service {
+    /// It writes to no pipe of the test and dies with the test, however that ends.
+    fn start(c: &mut Command) -> Self {
+        use std::os::unix::process::CommandExt;
+        // SAFETY: a plain system call between fork and exec.
+        unsafe {
+            c.pre_exec(|| match libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) {
+                0 => Ok(()),
+                _ => Err(std::io::Error::last_os_error()),
+            });
+        }
+        Service(c.stdin(Stdio::null()).stdout(Stdio::null()).spawn().unwrap())
+    }
+}
+
 impl Drop for Service {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -177,11 +192,7 @@ fn a_worker_per_connection_behind_its_socket() {
     let s = Stub::new("listen");
     let path = s.dir.join("worker.sock");
     std::fs::write(&path, "stale").unwrap();
-    let service = s
-        .command(WORKER, &["--listen", path.to_str().unwrap()])
-        .spawn()
-        .unwrap();
-    let _service = Service(service);
+    let _service = Service::start(s.command(WORKER, &["--listen", path.to_str().unwrap()]));
     for _ in 0..2 {
         let from = Instant::now();
         let mut c = loop {
@@ -211,12 +222,10 @@ fn a_hostile_library_collects_nothing_of_other_calls() {
     let path = s.dir.join("run/worker.sock");
     std::fs::create_dir_all(s.dir.join("run")).unwrap();
     std::fs::write(s.dir.join("secret"), "secret").unwrap();
-    let service = s
-        .command(WORKER, &["--listen", path.to_str().unwrap()])
-        .env("STUB_ATTACK", &s.dir)
-        .spawn()
-        .unwrap();
-    let service = Service(service);
+    let service = Service::start(
+        s.command(WORKER, &["--listen", path.to_str().unwrap()])
+            .env("STUB_ATTACK", &s.dir),
+    );
     let ask = || {
         let from = Instant::now();
         let mut c = loop {

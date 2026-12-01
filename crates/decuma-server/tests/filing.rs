@@ -2953,6 +2953,13 @@ async fn compared_is_of_one_mandant_and_never_ahead() {
     std::fs::write(dir.join("compared"), "2027-04-02T10:00:00Z").unwrap();
     assert_eq!(i.eric(&t, &m).await.0, 200);
     restored(&i).await;
+    let (s, r) = i.eric(&t, &m).await;
+    println!(
+        "R2-3 global compared: {s} {}; sent {}",
+        r["state"],
+        gesendet(&fake).len()
+    );
+    assert_eq!((s, gesendet(&fake).len()), (409, 1), "filed twice: {r}");
     std::fs::write(dir.join(&m).join("compared"), "2026-04-02T08:00:00Z").unwrap();
     let (s, r) = i.eric(&t, &m).await;
     println!(

@@ -8,7 +8,7 @@
 //! one nothing changes.
 
 use decuma_commands::outbox::{Consumer, Event};
-use decuma_commands::{Actor, BoxFuture, Call, Code, Error, Executor, Sprache, Target};
+use decuma_commands::{Actor, BoxFuture, Call, Error, Executor, Sprache, Target};
 use decuma_core::Uuid;
 use serde_json::json;
 
