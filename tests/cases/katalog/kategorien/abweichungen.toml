@@ -1,0 +1,12 @@
+# Cases of the ported category catalog the rule data disagree with: verdict and our derivation. The
+# expectation stays as the catalog states it (ADR 0038). An entry whose case passes fails the run.
+
+[[abweichung]]
+id = "kat-aus-026"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the rule data have no Kategorie for another service of a business from another EU state; the Konto follows the kind of expense, the Steuerschlüssel of the line (RC_EU_19) is a choice a Kategorie with a Konto per kind does not have."
+
+[[abweichung]]
+id = "kat-aus-027"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the rule data have no Kategorie for another service of a business outside the EU; the Konto follows the kind of expense, the Steuerschlüssel of the line (RC_AUSLAND_19) is a choice a Kategorie with a Konto per kind does not have."
