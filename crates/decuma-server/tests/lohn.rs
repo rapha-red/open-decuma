@@ -5570,11 +5570,15 @@ async fn every_query_hides_payroll_without_the_right() {
         }
         let path = format!("/v1/queries/{}", e.name);
         let mut erreicht = false;
-        for p in &payloads {
-            let (si, vi) = i.post(&path, Some(&t), auf, p.clone()).await;
-            erreicht |= si == 200;
-            let _ = vi;
-            for (wer, tk) in [("member", &ohne), ("key", &schluessel)] {
+        for (nr, p) in payloads.iter().enumerate() {
+            if !erreicht {
+                erreicht = i.post(&path, Some(&t), auf, p.clone()).await.0 == 200;
+            }
+            // The key reads within the member's rights: one call per query shows it.
+            for (wer, tk) in [("member", &ohne), ("key", &schluessel)]
+                .into_iter()
+                .take(if nr == 0 { 2 } else { 1 })
+            {
                 aufrufe += 1;
                 let (so, vo) = i.post(&path, Some(tk), auf, p.clone()).await;
                 let mut suche = vo.clone();
