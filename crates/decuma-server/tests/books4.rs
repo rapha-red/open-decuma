@@ -3219,6 +3219,63 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
     i.ende().await;
 }
 
+/// The GWG limits on the Nettowert for a Mandant without Vorsteuerabzug (catalog ja-anlage-010; kb
+/// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Folgen für die Software"; § 6 Abs. 2 Satz 1, § 9b
+/// Abs. 1 EStG, R 9b Abs. 2 Satz 1 und 2 EStR): a Kleinunternehmer books a desk of 952.00 with 152.00
+/// tax shown; its Nettowert 800.00 is a GWG, written off with 952.00, in the capture and in the
+/// entry of the Anlagenverzeichnis. Without the tax shown the limit is asked, not guessed.
+#[tokio::test(flavor = "multi_thread")]
+async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("gwg-netto@example.org", "natuerliche_person", "soll", true).await;
+    let kauf = |beleg: &Value, gut: Value| {
+        json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Muster Moebel GmbH", "belegdatum": "2026-05-12",
+            "leistungsdatum": "2026-05-12", "rechnungsnummer": "G-1", "rechnung_erhalten_am": "2026-05-12",
+            "rows": [{ "category": "buerobedarf", "brutto": "952.00", "steuerschluessel": "VST_KEINE", "wirtschaftsgut": gut }] } })
+    };
+    let bel = i.beleg(&t, &m, "G-1").await;
+    let (s, r) = i
+        .cmd(&t, &m, "buchung.record", kauf(&bel, json!({ "selbstaendig_nutzbar": true, "kind": "bga_sonstige" })))
+        .await;
+    assert_eq!(s, 422, "{r}");
+    assert!(r.to_string().contains("invoice_tax"), "{r}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            kauf(&bel, json!({ "selbstaendig_nutzbar": true, "kind": "bga_sonstige", "invoice_tax": "152.00" })),
+        )
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": r["question_id"], "answer": "sofortabzug" }),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": a["buchung_id"] }))
+        .await;
+    assert_eq!(zeile_auf(&bu, "0670"), Some(b("952.00")), "{bu}");
+    let x = i
+        .ok(
+            &t,
+            &m,
+            "asset.create",
+            json!({ "buchung_id": a["buchung_id"], "name": "Schreibtisch", "lieferung": "2026-05-12", "selbstaendig_nutzbar": true }),
+        )
+        .await;
+    assert_eq!(
+        (x["treatment"].as_str(), dec(&x["acquisition_cost"])),
+        (Some("gwg"), b("952.00")),
+        "{x}"
+    );
+    i.ende().await;
+}
+
 /// Books 6, the kinds of assets (catalog ja-anlage-047, -048, -052, -056): an activated asset without
 /// its kind is refused; a Pkw goes to 0520 with the useful life of its kind; an Anlage im Bau has no
 /// Abschreibung until it is completed into a Maschine by an Umbuchung that the Anlagenspiegel shows;

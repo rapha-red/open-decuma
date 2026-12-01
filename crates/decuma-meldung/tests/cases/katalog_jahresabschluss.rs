@@ -454,6 +454,37 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("treatment {beh:?}"));
             }
         }
+        // A Mandant without Vorsteuerabzug: the limits on the Nettowert, the amounts with the tax that
+        // is not deductible (R 9b Abs. 1 Satz 1, Abs. 2 Satz 1 und 2 EStR; § 9b Abs. 1 EStG).
+        "ja-anlage-059" => {
+            let e = e.ok_or("erwartet")?;
+            for (re, ex) in arr(g, "rechnungen").iter().zip(arr(e, "ergebnis")) {
+                let nr = i(re, "nr").unwrap_or_default();
+                let netto = b(re, "netto").or(b(re, "gesamt")).ok_or("netto")?;
+                let steuer = b(re, "steuer").or(b(re, "selbst_geschuldete_steuer")).unwrap_or_default();
+                let anteil = b(re, "vorsteuerabzug_anteil").unwrap_or_default();
+                let ak = netto + steuer * (Betrag::from(100) - anteil) / Betrag::from(100);
+                let beh = verzeichnis::behandeln(ak, wahl(re), Some(true), None, &grenzen).map_err(|x| format!("{nr}: {x:?}"))?;
+                let name = match beh {
+                    Behandlung::Aufwand => "Aufwand",
+                    Behandlung::Gwg => "Sofortabzug",
+                    Behandlung::Sammelposten => "Sammelposten",
+                    Behandlung::Anlage => "Abschreibung über die Nutzungsdauer",
+                };
+                if s(ex, "behandlung") != Some(name) {
+                    diff.push(format!("{nr}: treatment {beh:?}"));
+                }
+                if ex.get("verzeichnis").and_then(Value::as_bool).is_some_and(|v| v != verzeichnis::verzeichnisse(beh).1) {
+                    diff.push(format!("{nr}: register"));
+                }
+                if b(ex, "betrag").or(b(ex, "anschaffungskosten")).is_some_and(|x| x != ak) {
+                    diff.push(format!("{nr}: amount {ak}"));
+                }
+                if b(ex, "aufloesung_je_jahr").is_some_and(|x| x != anlage::aufloesung(ak, 2026, 2026, grenzen.rundung)) {
+                    diff.push(format!("{nr}: dissolution"));
+                }
+            }
+        }
         // Whether a part is usable on its own is the person's answer; without it nothing is booked.
         "ja-anlage-011" => {
             let w = &g["wirtschaftsgut"];
