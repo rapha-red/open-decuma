@@ -4490,6 +4490,15 @@ async fn export_without_payroll_holds_no_payroll() {
     .execute(&pool)
     .await
     .unwrap();
+    // A person changed the kind later; the log keeps what was read.
+    for sql in [
+        "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+         select $1, gen_random_uuid(), $2::uuid, 'person', '{}', now() + interval '1 second', '{\"belegart\": {\"wert\": \"sonstiges\", \"zustand\": \"gelesen\"}, \"leistung\": {\"wert\": \"KANARIE\", \"zustand\": \"gelesen\"}}'",
+        "insert into command_attempt (id, mandant_id, at, actor, command, payload, code, message)
+         select gen_random_uuid(), $1, now(), '{}', 'beleg_data.correct', '{\"belegdaten\": {\"belegart\": \"kontoauszug\", \"leistung\": \"KANARIE\"}}', 'validation', 'x' where $2 <> ''",
+    ] {
+        sqlx::query(sql).bind(mandant).bind(&auszug_beleg).execute(&pool).await.unwrap();
+    }
     sqlx::query(
         "insert into einlieferung (mandant_id, id, kanal, actor, schluessel, seiten, eingegangen_am)
          values ($1, gen_random_uuid(), 'datei_import', '{}', 'k-import', array[decode($2, 'hex')], now())",

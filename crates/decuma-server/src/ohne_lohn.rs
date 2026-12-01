@@ -116,6 +116,14 @@ impl OhneLohn {
         .collect();
         // ponytail: reads every row once per round (as a full export does) until no id is new;
         // two or three rounds in practice. Index the references when a Mandant makes it slow.
+        // Belege ever read as a bank statement, also when a person changed the kind later.
+        let auszuege: BTreeSet<String> = sqlx::query_scalar(
+            "select distinct beleg_id::text from belegdaten where felder->'belegart'->>'wert' = 'kontoauszug'",
+        )
+        .fetch_all(&mut *db)
+        .await?
+        .into_iter()
+        .collect();
         let mut bezug: BTreeSet<Vec<u8>>;
         let mut bezug_weg: BTreeSet<Vec<u8>>;
         loop {
@@ -130,7 +138,9 @@ impl OhneLohn {
                     let v: Value = r.try_get(1)?;
                     // What was read from a bank statement holds its lines. (A credit from an employee's account
                     // is left out too: its row names that account.)
-                    let raus = hat_lohn && t == "belegdaten" && v["felder"]["belegart"]["wert"] == "kontoauszug"
+                    let raus = hat_lohn
+                        && (kontoauszug_darin(&v)
+                            || t == "belegdaten" && v["beleg_id"].as_str().is_some_and(|b| auszuege.contains(b)))
                         || lohn_darin(&v, &ids)
                         || decuma_mandant::richtlinie::nennt_iban(&v, &ibans);
                     if raus {
@@ -181,6 +191,20 @@ impl OhneLohn {
             );
         }
         Ok(s)
+    }
+}
+
+/// Whether a row holds, anywhere, what was read from a bank statement (a record of Belegdaten, the result of its
+/// reading in the log, the payload of a correction).
+fn kontoauszug_darin(v: &Value) -> bool {
+    match v {
+        Value::Object(o) => {
+            o.get("belegart")
+                .is_some_and(|b| b == "kontoauszug" || b["wert"] == "kontoauszug")
+                || o.values().any(kontoauszug_darin)
+        }
+        Value::Array(a) => a.iter().any(kontoauszug_darin),
+        _ => false,
     }
 }
 
