@@ -1738,6 +1738,10 @@ mod tests {
             assert!(recipient == ask && name_only, "Betrieb {name}");
             assert!(of_the_name.name_only(&format!("Mia Muster, {name}"), None), "{name}");
         }
+        let mut s = stored(&[("Mia Muster", "Übersetzungen")], &["Mia Muster"]);
+        s.display_name = "Praxis Muster".into();
+        let displayed = OwnSigns::of(s);
+        assert_eq!(asks("Praxis Muster", HERS, &displayed), (ask, true, true, true));
         // A Betrieb in any order, with a word or the whole of the name in its own (the kb row "genau der
         // Name eines ihrer Betriebe, in jeder Reihenfolge"); one that joins two words itself.
         for (betrieb, printed) in [
