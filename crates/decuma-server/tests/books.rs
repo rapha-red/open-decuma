@@ -2243,7 +2243,17 @@ async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
     for (nr, number, asked) in [
         ("o1", "DE999999999", 0), // leakguard: allow
         ("o2", "DE111111111", 1), // leakguard: allow
+        // Another number in the master data: each of the two is the Mandant's.
+        ("o3", "DE999999999", 0), // leakguard: allow
+        ("o4", "DE222222222", 0), // leakguard: allow
+        ("o5", "DE111111111", 1), // leakguard: allow
     ] {
+        if nr == "o3" {
+            let c = i.fake.last_context().expect("the port got the context");
+            assert_eq!(c.ust_idnr.as_deref(), Some("DE 999 999 999")); // leakguard: allow
+            i.ok(&t, &m, "master_data.set", json!({ "ust_idnr": "DE222222222" })) // leakguard: allow
+                .await;
+        }
         let mut f = rechnung("Papier Muster KG", None, "19.00");
         f["rechnungsnummer"] = g(nr);
         f["brutto"] = g("1190.00");
@@ -2265,8 +2275,6 @@ async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
         let n = n.filter(|q| q["kind"] == "empfaenger_weicht_ab").count();
         assert_eq!(n, asked, "{number}: {v}");
     }
-    let c = i.fake.last_context().expect("the port got the context");
-    assert_eq!(c.ust_idnr.as_deref(), Some("DE 999 999 999")); // leakguard: allow
     i.ende().await;
 }
 

@@ -563,6 +563,7 @@ pub struct OwnSigns {
     pub brands: Vec<String>,
     pub address: Option<String>,
     pub ust_idnr: Option<String>,
+    /// The Steuernummern, and a second own USt-IdNr. (the invoice details name another one).
     pub steuernummern: Vec<String>,
     /// Gesellschafter, the Inhaber and Beschäftigte.
     pub people: Vec<String>,
@@ -925,6 +926,20 @@ pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
     for (b, s) in betriebe {
         names.push(b);
         steuernummern.extend(s);
+    }
+    // The numbers the own invoices are sent with (invoice_details.set_sender_identity).
+    let details: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
+        "select absender->>'ust_idnr', absender->>'steuernummer' from rechnungsangaben order by betrieb_id",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let mut ust_idnr = ust_idnr.filter(|n| !crate::partner::normalisieren(n).is_empty());
+    for (u, s) in details {
+        steuernummern.extend(s);
+        match (&ust_idnr, u.filter(|n| !crate::partner::normalisieren(n).is_empty())) {
+            (None, u) => ust_idnr = u,
+            (Some(_), u) => steuernummern.extend(u),
+        }
     }
     let address = [strasse, plz, ort].into_iter().flatten().collect::<Vec<_>>().join(" ");
     Ok(OwnSigns {

@@ -1516,16 +1516,7 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
     let known_issuers: Vec<String> = sqlx::query_scalar("select name from geschaeftspartner")
         .fetch_all(ctx.db())
         .await?;
-    let (name, ust): (Option<String>, Option<String>) =
-        sqlx::query_as("select anzeigename, ust_idnr from mandant where mandant_id = $1")
-            .bind(ctx.target.id())
-            .fetch_optional(ctx.db())
-            .await?
-            .unwrap_or_default();
-    let mut mandant_names: Vec<String> = sqlx::query_scalar("select bezeichnung from betrieb")
-        .fetch_all(ctx.db())
-        .await?;
-    mandant_names.extend(name);
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
     let bewirtung_food_rate = match crate::regeln::kategorien(ctx, tag).await {
         Ok((_, k)) => k
             .iter()
@@ -1541,8 +1532,8 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
         rates,
         ust_formats,
         known_issuers,
-        mandant_names,
-        mandant_ust_idnr: ust,
+        mandant_names: own.names,
+        mandant_ust_idnr: own.ust_idnr,
         max_age_days: MAX_AGE_DAYS,
         max_supply_gap_days: MAX_SUPPLY_GAP_DAYS,
     })
@@ -1553,21 +1544,13 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
 pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::MandantContext, Error> {
     let heute = ctx.heute();
     let kleinunternehmer = crate::regeln::status(ctx, heute).await?.kleinunternehmer;
-    let (name, ust_idnr): (Option<String>, Option<String>) =
-        sqlx::query_as("select anzeigename, ust_idnr from mandant where mandant_id = $1")
-            .bind(ctx.target.id())
-            .fetch_optional(ctx.db())
-            .await?
-            .unwrap_or_default();
-    let mut names: Vec<String> = sqlx::query_scalar("select bezeichnung from betrieb")
-        .fetch_all(ctx.db())
-        .await?;
-    names.extend(name);
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    let mut names = own.names;
     names.dedup();
     Ok(decuma_ports::MandantContext {
         kleinunternehmer,
         names,
-        ust_idnr,
+        ust_idnr: own.ust_idnr,
     })
 }
 
