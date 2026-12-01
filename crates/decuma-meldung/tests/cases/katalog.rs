@@ -1335,6 +1335,9 @@ fn possible_days_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             let may_be_ist = l.get("offene_leistung_unter_ist").and_then(|x| x.as_bool()) == Some(true);
             open.days.extend(terms.unlinked(credit, may_be_ist));
             (!open.days.is_empty()).then_some("Zuordnung der Auszahlung")
+        } else if l.get("zahlungen").is_some() {
+            // Each payment with its day, counted below.
+            None
         } else {
             let d = at(day("kunde"));
             match receipt_day("P", &terms, &supplies, d, &month_of) {
