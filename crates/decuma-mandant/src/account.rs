@@ -796,14 +796,17 @@ impl Command for AccountLoeschen {
         let account = account_of(&ctx.actor)?;
         passwort_bestaetigen(ctx, account, &p.passwort).await?;
         let zeilen: Vec<(Uuid, String)> =
-            sqlx::query_as("select mandant, art from account_mandant where account_id = $1")
+            sqlx::query_as("select mandant, art from account_mandant where account_id = $1 order by mandant")
                 .bind(account.0)
                 .fetch_all(ctx.db())
                 .await?;
-        // All of them before the first object goes; each is held until the end, so no transmission begins.
-        for (m, _) in zeilen.iter().filter(|(_, art)| art == "inhaber") {
+        // All of them, those of others too, before the first object goes; each is held until the end, so
+        // nothing waits after it and no transmission begins.
+        for (m, art) in &zeilen {
             ctx.set_target(Target::Mandant(MandantId(*m))).await?;
-            crate::mandant::none_transmitting(ctx).await?;
+            if art == "inhaber" {
+                crate::mandant::none_transmitting(ctx).await?;
+            }
         }
         ctx.set_target(Target::Account(account)).await?;
         let mut mandanten = vec![];

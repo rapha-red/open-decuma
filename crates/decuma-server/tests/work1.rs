@@ -467,6 +467,69 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
     i.ende().await;
 }
 
+/// The deletion of an Account waits for the Mandanten it only has a Zugriff to before it deletes anything:
+/// in vain, it leaves every Beleg of its own ones.
+#[tokio::test]
+async fn an_account_deletion_that_waits_for_a_foreign_mandant_leaves_every_beleg() {
+    let mut i = start().await;
+    let (t, foreign) = i.gmbh("fremd@example.com").await;
+    let (tm, _) = i
+        .mitglied(&t, &foreign, "eigene@example.com", json!({ "verwalten": true }))
+        .await;
+    i.faktor("eigene@example.com", &tm).await;
+    i.beleg(&t, &foreign, "F-1", "119.00").await;
+    let wait = std::time::Duration::from_millis(1500);
+    i.app.exec.services = Arc::new(
+        (*i.app.exec.services)
+            .clone()
+            .with(decuma_commands::turn::TurnWait(wait)),
+    );
+    i.url = crate::common::serve(&i.app).await;
+    let mut db = i.admin().await;
+    sqlx::query("update account set email_bestaetigt_am = now() where email_bestaetigt_am is null")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    // At least one of its own comes before the foreign one, by id.
+    let mut own: Vec<String> = vec![];
+    while own.len() < 2 || (own.len() < 8 && !own.iter().any(|o| *o < foreign)) {
+        let p = json!({ "payload": { "display_name": "Eigene GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } });
+        let (s, r) = i.post("/v1/commands/mandant.create", &tm, None, p).await;
+        assert_eq!(s, 200, "{r}");
+        let m = r["mandant_id"].as_str().unwrap().to_string();
+        i.beleg(&tm, &m, &format!("E-{}", own.len()), "119.00").await;
+        own.push(m);
+    }
+    let all: Vec<&String> = own.iter().chain([&foreign]).collect();
+    let belege = || -> Vec<usize> {
+        let of = |m: &&String| std::fs::read_dir(i.ablage_dir.join(m)).map_or(0, |d| d.count());
+        all.iter().map(of).collect()
+    };
+    let before = belege();
+    assert!(before.iter().all(|n| *n > 0), "{before:?}");
+    let mut other = PgConnection::connect_with(&i.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("mandant:{foreign}"))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let delete = || {
+        let p = json!({ "payload": { "password": PASSWORT } });
+        i.post("/v1/commands/account.delete", &tm, None, p)
+    };
+    let (s, r) = delete().await;
+    println!("R5-1 {s} {}; Belege {before:?} then {:?}", r["code"], belege());
+    assert_eq!((s, r["code"].as_str()), (503, Some("busy")), "{r}");
+    assert_eq!(belege(), before);
+    other.close().await.unwrap();
+    let (s, r) = delete().await;
+    assert_eq!(s, 200, "{r}");
+    let after = belege();
+    assert!(after[..own.len()].iter().all(|n| *n == 0), "{after:?}");
+    assert_eq!(after.last(), before.last());
+    i.ende().await;
+}
+
 /// A team member who deletes their own Account deletes no Mandant they only have a Zugriff to:
 /// the Zugriff ends as by "Zugriff entziehen" (their API-Schlüssel revoked, logged in the
 /// Mandant's chain) and the Inhaber's Mandant stays whole.
