@@ -1239,6 +1239,7 @@ fn freiberuflerin(g: &Value, q4: Option<&Value>) -> decuma_erklaerung::euer::Erg
                 },
                 gruppe: None,
                 beweglich: true,
+                reductions: vec![],
             });
             0
         } else {
@@ -1423,6 +1424,7 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 },
                 gruppe: None,
                 beweglich: true,
+                reductions: vec![],
             }];
             let r = decuma_buchhaltung::anlage::Rundung::Kaufmaennisch;
             let (x, y) = (eu::aveuer(2026, &a, r), eu::aveuer(2027, &a, r));
@@ -1800,6 +1802,209 @@ fn euer_fall(f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The price of an asset reduced after the year of its delivery (kb, "Minderung des Preises
+        // eines Anlageguts"); the rows of the database: work1.rs.
+        "ja-euer-027" => {
+            use chrono::Datelike;
+            use decuma_abschluss::afa::{Verfahren, plan_reduced};
+            let r = decuma_buchhaltung::anlage::Rundung::Kaufmaennisch;
+            let v = arr(g, "vorgaenge");
+            for (i, (name, jahre, art)) in [
+                ("gut_a", 5, Verfahren::Linear),
+                ("gut_b", 3, Verfahren::Linear),
+                ("gut_c", 1, Verfahren::Linear),
+                ("gut_d", 10, Verfahren::Declining(Betrag::from(30))),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let (kauf, nachlass) = (&v[2 * i], &v[2 * i + 1]);
+                let a = Linear {
+                    anschaffungskosten: b(kauf, "netto").unwrap(),
+                    lieferung: d(s(kauf, "datum").unwrap()),
+                    jahre,
+                    voll_im_ersten_jahr: jahre == 1,
+                };
+                let m = [(d(s(nachlass, "datum").unwrap()).year(), b(nachlass, "netto").unwrap())];
+                let p = plan_reduced(&a, art, &m, 2030, r);
+                for (k, soll) in e[name].as_table().unwrap() {
+                    let jahr: i32 = k.rsplit('_').next().unwrap().parse().unwrap();
+                    let y = p.iter().find(|y| y.jahr == jahr).unwrap();
+                    let ist = match k.as_str() {
+                        _ if k.starts_with("afa") => y.afa,
+                        _ if k.starts_with("zugang") => y.addition,
+                        _ if k.starts_with("buchwert") => y.buchwert,
+                        _ => y.excess,
+                    };
+                    if soll.as_str().and_then(|x| x.parse().ok()) != Some(ist) {
+                        diff.push(format!("{name} {k}: engine {ist}, expected {soll}"));
+                    }
+                }
+            }
+        }
+        // A fully deducted small asset: the reduction lowers Zeile 37 of its year (product rule).
+        "ja-euer-028" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize, k: &str| b(&v[i], k).unwrap();
+            let tag = |i: usize| d(s(&v[i], "datum").unwrap());
+            let p = [
+                einzel(58, w(0, "vorsteuer"), Betrag::ZERO, None, tag(0)),
+                einzel(58, -w(1, "vorsteuer"), Betrag::ZERO, None, tag(1)),
+            ];
+            let alt = eu::berechnen(2026, &f26(), &p, &[(37, w(0, "netto"))]);
+            let neu = eu::berechnen(2027, &f26(), &p, &[(37, -w(1, "netto"))]);
+            gleich(&mut diff, &e["jahr_2026"], "zeile_37", z0(&alt, 37));
+            gleich(&mut diff, &e["jahr_2026"], "zeile_58", z0(&alt, 58));
+            gleich(&mut diff, &e["jahr_2027"], "wirkung_auf_den_gewinn", z0(&neu, 98));
+            gleich(&mut diff, &e["jahr_2027"], "davon_steuer", -z0(&neu, 58));
+        }
+        // The withheld fee of the bank and the euro that flowed.
+        "ja-euer-029" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize, k: &str| b(&v[i], k).unwrap();
+            let tag = |i: usize| d(s(&v[i], "datum").unwrap());
+            let brutto = w(0, "gutschrift") + w(0, "entgelt_der_bank");
+            let (n, u) = eu::teilen("1000.00".parse().unwrap(), "190.00".parse().unwrap(), brutto);
+            let p = [
+                einzel(15, n, u, Some(17), tag(0)),
+                einzel(61, w(0, "entgelt_der_bank"), Betrag::ZERO, None, tag(0)),
+            ];
+            let erg = eu::berechnen(2026, &f26(), &p, &[]);
+            let x = &e["vorgang_1"];
+            gleich(&mut diff, x, "zeile_15", z0(&erg, 15));
+            gleich(&mut diff, x, "zeile_17", z0(&erg, 17));
+            gleich(&mut diff, x, "bankentgelt", z0(&erg, 61));
+            let (n, u) = eu::at_paid_euro(Betrag::ZERO, w(1, "belastung"));
+            gleich(&mut diff, &e["vorgang_2"], "ausgabe", n + u);
+            let (n, u) = eu::at_paid_euro("204.70".parse().unwrap(), w(2, "belastung"));
+            gleich(&mut diff, &e["vorgang_3"], "ausgabe", n);
+            gleich(&mut diff, &e["vorgang_3"], "zeile_58", u);
+        }
+        // Anzahlungen count on the day of the payment, their set-off not again (the set-off lowers the
+        // lines of the Schlussrechnung before its payments count).
+        "ja-euer-030" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize, k: &str| b(&v[i], k).unwrap();
+            let tag = |i: usize| d(s(&v[i], "datum").unwrap());
+            let (netto, steuer) = (Betrag::from(2000), Betrag::from(380));
+            let paid = eu::settle(
+                &[netto + steuer],
+                &[
+                    eu::Event::Reduced(vec![w(0, "netto") + w(0, "steuer")]),
+                    eu::Event::Paid(w(1, "betrag")),
+                ],
+            );
+            let (n, u) = eu::teilen(netto, steuer, paid[1][0]);
+            let p = [
+                einzel(15, w(0, "netto"), w(0, "steuer"), Some(17), tag(0)),
+                einzel(15, n, u, Some(17), tag(1)),
+                einzel(52, w(2, "netto"), w(2, "vorsteuer"), Some(58), tag(2)),
+                einzel(58, w(3, "vorsteuer"), Betrag::ZERO, None, tag(3)),
+            ];
+            for (jahr, k) in [(2026, "jahr_2026"), (2027, "jahr_2027")] {
+                let erg = eu::berechnen(jahr, &f26(), &p, &[]);
+                for key in e[k].as_table().unwrap().keys() {
+                    let z = key.strip_prefix("zeile_").map_or(34, |z| z.parse().unwrap());
+                    gleich(&mut diff, &e[k], key, z0(&erg, z));
+                }
+            }
+        }
+        "ja-euer-031" => {
+            use eu::{Counter as C, Imported as I};
+            for (z, soll) in arr(g, "zeilen").iter().zip(arr(e, "art")) {
+                let (debit, credit) = (s(z, "soll").unwrap(), s(z, "haben").unwrap());
+                let kreditor = debit == "Kreditor";
+                let c = match if kreditor { credit } else { debit } {
+                    "Bank" => C::Money,
+                    "Aufwand" => C::Expense,
+                    "Erlösschmälerung" => C::RevenueReduction,
+                    "Forderungsverlust" => C::BadDebt,
+                    "Umsatzerlös" => C::Revenue,
+                    "Debitor" => C::OtherParty,
+                    "Bestandskonto Anlagevermögen" => C::FixedAsset,
+                    _ => C::Other,
+                };
+                let ist = match eu::imported_settlement(kreditor, c) {
+                    I::Payment => "Zahlung",
+                    I::Reduction => "Minderung",
+                    I::CostReduction => "Minderung der Anschaffungskosten",
+                    I::SetOff => "Aufrechnung",
+                    I::Ask => "Rückfrage",
+                };
+                if s(soll, "art") != Some(ist) {
+                    diff.push(format!("{debit} an {credit}: engine {ist}, expected {soll}"));
+                }
+            }
+        }
+        // Two rates, part paid, one line corrected away: per line what was paid.
+        "ja-euer-032" => {
+            let v = arr(g, "vorgaenge");
+            let w = |i: usize| b(&v[i], "betrag").unwrap();
+            let x = |t: &str| -> Betrag { t.parse().unwrap() };
+            let paid = eu::settle(
+                &[x("1190.00"), x("1070.00")],
+                &[
+                    eu::Event::Paid(w(1)),
+                    eu::Event::Reduced(vec![Betrag::ZERO, w(2)]),
+                    eu::Event::Paid(w(3)),
+                ],
+            );
+            let teil = |l: usize, nr: usize| {
+                let (n, u) = [("1000.00", "190.00"), ("1000.00", "70.00")][l];
+                eu::teilen(x(n), x(u), paid[nr][l])
+            };
+            let plus = |a: (Betrag, Betrag), c: (Betrag, Betrag)| (a.0 + c.0, a.1 + c.1);
+            for (k, a19, a7) in [
+                ("jahr_2026", teil(0, 0), teil(1, 0)),
+                ("jahr_2027", plus(teil(0, 1), teil(0, 2)), plus(teil(1, 1), teil(1, 2))),
+            ] {
+                let j = &e[k];
+                gleich(&mut diff, j, "netto_19", a19.0);
+                gleich(&mut diff, j, "vorsteuer_19", a19.1);
+                gleich(&mut diff, j, "netto_7", a7.0);
+                gleich(&mut diff, j, "vorsteuer_7", a7.1);
+                if j.get("wirkung_auf_den_gewinn").is_some() {
+                    gleich(&mut diff, j, "wirkung_auf_den_gewinn", -(a19.0 + a19.1 + a7.0 + a7.1));
+                }
+            }
+        }
+        // Received Anzahlungen without domestic tax: the line by the treatment and the status, or the question.
+        "ja-euer-034" => {
+            use eu::Advance as A;
+            for (name, jahr, small) in [
+                ("regelbesteuerung_2026", 2026, false),
+                ("regelbesteuerung_2027", 2027, false),
+                ("kleinunternehmer_2026", 2026, true),
+            ] {
+                let mut p = vec![];
+                for v in arr(g, "vorgaenge")
+                    .iter()
+                    .filter(|v| (s(v, "mandant") == Some("Kleinunternehmer")) == small)
+                {
+                    let nr = v["nr"].as_integer().unwrap();
+                    let a = match nr {
+                        1 | 5 | 7 => A::NotTaxable,
+                        2 | 3 => A::Untaxed,
+                        4 => A::SmallBusiness,
+                        _ => A::Open,
+                    };
+                    let tag = d(s(v, "datum").unwrap());
+                    let line = eu::advance_line(a, small);
+                    if let Some(z) = line {
+                        p.push(einzel(z, b(v, "betrag").unwrap(), Betrag::ZERO, None, tag));
+                    }
+                    if jahr == 2026 && nr == 6 && line.is_some() {
+                        diff.push(format!("Vorgang 6: engine line {line:?}, expected Frage"));
+                    }
+                }
+                let erg = eu::berechnen(jahr, &f26(), &p, &[]);
+                for key in e[name].as_table().unwrap().keys() {
+                    if let Some(z) = key.strip_prefix("zeile_") {
+                        gleich(&mut diff, &e[name], key, z0(&erg, z.parse().unwrap()));
+                    }
+                }
+            }
+        }
         // The warning buchfuehrungsgrenze_ueberschritten (kb, "Hinweis, wenn eine Grenze des § 141 AO
         // überschritten ist"): per Betrieb, "mehr als", never for selbständige Arbeit, blocks nothing.
         "ja-euer-018" | "ja-euer-019" | "ja-euer-020" => {
@@ -2012,6 +2217,12 @@ fn instanz_aus(
             ort: "Musterstadt",
             steuernummer: &st13(),
             rechtsform,
+            w_idnr: None,
+            art_des_unternehmens: Some("Softwareentwicklung"),
+            vorjahr: Some((
+                NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+                NaiveDate::from_ymd_opt(2025, 12, 31).unwrap(),
+            )),
         },
         beginn: d(1, 1),
         ende: d(12, 31),
@@ -2274,6 +2485,9 @@ fn eroeffnung_instanz_mit(steuernummer: &str, salden: &[(&str, i64)]) -> Result<
             ort: "Musterstadt",
             steuernummer,
             rechtsform: "GMBH",
+            w_idnr: None,
+            art_des_unternehmens: None,
+            vorjahr: None,
         },
         beginn: d(1, 4),
         ende: d(12, 31),
@@ -2484,6 +2698,9 @@ fn eroeffnung_fall(id: &str, g: &Value, e: &Value) -> Result<(), String> {
                 ort: "Musterstadt",
                 steuernummer: bf4,
                 rechtsform: "GMBH",
+                w_idnr: None,
+                art_des_unternehmens: None,
+                vorjahr: None,
             },
             beginn: d(1, 1),
             ende: d(12, 31),
@@ -2673,6 +2890,9 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
                         ort: "Musterstadt",
                         steuernummer: st,
                         rechtsform: "GMBH",
+                        w_idnr: None,
+                        art_des_unternehmens: None,
+                        vorjahr: None,
                     },
                     beginn: d(2026, 1, 1),
                     ende: d(2026, 12, 31),
@@ -3243,6 +3463,68 @@ fn xbrl_fall(r: &Alle, id: &str, g: &Value, e: &Value) -> Result<(), String> {
         }
         // The count of the Mussfelder the writer takes care of, by module and report part, and that the file
         // holds each GCD one; UKV and MicroBilG are not built.
+        // The recorded master data of the GCD module have a value, the rest is NIL.
+        "ja-ebilanz-055" => {
+            use decuma_erklaerung::ebilanz_xbrl::{Bilanzart, Instanz, Stammdaten, instanz};
+            let l = decuma_erklaerung::ebilanz::Lauf {
+                werte: Default::default(),
+                nil: vec![],
+                kontennachweis: vec![],
+                auffang_konten: vec![],
+                auffang_anteil: Betrag::ZERO,
+                bilanzgewinn: false,
+            };
+            for (x, soll) in arr(g, "datensaetze").iter().zip(arr(e, "ergebnis")) {
+                let d = |v: &Value| v.as_str().and_then(|x| x.parse::<NaiveDate>().ok()).unwrap();
+                let wj = arr(x, "wirtschaftsjahr");
+                let eb = s(x, "bilanzart") == Some("EB");
+                let vor = arr(x, "vorjahr");
+                let leer = |k| s(x, k).filter(|v| !v.is_empty());
+                let i = Instanz {
+                    art: if eb {
+                        Bilanzart::Eroeffnungsbilanz
+                    } else {
+                        Bilanzart::Jahresabschluss
+                    },
+                    stammdaten: Stammdaten {
+                        name: "Muster GmbH",
+                        strasse: s(x, "strasse").unwrap(),
+                        plz: "12345",
+                        ort: "Musterstadt",
+                        steuernummer: &st13(),
+                        rechtsform: "GMBH",
+                        w_idnr: leer("w_idnr"),
+                        art_des_unternehmens: leer("art_des_unternehmens"),
+                        vorjahr: (vor.len() == 2).then(|| (d(&vor[0]), d(&vor[1]))),
+                    },
+                    beginn: d(&wj[0]),
+                    ende: d(&wj[1]),
+                    stichtag: d(if eb { &wj[0] } else { &wj[1] }),
+                    am: NaiveDate::from_ymd_opt(2028, 3, 1).unwrap(),
+                    lauf: &l,
+                    positionen: &[],
+                    bvv: &Bvv::default(),
+                    anlagen: &Anlagenspiegel::default(),
+                };
+                let xml = instanz(&i).map_err(|h| h.join(" "))?;
+                for (k, v) in soll.as_table().unwrap() {
+                    let Some(v) = v.as_str() else { continue };
+                    let ok = if v == "NIL" {
+                        xml.contains(&format!(r#".{k} contextRef="D-AKTJAHR" xsi:nil="true"/>"#))
+                    } else {
+                        xml.contains(&format!(r#".{k} contextRef="D-AKTJAHR">{v}</de-gcd:"#))
+                    };
+                    if !ok {
+                        diff.push(format!("{:?} {k}: expected {v}", x["nr"]));
+                    }
+                }
+                if !xml.contains(r#"companyId.STID contextRef="D-AKTJAHR" xsi:nil="true"/>"#)
+                    || !xml.contains(r#"shareholder.name contextRef="D-AKTJAHR" xsi:nil="true"/>"#)
+                {
+                    diff.push(format!("{:?}: shareholder or STID", x["nr"]));
+                }
+            }
+        }
         "ja-ebilanz-054" => {
             // Only a Sonderbilanz gives these two a value (onlyPermittedForSoBil_ErgBil, Leitfaden B.17): NIL here,
             // and no Konto leads to them.
@@ -3989,6 +4271,36 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The previous Wirtschaftsjahr by the facts; the Art des Unternehmens and the country are written by the
+        // instance (ja-ebilanz-055 and the server test).
+        "ja-ebilanz-056" => {
+            use chrono::Datelike;
+            for (f, soll) in arr(g, "datensaetze").iter().zip(arr(e, "ergebnis")) {
+                let d = |k: &str| s(f, k).and_then(|x| x.parse::<NaiveDate>().ok());
+                let recorded = f.get("rumpfwirtschaftsjahr").and_then(Value::as_array).map(|r| {
+                    let x = |i: usize| r[i].as_str().unwrap().parse::<NaiveDate>().unwrap();
+                    (x(0), x(1))
+                });
+                let opening = d("eroeffnungsbilanz");
+                let before = d("frueheste_buchung").into_iter().chain(opening).min();
+                let ist = decuma_erklaerung::ebilanz_befehle::previous_year(
+                    2026,
+                    recorded,
+                    before,
+                    opening.filter(|o| o.year() == 2025),
+                    d("beginn_taetigkeit"),
+                );
+                for (k, x) in [
+                    ("fiscalPreviousYearBegin", ist.map(|v| v.0)),
+                    ("fiscalPreviousYearEnd", ist.map(|v| v.1)),
+                ] {
+                    let x = x.map_or("NIL".to_string(), |x| x.to_string());
+                    if s(soll, k) != Some(x.as_str()) {
+                        diff.push(format!("nr {} {k}: engine {x}, expected {:?}", f["nr"], s(soll, k)));
+                    }
+                }
+            }
+        }
         // The Betriebsvermögensvergleich from the books: the distribution in the year of its
         // resolution, a contribution on the subscribed capital or the capital reserve; a vGA booked as
         // an expense and a hidden contribution booked as income stay in the result.
@@ -4043,7 +4355,7 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
         | "ja-ebilanz-015" | "ja-ebilanz-016" | "ja-ebilanz-017" | "ja-ebilanz-019" | "ja-ebilanz-020"
         | "ja-ebilanz-021" | "ja-ebilanz-022" | "ja-ebilanz-023" | "ja-ebilanz-024" | "ja-ebilanz-025"
         | "ja-ebilanz-026" | "ja-ebilanz-027" | "ja-ebilanz-028" | "ja-ebilanz-029" | "ja-ebilanz-030"
-        | "ja-ebilanz-054" => {
+        | "ja-ebilanz-054" | "ja-ebilanz-055" => {
             return xbrl_fall(r, id, g, e);
         }
         "ja-ebilanz-038" | "ja-ebilanz-039" | "ja-ebilanz-040" | "ja-ebilanz-041" | "ja-ebilanz-053" => {

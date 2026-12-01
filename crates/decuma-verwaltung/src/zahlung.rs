@@ -535,4 +535,117 @@ mod tests {
         let d = NaiveDate::from_ymd_opt(2027, 1, 31).unwrap();
         assert_eq!(monatsbeginn(d, 2), NaiveDate::from_ymd_opt(2027, 3, 1).unwrap());
     }
+
+    /// Umsatzsteuer as a word, never inside another one, never beside the Lohnsteuer.
+    #[test]
+    fn a_text_names_the_umsatzsteuer_as_a_word() {
+        let p = |t| umsatzsteuer_zeitraum(t, false);
+        assert_eq!(p("UST 08/2026").as_deref(), Some("2026-08"));
+        for t in ["LOHNSTEUER AUGUST 08/2026", "INDUSTRIE 04/2026", "LST UST 08/2026"] {
+            assert_eq!(p(t), None, "{t}");
+        }
+        // One amount of two taxes is read by a person; a tax is a word, not a part of a name.
+        for t in [
+            "LOHN- UND UMSATZSTEUER 08/2026",
+            "LOHN/UMSATZSTEUER 08/2026",
+            "L-ST/UST 08/2026",
+            "L.ST UST 08/2026",
+            "UST 08/2026 SOLZ KIST",
+            "VAT UST WAGE TAX 08/2026",
+            "UST GEWST 08/2026",
+            "UST KÖRPERSCHAFTSTEUER 08/2026",
+        ] {
+            assert_eq!(p(t), None, "{t}");
+        }
+        assert_eq!(p("UST 08/2026 FA SCHLESWIG-HOLSTEIN").as_deref(), Some("2026-08"));
+    }
+}
+
+/// The period of a Voranmeldung a payment of the Finanzamt names in its text ("UMS.ST 04/2026 ERSTATT."), as
+/// the Meldungen name it: a two-digit month for a monthly filer (MM/YYYY, MMYY), the quarter as 41 to 44 with
+/// the year or in words for a quarterly one. Everything else is read by a person (kb verwaltung/steuerzahlungen-
+/// und-vorauszahlungen.md, "Zeitraum im Verwendungszweck"; one digit may mean a month or a quarter). Only a text
+/// that names the Umsatzsteuer.
+pub fn umsatzsteuer_zeitraum(text: &str, quarterly: bool) -> Option<String> {
+    let t = text.to_uppercase();
+    // As words: "AUGUST" names no Umsatzsteuer, "HOLSTEIN" no Lohnsteuer. A text that names another tax too is read
+    // by a person.
+    let named = |w: &str| matches!(w, "UST" | "USTVA" | "UMS.ST" | "UMSST" | "U-ST") || w.starts_with("UMSATZST");
+    let other = |w: &str| {
+        matches!(
+            w,
+            "LST" | "L-ST" | "L.ST" | "KST" | "K-ST" | "EST" | "E-ST" | "WAGE" | "PAYROLL" | "SOLI"
+        ) || [
+            "LOHN",
+            "SOLZ",
+            "SOLIDARIT",
+            "KIST",
+            "KIRCHENST",
+            "GEWST",
+            "GEWERBEST",
+            "KÖRPERSCHAFTST",
+            "KOERPERSCHAFTST",
+            "EINKOMMENST",
+            "KAPEST",
+            "KAPITALERTRAGST",
+        ]
+        .iter()
+        .any(|x| w.starts_with(x))
+    };
+    let tax: Vec<&str> = t
+        .split(|c: char| c.is_whitespace() || "/,;:+&".contains(c))
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .collect();
+    if !tax.iter().any(|w| named(w)) || tax.iter().any(|w| other(w)) {
+        return None;
+    }
+    let words: Vec<&str> = t.split_whitespace().collect();
+    let year = |y: &str| {
+        (y.len() == 4)
+            .then(|| y.parse::<i32>().ok())
+            .flatten()
+            .filter(|y| (2000..2100).contains(y))
+    };
+    words.iter().enumerate().find_map(|(i, w)| {
+        let digits = |x: &str| x.bytes().all(|b| b.is_ascii_digit());
+        let (p, y) = match w.split_once('/') {
+            Some((p, y)) if p.len() == 2 && digits(p) => (p.parse::<u32>().ok()?, year(y)?),
+            None if w.len() == 4 && digits(w) && !w.starts_with("20") => {
+                (w[..2].parse().ok()?, year(&format!("20{}", &w[2..]))?)
+            }
+            None if quarterly => {
+                let q = w.strip_suffix('.').and_then(|q| q.parse::<u32>().ok())?;
+                let named = words
+                    .get(i + 1)
+                    .is_some_and(|x| matches!(*x, "VIERTELJAHR" | "QUARTAL"));
+                (named.then_some(q + 40)?, year(words.get(i + 2)?)?)
+            }
+            _ => return None,
+        };
+        match p {
+            1..=12 if !quarterly => Some(format!("{y}-{p:02}")),
+            41..=44 if quarterly => Some(format!("{y}-Q{}", p - 40)),
+            _ => None,
+        }
+    })
+}
+
+/// Where an amount of the Finanzamt for a Voranmeldung filed outside the product is booked (kb
+/// verwaltung/steuerzahlungen-und-vorauszahlungen.md, "Erstattung oder Zahlung zu einer außerhalb des
+/// Programms abgegebenen Anmeldung"; catalog vw-zahl-023): against the opening claim up to its balance,
+/// the rest on the prepayments, never income; asked when a part is covered neither by a claim nor by Vorgänge.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Gegenkonto {
+    pub anfangsbestand: Betrag,
+    pub vorauszahlungen: Betrag,
+    pub rueckfrage: bool,
+}
+
+pub fn gegenkonto(betrag: Betrag, anfangsbestand: Betrag, vorgaenge_gebucht: bool) -> Gegenkonto {
+    let auf = betrag.min(anfangsbestand.max(Betrag::ZERO));
+    Gegenkonto {
+        anfangsbestand: auf,
+        vorauszahlungen: betrag - auf,
+        rueckfrage: betrag > auf && !vorgaenge_gebucht,
+    }
 }

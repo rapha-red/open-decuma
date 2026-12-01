@@ -893,6 +893,30 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
+    let follows = if s.bereits_uebermittelt() {
+        vec![]
+    } else {
+        decuma_buchhaltung::anzahlung::follows_open(ctx, s.z.bis).await?
+    };
+    if !follows.is_empty() {
+        let names = follows
+            .iter()
+            .map(|f| {
+                format!("{} {}", f.payee.as_deref().unwrap_or_default(), s.sp.eur(f.betrag))
+                    .trim()
+                    .to_string()
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        hinweise.push(hinweis(
+            "invoices_to_follow",
+            tx(
+                s.sp,
+                format!("Paid without Vorsteuer, the invoice follows: {names}. Is an invoice here? Then capture it into its case."),
+                format!("Ohne Vorsteuer gebucht, die Rechnung folgt: {names}. Ist eine Rechnung da? Dann erfasse sie in ihrem Vorgang."),
+            ),
+        ));
+    }
     let days_by_answer = decuma_buchhaltung::reading::days_by_answer(ctx, s.z.von, s.z.bis).await?;
     if !days_by_answer.is_empty() {
         let n: Vec<String> = days_by_answer.iter().map(|b| b.beleg_number.to_string()).collect();
@@ -1814,6 +1838,23 @@ impl Command for Freigeben {
         {
             let folge = f.folge.clone().unwrap_or_default();
             ctx.warn("frist_expired", &folge, &folge);
+        }
+        // The bank showed a payment for this period filed elsewhere (tax_payment.reconcile): another
+        // transmission would correct it (§ 153 AO).
+        if let Some(period) = s.meldung.strip_prefix("ustva-").filter(|_| s.gesendet.is_empty()) {
+            let filed_elsewhere: bool = sqlx::query_scalar(
+                "select exists(select 1 from steuerzahlung where art = 'bank' and schluessel like 'bank-%' and right(schluessel, length($1)) = $1)",
+            )
+            .bind(period)
+            .fetch_one(ctx.db())
+            .await?;
+            if filed_elsewhere {
+                ctx.warn(
+                    "period_filed_elsewhere",
+                    "The Finanzamt already paid or collected for this period: a Voranmeldung was filed elsewhere. Transmitting this one would be a corrected Voranmeldung; record the first one as filed elsewhere (filing.record_external) if that is what it is.",
+                    "Für diesen Zeitraum hat das Finanzamt schon gezahlt oder eingezogen: Eine Voranmeldung wurde außerhalb abgegeben. Diese wäre eine berichtigte Voranmeldung; erfasse die erste als extern abgegeben, wenn das so ist.",
+                );
+            }
         }
         Ok(Freigegeben {
             freigabe_id: id,

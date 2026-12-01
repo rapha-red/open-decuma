@@ -4,7 +4,8 @@
 //! each payment of Books 2 (`zahlung`) on its day, net amount and tax in proportion; a payment
 //! Buchung itself counts nothing (its money counts through the Posten it settles); what settles a
 //! Posten without a payment (a correction of its open rest, Skonto, a business waiver) counts
-//! nothing, an Aufrechnung counts; Buchungen without money (Abschreibung, Umbuchung) count nothing; the Abschreibung comes from the
+//! nothing, an Aufrechnung counts; an Anzahlung counts when it is paid, its set-off not again; a fee
+//! the bank kept is an expense, an exchange difference only the euro that flowed; Buchungen without money (Abschreibung, Umbuchung) count nothing; the Abschreibung comes from the
 //! Anlagenverzeichnis through the Anlage AVEÜR. A Konto of Ertrag or Aufwand without a line is a
 //! Rückfrage the person answers once (Angabe `zeile.<Konto>`), the group of an asset in the Anlage
 //! AVEÜR too (Angabe `gruppe.<Anlage>`).
@@ -29,6 +30,7 @@ fn zeilenname(z: u32) -> &'static str {
     match z {
         8 => "Einkunftsart",
         12 => "Betriebseinnahmen als Kleinunternehmer",
+        13 => "Davon nicht steuerbare Umsätze sowie Umsätze nach § 19 Abs. 2 und § 19a UStG",
         15 => "Umsatzsteuerpflichtige Betriebseinnahmen",
         16 => "Steuerfreie und nicht steuerbare Betriebseinnahmen",
         17 => "Vereinnahmte Umsatzsteuer",
@@ -157,6 +159,8 @@ struct Ausgleich {
     business_reason: Option<bool>,
     /// The Buchung was reversed: it settles nothing (as in `open_item.list`).
     storniert: bool,
+    /// Taken over from another bookkeeping: the counter Konto says what it is.
+    uebernommen: bool,
 }
 
 type AusgleichRow = (
@@ -170,6 +174,7 @@ type AusgleichRow = (
     bool,
     Option<bool>,
     bool,
+    bool,
 );
 
 /// Not by the way `verrechnung`: an Aufrechnung and the Verrechnung of Anzahlungen carry it too.
@@ -179,8 +184,8 @@ async fn ausgleiche(ctx: &mut Ctx) -> Result<Vec<Ausgleich>, Error> {
            coalesce(b.erfassung ? 'objection_of', false)
              or (z.weg = 'verrechnung' and coalesce(b.erfassung->>'refund', b.erfassung->>'erstattung', '') = 'true'),
            case when z.weg = 'erlass' then (b.erfassung->>'business_reason')::boolean end,
-           exists(select 1 from buchung s where s.storno_von = b.id)
-         from zahlung z join buchung b on b.id = z.buchung_id",
+           exists(select 1 from buchung s where s.storno_von = b.id), coalesce(b.erfassung ? 'umstieg', false)
+         from zahlung z join buchung b on b.id = z.buchung_id order by z.datum, z.betrag >= 0, b.nummer, z.id",
     )
     .fetch_all(ctx.db())
     .await?;
@@ -197,6 +202,7 @@ async fn ausgleiche(ctx: &mut Ctx) -> Result<Vec<Ausgleich>, Error> {
             minderung: r.7,
             business_reason: r.8,
             storniert: r.9,
+            uebernommen: r.10,
         })
         .collect())
 }
@@ -215,8 +221,122 @@ fn haben(l: &Buchungszeilen, nur: impl Fn(&str, Option<&str>) -> bool) -> Betrag
 /// The SKR04 Konten a Skonto is booked on (skonto::zeilen); on an asset, its own Konto.
 const SKONTO: [&str; 4] = ["5731", "5736", "4731", "4736"];
 
+/// The lines of an invoice that share a Steuerschlüssel, as one line of `eu::settle`: the groups and
+/// their gross. One group where the lines do not add up to what is owed.
+fn gruppen(
+    l: &Buchungszeilen,
+    owed: Betrag,
+    schuld: bool,
+    konto: impl Fn(&str) -> bool,
+) -> (Vec<Option<String>>, Vec<Betrag>) {
+    let mut g: BTreeMap<Option<String>, Betrag> = BTreeMap::new();
+    for x in l.iter().filter(|x| !konto(&x.0)) {
+        let soll = if x.1 == "soll" { x.2 } else { -x.2 };
+        *g.entry(x.3.clone()).or_default() += if schuld { soll } else { -soll };
+    }
+    g.retain(|_, b| !b.is_zero());
+    if g.values().any(|b| *b < Betrag::ZERO) || g.values().copied().sum::<Betrag>() != owed {
+        return (vec![], vec![owed]);
+    }
+    g.into_iter().unzip()
+}
+
+/// The lines of a supplier's Endrechnung without what its Anzahlungen paid (kb, "Anzahlungen": they
+/// counted at their payment). The Endrechnung takes their net amount from their Konto.
+fn ohne_anzahlungen(mut l: Buchungszeilen, anzahlungen: &[&Buchungszeilen]) -> Buchungszeilen {
+    for a in anzahlungen {
+        for x in a.iter().filter(|x| x.4.as_deref() == Some("basis") && x.1 == "soll") {
+            let Some(aus) = l
+                .iter_mut()
+                .find(|y| y.0 == x.0 && y.1 == "haben" && y.3.is_none() && y.2 >= x.2)
+            else {
+                continue;
+            };
+            aus.2 -= x.2;
+            let mut rest = x.2;
+            for gleich in [true, false] {
+                for y in l
+                    .iter_mut()
+                    .filter(|y| y.4.as_deref() == Some("basis") && y.1 == "soll" && (y.3 == x.3) == gleich)
+                {
+                    let t = rest.min(y.2);
+                    y.2 -= t;
+                    rest -= t;
+                }
+            }
+        }
+    }
+    l.retain(|x| !x.2.is_zero());
+    l
+}
+
+/// The Angabe that says what a taken-over settlement was: `payment` or `reduction`.
+pub const SETTLEMENT: &str = "settlement.";
+
+/// The counter Konto of a taken-over settlement by its function (kb
+/// accounting/konten-je-funktion-skr03-skr04.md; `skr04` is the SKR04 number of the function).
+fn counter(
+    k: &decuma_buchhaltung::journal::Konto,
+    own_account: bool,
+    input_tax: bool,
+    output_tax: bool,
+) -> eu::Counter {
+    use eu::Counter as C;
+    let nr = k.skr04.as_deref().unwrap_or(&k.nummer);
+    let position = k.position.as_deref().unwrap_or_default();
+    match k.rolle.as_deref() {
+        Some("bank" | "kasse" | "privateinlage") => return C::Money,
+        Some("forderungen" | "verbindlichkeiten") => return C::OtherParty,
+        _ => {}
+    }
+    if own_account || nr == "1460" || k.art == "eigenkapital" {
+        C::Money
+    } else if input_tax {
+        C::InputTax
+    } else if output_tax {
+        C::OutputTax
+    } else if position.starts_with("aktiva.A") {
+        C::FixedAsset
+    } else if matches!(nr, "4710" | "4711" | "4720" | "4721" | "4730" | "4731" | "4736") {
+        C::RevenueReduction
+    } else if matches!(nr, "6930" | "6931" | "6936") {
+        C::BadDebt
+    } else if k.art == "aufwand" {
+        C::Expense
+    } else if position == "guv.1" {
+        C::Revenue
+    } else {
+        C::Other
+    }
+}
+
 /// The Angabe that answers whether a waiver had a business reason: `business` or `private`.
 pub const WAIVER: &str = "waiver.";
+
+/// The Angabe `zeile.advance.<Buchung>`: the line of a received Anzahlung, as a person says it.
+const ADVANCE: &str = "advance.";
+/// The Angabe which lines money back on an invoice is of: `return.<Buchung of the money>`.
+pub(crate) const RETURN: &str = "return.";
+
+/// The treatment of a received Anzahlung by its key (the keys of anzahlung::pruefen and § 13b).
+fn treatment(plan: &decuma_buchhaltung::journal::Plan, key: &str) -> eu::Advance {
+    use eu::Advance as A;
+    if key == decuma_buchhaltung::journal::KLEINUNTERNEHMER {
+        return A::SmallBusiness;
+    }
+    let Ok(r) = plan.regel(key) else { return A::Open };
+    if r.richtung != "ausgang" || r.meldezeitraum == "keine" {
+        return A::Open;
+    }
+    match (r.steuer_schuldet.as_deref(), r.satz) {
+        (Some("empfaenger"), _) => A::Untaxed,
+        (Some(_), Some(s)) if r.anzahlung_bei_zahlung && s.is_zero() => A::Untaxed,
+        (Some(_), Some(_)) if r.anzahlung_bei_zahlung => A::Taxed,
+        (None, None) if key.starts_with("NSTB_") => A::NotTaxable,
+        (None, None) => A::Untaxed,
+        _ => A::Open,
+    }
+}
 
 /// The EÜR of one Betrieb (None: the main Betrieb) from its own Journal.
 pub async fn rechnen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Result<Ergebnis, Error> {
@@ -307,10 +427,45 @@ pub async fn rechnen_bis(
     let kontoart = |k: &str| plan.konten.get(k).map(|x| x.art.clone()).unwrap_or_default();
     let mut rueckfragen = vec![];
     let mut unsupported = None;
+    // The answers on money back, of any year: the invoice of an earlier year stays settled as answered.
+    let returns: BTreeMap<String, Value> = sqlx::query_as(
+        "select zeile, wert from meldung_angabe where meldungsart = $1 and zeile like 'return.%' order by erfasst_am",
+    )
+    .bind(crate::jahr_meldung::EUER)
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
     // What was paid on each Posten: (Posten, day, amount); a Buchung that reduces it without money.
     let skonto: Vec<String> = SKONTO.iter().filter_map(|k| plan.konto_der_regel(k).ok()).collect();
-    let mut zahlungen: Vec<(Uuid, NaiveDate, Betrag)> = vec![];
+    let mut ereignisse: BTreeMap<Uuid, Vec<(Uuid, NaiveDate, eu::Event)>> = BTreeMap::new();
+    // (Posten, Buchung) of what reduced a price.
     let mut minderungen: Vec<(Uuid, Uuid)> = vec![];
+    let personenkonto = |k: &str| matches!(rolle(k).as_deref(), Some("forderungen" | "verbindlichkeiten"));
+    let owed = |l: &Buchungszeilen| -> Betrag { l.iter().filter(|x| personenkonto(&x.0)).map(|x| x.2).sum() };
+    // A supplier's Endrechnung without its Anzahlungen.
+    let bereinigt: BTreeMap<Uuid, Buchungszeilen> = je
+        .iter()
+        .filter_map(|(id, (_, erf, l))| {
+            let a: Vec<&Buchungszeilen> = erf.as_ref()?["prepayments"]
+                .as_array()?
+                .iter()
+                .filter_map(|a| je.get(&a.as_str()?.parse::<Uuid>().ok()?).map(|b| &b.2))
+                .collect();
+            Some((*id, ohne_anzahlungen(l.clone(), &a)))
+        })
+        .collect();
+    for (id, l) in bereinigt {
+        if let Some(b) = je.get_mut(&id) {
+            b.2 = l;
+        }
+    }
+    let erhaltene = plan.konto_der_regel("3250").ok();
+    let eigene: BTreeSet<String> = sqlx::query_scalar("select konto from bankkonto")
+        .fetch_all(ctx.db())
+        .await?
+        .into_iter()
+        .collect();
     for z in ausgleiche.iter().filter(|z| !z.storniert && je.contains_key(&z.posten)) {
         let l = je.get(&z.buchung).map(|b| &b.2);
         let schuld = z.art == "verbindlichkeit";
@@ -320,8 +475,60 @@ pub async fn rechnen_bis(
             });
             if schuld { h } else { -h }
         };
-        let how = if z.minderung {
+        // The set-off of received Anzahlungen: they counted when received.
+        let verrechnet = !schuld
+            && z.weg == "verrechnung"
+            && l.is_some_and(|l| l.iter().any(|x| Some(&x.0) == erhaltene.as_ref() && x.1 == "soll"));
+        let gegenkonto = plan.konten.get(&z.konto).filter(|_| z.uebernommen);
+        let how = if z.minderung || verrechnet {
             eu::Settlement::Reduction
+        } else if let Some(k) = gegenkonto {
+            let st = |f: fn(&regeln::SchluesselRegel) -> Option<&String>| {
+                plan.schluessel
+                    .iter()
+                    .filter_map(f)
+                    .any(|x| plan.konto_der_regel(x).is_ok_and(|x| x == k.nummer))
+            };
+            let c = counter(
+                k,
+                eigene.contains(&k.nummer),
+                st(|r| r.konto_vorsteuer.as_ref()),
+                st(|r| r.konto_steuer.as_ref()),
+            );
+            let schluessel = format!("{SETTLEMENT}{}", z.buchung);
+            match eu::imported_settlement(schuld, c) {
+                eu::Imported::Payment | eu::Imported::SetOff => eu::Settlement::Paid,
+                eu::Imported::Reduction | eu::Imported::CostReduction => eu::Settlement::Reduction,
+                eu::Imported::Ask => match angaben.get(&schluessel).and_then(Value::as_str) {
+                    Some("payment") => eu::Settlement::Paid,
+                    Some("reduction") => eu::Settlement::Reduction,
+                    _ => {
+                        if z.datum.year() == jahr {
+                            rueckfragen.push(Frage {
+                                schluessel,
+                                frage: tx(
+                                    sp,
+                                    format!("On {} an imported row settles {} against Konto {} {}: was it a payment (payment) or was the price lowered (reduction)?", z.datum, z.betrag, k.nummer, k.bezeichnung),
+                                    format!(
+                                        "Am {} gleicht eine übernommene Zeile {} gegen das Konto {} {} aus: War das eine Zahlung (payment), oder wurde der Preis gemindert (reduction)?",
+                                        decuma_commands::Sprache::De.tag(z.datum),
+                                        decuma_commands::Sprache::De.eur(z.betrag),
+                                        k.nummer,
+                                        k.bezeichnung
+                                    ),
+                                ),
+                                norm: "§ 11 Abs. 1 Satz 1, Abs. 2 Satz 1 EStG".into(),
+                            });
+                        }
+                        // Open: the own Forderung counts as received, the debt not as paid.
+                        if schuld {
+                            eu::Settlement::Reduction
+                        } else {
+                            eu::Settlement::Paid
+                        }
+                    }
+                },
+            }
         } else if z.weg == "erlass" {
             let klein = decuma_buchhaltung::ausfall::kleindifferenz_grenze(ctx, z.datum).await;
             let antwort = angaben.get(&format!("{WAIVER}{}", z.buchung)).and_then(Value::as_str);
@@ -363,12 +570,33 @@ pub async fn rechnen_bis(
                 None => eu::Settlement::Paid,
             }
         };
-        if how != eu::Settlement::Paid {
+        if how != eu::Settlement::Paid && !verrechnet {
             minderungen.push((z.posten, z.buchung));
         }
+        let e = ereignisse.entry(z.posten).or_default();
         let gezahlt = eu::paid(z.betrag, how);
         if !gezahlt.is_zero() {
-            zahlungen.push((z.posten, z.datum, gezahlt));
+            e.push((z.buchung, z.datum, eu::Event::Paid(gezahlt)));
+        }
+        let offen = z.betrag - gezahlt;
+        if offen > Betrag::ZERO {
+            // Per line where the Buchung says which, else in proportion.
+            let p = &je[&z.posten].2;
+            let (g, _) = gruppen(p, owed(p), schuld, personenkonto);
+            let je_gruppe: Option<Vec<Betrag>> = l.filter(|_| z.minderung || verrechnet).and_then(|l| {
+                let (k, b) = gruppen(l, owed(l), !schuld, personenkonto);
+                let b = eu::proportional(offen, &b);
+                (!g.is_empty() && !k.is_empty() && k.iter().all(|k| g.contains(k))).then(|| {
+                    g.iter()
+                        .map(|x| k.iter().position(|y| y == x).map_or(Betrag::ZERO, |i| b[i]))
+                        .collect()
+                })
+            });
+            e.push((
+                z.buchung,
+                z.datum,
+                je_gruppe.map_or(eu::Event::ReducedAll(offen), eu::Event::Reduced),
+            ));
         }
     }
     // The assets of the Anlagenverzeichnis. Their cost does not follow the payment: what reduces
@@ -383,7 +611,10 @@ pub async fn rechnen_bis(
     .fetch_all(ctx.db())
     .await?;
     let mut anlage_gemindert: BTreeSet<Uuid> = BTreeSet::new();
-    for (_, _, beh, ak, lief, _, _, kauf, konto) in &mut anlagen {
+    let mut gemindert: BTreeMap<Uuid, Vec<(i32, Betrag)>> = BTreeMap::new();
+    let mut gwg_gemindert = Betrag::ZERO;
+    let mut verschieden: BTreeSet<Uuid> = BTreeSet::new();
+    for (aid, _, beh, ak, lief, _, _, kauf, konto) in &mut anlagen {
         let mut m: BTreeSet<Uuid> = decuma_buchhaltung::gutschrift::corrections_of(ctx, *kauf)
             .await?
             .into_iter()
@@ -404,21 +635,243 @@ pub async fn rechnen_bis(
             if x <= Betrag::ZERO {
                 continue;
             }
-            if datum.year() <= lief.year() {
+            // It arises with the correction document, the money may come back later.
+            let beleg: Option<NaiveDate> = sqlx::query_scalar(
+                "select (d.felder->'belegdatum'->>'wert')::date from buchung_beleg bb join lateral
+                   (select felder from belegdaten x where x.beleg_id = bb.beleg_id order by erfasst_am desc, nr desc limit 1) d on true
+                 where bb.buchung_id = $1 and d.felder->'belegart'->>'wert' = 'credit_note' limit 1",
+            )
+            .bind(id)
+            .fetch_optional(ctx.db())
+            .await?
+            .flatten();
+            let (j, geld) = (beleg.unwrap_or(*datum).year(), datum.year());
+            let beruehrt = j == jahr || geld == jahr;
+            if beh.as_str() == "sammelposten" {
+                if beruehrt {
+                    unsupported = Some(reduced_not_computed());
+                }
+            } else if j <= lief.year() {
                 *ak -= x;
-            } else if datum.year() == jahr || (beh.as_str() == "anlage" && datum.year() < jahr) {
-                unsupported = Some(not_computed(
-                    "the price of an asset was reduced after the year of its delivery; how it changes the Abschreibung is not computed by this product",
-                    "Der Preis eines Anlageguts wurde nach dem Jahr seiner Lieferung gemindert; wie sich die Abschreibung dadurch ändert, rechnet dieses Produkt nicht.",
-                ));
+            } else if beh.as_str() == "gwg" {
+                if j == jahr {
+                    gwg_gemindert += x;
+                }
+                if beruehrt && j != geld {
+                    unsupported = Some(reduced_not_computed());
+                }
+            } else if j <= jahr {
+                gemindert.entry(*aid).or_default().push((j, x));
+            }
+            if beh.as_str() == "gwg" && j <= lief.year() && beruehrt && j != geld {
+                unsupported = Some(reduced_not_computed());
+            }
+            if j != geld {
+                verschieden.insert(*aid);
             }
         }
     }
+    // A received Anzahlung counts when received: the Entgelt by its treatment, the tax collected.
     let mut posten = vec![];
+    // (Buchung, day, key, amount) of what was received on Erhaltene Anzahlungen, or set off against it by hand.
+    let mut advances: Vec<(Uuid, NaiveDate, Option<String>, Betrag)> = vec![];
+    let voll = |t: &NaiveDate| bis_zahlung.is_none_or(|b| *t <= b);
+    let einzeln = |zeile: u32, betrag: Betrag, tag: NaiveDate| Posten {
+        zeile,
+        betrag,
+        steuer: Betrag::ZERO,
+        steuerzeile: None,
+        gezahlt: tag,
+        wiederkehrend: None,
+    };
+    for z in ausgleiche
+        .iter()
+        .filter(|z| !z.storniert && z.art == "anzahlung" && voll(&z.datum))
+    {
+        let Some((_, _, l)) = je.get(&z.buchung) else { continue };
+        for x in l.iter() {
+            let v = if x.1 == "haben" { x.2 } else { -x.2 };
+            match x.4.as_deref() {
+                Some("steuer") => posten.push(einzeln(rg.steuer, v, z.datum)),
+                // A fee the bank kept is a line of its own (below).
+                Some("basis") if Some(&x.0) == erhaltene.as_ref() => {
+                    advances.push((z.buchung, z.datum, x.3.clone(), v))
+                }
+                _ => {}
+            }
+        }
+    }
     let mut offen: BTreeMap<String, String> = BTreeMap::new();
     let mut sonder = vec![];
+    let zeile_von = |k: &str, st: &Option<String>| {
+        rg.konten
+            .get(&(k.to_string(), st.clone()))
+            .or(rg.konten.get(&(k.to_string(), None)))
+            .copied()
+            .or_else(|| {
+                angaben
+                    .get(&format!("zeile.{k}"))
+                    .and_then(|v| v.as_str()?.parse().ok())
+            })
+    };
+    // What a payment Buchung books beside the items it settles: a fee the bank kept is an expense of
+    // its own (Zeile 61); an exchange difference only changes the money of the item, but the cost of
+    // an asset stays, so there it counts on its own.
+    let entgelt = plan.konto_der_regel("6855").ok();
+    // An expense booked gross before its invoice: the gross counted on the day of the payment; the
+    // invoice of the same year splits it, a later one changes nothing (kb buchfuehrung/belegfunktion-
+    // und-aufbewahrung.md, "Ausgabe bezahlt, Rechnung folgt", 5).
+    let gefolgt: BTreeMap<Uuid, NaiveDate> = sqlx::query_as::<_, (Uuid, NaiveDate)>(
+        "select i.id, g.datum from buchung i join buchung g on g.vorgang_id = i.vorgang_id and g.id <> i.id
+         where g.erfassung ? 'invoice_follows' and g.betrieb_id = $1
+           and not exists (select 1 from buchung s where s.storno_von = g.id)",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
+    // An own Anzahlung on goods or a service paid before its Anzahlungsrechnung (kb, "Geleistete Anzahlung, bevor
+    // eine Anzahlungsrechnung vorliegt"; § 11 Abs. 2 Satz 1 EStG; ja-euer-033): an expense of the year of the
+    // payment. With the invoice of the same year split as that invoice; else gross in the line of the later
+    // expense, and the invoice changes nothing. On an asset nothing before the invoice.
+    let vorab: Vec<(Uuid, NaiveDate, String, Betrag, Option<Uuid>)> = sqlx::query_as(
+        "select g.id, g.datum, l.konto, l.betrag,
+           (select i.id from buchung i where i.vorgang_id = g.vorgang_id and i.id <> g.id and i.erfassung ? 'prepayment_for'
+              and i.erfassung->>'prepayment_for' is not null and i.storno_von is null
+              and not exists (select 1 from buchung s where s.storno_von = i.id) order by i.nummer limit 1)
+         from buchung g join buchungszeile l on l.buchung_id = g.id and l.seite = 'soll'
+         where g.erfassung->>'prepayment_gross' in ('goods', 'service') and g.betrieb_id = $1 and g.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = g.id)",
+    )
+    .bind(betrieb)
+    .fetch_all(ctx.db())
+    .await?;
+    for (id, tag, konto, betrag, rechnung) in vorab.into_iter().filter(|v| voll(&v.1)) {
+        let verrechnet = rechnung.and_then(|i| {
+            ausgleiche
+                .iter()
+                .find(|z| !z.storniert && z.posten == i && z.konto == konto)
+                .map(|z| (i, z.buchung, z.datum))
+        });
+        if verrechnet.is_some_and(|v| v.2.year() == tag.year()) {
+            continue;
+        }
+        // Only the set-off itself: another payment of that day counts.
+        if let Some((i, buchung, _)) = verrechnet
+            && let Some(e) = ereignisse.get_mut(&i)
+        {
+            e.retain(|e| e.0 != buchung);
+        }
+        let schluessel = format!("prepayment.{id}");
+        match zeile_von(&schluessel, &None) {
+            Some(n) => posten.push(einzeln(n, betrag, tag)),
+            None if tag.year() == jahr => rueckfragen.push(Frage {
+                schluessel: format!("zeile.{schluessel}"),
+                frage: tx(
+                    sp,
+                    format!("On {tag} you paid {betrag} in advance without an invoice: to which line of the Anlage EÜR does the later expense belong?"),
+                    format!(
+                        "Am {} hast du {} im Voraus ohne Rechnung bezahlt: Zu welcher Zeile der Anlage EÜR gehört die spätere Ausgabe?",
+                        decuma_commands::Sprache::De.tag(tag),
+                        decuma_commands::Sprache::De.eur(betrag)
+                    ),
+                ),
+                norm: "§ 11 Abs. 2 Satz 1 EStG".into(),
+            }),
+            None => {}
+        }
+    }
+    let kurs: Vec<String> = ["6881", "4847"]
+        .iter()
+        .filter_map(|k| plan.konto_der_regel(k).ok())
+        .collect();
+    let mut gesehen = BTreeSet::new();
+    for z in ausgleiche
+        .iter()
+        .filter(|z| !z.storniert && z.buchung != z.posten && voll(&z.datum) && !z.uebernommen)
+    {
+        let Some((tag, _, l)) = je.get(&z.buchung).filter(|_| gesehen.insert(z.buchung)) else {
+            continue;
+        };
+        for x in l.iter().filter(|x| Some(&x.0) == entgelt.as_ref()) {
+            let v = if x.1 == "soll" { x.2 } else { -x.2 };
+            posten.push(einzeln(
+                zeile_von(&x.0, &x.3).unwrap_or_else(|| rg.formular.zeile(61)),
+                v,
+                *tag,
+            ));
+        }
+        if let Some(g) = gefolgt.get(&z.posten)
+            && kontoart(&z.konto) == "aufwand"
+        {
+            if g.year() == tag.year() {
+                for x in l.iter().filter(|x| x.0 == z.konto) {
+                    let v = if x.1 == "soll" { x.2 } else { -x.2 };
+                    match zeile_von(&x.0, &Some("VST_KEINE".into())) {
+                        Some(n) => posten.push(einzeln(n, v, *tag)),
+                        None => {
+                            let name = plan.konten.get(&x.0).map(|k| k.bezeichnung.clone()).unwrap_or_default();
+                            offen.insert(x.0.clone(), name);
+                        }
+                    }
+                }
+            } else {
+                if let Some(e) = ereignisse.get_mut(&z.posten) {
+                    e.retain(|e| e.0 != z.buchung);
+                }
+            }
+        }
+        // The declared tax of the month of receipt stays in its line (the exchange lines hold the rest).
+        if l.iter().any(|x| kurs.contains(&x.0)) && z.art == "forderung" {
+            let t = haben(l, |k, _| kontoart(k) == "steuer");
+            posten.push(einzeln(rg.steuer, t, *tag));
+        }
+        for x in l.iter().filter(|x| kurs.contains(&x.0)) {
+            let gewinn = if x.1 == "haben" { x.2 } else { -x.2 };
+            let schuld = z.art == "verbindlichkeit";
+            let zeile = je.get(&z.posten).and_then(|p| {
+                let y = p.2.iter().find(|y| {
+                    matches!(kontoart(&y.0).as_str(), "ertrag" | "aufwand") && y.4.as_deref() != Some("steuer")
+                })?;
+                zeile_von(&y.0, &y.3)
+            });
+            match zeile {
+                Some(n) => posten.push(einzeln(n, if schuld { -gewinn } else { gewinn }, *tag)),
+                None => match zeile_von(&x.0, &x.3) {
+                    Some(n) => posten.push(einzeln(n, x.2, *tag)),
+                    None => {
+                        let name = plan.konten.get(&x.0).map(|k| k.bezeichnung.clone()).unwrap_or_default();
+                        offen.insert(x.0.clone(), name);
+                    }
+                },
+            }
+        }
+    }
+    // A payment the bank sent back (Rücklastschrift, failed transfer).
+    let returned: BTreeSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
+        "select z.buchung_id from zuordnung z join bankumsatz u on u.id = z.umsatz_id where u.return_reason is not null",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
+    // The Storno of a payment: the payment counts nothing, so neither does its reversal.
+    let storno_of: BTreeMap<Uuid, Uuid> =
+        sqlx::query_as("select id, storno_von from buchung where storno_von is not null")
+            .fetch_all(ctx.db())
+            .await?
+            .into_iter()
+            .collect();
+    let reversed: BTreeSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
+        "select b.id from buchung b join zahlung z on z.buchung_id = b.storno_von and z.posten_id <> z.buchung_id",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
     for (id, (datum, erfassung, l)) in &je {
-        if zahlbuchungen.contains(id) {
+        if zahlbuchungen.contains(id) || reversed.contains(id) {
             continue;
         }
         let op: Option<Betrag> = l
@@ -430,18 +883,111 @@ pub async fn rechnen_bis(
             .iter()
             .any(|x| matches!(rolle(&x.0).as_deref(), Some("bank" | "kasse" | "privateinlage")))
             || kfz.contains(id);
-        // (day, share of the Buchung paid that day).
-        let anteile: Vec<(NaiveDate, Betrag)> = match op {
-            Some(brutto) if !brutto.is_zero() => zahlungen
-                .iter()
-                .filter(|z| z.0 == *id)
-                .map(|z| (z.1, z.2 / brutto))
-                .collect(),
-            _ if geld => vec![(*datum, Betrag::ONE)],
+        // (day, share of each group of lines paid that day); no group: the whole Buchung.
+        let mut keys: Vec<Option<String>> = vec![];
+        let anteile: Vec<(NaiveDate, Vec<Betrag>)> = match op {
+            Some(brutto) if !brutto.is_zero() => {
+                let ev = ereignisse.remove(id).unwrap_or_default();
+                let schuld = l
+                    .iter()
+                    .any(|x| rolle(&x.0).as_deref() == Some("verbindlichkeiten") && x.1 == "haben")
+                    || l.iter()
+                        .any(|x| rolle(&x.0).as_deref() == Some("forderungen") && x.1 == "haben");
+                let (g, gross) = gruppen(l, brutto, schuld, personenkonto);
+                keys = g;
+                let mut ev = ev;
+                // Money back of an invoice of several lines that no correction shares out (kb, "Rückzahlung des
+                // Lieferanten", 3): the person says which line; not counted until then.
+                let pool: Vec<usize> = (0..ev.len())
+                    .filter(|i| schuld && !returned.contains(&ev[*i].0))
+                    .collect();
+                let several = l
+                    .iter()
+                    .filter(|x| x.1 == "soll" && x.4.as_deref() != Some("vorsteuer"))
+                    .count()
+                    > 1;
+                let back: Vec<eu::Event> = pool.iter().map(|i| ev[*i].2.clone()).collect();
+                for (n, open) in eu::return_open(&back).into_iter().filter(|_| several).rev() {
+                    let (id, tag, e) = &mut ev[pool[n]];
+                    let (id, tag) = (*id, *tag);
+                    let schluessel = format!("{RETURN}{id}");
+                    let line = match returns.get(&schluessel).and_then(Value::as_str) {
+                        Some("payment") => Some(None),
+                        Some("other") if tag.year() == jahr => {
+                            unsupported = Some(not_computed(
+                                "money came back for a part of the lines of an invoice that share a Steuerschlüssel",
+                                "Es kam Geld für einen Teil der Zeilen einer Rechnung zurück, die denselben Steuerschlüssel haben.",
+                            ));
+                            None
+                        }
+                        Some(key) => keys
+                            .iter()
+                            .position(|k| k.as_deref().unwrap_or("none") == key)
+                            .map(Some),
+                        None => None,
+                    };
+                    if line.is_none() && unsupported.is_none() && tag.year() == jahr {
+                        let list: Vec<&str> = keys.iter().map(|k| k.as_deref().unwrap_or("none")).collect();
+                        let list = list.join(", ");
+                        rueckfragen.push(Frage {
+                            schluessel,
+                            frage: tx(
+                                sp,
+                                format!("On {tag} {open} came back on a paid invoice and no correction says which lines it is of: did the payment itself come back, failed or paid twice (payment), the lines of one Steuerschlüssel ({list}), or only a part of them (other)? If a correction is still to be captured, capture it first."),
+                                format!(
+                                    "Am {} kamen {} zu einer bezahlten Rechnung zurück, und keine Rechnungskorrektur nennt die Zeilen: Kam die Zahlung selbst zurück, weil sie fehlschlug oder doppelt war (payment), betrifft es die Zeilen eines Steuerschlüssels ({list}), oder nur einen Teil davon (other)? Fehlt noch eine Rechnungskorrektur, erfasse sie zuerst.",
+                                    decuma_commands::Sprache::De.tag(tag),
+                                    decuma_commands::Sprache::De.eur(open)
+                                ),
+                            ),
+                            norm: "§ 11 Abs. 1 Satz 1, Abs. 2 Satz 1 EStG, § 17 Abs. 1 UStG".into(),
+                        });
+                    }
+                    let eu::Event::Paid(b) = e else { continue };
+                    *b += open;
+                    if let Some(line) = line {
+                        ev.insert(pool[n] + 1, (id, tag, eu::Event::Back(open, line)));
+                    }
+                }
+                let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().map(|(_, t, e)| (t, e)).unzip();
+                eu::settle(&gross, &ev)
+                    .into_iter()
+                    .zip(tage)
+                    .map(|(p, t)| (t, p.iter().zip(&gross).map(|(p, g)| p / g).collect()))
+                    .collect()
+            }
+            _ if geld => vec![(*datum, vec![Betrag::ONE])],
             _ => vec![],
         };
-        for (tag, anteil) in anteile.into_iter().filter(|(t, _)| bis_zahlung.is_none_or(|b| *t <= b)) {
+        // An own Anzahlung on goods or a service counts in the line of the later expense.
+        let ausgabe = match erfassung.as_ref().map(|e| &e["prepayment_for"]).and_then(Value::as_str) {
+            Some("goods" | "service") => {
+                let rows = erfassung
+                    .as_ref()
+                    .and_then(|e| e["belegdaten"]["rows"].as_array().cloned());
+                let kat: BTreeSet<String> = rows
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|r| r["category"].as_str().map(str::to_string))
+                    .collect();
+                let (_, regeln) = regeln::kategorien(ctx, *datum).await?;
+                Some(match kat.len() {
+                    1 => regeln
+                        .iter()
+                        .find(|k| kat.contains(&k.schluessel))
+                        .and_then(|k| plan.konto_der_regel(&k.konto).ok()),
+                    _ => None,
+                })
+            }
+            _ => None,
+        };
+        for (tag, anteil) in anteile.into_iter().filter(|(t, _)| voll(t)) {
             for (k, seite, b, st, r) in l {
+                let anteil = match keys.iter().position(|x| x == st) {
+                    Some(i) => anteil[i],
+                    None if keys.is_empty() => anteil[0],
+                    None => continue,
+                };
                 let soll = seite == "soll";
                 let v = (*b * anteil).round_dp(2);
                 let fa = rg.finanzamt.as_ref().filter(|f| f.0 == *k);
@@ -472,7 +1018,32 @@ pub async fn rechnen_bis(
                     }
                     _ => {}
                 }
-                let art = kontoart(k);
+                // An Anzahlung booked by hand, or its set-off in the Schlussrechnung.
+                if Some(k) == erhaltene.as_ref() {
+                    // Balances carried forward or taken over were received before; a Storno is of its Buchung.
+                    let opening = erfassung
+                        .as_ref()
+                        .is_some_and(|e| !e["saldenvortrag"].is_null() || !e["umstieg"]["eroeffnung"].is_null());
+                    if !opening {
+                        let id = storno_of.get(id).unwrap_or(id);
+                        advances.push((*id, tag, st.clone(), if soll { -v } else { v }));
+                    }
+                    continue;
+                }
+                // Not taxable revenue of a Kleinunternehmer stands in line 12 and, as a part of it, in 13.
+                if st
+                    .as_ref()
+                    .is_some_and(|k| treatment(&plan, k) == eu::Advance::NotTaxable)
+                    && kontoart(k) == "ertrag"
+                    && regeln::status(ctx, tag).await?.kleinunternehmer
+                {
+                    posten.push(p(rg.formular.zeile(13), if soll { -v } else { v }, None));
+                    continue;
+                }
+                let (k, art) = match &ausgabe {
+                    Some(x) if r.as_deref() == Some("basis") => (x.as_ref().unwrap_or(k), "aufwand".to_string()),
+                    _ => (k, kontoart(k)),
+                };
                 // The refund of a price that is an asset's cost lowers that cost, no expense.
                 if (art != "ertrag" && art != "aufwand") || anlage_gemindert.contains(id) {
                     continue;
@@ -488,14 +1059,7 @@ pub async fn rechnen_bis(
                     }))
                 .then_some(rg.arbeitsmittel)
                 .flatten();
-                let zeile = kleidung
-                    .or_else(|| rg.konten.get(&(k.clone(), st.clone())).copied())
-                    .or(rg.konten.get(&(k.clone(), None)).copied())
-                    .or_else(|| {
-                        angaben
-                            .get(&format!("zeile.{k}"))
-                            .and_then(|v| v.as_str()?.parse().ok())
-                    });
+                let zeile = kleidung.or_else(|| zeile_von(k, st));
                 let Some(zeile) = zeile else {
                     let name = plan.konten.get(k).map(|x| x.bezeichnung.clone()).unwrap_or_default();
                     offen.insert(k.clone(), name);
@@ -518,6 +1082,43 @@ pub async fn rechnen_bis(
                 }
                 posten.push(p(zeile, betrag, None));
             }
+        }
+    }
+    // A Buchung and its Storno of one year are nothing to ask.
+    let mut net: BTreeMap<(Uuid, i32, Option<String>), Betrag> = BTreeMap::new();
+    for (id, tag, key, v) in &advances {
+        *net.entry((*id, tag.year(), key.clone())).or_default() += *v;
+    }
+    for (id, tag, key, v) in advances {
+        if net.get(&(id, tag.year(), key.clone())).is_some_and(Betrag::is_zero) {
+            continue;
+        }
+        let schluessel = format!("{ADVANCE}{id}");
+        // The answer comes first: the sale of an asset (line 19) is not told by the key.
+        let line = match zeile_von(&schluessel, &None) {
+            Some(n) => Some(n),
+            None => {
+                let small = regeln::status(ctx, tag).await?.kleinunternehmer;
+                let t = key.map_or(eu::Advance::Open, |k| treatment(&plan, &k));
+                eu::advance_line(t, small).map(|z| rg.formular.zeile(z))
+            }
+        };
+        match line {
+            Some(n) => posten.push(einzeln(n, v, tag)),
+            None if tag.year() == jahr => rueckfragen.push(Frage {
+                schluessel: format!("zeile.{schluessel}"),
+                frage: tx(
+                    sp,
+                    format!("On {tag} an Anzahlung of {v} was received; how its supply is taxed is not recorded. If German tax arises, reverse it and book it with its Steuerschlüssel. Else which line: 16 (exempt, not taxable, the recipient owes the tax), 19 (sale of an asset), as a Kleinunternehmer 12, or 13 (not taxable; counts in 12 too)?"),
+                    format!(
+                        "Am {} ist eine Anzahlung von {} eingegangen; wie die Leistung zu versteuern ist, ist nicht erfasst. Entsteht deutsche Steuer, storniere sie und buche sie mit ihrem Steuerschlüssel. Sonst welche Zeile: 16 (steuerfrei, nicht steuerbar, der Kunde schuldet die Steuer), 19 (Verkauf von Anlagevermögen), als Kleinunternehmer 12, oder 13 (nicht steuerbar, zählt auch in 12)?",
+                        decuma_commands::Sprache::De.tag(tag),
+                        decuma_commands::Sprache::De.eur(v)
+                    ),
+                ),
+                norm: "§ 11 Abs. 1 Satz 1 EStG".into(),
+            }),
+            None => {}
         }
     }
     let mut weitere = vec![];
@@ -548,6 +1149,7 @@ pub async fn rechnen_bis(
                         voll_im_ersten_jahr: voll,
                     },
                     beweglich: gruppe.as_deref() != Some("immateriell"),
+                    reductions: gemindert.get(&aid).cloned().unwrap_or_default(),
                     gruppe,
                 });
             }
@@ -556,6 +1158,13 @@ pub async fn rechnen_bis(
     }
     let av = eu::aveuer(jahr, &gueter, decuma_buchhaltung::anlage::Rundung::Kaufmaennisch);
     weitere.push((rg.anlage.0, av.zeile_63));
+    // Above the book value, or on a small asset deducted before: lowers the line of the small assets.
+    let ueber = av.excess + gwg_gemindert;
+    weitere.push((rg.anlage.1, -ueber));
+    let zeile_gwg: Betrag = weitere.iter().filter(|w| w.0 == rg.anlage.1).map(|w| w.1).sum();
+    if zeile_gwg < Betrag::ZERO || (!av.excess.is_zero() && !verschieden.is_empty()) {
+        unsupported = Some(reduced_not_computed());
+    }
     let abschreibung: Betrag = weitere.iter().map(|w| w.1).sum();
     let ea = match art.as_deref() {
         Some("freiberuflich") => rg.einkunftsart.1,
@@ -602,6 +1211,13 @@ pub async fn rechnen_bis(
         formular: rg.formular,
         unsupported,
     })
+}
+
+fn reduced_not_computed() -> Error {
+    not_computed(
+        "the price of an asset was reduced after the year of its delivery in a way this product does not compute (a Sammelposten, money back in another year than the correction, or more than the small assets of the year)",
+        "Der Preis eines Anlageguts wurde nach dem Jahr seiner Lieferung so gemindert, dass dieses Produkt den Fall nicht rechnet (Sammelposten, Rückzahlung in einem anderen Jahr als die Korrektur, oder mehr als die geringwertigen Wirtschaftsgüter des Jahres).",
+    )
 }
 
 /// The refusal of the Freigabe for a case the report does not compute.

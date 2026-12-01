@@ -1555,7 +1555,7 @@ impl Command for BelegZuordnen {
                 .fetch_one(ctx.db())
                 .await?;
             if z != "gebucht" && z != "erledigt_ohne_buchung" {
-                eingang::erledigen(ctx, v, "weiterer_beleg", None).await?;
+                eingang::erledigen(ctx, v, eingang::FURTHER_BELEG, None).await?;
             }
         }
         Ok(Erfuellt {

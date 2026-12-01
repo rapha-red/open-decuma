@@ -1,0 +1,43 @@
+# The period of a Beleg as its record holds it (decuma_buchhaltung::supply_date::billed_by_time): what the record does
+# not say is billed by time or by the kilowatt hour is asked, goods or a service, when the possible days lie in
+# different months of the Vorsteuer (invoice received on 2026-03-30). The paths to a capture are proved by
+# crates/decuma-server/tests/work1.rs (a_corrected_period_..., a_period_recorded_before_the_question_...).
+#
+# gegeben: felder (a Belegdaten record, every field `gelesen`; units plain). erwartet: frage.
+
+[[fall]]
+id = "ausgaben.zeitraum.ohne_lesung"
+titel = "Zeitraum von Hand auf einen ungelesenen Beleg eingetragen"
+klasse = "a period and nothing on the kind of the supply"
+quelle_kb = "buchfuehrung/belegfunktion-und-aufbewahrung.md#Tag der Leistung, wenn der Beleg keinen nennt"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 13.1 Abs. 2 Satz 4, Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+herleitung = "Nummer 1c: Ware zählt mit dem Tag jeder Lieferung, eine sonstige Leistung mit dem letzten Tag; ohne Kategorie und Einheit ist beides offen und wird gefragt."
+[fall.gegeben]
+felder = { belegart = "rechnung", belegdatum = "2026-03-30", supply_from = "2026-03-15", supply_to = "2026-04-14" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.zeitraum.stueck_gedruckt"
+titel = "Früher gelesener Beleg mit Zeitraum und gedruckter Stückzahl"
+klasse = "a record of the period and a printed quantity that is no time"
+quelle_kb = "buchfuehrung/belegfunktion-und-aufbewahrung.md#Tag der Leistung, wenn der Beleg keinen nennt"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 13.1 Abs. 2 Satz 4, Abs. 3 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+felder = { belegart = "rechnung", belegdatum = "2026-03-30", supply_from = "2026-03-15", supply_to = "2026-04-14", leistung = "Papier, 3 Stück" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.zeitraum.einheit_der_e_rechnung"
+titel = "E-Rechnung je Stück, deren Text eine Zeit nennt"
+klasse = "the units of an E-Rechnung decide before the printed text"
+quelle_kb = "buchfuehrung/belegfunktion-und-aufbewahrung.md#Tag der Leistung, wenn der Beleg keinen nennt"
+norm = "§ 14 Abs. 4 Satz 1 Nr. 6, § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 13.1 Abs. 2 Satz 4, Abs. 3, 14.5 Abs. 16 Satz 4 UStAE"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+[fall.gegeben]
+felder = { belegart = "rechnung", belegdatum = "2026-03-30", supply_from = "2026-03-15", supply_to = "2026-04-14", leistung = "Lizenz, 1 Monat", units = ["C62"] }
+[fall.erwartet]
+frage = true

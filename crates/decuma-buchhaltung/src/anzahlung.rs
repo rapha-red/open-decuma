@@ -113,11 +113,12 @@ pub(crate) async fn zahlungszeilen(
     let status = regeln::status(ctx, datum).await?;
     let ist = status.ist;
     // Issued as a Kleinunternehmer, received under regular taxation (or the reverse): how the
-    // Anzahlung is taxed then, Decuma does not compute (kb Abschnitt 2, Regel 5).
-    if positionen
-        .iter()
-        .any(|p| (p.steuerschluessel == "KLEINUNTERNEHMER") != status.kleinunternehmer)
-    {
+    // Anzahlung is taxed then, Decuma does not compute (kb Abschnitt 2, Regel 5). A place of supply abroad does
+    // not depend on the status.
+    if positionen.iter().any(|p| {
+        !p.steuerschluessel.starts_with("NSTB_")
+            && (p.steuerschluessel == "KLEINUNTERNEHMER") != status.kleinunternehmer
+    }) {
         return Err(validation(
             "this Anzahlungsrechnung was issued under another Kleinunternehmer status than the one on the day of receipt; how the Anzahlung is taxed Decuma does not compute",
             "Diese Anzahlungsrechnung wurde mit einem anderen Kleinunternehmer-Status ausgestellt, als am Tag der Zahlung gilt; wie die Anzahlung dann zu versteuern ist, berechnet Decuma nicht.",
@@ -532,7 +533,7 @@ pub(crate) const ZUGEHOERIG: &str = "anzahlung_zugehoerig";
 
 // Internal: kb accounting/konten-je-funktion-skr03-skr04.md, Lesehilfe "Anzahlung, welches Konto"
 /// What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
-/// on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+/// on until the supply: never the expense Konto of the Kategorie.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PrepaymentFor {
@@ -702,23 +703,232 @@ pub(crate) async fn vorab_buchen(
     Ok(id)
 }
 
-/// The own Anzahlung booked gross in a Vorgang ([`vorab_buchen`]), not reversed: its Buchung, day,
-/// kind, Konto and amount.
+/// An expense paid at home whose invoice is still to come (kb buchfuehrung/belegfunktion-und-
+/// aufbewahrung.md, "Ausgabe bezahlt, Rechnung folgt"; § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; catalog
+/// re-eingang-034): booked gross on the Konto of its Kategorie, no Vorsteuer, on an Eigenbeleg.
+/// Capturing the invoice into the same Vorgang takes the gross off again ([`vorab`]).
+pub(crate) const INVOICE_FOLLOWS: &str = "invoice_follows";
+
+/// The facts of "invoice to follow" the person gives with the answer.
+pub(crate) struct Follows<'a> {
+    pub kategorie: &'a str,
+    pub seat: Option<crate::partner::Sitz>,
+    pub supply_to: Option<NaiveDate>,
+    pub eigenbeleg: crate::journal::EigenbelegEingabe,
+}
+
+/// Why "invoice to follow" is not possible, or None: not where the recipient owes the tax (§ 13b UStG)
+/// or for an innergemeinschaftlicher Erwerb, whose tax arises without an invoice; not for a supply that
+/// is not made yet (an Anzahlung). `owed`: the Kategorie has no treatment but tax the recipient owes.
+pub fn follows_refusal(
+    seat: crate::partner::Sitz,
+    owed: bool,
+    supply_to: NaiveDate,
+    paid: NaiveDate,
+) -> Option<&'static str> {
+    if seat != crate::partner::Sitz::Inland || owed {
+        Some("recipient_owes")
+    } else if supply_to > paid {
+        Some("prepayment")
+    } else {
+        None
+    }
+}
+
+pub(crate) async fn folgt_buchen(
+    ctx: &mut Ctx,
+    u: &crate::bank::Bankumsatz,
+    bank: &str,
+    vorgang: Uuid,
+    f: Follows<'_>,
+) -> Result<Uuid, Error> {
+    let (_, kats) = regeln::kategorien(ctx, u.buchungstag).await?;
+    let k = kats
+        .iter()
+        .find(|k| k.schluessel == f.kategorie && k.richtung == "ausgabe" && u.betrag < Betrag::ZERO)
+        .ok_or_else(|| {
+            validation(
+                "beleg_folgt with a category books a debit of the bank on a category of expenses",
+                "„Rechnung folgt“ mit Kategorie bucht eine Belastung der Bank auf eine Kategorie für Ausgaben.",
+            )
+            .next("Choose a Kategorie of expenses from category.list, or leave category out.")
+            .next_de("Wähle eine Ausgabenkategorie, oder lass die Kategorie weg.")
+        })?;
+    let seat = f.seat.ok_or_else(|| {
+        validation(
+            "where the supplier sits decides whether the invoice can be waited for",
+            "Wo der Lieferant sitzt, entscheidet, ob auf die Rechnung gewartet werden kann.",
+        )
+        .next("Give supplier_seat: inland, eu or drittland.")
+        .next_de("Gib den Sitz des Lieferanten an: Inland, EU oder Drittland.")
+    })?;
+    let supply_to = f.supply_to.ok_or_else(|| {
+        validation(
+            "the day of the supply is missing: before it, the payment is an Anzahlung",
+            "Der Tag der Leistung fehlt: Davor ist die Zahlung eine Anzahlung.",
+        )
+        .next("Give supply_to, the day (or last day) of the supply; if it was made when you paid, confirm the day of the payment (retry_payload).")
+        .next_de("Gib den Tag der Leistung an; wurde sie bei der Zahlung erbracht, bestätige den Zahlungstag.")
+        .retry(serde_json::json!({ "supply_to": u.buchungstag }))
+    })?;
+    let b = betrieb(ctx, None).await?;
+    let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
+    let owed = k.steuerschluessel.values().all(|s| {
+        plan.regel(s)
+            .is_ok_and(|r| r.richtung == "eingang" && r.steuer_schuldet.as_deref() == Some("empfaenger"))
+    });
+    match follows_refusal(seat, owed, supply_to, u.buchungstag) {
+        Some("prepayment") => {
+            return Err(validation(
+                "paid before the supply: that is an Anzahlung, not an expense yet",
+                "Vor der Leistung bezahlt: Das ist eine Anzahlung, noch keine Ausgabe.",
+            )
+            .next("Answer beleg_folgt with prepayment_for (goods, service or an asset) instead of category.")
+            .next_de("Antworte „Beleg folgt“ mit der Art der Anzahlung statt der Kategorie."));
+        }
+        Some(_) => {
+            return Err(validation(
+                "you owe the tax on this purchase; it arises without an invoice and cannot wait for it",
+                "Die Steuer auf diesen Einkauf schuldest du selbst; sie entsteht auch ohne Rechnung und kann nicht auf sie warten.",
+            )
+            .next("Answer kein_beleg with the Kategorie of a purchase from abroad and paid_in_advance or supply_to; correct it when the invoice is there.")
+            .next_de("Antworte „Kein Beleg“ mit der Kategorie für einen Einkauf aus dem Ausland und dem Leistungstag; korrigiere es, sobald die Rechnung da ist."));
+        }
+        None => {}
+    }
+    // A Kategorie whose deduction the Beleg decides (Bewirtung, gifts, cars) waits for the invoice.
+    if matches!(f.kategorie, "bewirtung" | "geschenk" | "kleidung") || !k.rueckfrage_einziger_satz.is_empty() {
+        return Err(validation(
+            "what of this Kategorie is deductible is decided by its Beleg",
+            "Was in dieser Kategorie abziehbar ist, entscheidet ihr Beleg.",
+        )
+        .next("Answer beleg_folgt without category: the Bankumsatz waits for the Beleg.")
+        .next_de("Antworte „Beleg folgt“ ohne Kategorie: Der Bankumsatz wartet auf den Beleg."));
+    }
+    let betrag = -u.betrag;
+    let a = journal::ableiten(
+        &plan,
+        &journal::Basis {
+            konto: plan.konto_der_regel(&k.konto)?,
+            seite: Seite::Soll,
+            betrag,
+            ist_brutto: true,
+            steuer: None,
+            schluessel: "VST_KEINE".into(),
+            vorsteuer_abziehbar: false,
+            kostenstelle_id: None,
+        },
+        &regeln::Tage {
+            leistung: Some(supply_to),
+            ..Default::default()
+        },
+    )?;
+    let eigenbeleg = journal::eigenbeleg_anlegen(ctx, &f.eigenbeleg, u.buchungstag, betrag, None).await?;
+    let mut zeilen = a.zeilen;
+    zeilen.push(zeile(bank.into(), Seite::Haben, betrag));
+    let (id, _) = journal::buchen(
+        ctx,
+        &plan,
+        Neu {
+            betrieb: b,
+            datum: u.buchungstag,
+            text: format!("{}, Rechnung folgt", u.name.clone().unwrap_or_default())
+                .trim_start_matches(", ")
+                .to_string(),
+            zeilen,
+            belege: vec![eigenbeleg, u.beleg_id],
+            vorgang: Some(vorgang),
+            storno_von: None,
+            korrektur_von: None,
+            erfassung: Some(
+                serde_json::json!({ INVOICE_FOLLOWS: { "category": f.kategorie, "supply_to": supply_to, "payee": f.eigenbeleg.empfaenger, "bank_name": u.name } }),
+            ),
+        },
+    )
+    .await?;
+    crate::abgleich::verknuepfen(ctx, u, id, true).await?;
+    Ok(id)
+}
+
+/// Not settled by an invoice of its Vorgang (b: the Buchung, l: its gross line).
+const UNSETTLED: &str = "b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+    and not exists (select 1 from zahlung z join buchung i on i.id = z.posten_id
+      where i.vorgang_id = b.vorgang_id and z.konto = l.konto and i.id <> b.id
+        and not exists (select 1 from buchung s where s.storno_von in (i.id, z.buchung_id)))";
+
+/// An expense paid whose invoice is still to come: its Vorgang, day, gross amount and payee.
+pub struct FollowsOpen {
+    pub vorgang: Uuid,
+    pub datum: NaiveDate,
+    pub betrag: Betrag,
+    pub payee: Option<String>,
+    bank_name: Option<String>,
+}
+
+/// The expenses whose invoice is still to come, up to a day (kb "Ausgabe bezahlt, Rechnung folgt", 1: listed before
+/// every Voranmeldung and the closing).
+pub async fn follows_open(ctx: &mut Ctx, bis: NaiveDate) -> Result<Vec<FollowsOpen>, Error> {
+    type Row = (Uuid, NaiveDate, Betrag, Option<String>, Option<String>);
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select b.vorgang_id, b.datum, l.betrag, b.erfassung->'invoice_follows'->>'payee', b.erfassung->'invoice_follows'->>'bank_name'
+           from buchung b join buchungszeile l on l.buchung_id = b.id and l.seite = 'soll'
+          where b.erfassung ? 'invoice_follows' and b.vorgang_id is not null and b.datum <= $1 and {UNSETTLED}
+          order by b.datum, b.nummer"
+    )))
+    .bind(bis)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(vorgang, datum, betrag, payee, bank_name)| FollowsOpen {
+            vorgang,
+            datum,
+            betrag,
+            payee,
+            bank_name,
+        })
+        .collect())
+}
+
+/// The one of them an invoice captured elsewhere may belong to: the same gross amount, or the same name.
+pub(crate) async fn follows_candidate(
+    ctx: &mut Ctx,
+    issuer: Option<&str>,
+    gross: Betrag,
+) -> Result<Option<FollowsOpen>, Error> {
+    let plain = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let issuer = issuer.map(plain).filter(|i| !i.is_empty());
+    Ok(follows_open(ctx, ctx.heute()).await?.into_iter().find(|f| {
+        f.betrag == gross
+            || [&f.payee, &f.bank_name]
+                .into_iter()
+                .flatten()
+                .map(|n| plain(n))
+                .any(|n| issuer.as_ref() == Some(&n))
+    }))
+}
+
+/// The own Anzahlung ([`vorab_buchen`]) or the expense ([`folgt_buchen`]) booked gross in a Vorgang,
+/// not reversed: its day, kind (None: the expense), Konto and amount.
 pub(crate) struct Vorab {
     pub datum: NaiveDate,
-    pub kind: PrepaymentFor,
+    pub kind: Option<PrepaymentFor>,
     pub konto: String,
     pub betrag: Betrag,
 }
 
 pub(crate) async fn vorab(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Vorab>, Error> {
-    let r: Option<(NaiveDate, serde_json::Value, String, Betrag)> = sqlx::query_as(
-        "select b.datum, b.erfassung->'prepayment_gross', l.konto, l.betrag from buchung b
+    let r: Option<(NaiveDate, serde_json::Value, String, Betrag)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select b.datum, coalesce(b.erfassung->'prepayment_gross', 'null'::jsonb), l.konto, l.betrag from buchung b
            join buchungszeile l on l.buchung_id = b.id and l.seite = 'soll'
-         where b.vorgang_id = $1 and b.erfassung ? 'prepayment_gross' and b.storno_von is null
-           and not exists (select 1 from buchung s where s.storno_von = b.id)
+         where b.vorgang_id = $1 and (b.erfassung ? 'prepayment_gross' or b.erfassung ? 'invoice_follows') and {UNSETTLED}
          limit 1",
-    )
+    )))
     .bind(vorgang)
     .fetch_optional(ctx.db())
     .await?;
