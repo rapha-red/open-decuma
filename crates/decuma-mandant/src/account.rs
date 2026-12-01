@@ -800,6 +800,12 @@ impl Command for AccountLoeschen {
                 .bind(account.0)
                 .fetch_all(ctx.db())
                 .await?;
+        // All of them before the first object goes; each is held until the end, so no transmission begins.
+        for (m, _) in zeilen.iter().filter(|(_, art)| art == "inhaber") {
+            ctx.set_target(Target::Mandant(MandantId(*m))).await?;
+            crate::mandant::none_transmitting(ctx).await?;
+        }
+        ctx.set_target(Target::Account(account)).await?;
         let mut mandanten = vec![];
         for (m, art) in zeilen {
             // A Mandant the Account only has a Zugriff to stays; the Zugriff ends.

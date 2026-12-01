@@ -701,6 +701,16 @@ mod tests {
         }
     }
 
+    /// An answer never makes the directory of a Mandant, deleted meanwhile.
+    #[test]
+    fn an_answer_brings_no_directory_back() {
+        let d = PrivateDir::new().unwrap();
+        let j = Journal::open(d.0.clone()).unwrap();
+        assert!(j.add("m", "a.result", &json!({})).is_err() && !d.0.join("m").exists());
+        j.write("m", "a.json", &json!({})).unwrap();
+        j.add("m", "a.result", &json!({})).unwrap();
+    }
+
     /// Nothing secret in arguments or environment, and the private directory is gone afterwards.
     #[tokio::test]
     async fn the_worker_gets_the_request_on_standard_input_only() {

@@ -3040,8 +3040,12 @@ async fn a_mandant_is_not_deleted_during_a_transmission() {
         _ = tokio::time::timeout(std::time::Duration::from_secs(20), sent) => {}
     }
     let (s, r) = i.cmd(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
-    println!("R3-d in flight: {s} {}", r["code"]);
+    let (s2, r2) = i
+        .post("/v1/commands/account.delete", &t, None, json!({ "password": PASSWORT }))
+        .await;
+    println!("R3-d in flight: {s} {}; the Account: {s2} {}", r["code"], r2["code"]);
     assert_eq!((s, r["code"].as_str()), (503, Some("busy")), "{r}");
+    assert_eq!((s2, r2["code"].as_str()), (503, Some("busy")), "{r2}");
     let installed = i.app.exec.services.get::<decuma_ports::eric::Installed>().unwrap();
     assert!(installed.drain(std::time::Duration::from_secs(20)).await);
     let dir = fake.journal_dir().join(&m);

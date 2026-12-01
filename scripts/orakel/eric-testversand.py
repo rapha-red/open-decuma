@@ -78,8 +78,9 @@ def einwaende(daten):
     if not texte("Empfaenger") or any(x != FINANZAMT for x in texte("Empfaenger")):
         v.append(f"Empfaenger {texte('Empfaenger')}, only the test Finanzamt {FINANZAMT}")
     # Every 13-digit number of the data set, whatever the field is called, as written and as parsed
-    # (character references, comments inside a value).
-    werte = [daten.decode(), *(w for e in doc.iter() for w in ("".join(e.itertext()), *e.attrib.values()))]
+    # (character references, comments inside a value); the values of neighbours are not one number.
+    eigen = lambda e: "".join([e.text or "", *(k.tail or "" for k in e)])
+    werte = [daten.decode(), *(w for e in doc.iter() for w in (eigen(e), *e.attrib.values()))]
     if fremd := {x for w in werte for x in re.findall(r"(?<!\d)\d{13}(?!\d)", w) if x not in STEUERNUMMERN}:
         v.append(f"{len(fremd)} number(s) of 13 digits that are no official test Steuernummer")
     return v

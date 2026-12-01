@@ -734,8 +734,11 @@ async fn a_busy_mandant_loses_no_event() {
         .execute(&mut other)
         .await
         .unwrap();
-    for _ in 0..8 {
+    for n in 1..=8 {
         i.zustellen().await;
+        let tries = (first.lock().unwrap().len(), second.lock().unwrap().len());
+        println!("R3-b tries while busy: {tries:?}");
+        assert_eq!(tries, (n.min(5), n.min(5)), "one webhook waits for the other's pause");
         i.clock
             .set(decuma_core::Clock::now(&*i.clock) + chrono::Duration::hours(2));
     }
@@ -748,9 +751,6 @@ async fn a_busy_mandant_loses_no_event() {
         )
         .await
         .unwrap_err();
-    let tries = (first.lock().unwrap().len(), second.lock().unwrap().len());
-    println!("R3-b tries while busy: {tries:?}");
-    assert_eq!(tries, (5, 5), "one webhook waits for the other's pause");
     other.close().await.unwrap();
     i.zustellen().await;
     let v = i.q(&t, &m, "case.get", json!({ "case_id": b2["case_id"] })).await;

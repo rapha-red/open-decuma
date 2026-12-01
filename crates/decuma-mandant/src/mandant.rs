@@ -2325,8 +2325,8 @@ pub async fn attempt_ended(ctx: &mut Ctx, attempt: Uuid) -> Result<bool, Error> 
 }
 
 /// A transmission may run on after its Command (the caller hung up): its answer is recorded, and in the
-/// export, before its Mandant can be deleted. None begins meanwhile: the deletion holds the Mandant.
-async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
+/// export, before its Mandant can be deleted. None begins meanwhile: the caller holds the turn of the Mandant.
+pub(crate) async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
     let open: Vec<Uuid> = sqlx::query_scalar(
         "select a.id from eric_attempt a left join eric_attempt_result r on r.attempt_id = a.id where r.attempt_id is null",
     )
