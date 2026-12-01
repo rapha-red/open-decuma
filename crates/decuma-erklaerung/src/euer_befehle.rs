@@ -547,9 +547,9 @@ pub async fn rechnen_bis(
         if offen > Betrag::ZERO {
             // Per line where the Buchung says which, else in proportion.
             let p = &je[&z.posten].2;
-            let (g, _) = gruppen(p, owed(p), schuld, &personenkonto);
+            let (g, _) = gruppen(p, owed(p), schuld, personenkonto);
             let je_gruppe: Option<Vec<Betrag>> = l.filter(|_| z.minderung || verrechnet).and_then(|l| {
-                let (k, b) = gruppen(l, owed(l), !schuld, &personenkonto);
+                let (k, b) = gruppen(l, owed(l), !schuld, personenkonto);
                 let b: Vec<Betrag> = b.into_iter().map(|x| x * offen / owed(l)).collect();
                 (!g.is_empty() && !k.is_empty() && k.iter().all(|k| g.contains(k))).then(|| {
                     g.iter()
@@ -839,7 +839,7 @@ pub async fn rechnen_bis(
                     .any(|x| rolle(&x.0).as_deref() == Some("verbindlichkeiten") && x.1 == "haben")
                     || l.iter()
                         .any(|x| rolle(&x.0).as_deref() == Some("forderungen") && x.1 == "haben");
-                let (g, gross) = gruppen(l, brutto, schuld, &personenkonto);
+                let (g, gross) = gruppen(l, brutto, schuld, personenkonto);
                 keys = g;
                 let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().unzip();
                 if eu::return_open(&ev) && tage.iter().any(|t| t.year() == jahr) {
