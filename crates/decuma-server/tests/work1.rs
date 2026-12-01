@@ -1709,12 +1709,13 @@ async fn a_program_neither_answers_nor_books_past_the_question_about_an_asset() 
     other["belegdaten"]["rows"][0]["category"] = json!("beratung");
     refused("buchung.record", other, "buchung.record").await;
     // A Regel that names the Kategorie books none of it: it waits for the person's confirmation.
-    let draft = json!({ "case_id": { let b = read("PR-3", "Papier", Some("buerobedarf")).await; i.no_asset(&t, &m, &b, "consumption").await;
-        let mut e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
-        e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-04-01");
-        e["paid"] = json!("noch_offen");
-        i.ok(&t, &m, "buchung.record", e).await;
-        b["case_id"].clone() } });
+    let b = read("PR-3", "Papier", Some("buerobedarf")).await;
+    i.no_asset(&t, &m, &b, "consumption").await;
+    let mut e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-04-01");
+    e["paid"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let draft = json!({ "case_id": b["case_id"] });
     let r = i.q(&t, &m, "rule.draft_from_case", draft).await;
     let r = i.ok(&t, &m, "rule.create", json!({ "rule": r["rule"] })).await;
     i.ok(&t, &m, "rule.activate", json!({ "rule_id": r["rule_id"] })).await;
