@@ -23,12 +23,14 @@ pub fn exit_code(code: &str) -> u8 {
         "not_found" => 9,
         "conflict" => 10,
         "second_factor_required" => 11,
+        "busy" => 12,
         _ => 1,
     }
 }
 
 const EXIT_CODES: &str = "Exit codes: 0 ok, 1 error, 2 usage, 3 validation, 4 not authenticated, 5 not allowed, \
-6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict, 11 second factor required.
+6 needs a human, 7 unknown command, 8 idempotency conflict, 9 not found, 10 conflict, 11 second factor required, \
+12 busy (try again).
 
 A value @PATH reads that file (a base64 field gets the file encoded); a boolean takes --flag or --flag=false.";
 

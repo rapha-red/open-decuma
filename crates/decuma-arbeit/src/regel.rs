@@ -1468,7 +1468,7 @@ impl Engine {
                         ))
                         .await?;
                 }
-                Err(e) if e.code == Code::Internal => return Err(e),
+                Err(e) if e.code.transient() => return Err(e),
                 // A refusal is in the attempts table and in rule.history.
                 _ => {}
             }

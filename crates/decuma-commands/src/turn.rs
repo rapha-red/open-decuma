@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use tokio::sync::OwnedMutexGuard;
 
-use crate::{Error, Services, Target, Uuid};
+use crate::{Code, Error, Services, Target, Uuid};
 
 /// How long a Command waits for its turn, here and for another process of the installation: 30
 /// seconds, or what a service of this type says (tests).
@@ -24,12 +24,11 @@ pub(crate) fn limit(services: &Services) -> Duration {
 static TURNS: Mutex<Option<HashMap<Uuid, Weak<tokio::sync::Mutex<()>>>>> = Mutex::new(None);
 
 pub(crate) fn busy() -> Error {
-    crate::conflict(
+    Error::new(
+        Code::Busy,
         "another change of this Mandant is still running; nothing was done",
-        "Eine andere Änderung dieses Mandanten läuft noch; es wurde nichts getan.",
-        "Try again in a few minutes; a transmission to ELSTER takes that long at most.",
-        "in ein paar Minuten noch einmal versuchen",
     )
+    .de("Eine andere Änderung dieses Mandanten läuft noch; es wurde nichts getan.")
 }
 
 /// None for what has no chain: the installation, and an anonymous call.
@@ -69,7 +68,7 @@ mod tests {
         );
         let short = Duration::from_millis(20);
         let held = within(a, short).await.unwrap();
-        assert_eq!(within(a, short).await.err().unwrap().code, crate::Code::Conflict);
+        assert_eq!(within(a, short).await.err().unwrap().code, Code::Busy);
         assert!(within(b, short).await.unwrap().is_some());
         drop(held);
         assert!(within(a, short).await.unwrap().is_some());

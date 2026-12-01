@@ -597,7 +597,8 @@ pub async fn settle(ctx: &mut Ctx, art: &'static str, meldung: &str) -> Result<O
 
 /// Before another filing of a period, on any way: no open transmission of it or of one that overlaps
 /// it, and none in the journal this database does not know (it was restored from a backup).
-/// `recording`: the Transferticket a person records.
+/// `recording`: the Transferticket a person records, trimmed. Returns the version it belongs to when it
+/// is the oldest transmission of this Meldung that only the journal knows.
 pub async fn nothing_open(
     ctx: &mut Ctx,
     art: &'static str,
@@ -605,7 +606,7 @@ pub async fn nothing_open(
     von: NaiveDate,
     bis: NaiveDate,
     recording: Option<&str>,
-) -> Result<(), Error> {
+) -> Result<Option<i32>, Error> {
     adopt(ctx, art).await?;
     let open = |a: &Last| a.open() && (a.is(meldung) || (a.von <= bis && von <= a.bis));
     match attempts(ctx, art).await?.into_iter().find(open) {
@@ -665,9 +666,22 @@ struct Entry {
     von: NaiveDate,
     bis: NaiveDate,
     version: i32,
+    freigabe_id: Uuid,
+    hash: Vec<u8>,
+    dataset: String,
     started_at: DateTime<Utc>,
     outcome: Option<String>,
     ticket: Option<String>,
+}
+
+impl Entry {
+    fn is(&self, meldung: &str) -> bool {
+        self.meldung.eq_ignore_ascii_case(meldung)
+    }
+    /// It is of this Meldung, or of a period that overlaps its period.
+    fn concerns(&self, art: &str, meldung: &str, von: NaiveDate, bis: NaiveDate) -> bool {
+        self.art == art && (self.is(meldung) || (self.von <= bis && von <= self.bis))
+    }
 }
 
 fn journal(ctx: &Ctx) -> Option<Journal> {
@@ -683,13 +697,9 @@ fn journal_unreadable() -> Error {
     )
 }
 
-/// The entries of this Mandant that count: not those the operator compared with Mein ELSTER.
-fn entries(journal: &Journal, mandant: MandantId) -> Option<(Vec<Entry>, Option<DateTime<Utc>>)> {
+/// What the journal has of this Mandant, oldest first; None when a file of it is not readable.
+fn entries(journal: &Journal, mandant: MandantId) -> Option<Vec<Entry>> {
     let files = journal.read(&mandant.to_string()).ok()?;
-    let compared = match journal.compared().ok()? {
-        None => None,
-        Some(t) => Some(t.parse::<DateTime<Utc>>().ok()?),
-    };
     let mut out = vec![];
     for (name, v) in &files {
         let Some(id) = name.strip_suffix(".json") else { continue };
@@ -697,22 +707,51 @@ fn entries(journal: &Journal, mandant: MandantId) -> Option<(Vec<Entry>, Option<
         let text = |k: &str| v[k].as_str().map(String::from);
         let result = files.iter().find(|(n, _)| *n == format!("{id}.result")).map(|(_, r)| r);
         let of = |k: &str| result.and_then(|r| r[k].as_str()).map(String::from);
-        let e = Entry {
+        out.push(Entry {
             id: id.parse().ok()?,
             art: text("meldungsart")?,
             meldung: text("meldung")?,
             von: day("von")?,
             bis: day("bis")?,
             version: i32::try_from(v["version"].as_i64()?).ok()?,
-            started_at: v["started_at"].as_str()?.parse().ok()?,
+            freigabe_id: text("freigabe_id")?.parse().ok()?,
+            hash: hex::decode(text("hash")?).ok()?,
+            dataset: text("dataset_sha256")?,
+            started_at: text("started_at")?.parse().ok()?,
             outcome: of("outcome"),
             ticket: of("transferticket"),
-        };
-        if compared.is_none_or(|c| e.started_at >= c) {
+        });
+    }
+    out.sort_by_key(|e| e.started_at);
+    Some(out)
+}
+
+/// The transmissions only the journal knows, oldest first: this database was restored from before them,
+/// and nobody recorded yet what became of them.
+async fn missing(ctx: &mut Ctx) -> Result<Vec<Entry>, Error> {
+    let Some(j) = journal(ctx) else { return Ok(vec![]) };
+    let mut out = vec![];
+    for e in entries(&j, MandantId(ctx.target.id())).ok_or_else(journal_unreadable)? {
+        if e.outcome.as_deref() == Some("rejected") {
+            continue;
+        }
+        let known: bool = sqlx::query_scalar(
+            "select exists(select 1 from eric_attempt where id = $1)
+                 or exists(select 1 from eric_journal_resolution where attempt_id = $1)
+                 or exists(select 1 from uebermittelt t join uebermittlung_ergebnis r on r.uebermittlung_id = t.uebermittlung_id
+                            where t.meldung = $2 and case when $3::text is null then t.version >= $4 else r.transferticket = $3 end)",
+        )
+        .bind(e.id)
+        .bind(&e.meldung)
+        .bind(&e.ticket)
+        .bind(e.version)
+        .fetch_one(ctx.db())
+        .await?;
+        if !known {
             out.push(e);
         }
     }
-    Some((out, compared))
+    Ok(out)
 }
 
 /// An answer that reached the journal but not the database is taken over.
@@ -729,7 +768,7 @@ async fn adopt(ctx: &mut Ctx, art: &str) -> Result<(), Error> {
         return Ok(());
     }
     let mandant = MandantId(ctx.target.id());
-    let (all, _) = entries(&j, mandant).ok_or_else(journal_unreadable)?;
+    let all = entries(&j, mandant).ok_or_else(journal_unreadable)?;
     for e in all.iter().filter(|e| waiting.contains(&e.id)) {
         let (Some(outcome), true) = (
             &e.outcome,
@@ -737,6 +776,10 @@ async fn adopt(ctx: &mut Ctx, art: &str) -> Result<(), Error> {
         ) else {
             continue;
         };
+        // Its task still writes the row, with the protocol the journal does not have.
+        if !ended(ctx, e.id).await? {
+            continue;
+        }
         sqlx::query(
             "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, protocol, at)
              values ($1, $2, $3, $4, $5, $6) on conflict (attempt_id) do nothing",
@@ -753,7 +796,8 @@ async fn adopt(ctx: &mut Ctx, art: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// A database restored from a backup does not know what was sent after it; the journal does.
+/// A database restored from a backup does not know what was sent after it; the journal does. One of them
+/// is recorded at a time, the oldest first. Returns the version the Transferticket `recording` belongs to.
 async fn not_restored(
     ctx: &mut Ctx,
     art: &str,
@@ -761,60 +805,68 @@ async fn not_restored(
     von: NaiveDate,
     bis: NaiveDate,
     recording: Option<&str>,
-) -> Result<(), Error> {
-    let Some(j) = journal(ctx) else { return Ok(()) };
-    let (all, _) = entries(&j, MandantId(ctx.target.id())).ok_or_else(journal_unreadable)?;
-    for e in all {
-        let concerns = e.art == art && (e.meldung == meldung || (e.von <= bis && von <= e.bis));
-        if !concerns || e.outcome.as_deref() == Some("rejected") {
-            continue;
-        }
-        let known: bool = sqlx::query_scalar(
-            "select exists(select 1 from eric_attempt where id = $1)
-                 or exists(select 1 from uebermittelt t join uebermittlung_ergebnis r on r.uebermittlung_id = t.uebermittlung_id
-                            where t.meldung = $2 and case when $3::text is null then t.version >= $4 else r.transferticket = $3 end)",
-        )
-        .bind(e.id)
-        .bind(&e.meldung)
-        .bind(&e.ticket)
-        .bind(e.version)
-        .fetch_one(ctx.db())
-        .await?;
-        if known
-            || (recording.is_some() && e.meldung == meldung && (e.ticket.is_none() || e.ticket.as_deref() == recording))
-        {
-            continue;
-        }
-        let (t, day) = (e.ticket.unwrap_or_else(|| "?".into()), ctx.zeitzone().tag(e.started_at));
-        return Err(conflict(
-            format!(
-                "this database does not know a transmission of {} on {day} (Transferticket {t}); it was restored from an older state",
-                e.meldung
-            ),
-            format!(
-                "Eine Übermittlung vom {} (Transferticket {t}) fehlt in diesem Datenbestand; er wurde aus einer älteren Sicherung wiederhergestellt.",
-                Sprache::De.tag(day)
-            ),
-            "Nothing is sent. Look in Mein ELSTER: if it arrived, record it with its values and Transferticket (filing.record_external, zusammenfassende_meldung.record_external); if not, the operator confirms the comparison (docs/self-hosting.md, Restore).",
-            "Es wird nichts gesendet. In Mein ELSTER nachsehen: ist sie angekommen, mit Werten und Transferticket als extern abgegeben erfassen; sonst den Betreiber fragen",
-        ));
+) -> Result<Option<i32>, Error> {
+    let mut all = missing(ctx).await?.into_iter();
+    let Some(e) = all.find(|e| e.concerns(art, meldung, von, bis)) else {
+        return Ok(None);
+    };
+    if recording.is_some_and(|t| !t.is_empty())
+        && e.is(meldung)
+        && (e.ticket.is_none() || e.ticket.as_deref() == recording)
+    {
+        return Ok(Some(e.version));
     }
-    Ok(())
+    Err(not_known_here(ctx, &e))
 }
 
-/// Live only: an accepted transmission this database knows and the journal does not: the journal is
-/// another one (a copy of the installation, a lost directory), so it would not know a later one either.
+fn not_known_here(ctx: &Ctx, e: &Entry) -> Error {
+    let day = ctx.zeitzone().tag(e.started_at);
+    let t = e.ticket.as_deref().unwrap_or("?");
+    conflict(
+        format!(
+            "this database does not know a transmission of {} on {day} (Transferticket {t}, attempt {}); it was restored from an older state",
+            e.meldung, e.id
+        ),
+        format!(
+            "Eine Übermittlung vom {} (Transferticket {t}) fehlt in diesem Datenbestand; er wurde aus einer älteren Sicherung wiederhergestellt.",
+            Sprache::De.tag(day)
+        ),
+        "Nothing is sent. Look in Mein ELSTER whether it arrived and record it (filing.attempts, filing.resolve_attempt); where the Freigabe is missing here too, with its values (filing.record_external, zusammenfassende_meldung.record_external).",
+        "Es wird nichts gesendet. In Mein ELSTER nachsehen, ob sie angekommen ist, und das Ergebnis eintragen; fehlt auch die Freigabe, mit ihren Werten als extern abgegeben erfassen",
+    )
+}
+
+/// Live only: the journal is this database's. It has the id that the database has since the first live
+/// transmission of the Mandant, and every accepted one; else it is another (a copy of the installation, a
+/// lost directory) and would not know a later one either.
 async fn journal_complete(ctx: &mut Ctx) -> Result<(), Error> {
     let another = || {
         conflict(
             "the journal of transmissions does not belong to this database; nothing is sent",
             "Das Übermittlungsverzeichnis gehört nicht zu diesem Datenbestand; es wird nichts gesendet.",
-            "The operator checks DECUMA_ERIC_JOURNAL, or confirms the comparison with Mein ELSTER (docs/self-hosting.md, Restore).",
+            "The operator checks DECUMA_ERIC_JOURNAL; after a loss the transmissions are compared with Mein ELSTER (docs/self-hosting.md, Restore).",
             "Bitte den Betreiber der Installation.",
         )
     };
     let j = journal(ctx).ok_or_else(another)?;
-    let (all, compared) = entries(&j, MandantId(ctx.target.id())).ok_or_else(journal_unreadable)?;
+    let mandant = MandantId(ctx.target.id());
+    let all = entries(&j, mandant).ok_or_else(journal_unreadable)?;
+    let compared = match j.compared(&mandant.to_string()).map_err(|_| journal_unreadable())? {
+        None => None,
+        Some((text, written)) => {
+            let t: DateTime<Utc> = text.parse().map_err(|_| journal_unreadable())?;
+            if t > ctx.now {
+                return Err(conflict(
+                    "the comparison with Mein ELSTER in the journal lies in the future; nothing is sent",
+                    "Der Vergleich mit Mein ELSTER im Übermittlungsverzeichnis liegt in der Zukunft; es wird nichts gesendet.",
+                    "The operator corrects the file `compared` of this Mandant (docs/self-hosting.md, Restore).",
+                    "Bitte den Betreiber der Installation.",
+                ));
+            }
+            // It says nothing about what came after it was written.
+            Some(t.min(written.into()))
+        }
+    };
     let sent: Vec<Uuid> = sqlx::query_scalar(
         "select a.id from eric_attempt a join eric_attempt_result r on r.attempt_id = a.id
           where a.mode = 'live' and r.outcome = 'accepted' and ($1::timestamptz is null or a.started_at >= $1)",
@@ -822,11 +874,76 @@ async fn journal_complete(ctx: &mut Ctx) -> Result<(), Error> {
     .bind(compared)
     .fetch_all(ctx.db())
     .await?;
-    if sent.iter().all(|s| all.iter().any(|e| e.id == *s)) {
-        Ok(())
-    } else {
-        Err(another())
+    if !sent.iter().all(|s| all.iter().any(|e| e.id == *s)) {
+        return Err(another());
     }
+    let files = j.read(&mandant.to_string()).map_err(|_| journal_unreadable())?;
+    let there = match files.iter().find(|(n, _)| n == Journal::IDENTITY) {
+        None => None,
+        Some((_, v)) => Some(
+            v["id"]
+                .as_str()
+                .and_then(|i| i.parse::<Uuid>().ok())
+                .ok_or_else(journal_unreadable)?,
+        ),
+    };
+    let here: Option<Uuid> = sqlx::query_scalar("select id from eric_journal")
+        .fetch_optional(ctx.db())
+        .await?;
+    let id = match (here, there) {
+        (Some(a), Some(b)) if a == b => return Ok(()),
+        (Some(_), Some(_)) => return Err(another()),
+        (Some(_), None) if compared.is_none() => return Err(another()),
+        (a, b) => a.or(b).unwrap_or_else(Uuid::new_v4),
+    };
+    if ctx.dry_run {
+        return Ok(());
+    }
+    if there.is_none() {
+        j.write(&mandant.to_string(), Journal::IDENTITY, &json!({ "id": id }))
+            .map_err(|_| journal_unreadable())?;
+    }
+    if here.is_none() {
+        // Committed now, whatever becomes of this Command.
+        let mut c = connection(&ctx.pool, mandant).await?;
+        sqlx::query("insert into eric_journal (mandant_id, id) values ($1, $2) on conflict (mandant_id) do nothing")
+            .bind(mandant.0)
+            .bind(id)
+            .execute(&mut c)
+            .await?;
+        commit(c).await?;
+    }
+    Ok(())
+}
+
+/// A connection of its own inside a transaction of this Mandant. Everything it sets ends with the
+/// transaction, so it is also right behind a pooler that hands out connections per transaction.
+async fn connection(pool: &sqlx::PgPool, mandant: MandantId) -> Result<PgConnection, sqlx::Error> {
+    let mut c = PgConnection::connect_with(&pool.connect_options()).await?;
+    sqlx::query("begin").execute(&mut c).await?;
+    sqlx::query(
+        "select set_config('lock_timeout', '30s', true), set_config('idle_in_transaction_session_timeout', '0', true),
+                set_config('decuma.mandant_id', $1, true)",
+    )
+    .bind(mandant.to_string())
+    .execute(&mut c)
+    .await?;
+    Ok(c)
+}
+
+async fn commit(mut c: PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("commit").execute(&mut c).await?;
+    c.close().await
+}
+
+/// Whether nobody works on an attempt: its task holds the lock until its result is written.
+async fn ended(ctx: &mut Ctx, attempt: Uuid) -> Result<bool, Error> {
+    Ok(
+        sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(attempt_lock(attempt))
+            .fetch_one(ctx.db())
+            .await?,
+    )
 }
 
 /// Records an accepted or arrived attempt as it was released, from the stored Freigabe.
@@ -1033,15 +1150,13 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
     let actor = serde_json::to_value(&ctx.actor).map_err(internal)?;
     let started_at = ctx.clock.now();
     let intent = async {
-        let mut c = PgConnection::connect_with(&ctx.pool.connect_options()).await?;
-        sqlx::query("select set_config('lock_timeout', '30s', false), set_config('decuma.mandant_id', $1, false)")
-            .bind(mandant.to_string())
-            .execute(&mut c)
-            .await?;
-        sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        // The locks live in this transaction until the result is written; the intent in its own, committed.
+        let mut held = connection(&ctx.pool, mandant).await?;
+        sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(attempt_lock(id))
-            .execute(&mut c)
+            .execute(&mut held)
             .await?;
+        let mut c = connection(&ctx.pool, mandant).await?;
         sqlx::query(
             "insert into eric_attempt (mandant_id, id, meldung, meldungsart, von, bis, version, freigabe_id, hash, mode, attempt_no,
                dataset_sha256, certificate_id, actor, started_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
@@ -1063,7 +1178,8 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
         .bind(started_at)
         .execute(&mut c)
         .await?;
-        Ok::<_, sqlx::Error>(c)
+        commit(c).await?;
+        Ok::<_, sqlx::Error>(held)
     };
     let connection = match tokio::time::timeout(Duration::from_secs(10), intent).await {
         Ok(Ok(c)) => c,
@@ -1201,7 +1317,7 @@ impl Sending {
     /// The lock that serialises this certificate, also where two Mandanten hold the same one; after the
     /// wait nothing else of this Meldung may have arrived; then the entry of the journal.
     async fn hold(&self, c: &mut PgConnection) -> Result<(), &'static str> {
-        sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
             .bind(&self.lock)
             .execute(&mut *c)
             .await
@@ -1229,7 +1345,8 @@ impl Sending {
         let Some(journal) = &self.journal else { return Ok(()) };
         let j = &self.job;
         let entry = json!({ "meldungsart": j.meldungsart, "meldung": j.meldung, "von": j.von, "bis": j.bis,
-            "version": j.version, "started_at": self.started_at });
+            "version": j.version, "freigabe_id": j.freigabe_id, "hash": hex::encode(&j.hash),
+            "dataset_sha256": hex::encode(Sha256::digest(j.datensatz.xml.as_bytes())), "started_at": self.started_at });
         journal
             .write(&self.mandant.to_string(), &format!("{}.json", self.id), &entry)
             .map_err(|_| "the journal of transmissions is not writable; nothing was sent")
@@ -1275,11 +1392,7 @@ impl Sending {
             Sendung::Unklar { grund, protokoll } => ("unknown", None, Some(grund), protokoll, None),
             Sendung::Begonnen { protokoll } => ("rejected", None, None, protokoll, None),
         };
-        let mut c = PgConnection::connect_with(&self.pool.connect_options()).await?;
-        sqlx::query("select set_config('decuma.mandant_id', $1, false)")
-            .bind(self.mandant.to_string())
-            .execute(&mut c)
-            .await?;
+        let mut c = connection(&self.pool, self.mandant).await?;
         sqlx::query(
             "insert into eric_attempt_result (mandant_id, attempt_id, outcome, transferticket, reason, protocol, protocol_file, at)
              values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict (attempt_id) do nothing",
@@ -1294,7 +1407,7 @@ impl Sending {
         .bind(self.clock.now())
         .execute(&mut c)
         .await?;
-        c.close().await
+        commit(c).await
     }
 }
 
@@ -1399,6 +1512,9 @@ pub struct Attempt {
     pub reason: Option<String>,
     pub started_at: DateTime<Utc>,
     pub dataset_sha256: String,
+    /// Only the journal of the installation knows it (the database was restored from before it):
+    /// unknown until a person records what Mein ELSTER shows (filing.resolve_attempt), the oldest first.
+    pub from_journal: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1420,23 +1536,37 @@ impl Command for Attempts {
         for art in ARTEN {
             all.extend(attempts(ctx, art).await?);
         }
-        Ok(AttemptList {
-            attempts: all
-                .into_iter()
-                .filter(|a| a.is(&p.meldung))
-                .map(|a| Attempt {
-                    extra: a.extra(),
-                    attempt_id: a.id,
-                    release_id: a.freigabe_id,
-                    mode: a.mode,
-                    outcome: a.outcome,
-                    transferticket: a.transferticket,
-                    reason: a.reason,
-                    started_at: a.started_at,
-                    dataset_sha256: hex::encode(a.dataset),
-                })
-                .collect(),
-        })
+        let mut attempts: Vec<Attempt> = all
+            .into_iter()
+            .filter(|a| a.is(&p.meldung))
+            .map(|a| Attempt {
+                from_journal: false,
+                extra: a.extra(),
+                attempt_id: a.id,
+                release_id: a.freigabe_id,
+                mode: a.mode,
+                outcome: a.outcome,
+                transferticket: a.transferticket,
+                reason: a.reason,
+                started_at: a.started_at,
+                dataset_sha256: hex::encode(a.dataset),
+            })
+            .collect();
+        let missing = missing(ctx).await?.into_iter().filter(|e| e.is(&p.meldung));
+        attempts.extend(missing.map(|e| Attempt {
+            attempt_id: e.id,
+            release_id: e.freigabe_id,
+            mode: Mode::Live.as_str().into(),
+            outcome: "unknown".into(),
+            transferticket: e.ticket,
+            extra: false,
+            reason: None,
+            started_at: e.started_at,
+            dataset_sha256: e.dataset,
+            from_journal: true,
+        }));
+        attempts.sort_by_key(|a| a.started_at);
+        Ok(AttemptList { attempts })
     }
 }
 
@@ -1459,6 +1589,130 @@ pub struct Resolved {
     pub attempt_id: Uuid,
     /// arrived or not_arrived.
     pub outcome: String,
+}
+
+/// While it runs its task holds the lock. A lost connection or a server that died frees it, and a worker
+/// in a wrapper may live on: longer than any of them (30 s for the certificate, 95 s until a worker may
+/// begin, its own end after 140 s).
+async fn not_running(ctx: &mut Ctx, attempt: Uuid, started_at: DateTime<Utc>) -> Result<(), Error> {
+    if ended(ctx, attempt).await? && ctx.now - started_at >= chrono::Duration::minutes(10) {
+        return Ok(());
+    }
+    Err(conflict(
+        "this transmission may still be running",
+        "Diese Übermittlung läuft vielleicht noch.",
+        "Try again ten minutes after it started.",
+        "zehn Minuten nach dem Start erneut versuchen",
+    ))
+}
+
+fn found_ticket(p: &ResolvePayload) -> Result<Option<String>, Error> {
+    match (p.arrived, &p.transferticket) {
+        (true, t) => Ok(Some(angaben::transferticket(t.as_deref().unwrap_or_default())?)),
+        (false, None) => Ok(None),
+        (false, Some(_)) => Err(validation(
+            "a transmission that did not arrive has no Transferticket",
+            "Eine nicht angekommene Übermittlung hat kein Transferticket.",
+        )),
+    }
+}
+
+/// A transmission only the journal knows: the oldest of its period first; an arrived one is recorded
+/// from its stored Freigabe, or, where the backup does not hold that either, by its values
+/// (filing.record_external).
+async fn resolve_entry(ctx: &mut Ctx, p: ResolvePayload, e: Entry) -> Result<Resolved, Error> {
+    not_running(ctx, e.id, e.started_at).await?;
+    let ticket = found_ticket(&p)?;
+    let all = missing(ctx).await?;
+    if let Some(older) = all.iter().find(|o| o.concerns(&e.art, &e.meldung, e.von, e.bis))
+        && older.id != e.id
+    {
+        return Err(not_known_here(ctx, older));
+    }
+    if e.outcome.as_deref() == Some("accepted") && ticket != e.ticket {
+        return Err(conflict(
+            format!(
+                "ELSTER accepted this transmission (Transferticket {})",
+                e.ticket.as_deref().unwrap_or("?")
+            ),
+            format!(
+                "ELSTER hat diese Übermittlung angenommen (Transferticket {}).",
+                e.ticket.as_deref().unwrap_or("?")
+            ),
+            "Record that it arrived, with this Transferticket.",
+            "Mit diesem Transferticket als angekommen eintragen",
+        ));
+    }
+    let art = ARTEN
+        .into_iter()
+        .find(|a| *a == e.art)
+        .ok_or_else(|| internal("a journal entry of another kind"))?;
+    let filed: bool =
+        sqlx::query_scalar("select exists(select 1 from uebermittelt where meldung = $1 and version = $2)")
+            .bind(&e.meldung)
+            .bind(e.version)
+            .fetch_one(ctx.db())
+            .await?;
+    if let Some(t) = ticket.as_ref().filter(|_| !filed) {
+        let released: bool = sqlx::query_scalar(
+            "select exists(select 1 from meldung_freigabe where id = $1 and meldung = $2 and version = $3 and hash = $4)",
+        )
+        .bind(e.freigabe_id)
+        .bind(&e.meldung)
+        .bind(e.version)
+        .bind(&e.hash)
+        .fetch_one(ctx.db())
+        .await?;
+        if !released {
+            return Err(conflict(
+                "the Freigabe of this transmission is not in this database either",
+                "Auch die Freigabe dieser Übermittlung fehlt in diesem Datenbestand.",
+                "Record it with its values and Transferticket as Mein ELSTER shows them (filing.record_external, zusammenfassende_meldung.record_external).",
+                "Mit den Werten und dem Transferticket aus Mein ELSTER als extern abgegeben erfassen",
+            ));
+        }
+        let a = Last {
+            id: e.id,
+            meldung: e.meldung.clone(),
+            freigabe_id: e.freigabe_id,
+            von: e.von,
+            bis: e.bis,
+            version: e.version,
+            hash: e.hash.clone(),
+            mode: Mode::Live.as_str().into(),
+            outcome: "arrived".into(),
+            transferticket: ticket.clone(),
+            started_at: e.started_at,
+            reason: None,
+            dataset: vec![],
+            filed: false,
+            recorded: false,
+        };
+        file_stored(ctx, art, &a, t).await?;
+    }
+    let outcome = if p.arrived { "arrived" } else { "not_arrived" };
+    sqlx::query(
+        "insert into eric_journal_resolution (mandant_id, attempt_id, meldung, meldungsart, von, bis, version, started_at, outcome,
+           transferticket, actor, at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+    )
+    .bind(ctx.target.id())
+    .bind(e.id)
+    .bind(&e.meldung)
+    .bind(art)
+    .bind(e.von)
+    .bind(e.bis)
+    .bind(e.version)
+    .bind(e.started_at)
+    .bind(outcome)
+    .bind(&ticket)
+    .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(Resolved {
+        attempt_id: e.id,
+        outcome: outcome.into(),
+    })
 }
 
 pub struct ResolveAttempt;
@@ -1486,8 +1740,12 @@ impl Command for ResolveAttempt {
             found = found.or(a.filter(|a| a.is(&p.meldung)).map(|a| (art, a)));
         }
         let Some((art, a)) = found else {
-            return Err(Error::new(Code::NotFound, "no such transmission of this Meldung")
-                .de("Diese Übermittlung gibt es nicht."));
+            let entry = missing(ctx).await?.into_iter().find(|e| e.id == p.attempt_id);
+            return match entry.filter(|e| e.is(&p.meldung)) {
+                Some(e) => resolve_entry(ctx, p, e).await,
+                None => Err(Error::new(Code::NotFound, "no such transmission of this Meldung")
+                    .de("Diese Übermittlung gibt es nicht.")),
+            };
         };
         if a.outcome != "unknown" {
             return Err(conflict(
@@ -1497,31 +1755,8 @@ impl Command for ResolveAttempt {
                 "nichts zu tun",
             ));
         }
-        // While it runs its task holds the lock. A lost connection or a server that died frees it, and a
-        // worker in a wrapper may live on: longer than any of them (30 s for the certificate, 95 s until
-        // a worker may begin, its own end after 140 s).
-        let ended: bool = sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended($1, 0))")
-            .bind(attempt_lock(a.id))
-            .fetch_one(ctx.db())
-            .await?;
-        if !ended || ctx.now - a.started_at < chrono::Duration::minutes(10) {
-            return Err(conflict(
-                "this transmission may still be running",
-                "Diese Übermittlung läuft vielleicht noch.",
-                "Try again ten minutes after it started.",
-                "zehn Minuten nach dem Start erneut versuchen",
-            ));
-        }
-        let ticket = match (p.arrived, &p.transferticket) {
-            (true, t) => Some(angaben::transferticket(t.as_deref().unwrap_or_default())?),
-            (false, None) => None,
-            (false, Some(_)) => {
-                return Err(validation(
-                    "a transmission that did not arrive has no Transferticket",
-                    "Eine nicht angekommene Übermittlung hat kein Transferticket.",
-                ));
-            }
-        };
+        not_running(ctx, a.id, a.started_at).await?;
+        let ticket = found_ticket(&p)?;
         let outcome = if p.arrived { "arrived" } else { "not_arrived" };
         sqlx::query(
             "insert into eric_attempt_resolution (mandant_id, attempt_id, outcome, transferticket, actor, at) values ($1, $2, $3, $4, $5, $6)",

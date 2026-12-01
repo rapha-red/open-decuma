@@ -67,3 +67,32 @@ create table eric_attempt_resolution (
 );
 select decuma_mandant_table('eric_attempt_resolution');
 select decuma_insert_only('eric_attempt_resolution');
+
+-- A transmission only the journal knows (this database was restored from before it): what a person
+-- found out about it, one by one.
+create table eric_journal_resolution (
+  mandant_id uuid not null references mandant,
+  attempt_id uuid primary key,
+  meldung text not null,
+  meldungsart text not null,
+  von date not null,
+  bis date not null check (bis >= von),
+  version int not null check (version >= 1),
+  started_at timestamptz not null,
+  outcome text not null check (outcome in ('arrived', 'not_arrived')),
+  transferticket text check (transferticket <> ''),
+  actor jsonb not null,
+  at timestamptz not null,
+  check ((outcome = 'arrived') = (transferticket is not null))
+);
+select decuma_mandant_table('eric_journal_resolution');
+select decuma_insert_only('eric_journal_resolution');
+
+-- The journal this Mandant's live transmissions are written to, since the first one; the journal has
+-- the same id. An empty or another directory is seen by it.
+create table eric_journal (
+  mandant_id uuid primary key references mandant,
+  id uuid not null
+);
+select decuma_mandant_table('eric_journal');
+select decuma_insert_only('eric_journal');

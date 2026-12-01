@@ -95,8 +95,8 @@ impl Entscheider {
             })
             .await;
         match res {
-            // A refusal means the case is none for the question; only a fault is retried.
-            Err(e) if e.code == Code::Internal => Err(e),
+            // A refusal means the case is none for the question; only a fault or a busy Mandant is retried.
+            Err(e) if e.code.transient() => Err(e),
             _ => Ok(()),
         }
     }

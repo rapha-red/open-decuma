@@ -2131,7 +2131,7 @@ impl Command for Vermerken {
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, Some(&p.transferticket)).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, None).await?;
         let Some(f) = &s.freigabe else {
             return Err(conflict(
                 "this Meldung has no Freigabe",
@@ -2226,16 +2226,20 @@ impl Command for ExternErfassen {
             .next("Enter the date of the transmission as the portal's confirmation shows it.")
             .next_de("Trag das Datum der Übermittlung ein, wie es die Bestätigung des Portals zeigt."));
         }
-        let s = stand(ctx, &p.meldung).await?;
-        if !s.gesendet.is_empty() {
-            return Err(conflict(
-                "this period is already festgeschrieben; only a Berichtigung follows",
-                "Dieser Zeitraum ist schon festgeschrieben; es folgt nur eine Berichtigung.",
-                "Check and release the Berichtigung.",
-                "Berichtigung prüfen und freigeben",
-            ));
+        let mut s = stand(ctx, &p.meldung).await?;
+        // A version sent after the backup this database was restored from: the period may be filed already.
+        match crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, Some(&ticket)).await? {
+            Some(version) => s.nummer = version,
+            None if s.gesendet.is_empty() => {}
+            None => {
+                return Err(conflict(
+                    "this period is already festgeschrieben; only a Berichtigung follows",
+                    "Dieser Zeitraum ist schon festgeschrieben; es folgt nur eine Berichtigung.",
+                    "Check and release the Berichtigung.",
+                    "Berichtigung prüfen und freigeben",
+                ));
+            }
         }
-        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.z.von, s.z.bis, Some(&p.transferticket)).await?;
         let def = &s.b.def;
         let mut werte = BTreeMap::new();
         for (kz, wert) in &p.werte {

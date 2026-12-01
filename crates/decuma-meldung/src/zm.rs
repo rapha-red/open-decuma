@@ -1372,7 +1372,7 @@ impl Command for Vermerken {
         if s.f.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
         }
-        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis, Some(&p.transferticket)).await?;
+        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis, None).await?;
         let f = s.f.freigabe.as_ref().ok_or_else(angaben::nicht_freigegeben)?;
         if s.f.gueltige(&s.hash).is_none() {
             return Err(angaben::verfallen());
@@ -1458,10 +1458,12 @@ impl Command for ExternErfassen {
                 ),
             ));
         }
-        let s = stand(ctx, &p.meldung).await?;
-        crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis, Some(&p.transferticket)).await?;
-        if s.f.bereits_uebermittelt() {
-            return Err(schon_uebermittelt());
+        let mut s = stand(ctx, &p.meldung).await?;
+        // A version sent after the backup this database was restored from.
+        match crate::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, s.p.von, s.p.bis, Some(&ticket)).await? {
+            Some(version) => s.f.version = version,
+            None if s.f.bereits_uebermittelt() => return Err(schon_uebermittelt()),
+            None => {}
         }
         let mut werte = BTreeMap::new();
         for z in &p.zeilen {

@@ -705,6 +705,42 @@ impl Zusteller {
         }
     }
 
+    /// After PAUSE_NACH failures in a row.
+    async fn pause(&self, event: &Event, id: Uuid) -> Result<(), Error> {
+        let mut tx = decuma_commands::begin(&self.exec.pool, event.target).await?;
+        let due: bool = sqlx::query_scalar("select aktiv and fehlschlaege_in_folge >= $2 from webhook where id = $1")
+            .bind(id)
+            .bind(PAUSE_NACH)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.rollback().await?;
+        if !due {
+            return Ok(());
+        }
+        let r = self
+            .exec
+            .execute(Call {
+                actor: Actor::System {
+                    name: "webhooks".into(),
+                },
+                session: None,
+                address: None,
+                sprache: Sprache::De,
+                target: event.target,
+                name: "webhook.pause".into(),
+                payload: json!({ "webhook_id": id, "error": true }),
+                idempotency_key: None,
+                begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
+                origin: None,
+            })
+            .await;
+        match r {
+            Err(e) if e.code.transient() => Err(e),
+            // Anything else cannot be helped by trying again (paused or deleted meanwhile).
+            _ => Ok(()),
+        }
+    }
+
     async fn zustellen(&self, event: &Event) -> Result<(), Error> {
         let Target::Mandant(_) = event.target else {
             return Ok(());
@@ -794,6 +830,10 @@ impl Zusteller {
             .await?;
             tx.commit().await?;
             if status != "offen" {
+                // Failed for good in an earlier delivery, and the Mandant was busy when it was to be paused.
+                if status == "fehlgeschlagen" {
+                    self.pause(event, id).await?;
+                }
                 continue;
             }
             let (code, ms, res) = self.post(&url, &g, event, &daten).await;
@@ -817,34 +857,18 @@ impl Zusteller {
             .bind(res.as_ref().err())
             .execute(&mut *tx)
             .await?;
-            let in_folge: i32 = sqlx::query_scalar(
+            sqlx::query(
                 "update webhook set fehlschlaege_in_folge = case when $2 then 0 when $3 then fehlschlaege_in_folge + 1
-                   else fehlschlaege_in_folge end where id = $1 returning fehlschlaege_in_folge",
+                   else fehlschlaege_in_folge end where id = $1",
             )
             .bind(id)
             .bind(status == "zugestellt")
             .bind(status == "fehlgeschlagen")
-            .fetch_one(&mut *tx)
+            .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            if status == "fehlgeschlagen" && in_folge >= PAUSE_NACH {
-                let _ = self
-                    .exec
-                    .execute(Call {
-                        actor: Actor::System {
-                            name: "webhooks".into(),
-                        },
-                        session: None,
-                        address: None,
-                        sprache: Sprache::De,
-                        target: event.target,
-                        name: "webhook.pause".into(),
-                        payload: json!({ "webhook_id": id, "error": true }),
-                        idempotency_key: None,
-                        begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
-                        origin: None,
-                    })
-                    .await;
+            if status == "fehlgeschlagen" {
+                self.pause(event, id).await?;
             }
             if status == "offen" {
                 nochmal = res.err();
@@ -863,7 +887,11 @@ impl Consumer for Zusteller {
         "webhooks"
     }
     fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>> {
-        Box::pin(async move { self.zustellen(event).await.map_err(|e| e.message) })
+        Box::pin(async move {
+            // A failed call says what the receiver answered; a busy Mandant its code.
+            let text = |e: Error| if e.code == Code::Busy { e.to_string() } else { e.message };
+            self.zustellen(event).await.map_err(text)
+        })
     }
 }
 

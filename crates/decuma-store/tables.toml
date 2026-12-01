@@ -52,6 +52,8 @@ uebermittlung_ergebnis = "the result of an Übermittlung with its Transferticket
 eric_attempt = "the intent to send, a fact before the worker starts"
 eric_attempt_result = "what the worker answered"
 eric_attempt_resolution = "what a person found out about an unknown transmission"
+eric_journal_resolution = "what a person found out about a transmission only the journal knows"
+eric_journal = "the journal of this Mandant, since its first live transmission"
 uebermittelt = "the accepted version of a Meldung: the Festschreibung"
 sondervorauszahlung = "a record of what was anmeldet; a later record replaces it for the deduction"
 # Books 2: payments and Abgleich (ADR 0028)
@@ -191,6 +193,8 @@ elster_certificate = "only a person stores a certificate (flag eric, off by defa
 eric_attempt = "only the flag eric writes it, off by default"
 eric_attempt_result = "only the flag eric writes it, off by default"
 eric_attempt_resolution = "only the flag eric writes it, off by default"
+eric_journal = "only the flag eric writes it, off by default"
+eric_journal_resolution = "only the flag eric writes it, off by default"
 push_abo = "only a browser that allowed web push writes it (flag web_push, off by default)"
 mahnfall_aussetzung = "the reference seed suspends no Mahnung case"
 steuerausweis_berichtigung = "the reference seed corrects no tax shown under § 14c UStG"
@@ -286,6 +290,8 @@ tables = [
   "eric_attempt",
   "eric_attempt_resolution",
   "eric_attempt_result",
+  "eric_journal",
+  "eric_journal_resolution",
   "est_angabe",
   "est_erklaerung",
   "est_hinweis",

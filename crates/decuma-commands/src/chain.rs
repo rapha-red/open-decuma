@@ -12,10 +12,11 @@ pub const FORMAT_VERSION: u32 = 1;
 
 /// Serialises writing Commands of one Mandant or Account until the transaction ends.
 pub(crate) async fn lock(db: &mut PgConnection, target: Target, limit: std::time::Duration) -> Result<(), Error> {
-    // Evaluated in this order; the bound is for this lock only.
+    // Evaluated in this order; the bound is for this lock only, then the one of the role holds again.
     sqlx::query(
-        "select set_config('lock_timeout', $2, true), pg_advisory_xact_lock(hashtextextended($1, 0)),
-                set_config('lock_timeout', '0', true)",
+        "with role as materialized (select current_setting('lock_timeout') as bound)
+         select set_config('lock_timeout', $2, true), pg_advisory_xact_lock(hashtextextended($1, 0)),
+                set_config('lock_timeout', role.bound, true) from role",
     )
     .bind(format!("{}:{}", target.scope_name(), target.id()))
     .bind(limit.as_millis().to_string())

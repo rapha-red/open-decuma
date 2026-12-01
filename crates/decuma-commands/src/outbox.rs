@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{PgConnection, PgPool};
 
-use crate::{BoxFuture, Command, Ctx, Error, Kind, Target, begin, chain::Leer};
+use crate::{BoxFuture, Code, Command, Ctx, Error, Kind, Target, begin, chain::Leer};
 
 pub(crate) async fn insert(
     db: &mut PgConnection,
@@ -67,7 +67,9 @@ pub struct Event {
     pub at: DateTime<Utc>,
 }
 
-/// A receiver of Events (Regel engine, webhooks, notifications). Delivery is at least once.
+/// A receiver of Events (Regel engine, webhooks, notifications). Delivery is at least once: an error
+/// delivers the Event again later, [`Dispatcher::max_failures`] times; one of [`Code::Busy`] (its text
+/// is that code, alone or before a colon, as [`Error`] shows itself) as often as it takes.
 pub trait Consumer: Send + Sync {
     /// Stable name; the delivery state is kept under it.
     fn name(&self) -> &'static str;
@@ -200,7 +202,7 @@ impl Dispatcher {
                         .await?;
                     tx.commit().await?;
                 }
-                Err(error) if failures + 1 >= self.max_failures => {
+                Err(error) if failures + 1 >= self.max_failures && !busy(&error) => {
                     tracing::warn!(consumer = consumer.name(), seq, "event moved to dead letters");
                     sqlx::query(sqlx::AssertSqlSafe(format!(
                         "insert into {prefix}dead_letter ({col}, consumer, event_seq, at, error) values ($1, $2, $3, $4, $5)"
@@ -222,8 +224,10 @@ impl Dispatcher {
                         .await?;
                     tx.commit().await?;
                 }
-                Err(_) => {
-                    let wait = self.backoff * 2i32.pow(failures.min(16) as u32);
+                Err(error) => {
+                    // Nothing was tried while the Mandant was busy: no failure, and soon again.
+                    let failures = failures - i32::from(busy(&error));
+                    let wait = self.backoff * 2i32.pow(failures.clamp(0, 16) as u32);
                     sqlx::query(sqlx::AssertSqlSafe(update))
                         .bind(target.id())
                         .bind(consumer.name())
@@ -238,6 +242,10 @@ impl Dispatcher {
             }
         }
     }
+}
+
+fn busy(error: &str) -> bool {
+    error.split(':').next() == Some(Code::Busy.as_str())
 }
 
 #[derive(Debug, Serialize, Deserialize, schemars::JsonSchema)]

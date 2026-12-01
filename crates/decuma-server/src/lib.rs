@@ -386,8 +386,26 @@ fn with_eric(services: Services, worker: Arc<dyn decuma_ports::eric::Eric>) -> S
         .map(|w| w.0.clone())
         .unwrap_or_default();
     wege.push(Arc::new(decuma_ports::eric::Way(worker.clone())));
+    // The journal of a deleted Mandant goes with its Belege.
+    let (objekte, journal) = (services.get::<ObjekteLoeschen>().ok(), worker.clone());
+    let objekte = ObjekteLoeschen(Arc::new(move |m| {
+        let (objekte, journal) = (objekte.clone(), journal.journal());
+        Box::pin(async move {
+            if let Some(o) = objekte {
+                (o.0)(m).await?;
+            }
+            match journal.map_or(Ok(()), |j| j.remove(&m.to_string())) {
+                Ok(()) => Ok(()),
+                Err(e) => Err(decuma_commands::Error::new(
+                    decuma_commands::Code::Internal,
+                    format!("journal of transmissions: {e}"),
+                )),
+            }
+        })
+    }));
     services
         .with(Uebermittlungswege(wege))
+        .with(objekte)
         .with(decuma_ports::eric::Installed::new(worker))
 }
 
@@ -918,6 +936,18 @@ pub async fn takt(app: &App) -> serde_json::Value {
         origin: None,
     };
     let system = |name: &str| Actor::System { name: name.into() };
+    // What is due is due again at the next visit; the steps after it (issue, send) are not, so a busy
+    // Mandant is waited for.
+    // ponytail: the other Mandanten wait too, ten minutes at most (a transmission takes five).
+    let patient = async |c: Call| {
+        for _ in 0..20 {
+            match app.exec.execute(c.clone()).await {
+                Err(e) if e.code == decuma_commands::Code::Busy => continue,
+                r => return r,
+            }
+        }
+        app.exec.execute(c).await
+    };
     for m in ids {
         let Ok(f) = app
             .exec
@@ -946,25 +976,12 @@ pub async fn takt(app: &App) -> serde_json::Value {
                 continue;
             };
             if l["ausstellen"] == true {
-                let a = app
-                    .exec
-                    .execute(call(
-                        Actor::Regel { id: regel },
-                        m,
-                        "invoice.issue",
-                        serde_json::json!({ "invoice_id": rechnung }),
-                    ))
-                    .await;
-                if a.is_ok() && l["senden"] == true {
-                    let _ = app
-                        .exec
-                        .execute(call(
-                            Actor::Regel { id: regel },
-                            m,
-                            "invoice.send",
-                            serde_json::json!({ "invoice_id": rechnung }),
-                        ))
-                        .await;
+                let step = |name| {
+                    let p = serde_json::json!({ "invoice_id": rechnung });
+                    patient(call(Actor::Regel { id: regel }, m, name, p))
+                };
+                if step("invoice.issue").await.is_ok() && l["senden"] == true {
+                    let _ = step("invoice.send").await;
                 }
             }
         }
@@ -1006,15 +1023,8 @@ pub async fn takt(app: &App) -> serde_json::Value {
             if f["mahnungen_senden"] == true
                 && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
             {
-                let _ = app
-                    .exec
-                    .execute(call(
-                        Actor::Regel { id },
-                        m,
-                        "dunning_notice.send",
-                        serde_json::json!({ "mahnung_id": neu["mahnung_id"] }),
-                    ))
-                    .await;
+                let p = serde_json::json!({ "mahnung_id": neu["mahnung_id"] });
+                let _ = patient(call(Actor::Regel { id }, m, "dunning_notice.send", p)).await;
             }
         }
     }

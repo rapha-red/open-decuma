@@ -102,7 +102,7 @@ impl Journal {
         for e in entries {
             let e = e?;
             let name = e.file_name().to_string_lossy().into_owned();
-            if !name.starts_with('.') {
+            if !name.starts_with('.') && name != COMPARED {
                 let v = serde_json::from_str(&std::fs::read_to_string(e.path())?)?;
                 out.push((name, v));
             }
@@ -110,16 +110,30 @@ impl Journal {
         Ok(out)
     }
 
-    /// The file `compared` of the operator: the time up to which she compared every transmission with
-    /// Mein ELSTER (after a restore or a move without the journal).
-    pub fn compared(&self) -> std::io::Result<Option<String>> {
-        match std::fs::read_to_string(self.0.join("compared")) {
-            Ok(t) => Ok(Some(t.trim().to_string())),
+    /// The file `compared` the operator puts into the directory of a Mandant who compared every
+    /// transmission with Mein ELSTER (the journal was lost): up to when, and when it was written.
+    pub fn compared(&self, mandant: &str) -> std::io::Result<Option<(String, std::time::SystemTime)>> {
+        let p = self.0.join(mandant).join(COMPARED);
+        match std::fs::read_to_string(&p) {
+            Ok(t) => Ok(Some((t.trim().to_string(), std::fs::metadata(&p)?.modified()?))),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
     }
+
+    /// The id of the database this journal belongs to, of one Mandant ([`Journal::write`]).
+    pub const IDENTITY: &str = "identity";
+
+    /// With the deletion of the Mandant.
+    pub fn remove(&self, mandant: &str) -> std::io::Result<()> {
+        match std::fs::remove_dir_all(self.0.join(mandant)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        }
+    }
 }
+
+const COMPARED: &str = "compared";
 
 /// How long after it was asked a worker may still begin to send.
 const BEGIN: u64 = 90;

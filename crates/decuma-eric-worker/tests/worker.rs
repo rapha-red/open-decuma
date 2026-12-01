@@ -19,7 +19,7 @@ typedef struct { char t[4096]; } B;
 static void set(void *b, const char *t) { snprintf(((B *)b)->t, 4096, "%s", t); }
 int EricInitialisiere(const char *p, const char *log) {
   char f[4096]; snprintf(f, 4096, "%s/eric.log", log); FILE *o = fopen(f, "w"); if (!o) return 9; fputs(log, o); fclose(o);
-  o = fopen(getenv("STUB_LOG"), "w"); fputs(log, o); fclose(o); return 0; }
+  fprintf(stderr, "log:%s\n", log); fflush(stderr); return 0; }
 #include <signal.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -55,13 +55,23 @@ int EricHoleZertifikatEigenschaften(unsigned h, const char *pin, void *b) {
   char t[200]; snprintf(t, 200, "<E><S><GueltigBis>%s</GueltigBis></S></E>", getenv("STUB_END")); set(b, t); return 0; }
 int EricBearbeiteVorgang(const char *xml, const char *d, unsigned flags, const void *p, const void *s, void *a, void *b) {
   if (!(flags & 4)) return 0;
-  FILE *o = fopen(getenv("STUB_SENT"), "w"); fputs("sent", o); fclose(o);
+  fputs("sent\n", stderr); fflush(stderr);
   if (getenv("STUB_SLEEP")) sleep(30);
   set(b, "<Elster><HerstellerID>12345</HerstellerID><TransferTicket>et-stub</TransferTicket></Elster>"); return 0; }
 "#;
 
 struct Stub {
     dir: PathBuf,
+}
+
+/// A process that ends with its test, also a failed one.
+struct Service(std::process::Child);
+
+impl Drop for Service {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 impl Drop for Stub {
@@ -94,12 +104,11 @@ impl Stub {
             .env_clear()
             .env("DECUMA_ERIC_HOME", self.dir.join("home"))
             .env("TMPDIR", self.dir.join("tmp"))
-            .env("STUB_LOG", self.dir.join("log"))
-            .env("STUB_SENT", self.dir.join("sent"))
             .env("STUB_END", VALID)
             .current_dir(self.dir.join("cwd"))
             .stdin(Stdio::piped())
-            .stdout(Stdio::piped());
+            .stdout(Stdio::piped())
+            .stderr(std::fs::File::create(self.dir.join("seen")).unwrap());
         c
     }
     fn ask(&self, r: Request, end: &str) -> (Answer, String) {
@@ -110,8 +119,11 @@ impl Stub {
         let text = String::from_utf8(out.stdout).unwrap();
         (serde_json::from_str(&text).unwrap(), text)
     }
+    fn seen(&self) -> String {
+        std::fs::read_to_string(self.dir.join("seen")).unwrap()
+    }
     fn sent(&self) -> bool {
-        self.dir.join("sent").exists()
+        self.seen().contains("sent")
     }
 }
 
@@ -144,9 +156,10 @@ fn the_log_goes_to_a_directory_of_its_own() {
     let s = Stub::new("log");
     let (a, _) = s.ask(Request::Version, VALID);
     assert_eq!((a.outcome, a.version.as_deref()), (Outcome::Version, Some("45.2.6.0")));
-    let log = std::fs::read_to_string(s.dir.join("log")).unwrap();
+    let seen = s.seen();
+    let log = seen.trim().strip_prefix("log:").unwrap();
     assert!(log.starts_with(s.dir.join("tmp").to_str().unwrap()), "{log}");
-    assert!(!Path::new(&log).exists(), "left behind");
+    assert!(!Path::new(log).exists(), "left behind");
     assert_eq!(std::fs::read_dir(s.dir.join("cwd")).unwrap().count(), 0);
     let (a, text) = s.ask(send("richtig", u64::MAX), VALID);
     assert_eq!(
@@ -164,10 +177,11 @@ fn a_worker_per_connection_behind_its_socket() {
     let s = Stub::new("listen");
     let path = s.dir.join("worker.sock");
     std::fs::write(&path, "stale").unwrap();
-    let mut service = s
+    let service = s
         .command(WORKER, &["--listen", path.to_str().unwrap()])
         .spawn()
         .unwrap();
+    let _service = Service(service);
     for _ in 0..2 {
         let from = Instant::now();
         let mut c = loop {
@@ -184,8 +198,6 @@ fn a_worker_per_connection_behind_its_socket() {
         let a: Answer = serde_json::from_str(&text).unwrap();
         assert_eq!(a.version.as_deref(), Some("45.2.6.0"), "{text}");
     }
-    service.kill().unwrap();
-    service.wait().unwrap();
 }
 
 /// A hostile library in one worker: it reaches neither the process that accepts the connections nor
@@ -199,11 +211,12 @@ fn a_hostile_library_collects_nothing_of_other_calls() {
     let path = s.dir.join("run/worker.sock");
     std::fs::create_dir_all(s.dir.join("run")).unwrap();
     std::fs::write(s.dir.join("secret"), "secret").unwrap();
-    let mut service = s
+    let service = s
         .command(WORKER, &["--listen", path.to_str().unwrap()])
         .env("STUB_ATTACK", &s.dir)
         .spawn()
         .unwrap();
+    let service = Service(service);
     let ask = || {
         let from = Instant::now();
         let mut c = loop {
@@ -220,17 +233,16 @@ fn a_hostile_library_collects_nothing_of_other_calls() {
         text
     };
     let first = ask();
-    let status = std::fs::read_to_string(format!("/proc/{}/status", service.id())).unwrap();
+    let status = std::fs::read_to_string(format!("/proc/{}/status", service.0.id())).unwrap();
     println!("R2-5 {first}");
     assert!(status.contains("NoNewPrivs:\t1"), "{status}");
     // Not dumpable: its files in /proc belong to root.
-    let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(format!("/proc/{}/environ", service.id())).unwrap());
+    let owner =
+        std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(format!("/proc/{}/environ", service.0.id())).unwrap());
     assert_eq!(owner, 0, "the listener is dumpable");
     // kill, ptrace, mem, socket taken, file read, file written: none of it.
     assert!(first.contains("attack 0,0,0,0,0,0"), "{first}");
     assert!(ask().contains("45.2.6.0"), "the service still answers");
-    service.kill().unwrap();
-    service.wait().unwrap();
 }
 
 /// Expired, a wrong PIN, started too late: refused, and nothing was sent.

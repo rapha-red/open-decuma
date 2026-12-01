@@ -2761,13 +2761,16 @@ async fn a_restored_database_files_nothing_twice() {
         s == 409 && r["detail"].as_str().unwrap().contains("Übermittlungsverzeichnis"),
         "{r}"
     );
-    let dir = fake.journal_dir();
+    let dir = fake.journal_dir().join(&m);
+    std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("compared"), "2026-04-01T00:00:00Z\n").unwrap();
     let (_, r) = i.eric(&t, &m).await;
     assert_eq!(r["state"], "angenommen", "{r}");
     // What cannot be read is never taken as empty.
-    std::fs::write(dir.join("compared"), "gestern").unwrap();
     let (t, m) = i.eric_gmbh("eric-unlesbar@example.com").await;
+    let dir = fake.journal_dir().join(&m);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("compared"), "gestern").unwrap();
     i.zertifikat(&t, &m).await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
     assert_eq!(i.eric(&t, &m).await.0, 409);
@@ -2900,9 +2903,17 @@ async fn compared_is_of_one_mandant_and_never_ahead() {
     restored(&i).await;
     std::fs::write(dir.join(&m).join("compared"), "2026-04-02T08:00:00Z").unwrap();
     let (s, r) = i.eric(&t, &m).await;
-    println!("R2-3 after the restore {s} {}; sent {}", r["state"], gesendet(&fake).len());
+    println!(
+        "R2-3 after the restore {s} {}; sent {}",
+        r["state"],
+        gesendet(&fake).len()
+    );
     assert_eq!((s, gesendet(&fake).len()), (409, 1), "filed twice: {r}");
-    // Ahead of the clock: refused as unreadable, not taken as a comparison.
+    // Ahead of the clock: refused, not taken as a comparison.
+    let (t, m) = i.eric_gmbh("eric-voraus@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    std::fs::create_dir_all(dir.join(&m)).unwrap();
     std::fs::write(dir.join(&m).join("compared"), "2027-04-02T10:00:00Z").unwrap();
     let (s, r) = i.eric(&t, &m).await;
     assert!(s == 409 && r["detail"].as_str().unwrap().contains("Vergleich"), "{r}");
@@ -2918,14 +2929,20 @@ async fn the_journal_belongs_to_one_database_and_goes_with_its_mandant() {
     let (t, m) = i.eric_gmbh("eric-verzeichnis@example.com").await;
     i.zertifikat(&t, &m).await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
-    fake.answers.lock().unwrap().push(Answer::with(Outcome::Rejected, "x", "no"));
+    fake.answers
+        .lock()
+        .unwrap()
+        .push(Answer::with(Outcome::Rejected, "x", "no"));
     assert_eq!(i.eric(&t, &m).await.1["state"], "abgelehnt");
     let dir = fake.journal_dir().join(&m);
     let away = fake.journal_dir().join("away");
     std::fs::rename(&dir, &away).unwrap();
     let (s, r) = i.eric(&t, &m).await;
     println!("R2-4 empty journal: {s} {}", r["state"]);
-    assert!(s == 409 && r["detail"].as_str().unwrap().contains("Übermittlungsverzeichnis"), "{r}");
+    assert!(
+        s == 409 && r["detail"].as_str().unwrap().contains("Übermittlungsverzeichnis"),
+        "{r}"
+    );
     std::fs::remove_dir_all(&dir).ok();
     std::fs::rename(&away, &dir).unwrap();
     assert_eq!(i.eric(&t, &m).await.1["state"], "angenommen");
@@ -2971,13 +2988,9 @@ async fn a_transferticket_survives_a_lost_row() {
     i.zertifikat(&t, &m).await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
     let id = attempt_row(&i, &m, "2026-04-02T08:00:00Z", 1, None).await;
+    journal_entry(&fake, &m, id, 1, "2026-04-02T08:00:00Z", Some("et-gerettet"));
     let journal = decuma_ports::eric::Eric::journal(&*fake).unwrap();
-    let entry = json!({ "meldungsart": "umsatzsteuer_voranmeldung", "meldung": "ustva-2026-03", "von": "2026-03-01", "bis": "2026-03-31",
-        "version": 1, "started_at": "2026-04-02T08:00:00Z" });
-    journal.write(&m, &format!("{id}.json"), &entry).unwrap();
-    let result = json!({ "outcome": "accepted", "transferticket": "et-gerettet", "at": "2026-04-02T08:00:05Z" });
-    journal.write(&m, &format!("{id}.result"), &result).unwrap();
-    assert!(journal.write(&m, &format!("{id}.result"), &result).is_err(), "once");
+    assert!(journal.write(&m, &format!("{id}.result"), &json!({})).is_err(), "once");
     let p = json!({ "meldung": "ustva-2026-03", "attempt_id": id, "arrived": false });
     assert_eq!(i.cmd(&t, &m, "filing.resolve_attempt", p).await.0, 409, "it is known");
     let (_, r) = i.eric(&t, &m).await;
@@ -3049,7 +3062,11 @@ async fn a_meldung_of_another_period_sees_the_open_one() {
             gesendet(&fake).len()
         );
         assert!(
-            s == 409 && r["detail"].as_str().unwrap().contains("frühere Übermittlung dieses Zeitraums"),
+            s == 409
+                && r["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("frühere Übermittlung dieses Zeitraums"),
             "{weg}: {r}"
         );
     }

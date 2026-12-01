@@ -35,15 +35,15 @@ const VALIDIERE: u32 = 1 << 1;
 const SENDE: u32 = 1 << 2;
 const DRUCKE: u32 = 1 << 5;
 
+/// No core dump, no other process of the user reads the memory, no rights gained by what it starts.
+pub fn guarded() -> bool {
+    // SAFETY: a plain system call.
+    not_dumpable() && unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 }
+}
+
 /// Limits before anything is read: no core dump, no other process of the user reads the memory,
 /// bounded memory, time and file size. False when the kernel refuses one.
 pub fn confine() -> bool {
-    // Whoever waits or no longer waits: after this nothing of this process sends.
-    std::thread::spawn(|| {
-        std::thread::sleep(std::time::Duration::from_secs(SECONDS));
-        // SAFETY: ends the process at once, whatever the library does.
-        unsafe { libc::_exit(5) }
-    });
     let limits = [
         (libc::RLIMIT_CORE, 0),
         (libc::RLIMIT_AS, 4 << 30),
@@ -58,11 +58,19 @@ pub fn confine() -> bool {
         };
         // SAFETY: a plain system call on a local value.
         unsafe { libc::setrlimit(what, &l) == 0 }
-    }) && not_dumpable()
-        // SAFETY: plain system calls.
-        && unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 }
-        // Without the server nobody reads the answer; what left then is unknown either way.
+    }) && guarded()
+        // SAFETY: a plain system call. Without the server nobody reads the answer; what left then is unknown either way.
         && unsafe { libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) == 0 }
+}
+
+/// Whoever waits or no longer waits: after this nothing of this process sends. A thread: started after
+/// [`LogDirectory::confine`], which holds for this thread and those it starts.
+pub fn end_in_time() {
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(SECONDS));
+        // SAFETY: ends the process at once, whatever the library does.
+        unsafe { libc::_exit(5) }
+    });
 }
 
 /// Whether a directory is ours alone and holds nothing yet.
@@ -102,6 +110,20 @@ impl LogDirectory {
         // The library's core or any other file of the process lands there too.
         let own = Self { path, own: true };
         (std::env::set_current_dir(&own.path).is_ok() && private_and_empty(&own.path)).then_some(own)
+    }
+
+    /// The library reaches its own files and this directory only ([`crate::landlock`]). A kernel that
+    /// cannot: allowed only for a worker its caller trusts less than the service does (`required`).
+    pub fn confine(&self, required: bool) -> bool {
+        let Some(home) = std::env::var_os(HOME).map(PathBuf::from).filter(|h| h.is_absolute()) else {
+            // Nothing is loaded without it; the answer says so.
+            return true;
+        };
+        // The library puts its temporary files where it may.
+        // SAFETY: no other thread yet.
+        let tmp = std::env::temp_dir();
+        unsafe { std::env::set_var("TMPDIR", &self.path) };
+        crate::landlock::restrict(&home, &self.path, &tmp) || (!required && crate::landlock::version() == 0)
     }
 }
 

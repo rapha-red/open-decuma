@@ -204,12 +204,15 @@ pub enum Code {
     IdempotencyConflict,
     NotFound,
     Conflict,
+    /// Another Command of the Mandant holds its turn: nothing was done, the same call goes through
+    /// later. Never an answer to the call itself.
+    Busy,
     Internal,
 }
 
 impl Code {
     /// Every code, for tests over all of them.
-    pub const ALL: [Code; 10] = [
+    pub const ALL: [Code; 11] = [
         Code::Validation,
         Code::NotAuthenticated,
         Code::NotAllowed,
@@ -219,6 +222,7 @@ impl Code {
         Code::IdempotencyConflict,
         Code::NotFound,
         Code::Conflict,
+        Code::Busy,
         Code::Internal,
     ];
 
@@ -260,6 +264,10 @@ impl Code {
             Code::Conflict => (
                 "Read the current state, then retry with a change that fits it.",
                 "Lies den aktuellen Stand und versuche es dann mit einer Änderung, die dazu passt.",
+            ),
+            Code::Busy => (
+                "Nothing was done. Try again in a few minutes with the same call.",
+                "Es wurde nichts getan. Versuche es in ein paar Minuten noch einmal.",
             ),
             Code::Internal => (
                 "Retry later; if it persists, report it to the operator of the installation.",
@@ -319,6 +327,12 @@ impl Code {
         }
     }
 
+    /// Nothing was decided: whoever works through a list, a queue or Events tries the same again, and
+    /// never counts it as the answer.
+    pub fn transient(self) -> bool {
+        matches!(self, Code::Busy | Code::Internal)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Code::Validation => "validation",
@@ -330,6 +344,7 @@ impl Code {
             Code::IdempotencyConflict => "idempotency_conflict",
             Code::NotFound => "not_found",
             Code::Conflict => "conflict",
+            Code::Busy => "busy",
             Code::Internal => "internal",
         }
     }
@@ -1761,7 +1776,7 @@ impl Executor {
         };
         tracing::info!(command = entry.name, actor = call.actor.kind(), outcome, "command");
         if let Err(e) = &result
-            && !matches!(e.code, Code::NotFound | Code::NotAuthenticated)
+            && !matches!(e.code, Code::NotFound | Code::NotAuthenticated | Code::Busy)
             && !matches!(call.actor, Actor::Anonymous)
         {
             self.record_attempt(entry, &call, truncate(self.clock.now()), e).await;
@@ -2017,6 +2032,8 @@ impl Executor {
                 handler_ran: true,
                 output: Some(out),
             },
+            // Not checked at all.
+            Err(e) if e.code == Code::Busy => return Err(e),
             Err(e) => pruefung(&e, None),
         };
         serde_json::to_value(p).map_err(internal)

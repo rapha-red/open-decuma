@@ -19,6 +19,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     init: true
+    pids_limit: 64
     networks: [eric]
     restart: unless-stopped
 

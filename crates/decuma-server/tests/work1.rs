@@ -724,18 +724,24 @@ async fn a_busy_mandant_loses_no_event() {
             .set(decuma_core::Clock::now(&*i.clock) + chrono::Duration::hours(2));
     }
     let e = i
-        .exec_als(Actor::System { name: "test".into() }, &m, "notification.check_fristen", json!({}))
+        .exec_als(
+            Actor::System { name: "test".into() },
+            &m,
+            "notification.check_fristen",
+            json!({}),
+        )
         .await
         .unwrap_err();
     other.close().await.unwrap();
     i.zustellen().await;
     let v = i.q(&t, &m, "case.get", json!({ "case_id": b2["case_id"] })).await;
     println!("R2-1 state {} by {}", v["state"], v["posted_by"]["kind"]);
-    let (attempts, dead): (i64, i64) =
-        sqlx::query_as("select (select count(*) from command_attempt where code <> 'needs_human'), (select count(*) from dead_letter)")
-            .fetch_one(&mut db)
-            .await
-            .unwrap();
+    let (attempts, dead): (i64, i64) = sqlx::query_as(
+        "select (select count(*) from command_attempt where code <> 'needs_human'), (select count(*) from dead_letter)",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
     assert_eq!(
         (v["state"].as_str(), v["posted_by"]["kind"].as_str(), attempts, dead),
         (Some("gebucht"), Some("regel"), 0, 0),
