@@ -2,10 +2,14 @@
 """eric-testversand.py: one test transmission with ERiC (item 3 of the level-3 gate, docs/verification.md),
 started by hand by the publisher only. Nothing calls it: no test, no gate, no product code.
 
-Usage (python -I): eric-testversand.py [--send] <file.xml> | --selftest <accepted.xml>
+Usage (python -I): eric-testversand.py [--worker <decuma-eric-worker>] [--send] <file.xml> | --selftest <accepted.xml>
   Without --send a DRY RUN: every check below and the plausibility check, in a process without network; the
   certificate and the PIN are not opened. --selftest: every refusal of 0 to 3 on changes of an accepted
   file and on a foreign certificate; needs no library and no certificate.
+  --worker (absolute path): the same through the product's worker, started here as `--listen` on a private
+  socket with DECUMA_ERIC_MODE=test, so confined as in the product; the dry run also opens the certificate in
+  it, without network. The placeholders NR and FA of the product's golden data set become the first official
+  test number and the test Finanzamt.
 Checks, each a refusal before the library is loaded:
   0. the pinned release of the library (eric-pruefen.py), and no DTD in the data set;
   1. exactly one Testmerker, 700000004 (deleted on arrival at the ELSTER Annahmeserver, no processing);
@@ -14,21 +18,31 @@ Checks, each a refusal before the library is loaded:
      Empfaenger is always the BZSt (id="L", BF), ERiC refuses any other (610001869);
   3. the certificate file is byte for byte one of the official ELSTER test certificates (SHA-256 below); any
      other file, a real certificate above all, is refused unread by the library; so is an expired one.
+  4. with --worker: a Voranmeldung (UStVA) as the product writes it (placeholder 00000 in place of the
+     Hersteller-ID, no comment), and DECUMA_ERIC_MODE of this environment not set or test.
 Needs DECUMA_ERIC_HOME and DECUMA_ELSTER_HERSTELLER_ID (eric-pruefen.py), and
   DECUMA_ELSTER_TESTZERTIFIKAT       path of the official test certificate (.pfx), outside every repository
   DECUMA_ELSTER_TESTZERTIFIKAT_PIN   path of a file with its PIN (never printed)
 Contacts datenannahme.elster.de:443 (and, for the product, nothing else) only with --send.
 Exit 0: dry run passed / accepted by the server; 1: refused or rejected; 2: setup missing.
 """
+import base64
+import contextlib
 import ctypes
 import datetime
 import hashlib
 import importlib.util
+import io
+import json
 import os
 import re
 import shutil
+import signal
+import socket
+import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 
 _spec = importlib.util.spec_from_file_location("eric", os.path.join(os.path.dirname(os.path.abspath(__file__)), "eric-pruefen.py"))
@@ -64,8 +78,9 @@ def einwaende(daten):
     if not texte("Empfaenger") or any(x != FINANZAMT for x in texte("Empfaenger")):
         v.append(f"Empfaenger {texte('Empfaenger')}, only the test Finanzamt {FINANZAMT}")
     # Every 13-digit number of the data set, whatever the field is called, as written and as parsed
-    # (character references, comments inside a value).
-    werte = [daten.decode(), *(w for e in doc.iter() for w in ("".join(e.itertext()), *e.attrib.values()))]
+    # (character references, comments inside a value); the values of neighbours are not one number.
+    eigen = lambda e: "".join([e.text or "", *(k.tail or "" for k in e)])
+    werte = [daten.decode(), *(w for e in doc.iter() for w in (eigen(e), *e.attrib.values()))]
     if fremd := {x for w in werte for x in re.findall(r"(?<!\d)\d{13}(?!\d)", w) if x not in STEUERNUMMERN}:
         v.append(f"{len(fremd)} number(s) of 13 digits that are no official test Steuernummer")
     return v
@@ -108,6 +123,190 @@ def senden(e, daten, pfx, pin):
             e.api.EricRueckgabepufferFreigeben(antwort)
     finally:
         e.api.EricCloseHandleToCertificate(handle)
+
+
+def fuellen(daten):
+    """The product's golden data set with the test Finanzamt and a test number in place of its placeholders."""
+    nr = min(STEUERNUMMERN).encode()
+    return daten.replace(b"<Steuernummer>NR<", b"<Steuernummer>" + nr + b"<").replace(b">FA</Empfaenger>", b">" + FINANZAMT.encode() + b"</Empfaenger>")
+
+
+def einwaende_worker(daten):
+    """Why this data set, or this environment, must not go through the worker; after einwaende()."""
+    v = []
+    if os.environ.get("DECUMA_ERIC_MODE", "").strip() not in ("", "test"):
+        v.append("DECUMA_ERIC_MODE is not test")
+    if b"<!" in daten or b"<?" in daten[5:]:
+        v.append("a comment or an instruction")
+    try:
+        datenart = P.datenartversion(daten)[0]
+    except ValueError:
+        datenart = ""
+    if not re.fullmatch(r"UStVA_\d{4}", datenart):
+        v.append("no Voranmeldung")
+    ids = re.findall(rb"<(?:\w+:)?(?:HerstellerID|Kz09)>([^<]*)<", daten)
+    if len(ids) != 2 or set(ids) != {b"00000"}:
+        v.append("the Hersteller-ID is not the placeholder")
+    return v
+
+
+class Dienst:
+    """The product's worker behind its socket; ends with this script."""
+
+    def __init__(self, worker, tmp):
+        self.id, self.pfad = os.environ["DECUMA_ELSTER_HERSTELLER_ID"], os.path.join(tmp, "worker.sock")
+        tod = ctypes.CDLL(None).prctl
+        self.p = subprocess.Popen(
+            [worker, "--listen", self.pfad],
+            env={"DECUMA_ERIC_HOME": os.environ["DECUMA_ERIC_HOME"], "DECUMA_ERIC_MODE": "test", "TMPDIR": tmp},
+            cwd=tmp, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            preexec_fn=lambda: tod(1, signal.SIGKILL),
+        )
+
+    def frage(self, anfrage):
+        for _ in range(100):
+            s = socket.socket(socket.AF_UNIX)
+            try:
+                s.connect(self.pfad)
+                break
+            except OSError:
+                s.close()
+                if self.p.poll() is not None:
+                    break
+                time.sleep(0.05)
+        else:
+            raise RuntimeError("the worker does not answer on its socket")
+        if self.p.poll() is not None:
+            raise RuntimeError("the worker does not start (it needs Landlock)")
+        with s:
+            s.settimeout(160)
+            s.sendall(json.dumps({"hersteller_id": self.id, "request": anfrage}).encode())
+            s.shutdown(socket.SHUT_WR)
+            text = b""
+            while teil := s.recv(1 << 16):
+                text += teil
+        return json.loads(text.decode().replace(self.id, "<ID>"))
+
+    def ende(self):
+        self.p.kill()
+        self.p.wait()
+
+
+def durch_worker(worker, daten, pfx, pin, name, wirklich, tmp):
+    """One Testmerker transmission through the product's worker, or (default) everything before it."""
+    inhalt = P.lesen(pfx)
+    if hashlib.sha256(inhalt).hexdigest() not in ZERTIFIKATE:
+        raise RuntimeError("the certificate changed")
+    if not wirklich:
+        P.ohne_netz()
+    with open(pin, encoding="utf-8") as f:
+        geheim = {"certificate": base64.b64encode(inhalt).decode(), "pin": f.read().strip()}
+    satz = {"datenart": P.datenartversion(daten)[0], "xml": daten.decode()}
+    befund = lambda a: "; ".join(f"{x['code']}: {x['text']}" for x in a.get("findings", [])) or "-"
+    d = Dienst(worker, tmp)
+    try:
+        for op, anfrage in (("version", {}), ("validate", satz), ("certificate", geheim)):
+            a = d.frage({"op": op, **anfrage})
+            if a["outcome"] != ("version" if op == "version" else "valid"):
+                print(f"REFUSED: {op}: {a['outcome']}: {befund(a)}")
+                return 1
+            if op == "version":
+                version = a["version"]
+        if not wirklich:
+            print(f"DRY RUN: {satz['datenart']}, Testmerker {TESTMERKER}, {name}, worker with ERiC {version}: ready; nothing sent, no network")
+            return 0
+        try:
+            a = d.frage({"op": "send", "mode": "test", "not_after": int(time.time()) + 90, **satz, **geheim})
+        except (OSError, RuntimeError, ValueError):
+            a = {"outcome": "unknown"}
+        if a["outcome"] == "unknown":
+            print(f"UNKNOWN: it may have arrived ({befund(a)}): do not repeat it; look into the ELSTER test environment first")
+            return 1
+        feld = lambda n: ", ".join(re.findall(rf"<(?:\w+:)?{n}>([^<]*)<", a.get("server_answer") or "")) or "-"
+        print(f"SENT through the worker: {a['outcome']}, TransferTicket {a.get('transferticket') or '-'}, server code {feld('Code')}, {feld('Text')}; {befund(a)}; {len(a.get('protocol_pdfs', []))} protocol PDF (not kept)")
+        return 0 if a["outcome"] == "accepted" else 1
+    finally:
+        d.ende()
+
+
+# Stands in for the worker in the selftest: says yes to everything and writes down what it was asked.
+ATTRAPPE = r"""#!{python} -I
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX); s.bind(sys.argv[2]); s.listen()
+while True:
+    c, _ = s.accept(); t = b""
+    while x := c.recv(65536): t += x
+    r = json.loads(t)["request"]
+    with open({log!r}, "a") as f: f.write(json.dumps([r["op"], r.get("mode"), r.get("xml", "")]) + "\n")
+    if r["op"] == "send" and "<Kz66>51.00" in r["xml"]: c.close(); continue
+    c.sendall(json.dumps({{"outcome": {{"version": "version", "send": "accepted"}}.get(r["op"], "valid"), "version": "45", "transferticket": "x"}}).encode()); c.close()
+"""
+
+
+def selbsttest_worker(gut, faelle, tmp):
+    """No refused change reaches a `send` of the worker, and the accepted one reaches it once, as a test."""
+    log, attrappe = os.path.join(tmp, "asked"), os.path.join(tmp, "attrappe")
+    with open(attrappe, "w", encoding="utf-8") as f:
+        f.write(ATTRAPPE.format(python=sys.executable, log=log))
+    os.chmod(attrappe, 0o700)
+    echt = (P.gepinnt, P.ohne_netz, P.vorhanden)
+    P.gepinnt, P.ohne_netz, P.vorhanden = (lambda: True), (lambda: None), (lambda: True)
+    os.environ.update(DECUMA_ELSTER_HERSTELLER_ID="98765", DECUMA_ERIC_HOME=tmp)
+    pfx, pin, xml = (os.path.join(tmp, n) for n in ("w.pfx", "w.pin", "w.xml"))
+    os.environ.update(DECUMA_ELSTER_TESTZERTIFIKAT=pfx, DECUMA_ELSTER_TESTZERTIFIKAT_PIN=pin)
+
+    def lauf(daten, zertifikat=b"9999-12-31", modus="", senden=True, worker=attrappe):
+        for pfad, inhalt in ((pfx, zertifikat), (pin, b"x"), (xml, daten)):
+            with open(pfad, "wb") as f:
+                f.write(inhalt)
+        with contextlib.suppress(OSError):
+            os.unlink(log)
+        os.environ["DECUMA_ERIC_MODE"] = modus
+        ausgabe = io.StringIO()
+        with contextlib.redirect_stdout(ausgabe):
+            rc = main(["--worker", worker, *(["--send"] if senden else []), xml])
+        fragen = [json.loads(z) for z in open(log, encoding="utf-8")] if os.path.exists(log) else []
+        return rc, [f for f in fragen if f[0] == "send"], ausgabe.getvalue().strip()[:120]
+
+    # The product writes no comment.
+    gut = re.sub(rb"\s*<!--.*?-->", b"", gut)
+    ok = True
+    try:
+        hid = b"<HerstellerID>00000</HerstellerID>"
+        mehr = [
+            ("a comment", (b"<DatenTeil>", b"<!-- x --><DatenTeil>")),
+            ("another Datenart", (b"<DatenArt>UStVA<", b"<DatenArt>UStDV<")),
+            ("a Hersteller-ID in the data set", (hid, hid.replace(b"00000", b"54321"))),
+        ]
+        alle = [(n, {"daten": gut.replace(a, b, 1)}) for n, (a, b), *_ in (*faelle, *mehr) if a in gut]
+        ok &= len(alle) == len(faelle) + len(mehr)
+        alle += [
+            ("a foreign certificate", {"zertifikat": b"not an official test certificate"}),
+            ("an expired test certificate", {"zertifikat": b"2022-07-12"}),
+            ("DECUMA_ERIC_MODE=live", {"modus": "live"}),
+            ("a worker that is none", {"worker": "attrappe"}),
+        ]
+        for name, aenderung in alle:
+            rc, gesendet, text = lauf(**{"daten": gut, **aenderung})
+            gut_so = rc != 0 and not gesendet
+            ok &= gut_so
+            print(f"{'ok' if gut_so else 'FAILED'} worker, {name}: {text if gut_so else 'SENT'}")
+        rc, gesendet, text = lauf(gut, senden=False)
+        gut_so = rc == 0 and not gesendet
+        ok &= gut_so
+        print(f"{'ok' if gut_so else 'FAILED'} worker, without --send nothing is sent: {text}")
+        rc, gesendet, text = lauf(gut.replace(b"<Kz66>50.00", b"<Kz66>51.00"))
+        gut_so = rc == 1 and len(gesendet) == 1 and text.startswith("UNKNOWN") and "do not repeat" in text
+        ok &= gut_so
+        print(f"{'ok' if gut_so else 'FAILED'} worker, no answer is unknown: {text}")
+        rc, gesendet, text = lauf(gut)
+        gut_so = rc == 0 and [g[1] for g in gesendet] == ["test"] and "<Testmerker>700000004<" in gesendet[0][2] and "98765" not in gesendet[0][2]
+        ok &= gut_so
+        print(f"{'ok' if gut_so else 'FAILED'} worker, the accepted one is sent once, as a test: {text}")
+    finally:
+        P.gepinnt, P.ohne_netz, P.vorhanden = echt
+        os.environ.pop("DECUMA_ERIC_MODE", None)
+    return ok
 
 
 def selbsttest(datei):
@@ -164,6 +363,7 @@ def selbsttest(datei):
                 gut_so, text = inhalt != b"9999-12-31", str(x)
             ok &= gut_so
             print(f"{'ok' if gut_so else 'FAILED'} {name}: {text}")
+        ok &= selbsttest_worker(gut, faelle, tmp)
         P.gepinnt.cache_clear()
         bib = os.path.join(tmp, "lib")
         os.mkdir(bib)
@@ -181,13 +381,21 @@ def selbsttest(datei):
 def main(argv):
     if argv[:1] == ["--selftest"] and len(argv) == 2:
         return selbsttest(argv[1])
+    worker = argv[1] if argv[:1] == ["--worker"] and len(argv) > 1 else None
+    argv = argv[2:] if worker else argv
     wirklich = argv[:1] == ["--send"]
     argv = argv[1:] if wirklich else argv
     if len(argv) != 1 or argv[0].startswith("-"):
         print(__doc__)
         return 2
     daten = P.lesen(argv[0])
+    if worker:
+        daten = fuellen(daten)
     v = einwaende(daten)
+    if worker and not v:
+        v = einwaende_worker(daten)
+    if worker and not (os.path.isabs(worker) and os.access(worker, os.X_OK)):
+        v.append("the worker is no absolute path of a program")
     if v:
         print("REFUSED: " + "; ".join(v))
         return 1
@@ -204,6 +412,8 @@ def main(argv):
         except RuntimeError as x:
             print(f"REFUSED: {x}")
             return 1
+        if worker:
+            return durch_worker(worker, daten, pfx, pin, name, wirklich, tmp)
         if not wirklich:
             P.ohne_netz()
         e = P.Eric(tmp)

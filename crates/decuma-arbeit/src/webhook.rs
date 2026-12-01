@@ -705,6 +705,50 @@ impl Zusteller {
         }
     }
 
+    /// Where it is due, after any call: the Mandant may have been busy when it was. One wait per Event.
+    async fn pause(&self, event: &Event, id: Uuid, busy: Option<Error>) -> Option<Error> {
+        match busy {
+            None => self.pause_due(event, id).await.err(),
+            busy => busy,
+        }
+    }
+
+    /// After PAUSE_NACH failures in a row.
+    async fn pause_due(&self, event: &Event, id: Uuid) -> Result<(), Error> {
+        let mut tx = decuma_commands::begin(&self.exec.pool, event.target).await?;
+        let due: bool = sqlx::query_scalar("select aktiv and fehlschlaege_in_folge >= $2 from webhook where id = $1")
+            .bind(id)
+            .bind(PAUSE_NACH)
+            .fetch_one(&mut *tx)
+            .await?;
+        tx.rollback().await?;
+        if !due {
+            return Ok(());
+        }
+        let r = self
+            .exec
+            .execute(Call {
+                actor: Actor::System {
+                    name: "webhooks".into(),
+                },
+                session: None,
+                address: None,
+                sprache: Sprache::De,
+                target: event.target,
+                name: "webhook.pause".into(),
+                payload: json!({ "webhook_id": id, "error": true }),
+                idempotency_key: None,
+                begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
+                origin: None,
+            })
+            .await;
+        match r {
+            Err(e) if e.code.transient() => Err(e),
+            // Anything else cannot be helped by trying again (paused or deleted meanwhile).
+            _ => Ok(()),
+        }
+    }
+
     async fn zustellen(&self, event: &Event) -> Result<(), Error> {
         let Target::Mandant(_) = event.target else {
             return Ok(());
@@ -782,7 +826,7 @@ impl Zusteller {
             .await?;
         }
         tx.commit().await?;
-        let mut nochmal = None;
+        let (mut nochmal, mut belegt) = (None, None);
         for (id, url, g) in ziele {
             let mut tx = decuma_commands::begin(pool, event.target).await?;
             let (zid, status, versuche): (Uuid, String, i32) = sqlx::query_as(
@@ -794,6 +838,7 @@ impl Zusteller {
             .await?;
             tx.commit().await?;
             if status != "offen" {
+                belegt = self.pause(event, id, belegt).await;
                 continue;
             }
             let (code, ms, res) = self.post(&url, &g, event, &daten).await;
@@ -817,43 +862,27 @@ impl Zusteller {
             .bind(res.as_ref().err())
             .execute(&mut *tx)
             .await?;
-            let in_folge: i32 = sqlx::query_scalar(
+            sqlx::query(
                 "update webhook set fehlschlaege_in_folge = case when $2 then 0 when $3 then fehlschlaege_in_folge + 1
-                   else fehlschlaege_in_folge end where id = $1 returning fehlschlaege_in_folge",
+                   else fehlschlaege_in_folge end where id = $1",
             )
             .bind(id)
             .bind(status == "zugestellt")
             .bind(status == "fehlgeschlagen")
-            .fetch_one(&mut *tx)
+            .execute(&mut *tx)
             .await?;
             tx.commit().await?;
-            if status == "fehlgeschlagen" && in_folge >= PAUSE_NACH {
-                let _ = self
-                    .exec
-                    .execute(Call {
-                        actor: Actor::System {
-                            name: "webhooks".into(),
-                        },
-                        session: None,
-                        address: None,
-                        sprache: Sprache::De,
-                        target: event.target,
-                        name: "webhook.pause".into(),
-                        payload: json!({ "webhook_id": id, "error": true }),
-                        idempotency_key: None,
-                        begruendung: Some(format!("{PAUSE_NACH} Zustellungen in Folge fehlgeschlagen")),
-                        origin: None,
-                    })
-                    .await;
-            }
+            belegt = self.pause(event, id, belegt).await;
             if status == "offen" {
                 nochmal = res.err();
             }
         }
-        // A failure that is not final goes back to the dispatcher, which retries with its backoff.
-        match nochmal {
-            Some(e) => Err(Error::new(Code::Internal, e)),
-            None => Ok(()),
+        // A failure that is not final goes back to the dispatcher, which retries with its backoff; one
+        // webhook whose pause must wait never sets the pace of the others.
+        match (nochmal, belegt) {
+            (Some(e), _) => Err(Error::new(Code::Internal, e)),
+            (None, Some(e)) => Err(e),
+            (None, None) => Ok(()),
         }
     }
 }
@@ -863,7 +892,11 @@ impl Consumer for Zusteller {
         "webhooks"
     }
     fn deliver<'a>(&'a self, event: &'a Event) -> BoxFuture<'a, Result<(), String>> {
-        Box::pin(async move { self.zustellen(event).await.map_err(|e| e.message) })
+        Box::pin(async move {
+            // A failed call says what the receiver answered; a busy Mandant its code.
+            let text = |e: Error| if e.code == Code::Busy { e.to_string() } else { e.message };
+            self.zustellen(event).await.map_err(text)
+        })
     }
 }
 

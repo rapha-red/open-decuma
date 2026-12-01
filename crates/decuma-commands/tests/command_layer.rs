@@ -1151,6 +1151,70 @@ async fn events_arrive_in_commit_order_per_mandant_also_after_a_stop_between_del
     h.db.drop().await.unwrap();
 }
 
+/// Writes to Mandant A on every Event of A, and counts those of B.
+struct Schreiber(&'static str, Executor, Arc<Mutex<usize>>);
+impl Consumer for Schreiber {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn deliver<'a>(&'a self, e: &'a Event) -> BoxFuture<'a, Result<(), String>> {
+        Box::pin(async move {
+            if e.target.id() == B.0 {
+                *self.2.lock().unwrap() += 1;
+                return Ok(());
+            }
+            match self.1.execute(buchen(A, "1.00")).await {
+                Err(e) => Err(e.to_string()),
+                Ok(_) => panic!("A is locked"),
+            }
+        })
+    }
+}
+
+/// A Mandant that stays busy costs the consumers of one pass two seconds together, however long a
+/// Command waits for its turn; the Events of the others arrive in that pass.
+#[tokio::test]
+async fn a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds() {
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    h.exec.services = Arc::new(
+        (*h.exec.services)
+            .clone()
+            .with(decuma_commands::turn::TurnWait(std::time::Duration::from_secs(5))),
+    );
+    h.exec.execute(buchen(A, "1.00")).await.unwrap();
+    h.exec.execute(buchen(B, "1.00")).await.unwrap();
+    let mut other = PgConnection::connect_with(&h.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("mandant:{A}"))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let count = Arc::new(Mutex::new(0));
+    let consumers: Vec<Arc<dyn Consumer>> = ["s1", "s2", "s3"]
+        .map(|n| Arc::new(Schreiber(n, h.exec.clone(), count.clone())) as Arc<dyn Consumer>)
+        .into();
+    let d = Dispatcher::new(h.exec.pool.clone(), h.clock.clone(), consumers);
+    let from = std::time::Instant::now();
+    d.run_once().await.unwrap();
+    let took = from.elapsed();
+    println!("R3-a one pass: {took:?}, of B {}", count.lock().unwrap());
+    assert_eq!(*count.lock().unwrap(), 3);
+    assert!(took < std::time::Duration::from_millis(3500), "{took:?}");
+    // It stays busy: after some passes whoever writes for it waits longer.
+    let mut d = d;
+    d.patience = std::time::Duration::from_millis(300);
+    for n in 2..=6 {
+        let t = h.clock.now() + chrono::Duration::seconds(31);
+        h.clock.set(t);
+        let from = std::time::Instant::now();
+        d.run_once().await.unwrap();
+        println!("R4-3 pass {n}: {:?}", from.elapsed());
+        assert_eq!(from.elapsed().as_millis() >= 1400, n > 4, "pass {n}");
+    }
+    other.close().await.unwrap();
+    h.db.drop().await.unwrap();
+}
+
 #[tokio::test]
 async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
     let h = setup(Arc::new(HumansOnly)).await;

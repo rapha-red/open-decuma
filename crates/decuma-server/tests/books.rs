@@ -2956,6 +2956,8 @@ async fn a_batch_holds_only_what_its_closed_list_names() {
     }
     for name in [
         "filing.release",
+        "filing.transmit",
+        "zusammenfassende_meldung.transmit",
         "approval_policy.set_cell",
         "invoice.send",
         "buchung.post",

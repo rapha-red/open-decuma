@@ -86,6 +86,7 @@ A refusal is a `Problem`: `status`, `code` (a string, so a code of a later insta
 | `unknown_command`, `not_found` | 404 | Wrong name or id: list the tools again |
 | `conflict` | 409 | The state does not allow it; `next_step` says what to do first |
 | `idempotency_conflict` | 409 | The same key was used with another payload: use a new key for new work |
+| `busy` | 503 | Nothing was done, another Command of this Mandant runs: the same call again after `Retry-After`, with the same idempotency key |
 | `internal` | 500 | Retry later with the same idempotency key |
 
 A network failure is not a `Problem`: it is the language's own error (`URLError`, a rejected `fetch`, `Error::Transport`). Calls time out after 30 seconds by default (`timeout`). The SDKs do not retry by themselves; retry a Command only with an idempotency key.

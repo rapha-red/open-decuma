@@ -57,6 +57,16 @@ impl Tresor {
         ))
     }
 
+    /// HMAC-SHA256 under a key derived from the instance key for this one purpose; none without one.
+    pub(crate) fn mac(&self, purpose: &str, data: &[u8]) -> Option<Vec<u8>> {
+        let root = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &self.0?);
+        let key = ring::hmac::Key::new(
+            ring::hmac::HMAC_SHA256,
+            ring::hmac::sign(&root, purpose.as_bytes()).as_ref(),
+        );
+        Some(ring::hmac::sign(&key, data).as_ref().to_vec())
+    }
+
     /// Nonce (12 bytes) followed by the ciphertext with its tag.
     pub fn verschluesseln(&self, klartext: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
         let key = self.key()?;

@@ -11,11 +11,24 @@ use crate::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, Origin, Scop
 pub const FORMAT_VERSION: u32 = 1;
 
 /// Serialises writing Commands of one Mandant or Account until the transaction ends.
-pub(crate) async fn lock(db: &mut PgConnection, target: Target) -> Result<(), Error> {
-    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("{}:{}", target.scope_name(), target.id()))
-        .execute(db)
-        .await?;
+pub(crate) async fn lock(db: &mut PgConnection, target: Target, limit: std::time::Duration) -> Result<(), Error> {
+    // Evaluated in this order; the bound is for this lock only, then the one of the role holds again.
+    sqlx::query(
+        "with role as materialized (select current_setting('lock_timeout') as bound)
+         select set_config('lock_timeout', $2, true), pg_advisory_xact_lock(hashtextextended($1, 0)),
+                set_config('lock_timeout', role.bound, true) from role",
+    )
+    .bind(format!("{}:{}", target.scope_name(), target.id()))
+    // Zero would be no bound.
+    .bind(limit.as_millis().max(1).to_string())
+    .execute(db)
+    .await
+    .map_err(|e| match &e {
+        // lock_not_available: another process holds it for longer than a Command waits; deadlock_detected:
+        // two wait for each other.
+        sqlx::Error::Database(d) if matches!(d.code().as_deref(), Some("55P03" | "40P01")) => crate::turn::busy(),
+        _ => Error::from(e),
+    })?;
     Ok(())
 }
 

@@ -73,7 +73,9 @@ pub enum Verdict {
     Refused(Refusal),
 }
 
-/// What executing a call came to. `NeedsHuman`: nothing changed; where the Command allows, a
+/// What executing a call came to. A refusal with the code `busy` decided nothing: execute the same call
+/// again later, or let `on_event` fail with a text that begins with `busy` (the Event comes again as
+/// often as it takes). `NeedsHuman`: nothing changed; where the Command allows, a
 /// confirmation is queued for a person (its id is in the next step).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]

@@ -337,17 +337,16 @@ pub fn dry_run_services(s: &Services) -> Services {
         fn meldungsarten(&self) -> &'static [&'static str] {
             self.0.meldungsarten()
         }
-        fn pruefen<'a>(&'a self, stand: &'a serde_json::Value) -> decuma_ports::BoxFuture<'a, Result<(), String>> {
-            self.0.pruefen(stand)
+        fn electronic(&self) -> Option<decuma_ports::eric::Mode> {
+            self.0.electronic()
         }
-        fn senden<'a>(
-            &'a self,
-            _: &'a serde_json::Value,
-            eingabeblatt: &'a serde_json::Value,
-        ) -> decuma_ports::BoxFuture<'a, decuma_ports::Sendung> {
+        fn pruefen<'a>(&'a self, a: decuma_ports::Auftrag<'a>) -> decuma_ports::BoxFuture<'a, Result<(), String>> {
+            self.0.pruefen(a)
+        }
+        fn senden<'a>(&'a self, a: decuma_ports::Auftrag<'a>) -> decuma_ports::BoxFuture<'a, decuma_ports::Sendung> {
             Box::pin(async move {
                 decuma_ports::Sendung::Begonnen {
-                    protokoll: eingabeblatt.clone(),
+                    protokoll: a.eingabeblatt.clone(),
                 }
             })
         }
@@ -366,7 +365,8 @@ pub fn dry_run_services(s: &Services) -> Services {
         .copy::<decuma_mandant::fristen::WeitereFristen>(s)
         .copy::<decuma_mandant::fristen::Fristanpassungen>(s)
         .copy::<decuma_mandant::Registrierung>(s)
-        .copy::<Version>(s);
+        .copy::<Version>(s)
+        .copy::<decuma_ports::eric::Installed>(s);
     if let Ok(p) = s.get::<Postausgang>() {
         d = d.with(Postausgang(Arc::new(Ungesendet(p.0.zustellt()))));
     }
@@ -377,6 +377,36 @@ pub fn dry_run_services(s: &Services) -> Services {
         d = d.with(Uebermittlungswege(wege.collect()));
     }
     d
+}
+
+/// The services with the way `eric` on this worker.
+fn with_eric(services: Services, worker: Arc<dyn decuma_ports::eric::Eric>) -> Services {
+    let mut wege = services
+        .get::<Uebermittlungswege>()
+        .map(|w| w.0.clone())
+        .unwrap_or_default();
+    wege.push(Arc::new(decuma_ports::eric::Way(worker.clone())));
+    // The journal of a deleted Mandant goes with its Belege.
+    let (objekte, journal) = (services.get::<ObjekteLoeschen>().ok(), worker.clone());
+    let objekte = ObjekteLoeschen(Arc::new(move |m| {
+        let (objekte, journal) = (objekte.clone(), journal.journal());
+        Box::pin(async move {
+            if let Some(o) = objekte {
+                (o.0)(m).await?;
+            }
+            match journal.map_or(Ok(()), |j| j.remove(&m.to_string())) {
+                Ok(()) => Ok(()),
+                Err(e) => Err(decuma_commands::Error::new(
+                    decuma_commands::Code::Internal,
+                    format!("journal of transmissions: {e}"),
+                )),
+            }
+        })
+    }));
+    services
+        .with(Uebermittlungswege(wege))
+        .with(objekte)
+        .with(decuma_ports::eric::Installed::new(worker))
 }
 
 #[derive(Clone)]
@@ -555,6 +585,20 @@ impl App {
                 "DECUMA_NOTICE_SOURCE={other:?}: this build has no such Hinweis provider; the fake runs only under decuma dev"
             ),
         };
+        // ERiC with the Mandant's own certificate (ADR 0055): only with the flag eric; `decuma dev`
+        // has the fake and never the library.
+        let eric_an = registry.flags().iter().any(|(f, on)| f.name == "eric" && *on);
+        let services = match (eric_an, dev) {
+            (false, _) => services,
+            (true, true) => {
+                let fake = Arc::new(decuma_ports::eric::Fake::default());
+                with_eric(services, fake.clone()).with_arc(fake)
+            }
+            (true, false) => with_eric(
+                services,
+                Arc::new(decuma_ports::eric::Worker::from_vars(env).map_err(anyhow::Error::msg)?),
+            ),
+        };
         // Web push needs the browser vendor's push service: only with the flag web_push.
         let push_an = registry.flags().iter().any(|(f, on)| f.name == "web_push" && *on);
         let services = match (push_an, dev) {
@@ -639,6 +683,14 @@ impl App {
         wege.push(weg);
         self.exec.services = Arc::new((*self.exec.services).clone().with(Uebermittlungswege(wege)));
         self
+    }
+
+    /// The installation with the fake as its ERiC worker (tests; the flag is the registry's).
+    pub fn mit_eric_fake(mut self) -> (Self, Arc<decuma_ports::eric::Fake>) {
+        let fake = Arc::new(decuma_ports::eric::Fake::default());
+        let services = with_eric((*self.exec.services).clone(), fake.clone()).with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
     }
 
     /// The installation with the remote MCP endpoint switched as given.
@@ -857,6 +909,62 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
     Json(takt(&app).await)
 }
 
+/// A step of the clock that is not due again by itself (issue, send after the run): a busy Mandant is
+/// waited for, ten minutes at most (a transmission takes five).
+async fn patient(app: &App, c: Call) -> Result<serde_json::Value, decuma_commands::Error> {
+    for _ in 0..20 {
+        match app.exec.execute(c.clone()).await {
+            Err(e) if e.code == decuma_commands::Code::Busy => continue,
+            r => return r,
+        }
+    }
+    app.exec.execute(c).await
+}
+
+/// The visits of the instance clock under way.
+struct Visits {
+    running: tokio::task::JoinSet<(u32, u32)>,
+    of: std::collections::HashMap<Uuid, tokio::task::AbortHandle>,
+    places: Arc<tokio::sync::Semaphore>,
+}
+
+/// Visits at once: each may use connections of the pool, which the API shares.
+// ponytail: so many Mandanten that stay busy hold up the others for ten minutes at most.
+const VISITS: usize = 3;
+
+impl Visits {
+    fn new() -> Self {
+        Visits {
+            running: Default::default(),
+            of: Default::default(),
+            places: Arc::new(tokio::sync::Semaphore::new(VISITS)),
+        }
+    }
+
+    /// Begins a visit of every Mandant that is not at its last one still, so a busy one keeps only its
+    /// own due work waiting.
+    async fn start(&mut self, app: &App) {
+        oauth::klienten_aufraeumen(app).await;
+        while self.running.try_join_next().is_some() {}
+        self.of.retain(|_, t| !t.is_finished());
+        let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
+            .fetch_all(&app.exec.pool)
+            .await
+            .unwrap_or_default();
+        for m in ids {
+            if self.of.contains_key(&m) {
+                continue;
+            }
+            let (app, places) = (app.clone(), self.places.clone());
+            let visit = self.running.spawn(async move {
+                let _place = places.acquire_owned().await;
+                visit(&app, m).await
+            });
+            self.of.insert(m, visit);
+        }
+    }
+}
+
 /// Runs the instance clock's work once for every Mandant it visits (ADR 0029): each due run of a
 /// series as `recurring_invoice.execute` by the System named after the series, then issuing and sending
 /// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
@@ -865,11 +973,19 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
 /// skipped; the clock never retries in a loop. It also removes apps that registered for OAuth
 /// and never connected.
 pub async fn takt(app: &App) -> serde_json::Value {
-    oauth::klienten_aufraeumen(app).await;
-    let ids: Vec<Uuid> = sqlx::query_scalar("select id from takt")
-        .fetch_all(&app.exec.pool)
-        .await
-        .unwrap_or_default();
+    let mut visits = Visits::new();
+    visits.start(app).await;
+    let (mut laeufe, mut mahnungen) = (0, 0);
+    while let Some(done) = visits.running.join_next().await {
+        let (l, m) = done.unwrap_or_default();
+        laeufe += l;
+        mahnungen += m;
+    }
+    serde_json::json!({ "laeufe": laeufe, "mahnungen": mahnungen })
+}
+
+/// The runs and Mahnungen of one Mandant.
+async fn visit(app: &App, m: Uuid) -> (u32, u32) {
     let (mut laeufe, mut mahnungen) = (0, 0);
     let call = |actor: Actor, m: Uuid, name: &str, payload: serde_json::Value| Call {
         actor,
@@ -884,116 +1000,95 @@ pub async fn takt(app: &App) -> serde_json::Value {
         origin: None,
     };
     let system = |name: &str| Actor::System { name: name.into() };
-    for m in ids {
-        let Ok(f) = app
+    let Ok(f) = app
+        .exec
+        .query(call(system("takt"), m, "schedule.due", serde_json::json!({})))
+        .await
+    else {
+        return (0, 0);
+    };
+    for l in f["laeufe"].as_array().into_iter().flatten() {
+        let serie = l["recurring_invoice_id"].as_str().unwrap_or_default().to_string();
+        let p = serde_json::json!({ "recurring_invoice_id": serie, "date": l["date"] });
+        let Ok(r) = app
             .exec
-            .query(call(system("takt"), m, "schedule.due", serde_json::json!({})))
+            .execute(call(
+                system(&format!("serie:{serie}")),
+                m,
+                "recurring_invoice.execute",
+                p,
+            ))
             .await
         else {
             continue;
         };
-        for l in f["laeufe"].as_array().into_iter().flatten() {
-            let serie = l["recurring_invoice_id"].as_str().unwrap_or_default().to_string();
-            let p = serde_json::json!({ "recurring_invoice_id": serie, "date": l["date"] });
-            let Ok(r) = app
-                .exec
-                .execute(call(
-                    system(&format!("serie:{serie}")),
-                    m,
-                    "recurring_invoice.execute",
-                    p,
-                ))
-                .await
-            else {
-                continue;
+        laeufe += 1;
+        let (Some(rechnung), Ok(regel)) = (r["invoice_id"].as_str(), serie.parse::<Uuid>()) else {
+            continue;
+        };
+        if l["ausstellen"] == true {
+            let step = |name| {
+                let p = serde_json::json!({ "invoice_id": rechnung });
+                patient(app, call(Actor::Regel { id: regel }, m, name, p))
             };
-            laeufe += 1;
-            let (Some(rechnung), Ok(regel)) = (r["invoice_id"].as_str(), serie.parse::<Uuid>()) else {
-                continue;
-            };
-            if l["ausstellen"] == true {
-                let a = app
-                    .exec
-                    .execute(call(
-                        Actor::Regel { id: regel },
-                        m,
-                        "invoice.issue",
-                        serde_json::json!({ "invoice_id": rechnung }),
-                    ))
-                    .await;
-                if a.is_ok() && l["senden"] == true {
-                    let _ = app
-                        .exec
-                        .execute(call(
-                            Actor::Regel { id: regel },
-                            m,
-                            "invoice.send",
-                            serde_json::json!({ "invoice_id": rechnung }),
-                        ))
-                        .await;
-                }
-            }
-        }
-        // Each due date of a recurring expense as `recurring_expense.execute` by the System named
-        // after it: the expected expense, never a Buchung.
-        for l in f["recurring_expense"].as_array().into_iter().flatten() {
-            let id = l["recurring_expense_id"].as_str().unwrap_or_default().to_string();
-            let p = serde_json::json!({ "recurring_expense_id": id, "termin": l["termin"] });
-            if app
-                .exec
-                .execute(call(
-                    system(&format!("fixkosten:{id}")),
-                    m,
-                    "recurring_expense.execute",
-                    p,
-                ))
-                .await
-                .is_ok()
-            {
-                laeufe += 1;
-            }
-        }
-        for r in f["mahnungen"].as_array().into_iter().flatten() {
-            let Ok(neu) = app
-                .exec
-                .execute(call(
-                    system("mahnwesen"),
-                    m,
-                    "dunning_notice.create",
-                    serde_json::json!({ "invoice_id": r }),
-                ))
-                .await
-            else {
-                continue;
-            };
-            mahnungen += 1;
-            // Sent as a Regel, like a recurring invoice: the Freigaberichtlinie decides (shipped:
-            // external_communication asks), never the installation's own right.
-            if f["mahnungen_senden"] == true
-                && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
-            {
-                let _ = app
-                    .exec
-                    .execute(call(
-                        Actor::Regel { id },
-                        m,
-                        "dunning_notice.send",
-                        serde_json::json!({ "mahnung_id": neu["mahnung_id"] }),
-                    ))
-                    .await;
+            if step("invoice.issue").await.is_ok() && l["senden"] == true {
+                let _ = step("invoice.send").await;
             }
         }
     }
-    serde_json::json!({ "laeufe": laeufe, "mahnungen": mahnungen })
+    // Each due date of a recurring expense as `recurring_expense.execute` by the System named
+    // after it: the expected expense, never a Buchung.
+    for l in f["recurring_expense"].as_array().into_iter().flatten() {
+        let id = l["recurring_expense_id"].as_str().unwrap_or_default().to_string();
+        let p = serde_json::json!({ "recurring_expense_id": id, "termin": l["termin"] });
+        if app
+            .exec
+            .execute(call(
+                system(&format!("fixkosten:{id}")),
+                m,
+                "recurring_expense.execute",
+                p,
+            ))
+            .await
+            .is_ok()
+        {
+            laeufe += 1;
+        }
+    }
+    for r in f["mahnungen"].as_array().into_iter().flatten() {
+        let Ok(neu) = app
+            .exec
+            .execute(call(
+                system("mahnwesen"),
+                m,
+                "dunning_notice.create",
+                serde_json::json!({ "invoice_id": r }),
+            ))
+            .await
+        else {
+            continue;
+        };
+        mahnungen += 1;
+        // Sent as a Regel, like a recurring invoice: the Freigaberichtlinie decides (shipped:
+        // external_communication asks), never the installation's own right.
+        if f["mahnungen_senden"] == true
+            && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
+        {
+            let p = serde_json::json!({ "mahnung_id": neu["mahnung_id"] });
+            let _ = patient(app, call(Actor::Regel { id }, m, "dunning_notice.send", p)).await;
+        }
+    }
+    (laeufe, mahnungen)
 }
 
 /// The instance clock: `takt` once a minute.
 fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
     Box::pin(async move {
         let mut t = tokio::time::interval(std::time::Duration::from_secs(60));
+        let mut visits = Visits::new();
         loop {
             t.tick().await;
-            takt(&app).await;
+            visits.start(&app).await;
         }
     })
 }
@@ -1409,6 +1504,14 @@ pub async fn serve(
     let served = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown())
         .await;
+    // A transmission whose caller hung up still runs here; its answer is worth the wait (ADR 0055).
+    if let Ok(eric) = app.exec.services.get::<decuma_ports::eric::Installed>()
+        && !eric.drain(std::time::Duration::from_secs(300)).await
+    {
+        tracing::error!(
+            "a transmission to ELSTER did not end before the stop; its outcome is unknown until a person resolves it"
+        );
+    }
     worker.abort();
     jobs.iter().for_each(|j| j.abort());
     Ok(served?)
