@@ -2266,8 +2266,10 @@ async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
         if nr == "o3" {
             let c = i.fake.last_context().expect("the port got the context");
             assert_eq!(c.ust_idnr.as_deref(), Some("DE 999 999 999")); // leakguard: allow
-            i.ok(&t, &m, "master_data.set", json!({ "ust_idnr": "DE222222222" })) // leakguard: allow
+            let r = i
+                .ok(&t, &m, "master_data.set", json!({ "ust_idnr": "DE222222222" })) // leakguard: allow
                 .await;
+            assert!(r["warnings"].to_string().contains("own_ust_idnr_differs"), "{r}");
         }
         let mut f = rechnung("Papier Muster KG", None, "19.00");
         f["rechnungsnummer"] = g(nr);

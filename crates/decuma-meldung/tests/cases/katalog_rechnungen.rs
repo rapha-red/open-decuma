@@ -2458,6 +2458,87 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        "re-eingang-045" | "re-eingang-046" => {
+            const HERS: &str = "Musterallee 3, 12345 Musterstadt";
+            const OTHER: &str = "Hauptstraße 9, 12345 Musterstadt";
+            let m = g.get("mandant").ok_or("mandant")?;
+            let name = s(m, "name").ok_or("name")?.to_string();
+            let betriebe: Vec<String> = m
+                .get("betriebe")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|b| b.as_str().map(String::from))
+                .collect();
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let mut own = rp::OwnSigns {
+                    names: [vec![name.clone()], betriebe.clone()].concat(),
+                    steuernummern: vec![STNR.into()],
+                    natural: vec![(name.clone(), betriebe.clone())],
+                    addresses: vec![HERS.into()],
+                    persons: vec![name.clone()],
+                    ..Default::default()
+                };
+                if b.get("haushalt_zweite_person_gleichen_namens").is_some() {
+                    own.persons.push(name.clone());
+                }
+                // An address recorded as hers only before is not stored: it is another one.
+                let address = match s(b, "anschrift") {
+                    Some("ihre") => txt(HERS),
+                    Some("keine") | None => None,
+                    Some(_) => txt(OTHER),
+                };
+                let gross = s(b, "brutto").unwrap_or("1190.00");
+                let recipient = s(b, "empfaenger");
+                let f = Felder {
+                    belegdatum: datum("2026-03-04"),
+                    brutto: geld(gross),
+                    empfaenger: recipient.and_then(txt),
+                    empfaenger_anschrift: address,
+                    recipient_ust_idnr: s(b, "steuernummer_empfaenger").and_then(|_| txt(STNR)),
+                    zeilen: vec![ZeileFelder {
+                        steuersatz: geld("19"),
+                        brutto: geld(gross),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                };
+                let ask = rp::recipient_ask(&f, f.brutto_gesamt(), grenze()?, false, false, recipient, &own);
+                let q = match ask {
+                    rp::RecipientAsk::Ask(q) => Some(q),
+                    _ => None,
+                };
+                if id == "re-eingang-045" {
+                    soll(
+                        &format!("Beleg {n}"),
+                        (q.is_some(), q.and_then(|q| q.proposal)),
+                        (
+                            x.get("rueckfrage").and_then(Value::as_bool) == Some(true),
+                            (s(x, "vorschlag") == Some("Ich bin gemeint")).then_some(EmpfaengerAntwort::WirSindGemeint),
+                        ),
+                    )?;
+                    continue;
+                }
+                let for_us = s(x, "frage") == Some("War es für uns?");
+                soll(
+                    &format!("Beleg {n}: asked"),
+                    q.map(|q| q.for_us),
+                    for_us.then_some(true),
+                )?;
+                // The gate of the booking (reading::flag_hold): only a person books it.
+                let number = f.recipient_ust_idnr.as_ref().map(|x| x.wert.as_str());
+                let person_only = recipient.is_some_and(|r| own.name_only(r, number));
+                let confirmed = s(b, "bestaetigt").is_some_and(|c| c.contains("von einer Person"));
+                soll(
+                    &format!("Beleg {n}: booked"),
+                    q.is_none() && (confirmed || !person_only),
+                    x.get("gebucht").and_then(Value::as_bool) == Some(true),
+                )?;
+            }
+            Ok(())
+        }
         "re-eingang-033" => {
             use decuma_buchhaltung::regeln::{LatestPossession as L, latest_possession};
             for b in liste(g, "belege") {

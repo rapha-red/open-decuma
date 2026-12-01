@@ -893,6 +893,9 @@ impl Command for StammdatenSetzen {
             .await?;
         }
         ctx.emit("master_data.changed", json!({}));
+        if p.ust_idnr != vorher.ust_idnr {
+            warn_own_ust_idnr(ctx).await?;
+        }
         let w_idnr: Option<String> = sqlx::query_scalar("select wirtschafts_idnr from mandant where mandant_id = $1")
             .bind(ctx.target.id())
             .fetch_one(ctx.db())
@@ -907,6 +910,30 @@ impl Command for StammdatenSetzen {
             wirtschafts_idnr_proposal,
         })
     }
+}
+
+// Internal: kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Eigene USt-IdNr."; Abschnitt 27a.1 Abs. 1 Satz 6 UStAE
+/// The warning that the own USt-IdNr. is stored twice and differs: one Unternehmer has one, so one of
+/// the two is wrong, old or another's. Until cleared only the master data's counts.
+pub async fn warn_own_ust_idnr(ctx: &mut Ctx) -> Result<(), Error> {
+    let differs: bool = sqlx::query_scalar(
+        "select count(distinct upper(regexp_replace(n, '[^A-Za-z0-9]', '', 'g'))) > 1
+             and (select count(distinct person_id) from betrieb) < 2 from (
+           select ust_idnr n from mandant where mandant_id = $1
+           union all select absender->>'ust_idnr' from rechnungsangaben) x
+         where regexp_replace(n, '[^A-Za-z0-9]', '', 'g') ~* '^DE'",
+    )
+    .bind(ctx.target.id())
+    .fetch_one(ctx.db())
+    .await?;
+    if differs {
+        ctx.warn(
+            "own_ust_idnr_differs",
+            "Two different USt-IdNr. are stored as your own, in the master data and the invoice details; a business has one. Until you correct one, only the one of the master data counts as yours on incoming invoices.",
+            "In den Stammdaten und den Rechnungsangaben stehen verschiedene eigene USt-IdNr.; ein Unternehmen hat nur eine. Bis du eine berichtigst, zählt auf Eingangsrechnungen nur die der Stammdaten als deine.",
+        );
+    }
+    Ok(())
 }
 
 /// Besteuerung nach vereinbarten (soll) or vereinnahmten (ist) Entgelten, § 20 UStG
