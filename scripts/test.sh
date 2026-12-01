@@ -52,9 +52,8 @@ case "${1:-quick}" in
     step stages-ustva-bilanz bash -c 'scripts/orakel/elster-pruefen.sh "$@"' _ "$s"/UStVA-*/*.xml "$s"/Bilanz-*/*.xml
     step stages-elsterfse bash -c 'scripts/orakel/elsterfse-pruefen.sh "$@"' _ "$s"/KapG-*/*.xml "$s"/EUn-*/*.xml
     step level3 scripts/orakel/eric-pruefen.sh --gate
-    # The test transmission (by hand only) refuses a data set without Testmerker before anything else.
-    step testversand-refuses bash -c 'f=$(mktemp) && grep -v "<Testmerker>" tests/fixtures/elster/ustva-2026.xml >"$f" &&
-      python3 -I scripts/orakel/eric-testversand.py "$f" | tee /dev/stderr | grep -q "^REFUSED: Testmerker"; rc=$?; rm -f "$f"; exit $rc'
+    # The test transmission (by hand only) refuses every change that could reach a real recipient.
+    step testversand-refuses python3 -I scripts/orakel/eric-testversand.py --selftest tests/fixtures/elster/ustva-2026.xml
     cat target/test-logs/level3.log
     step_end
     ;;

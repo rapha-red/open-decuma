@@ -57,7 +57,7 @@ regel = "xbrl.5.2.5.2:calcInconsistency"
 
 # The ELSTER envelope of the E-Bilanz (ElsterBilanz/Bilanz, ebilanz_000002.xsd) and the rules of the
 # Jahresdokumentation Bilanz 6.9 that compare it with the GCD data (scripts/orakel/elster-pruefen.sh,
-# ERiC documentation 45.1.5.0). The instance inside is the cases above (Arelle) and, where the official library
+# ERiC documentation 45.2.6.0). The instance inside is the cases above (Arelle) and, where the official library
 # is at hand, its plausibility check without sending (stage 3). Rejections by rule 170205022 and 170205001: the
 # changed official samples of tests/fixtures/elster/fixtures.toml.
 
