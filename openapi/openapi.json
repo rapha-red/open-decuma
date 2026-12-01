@@ -8045,7 +8045,7 @@
             "description": "The agreed cash discount of the invoice (Zahlungsbedingung)."
           },
           "supply_from": {
-            "description": "The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.",
+            "description": "The period printed; default Leistungsdatum: its last day.",
             "format": "date",
             "type": [
               "string",
@@ -8061,7 +8061,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the Beleg prints; default days."
+            "description": "As printed; default days."
           },
           "supply_to": {
             "format": "date",
@@ -8071,7 +8071,7 @@
             ]
           },
           "whole_month": {
-            "description": "Only the month printed: true, the supply covers it whole; false, one day (leistungsdatum).",
+            "description": "Month printed: true all of it, false one day (leistungsdatum).",
             "type": [
               "boolean",
               "null"
@@ -36329,7 +36329,7 @@
         "type": "object"
       },
       "ReceiptEvidence": {
-        "description": "What shows the recipient's possession. A direct debit or a card charge of the supplier is no\nevidence: the supplier writes its text.",
+        "description": "What shows the recipient's possession; a direct debit or card charge of the supplier is none (the\nsupplier writes its text).",
         "oneOf": [
           {
             "enum": [
@@ -47933,7 +47933,7 @@
           },
           "leistungsdatum": {
             "default": null,
-            "description": "A line performed on a day of its own (a Teilleistung of a Rechnung); default the\nLeistungsdatum of the Beleg.",
+            "description": "A line performed on a day of its own; default the Leistungsdatum of the Beleg.",
             "format": "date",
             "type": [
               "string",
@@ -47968,7 +47968,7 @@
           },
           "steuer": {
             "default": null,
-            "description": "The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with\na warning above the small-amount limit (the invoice shows no tax amount).",
+            "description": "The tax as the invoice shows it. Absent: computed per line to the cent, with a warning above\nthe small-amount limit.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -47995,7 +47995,7 @@
             ]
           },
           "supply_from": {
-            "description": "The period of the line's supply; the Leistungsdatum defaults to its last day.",
+            "description": "The period of the line; default day: its last one.",
             "format": "date",
             "type": [
               "string",
