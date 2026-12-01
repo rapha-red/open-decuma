@@ -24,8 +24,8 @@ pub struct ZeileErfassung {
     /// Percent; required where the Kategorie has a key per rate.
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
-    /// The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with
-    /// a warning above the small-amount limit (the invoice shows no tax amount).
+    /// The tax as the invoice shows it. Absent: computed per line to the cent, with a warning above
+    /// the small-amount limit.
     #[serde(default)]
     pub steuer: Option<Betrag>,
     #[serde(default)]
@@ -37,11 +37,10 @@ pub struct ZeileErfassung {
     #[serde(default)]
     #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
-    /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
-    /// Leistungsdatum of the Beleg.
+    /// A line performed on a day of its own; default the Leistungsdatum of the Beleg.
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
-    /// The period of the line's supply; the Leistungsdatum defaults to its last day.
+    /// The period of the line; default day: its last one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -253,20 +252,20 @@ pub struct BelegdatenEingabe {
     pub belegdatum: Option<NaiveDate>,
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
-    /// The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
+    /// The period printed; default Leistungsdatum: its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<NaiveDate>,
     // A period given here is days unless it is the one read from the Beleg (keep_printed).
-    /// What the Beleg prints; default days.
+    /// As printed; default days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_precision: Option<crate::supply_date::SupplyPrecision>,
     /// The time of the supply in the words of the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub supply_text: Option<String>,
-    /// Only the month printed: true, the supply covers it whole; false, one day (leistungsdatum).
+    /// Month printed: true all of it, false one day (leistungsdatum).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whole_month: Option<bool>,
     /// The Beleg bills before the supply: the period is the planned one.
@@ -351,8 +350,8 @@ pub struct ReceivedLatest {
     pub latest_confirmed: bool,
 }
 
-/// What shows the recipient's possession. A direct debit or a card charge of the supplier is no
-/// evidence: the supplier writes its text.
+/// What shows the recipient's possession; a direct debit or card charge of the supplier is none (the
+/// supplier writes its text).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReceiptEvidence {

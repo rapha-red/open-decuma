@@ -7874,13 +7874,6 @@
         "additionalProperties": false,
         "description": "The Belegdaten as a person or a caller types them.",
         "properties": {
-          "advance_invoice": {
-            "description": "The Beleg bills before the supply: the period is the planned one.",
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "belegart": {
             "anyOf": [
               {
@@ -8068,14 +8061,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the Beleg prints the month or the days of the supply; a period given here is days unless\nit is the one read from the Beleg."
-          },
-          "supply_text": {
-            "description": "The time of the supply in the words of the Beleg.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "description": "What the Beleg prints; default days."
           },
           "supply_to": {
             "format": "date",
@@ -8085,7 +8071,7 @@
             ]
           },
           "whole_month": {
-            "description": "The Beleg names only the month: true when the supply covers the whole month (rent, subscription),\nfalse when it was made on one day, given as leistungsdatum.",
+            "description": "Only the month printed: true, the supply covers it whole; false, one day (leistungsdatum).",
             "type": [
               "boolean",
               "null"
@@ -41558,7 +41544,7 @@
         "type": "object"
       },
       "SupplyPrecision": {
-        "description": "Whether the Beleg prints the calendar month of the supply or its days (kb buchfuehrung/\nbelegfunktion-und-aufbewahrung.md, \"Tag der Leistung\", Nummer 3a). Kept beside the period, which a\nmonth fills with its first and last day: the last day is then computed, \"as printed\" is the month.",
+        "description": "What the Beleg prints as the time of the supply: the calendar month (its last day is computed) or days.",
         "enum": [
           "month",
           "days"
