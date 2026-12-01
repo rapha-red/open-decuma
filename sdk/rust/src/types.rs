@@ -2756,6 +2756,55 @@ pub struct Belegdaten {
     pub replaced: Option<uuid::Uuid>,
 }
 
+/// A field of the Belegdaten that `beleg_data.correct` can remove, by its name in `belegdaten`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BelegdatenClearField {
+    #[serde(rename = "belegart")]
+    Belegart,
+    #[serde(rename = "issuer")]
+    Issuer,
+    #[serde(rename = "belegdatum")]
+    Belegdatum,
+    #[serde(rename = "leistungsdatum")]
+    Leistungsdatum,
+    #[serde(rename = "supply_from")]
+    SupplyFrom,
+    #[serde(rename = "supply_to")]
+    SupplyTo,
+    #[serde(rename = "prepaid_credit")]
+    PrepaidCredit,
+    #[serde(rename = "rechnungsnummer")]
+    Rechnungsnummer,
+    #[serde(rename = "rechnung_erhalten_am")]
+    RechnungErhaltenAm,
+    #[serde(rename = "received_latest")]
+    ReceivedLatest,
+    #[serde(rename = "brutto")]
+    Brutto,
+    #[serde(rename = "currency")]
+    Currency,
+    #[serde(rename = "issuer_postal_address")]
+    IssuerPostalAddress,
+    #[serde(rename = "issuer_steuernummer")]
+    IssuerSteuernummer,
+    #[serde(rename = "issuer_ust_idnr")]
+    IssuerUstIdnr,
+    #[serde(rename = "recipient_ust_idnr")]
+    RecipientUstIdnr,
+    #[serde(rename = "empfaenger")]
+    Empfaenger,
+    #[serde(rename = "recipient_postal_address")]
+    RecipientPostalAddress,
+    #[serde(rename = "leistung")]
+    Leistung,
+    #[serde(rename = "skonto")]
+    Skonto,
+    #[serde(rename = "rows")]
+    Rows,
+    #[serde(rename = "positions")]
+    Positions,
+}
+
 /// The Belegdaten as a person or a caller types them.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct BelegdatenEingabe {
@@ -8910,7 +8959,13 @@ pub struct KontoWert {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KorrekturPayload {
     pub beleg_id: uuid::Uuid,
+    /// The fields to correct: a field left out (or null) keeps its recorded value. `rows` replace
+    /// the recorded lines as a whole; a line that names no amount keeps the amounts of the recorded
+    /// one when the number of lines is the same.
     pub belegdaten: BelegdatenEingabe,
+    /// The fields whose recorded value is removed (the Beleg does not state it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear: Option<Vec<BelegdatenClearField>>,
     /// On a booked Beleg: post the Korrektur (Storno and new Buchung). Without it the Command is
     /// refused, so that the person is asked first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -18824,7 +18879,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ReadAgain>, crate::Error> {
         self.command("beleg.read_again", payload, opts).await
     }
-    /// Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.
+    /// Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): send only the fields to change, the others keep their recorded value (rows replace the lines as a whole; clear removes a field). A new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.
     pub async fn beleg_data_correct(
         &self,
         payload: &KorrekturPayload,

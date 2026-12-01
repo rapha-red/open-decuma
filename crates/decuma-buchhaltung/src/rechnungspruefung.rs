@@ -1203,19 +1203,11 @@ impl Command for Lesen {
     }
 }
 
-/// The gross total the Belegdaten state, else the sum of their lines.
+/// The gross total of the Belegdaten ([`Felder::brutto_gesamt`]); lines that name only net amounts
+/// count net.
 pub fn brutto_der_felder(f: &Felder) -> Betrag {
-    f.brutto.as_ref().map(|b| b.wert).unwrap_or_else(|| {
-        f.zeilen
-            .iter()
-            .map(|z| {
-                z.brutto.as_ref().map(|b| b.wert).unwrap_or_else(|| {
-                    z.netto.as_ref().map_or(Betrag::ZERO, |n| n.wert)
-                        + z.steuer.as_ref().map_or(Betrag::ZERO, |s| s.wert)
-                })
-            })
-            .sum()
-    })
+    f.brutto_gesamt()
+        .unwrap_or_else(|| f.zeilen.iter().filter_map(|z| z.netto.as_ref()).map(|n| n.wert).sum())
 }
 
 /// Belegarten that are no invoice: no Vorsteuer from them (§ 14 Abs. 1 Satz 1 UStG).

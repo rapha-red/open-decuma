@@ -2192,16 +2192,42 @@ type VorgangRow = (
 );
 
 impl Felder {
-    /// The gross amount: as read for the whole Beleg, else the sum of its lines.
+    /// The gross amount: as read for the whole Beleg, else the sum of its lines. A line with a net
+    /// amount and a rate but no tax counts with the tax the Buchung computes: per Beleg and rate,
+    /// not per line (Abschnitt 14.5 Abs. 20 Satz 2 and 3 UStAE; `journal::je_rechnung`); none where
+    /// the recipient owes it. A line that names no rate counts net. None when no line says more.
     pub fn brutto_gesamt(&self) -> Option<Betrag> {
-        self.brutto.as_ref().map(|b| b.wert).or_else(|| {
-            let z: Vec<Betrag> = self
-                .zeilen
-                .iter()
-                .filter_map(|z| z.brutto.as_ref().map(|b| b.wert))
-                .collect();
-            (!z.is_empty()).then(|| z.into_iter().fold(Betrag::ZERO, |a, b| a + b))
-        })
+        if let Some(b) = &self.brutto {
+            return Some(b.wert);
+        }
+        let (mut total, mut stated) = (Betrag::ZERO, false);
+        let mut net: BTreeMap<Betrag, Betrag> = BTreeMap::new();
+        for z in &self.zeilen {
+            let w = |f: &Option<Feld<Betrag>>| f.as_ref().map(|x| x.wert);
+            let owed = z
+                .kategorie
+                .as_ref()
+                .is_some_and(|k| crate::regeln::recipient_owes(&k.wert));
+            total += match (w(&z.brutto), w(&z.netto), w(&z.steuer), w(&z.steuersatz)) {
+                (Some(b), ..) => b,
+                (None, Some(n), Some(s), _) => n + s,
+                (None, Some(n), None, _) if owed => n,
+                (None, Some(n), None, Some(rate)) => {
+                    *net.entry(rate).or_default() += n;
+                    n
+                }
+                (None, n, ..) => {
+                    total += n.unwrap_or_default();
+                    continue;
+                }
+            };
+            stated = true;
+        }
+        total += net
+            .iter()
+            .map(|(rate, n)| crate::regeln::steuer_aus_netto(*n, *rate))
+            .sum::<Betrag>();
+        stated.then_some(total)
     }
 }
 

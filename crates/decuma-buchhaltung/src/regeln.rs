@@ -2,11 +2,13 @@
 //! Steuerschlüssel and the Kategorien, typed. The tax arithmetic that the keys need (tax of a
 //! line, the day that decides the Meldezeitraum) lives here too.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_commands::{Code, Command, Ctx, Error, Kind, Scope};
 use decuma_core::Betrag;
+use decuma_regelwerk::Art;
 use rust_decimal::RoundingStrategy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -371,6 +373,33 @@ pub fn steuer_aus_netto(netto: Betrag, satz: Betrag) -> Betrag {
 /// Tax contained in a gross amount to the cent, rounded half away from zero.
 pub fn steuer_aus_brutto(brutto: Betrag, satz: Betrag) -> Betrag {
     (brutto * satz / (Betrag::ONE_HUNDRED + satz)).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
+}
+
+/// Whether the recipient owes the tax of this Kategorie (§ 13b UStG, an Erwerb), by the rule data of
+/// the build: such an invoice shows no German tax, its net amount is what is paid.
+pub fn recipient_owes(kategorie: &str) -> bool {
+    static OWED: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+        let mut files = decuma_regelwerk::eingebaut();
+        files.retain(|f| f.name.starts_with("kategorie-") || f.name.starts_with("steuerschluessel-"));
+        let alle = decuma_regelwerk::inhalte(&files);
+        let entries = |art| {
+            alle.iter()
+                .filter(move |v| v.0 == art)
+                .flat_map(|v| v.3.as_array().into_iter().flatten())
+        };
+        let keys: BTreeSet<&str> = entries(Art::Steuerschluessel)
+            .filter(|k| k["richtung"] == "eingang" && k["steuer_schuldet"] == "empfaenger")
+            .filter_map(|k| k["schluessel"].as_str())
+            .collect();
+        entries(Art::Kategorie)
+            .filter(|k| {
+                let mut x = k["steuerschluessel"].as_object().into_iter().flat_map(|o| o.values());
+                x.any(|s| s.as_str().is_some_and(|s| keys.contains(s)))
+            })
+            .filter_map(|k| k["schluessel"].as_str().map(String::from))
+            .collect()
+    });
+    OWED.contains(kategorie)
 }
 
 fn monatsende_danach(tag: NaiveDate) -> NaiveDate {
