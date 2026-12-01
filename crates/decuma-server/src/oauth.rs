@@ -58,9 +58,11 @@ pub(crate) fn resource(basis: &str) -> String {
 }
 
 /// Whether a client means this endpoint: the query of the address it connects with (`?areas=`) is
-/// no part of the resource; a fragment never is one (RFC 8707 section 2).
+/// no part of the resource; a fragment never is one (RFC 8707 section 2), and no
+/// address holds a control character (a NUL could not be logged).
 fn is_resource(r: &str, basis: &str) -> bool {
-    !r.contains('#') && r.split('?').next().unwrap_or_default().trim_end_matches('/') == resource(basis)
+    !r.contains(|c: char| c == '#' || c.is_control())
+        && r.split('?').next().unwrap_or_default().trim_end_matches('/') == resource(basis)
 }
 
 // ---------- clients ----------
@@ -825,15 +827,7 @@ mod tests {
     #[test]
     fn a_resource_is_the_endpoint_of_this_installation() {
         let is = |r: &str| is_resource(r, "https://x.example");
-        for r in [
-            "",
-            "/",
-            "?areas=bank",
-            "/?areas=bank",
-            "?@evil/mcp",
-            "??a",
-            "?%00",
-        ] {
+        for r in ["", "/", "?areas=bank", "/?areas=bank", "?@evil/mcp", "??a", "?%00"] {
             assert!(is(&format!("https://x.example/mcp{r}")), "{r}");
         }
         for r in [
@@ -853,6 +847,7 @@ mod tests {
             "https://x.example/mcp%3Fareas=bank",
             "https://x.example/mcp#f",
             "https://x.example/mcp?areas=bank#f",
+            "https://x.example/mcp?\0",
         ] {
             assert!(!is(r), "{r}");
         }

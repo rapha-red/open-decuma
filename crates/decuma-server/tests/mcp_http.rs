@@ -673,9 +673,8 @@ impl I {
                 ("code_challenge", &challenge),
                 ("code_challenge_method", "S256"),
                 ("state", "zustand-1"),
-                // The address an app connects with may choose areas; the resource is the endpoint, and
-                // only the endpoint is stored (a NUL of the query would be a database error).
-                ("resource", &format!("{}/mcp?areas=bank\0", self.url)),
+                // The address an app connects with may choose areas; the resource is the endpoint.
+                ("resource", &format!("{}/mcp?areas=bank", self.url)),
             ])
             .await;
         assert_eq!(s, 302);
@@ -819,9 +818,13 @@ async fn oauth_connects_an_app_for_one_mandant() {
     // Neither is a resource of another host; without it the same request goes on to the consent.
     p[2] = ("redirect_uri", "http://127.0.0.1:5000/callback");
     assert_eq!(i.authorize(&p).await.0, 302);
-    p.push(("resource", "https://evil.example/mcp"));
-    let (s, loc) = i.authorize(&p).await;
-    assert_eq!((s, loc.as_str()), (400, ""));
+    let nul = format!("{base}/mcp?\0");
+    for foreign in ["https://evil.example/mcp", &nul] {
+        p.push(("resource", foreign));
+        let (s, loc) = i.authorize(&p).await;
+        assert_eq!((s, loc.as_str()), (400, ""), "{foreign:?}");
+        p.pop();
+    }
 
     // Sign-in includes the second factor; consent needs the second factor set up.
     let sa = i.account("a@example.com").await;
