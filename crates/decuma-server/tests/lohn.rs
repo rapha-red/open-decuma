@@ -5097,7 +5097,7 @@ const NOT_REACHED: &[(&str, &str)] = &[
     ("euer.get", "a form: figures by its Kennzahlen, totals of Konten"),
     (
         "feststellungserklaerung.get",
-        "a form: figures by its Kennzahlen, totals of Konten",
+        "a Personengesellschaft, the seed is a GmbH; its payment list reads 'Lohn' for the text of a payroll Buchung",
     ),
     (
         "kapitalertragsteuer_anmeldung.get",
