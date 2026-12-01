@@ -1165,12 +1165,24 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 /// - an invoice that should have been an e-invoice (rechnungspruefung::at_reading, its question):
 ///   no Vorsteuer from the invoice before the answer; after wait or without, only while the
 ///   capture waits (BMF vom 15.10.2024, Rn. 56 to 59).
+/// - a Beleg only the name of the natural person the Mandant is connects with the business
+///   (`own_name_only`): a program's booking needs her confirmation.
 pub(crate) async fn flag_hold(
     ctx: &mut Ctx,
     beleg: Uuid,
     booking: Booking<'_>,
     korrigiert: Option<Uuid>,
 ) -> Result<Option<Error>, Error> {
+    let recipient = match &booking {
+        Booking::Capture(e) => e.belegdaten.empfaenger.as_deref(),
+        Booking::Manual { .. } => None,
+    };
+    if !by_person(ctx)
+        && own_name_only(ctx, beleg, recipient).await?
+        && !matches!(korrigiert, Some(k) if own_and_read_before(ctx, beleg, k).await?)
+    {
+        return Ok(Some(hold_own_name()));
+    }
     let flags = stored_flags(ctx, beleg).await?;
     let e_invoice = e_invoice_answer(ctx, beleg).await?;
     let person = person_hold(ctx, beleg).await?;
@@ -1232,6 +1244,46 @@ pub(crate) async fn flag_hold(
         return Ok(Some(hold_useful_life()));
     }
     Ok(None)
+}
+
+/// Whether nothing but the name of the natural person the Mandant is connects the Beleg with the
+/// business (OwnSigns::name_only), in any record of its Belegdaten or in the capture: a program that
+/// corrects or leaves out the recipient releases nothing.
+async fn own_name_only(ctx: &mut Ctx, beleg: Uuid, recipient: Option<&str>) -> Result<bool, Error> {
+    let natural: bool = sqlx::query_scalar(
+        "select exists(select 1 from mandant where mandant_id = $1 and mandantenart = 'natuerliche_person')",
+    )
+    .bind(ctx.target.id())
+    .fetch_one(ctx.db())
+    .await?;
+    if !natural {
+        return Ok(false);
+    }
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    let mut read: Vec<(Option<String>, Option<String>)> = crate::eingang::verlauf(ctx, beleg)
+        .await?
+        .into_iter()
+        .map(|d| {
+            let wert = |x: Option<Feld<String>>| x.map(|x| x.wert);
+            (wert(d.felder.empfaenger), wert(d.felder.recipient_ust_idnr))
+        })
+        .collect();
+    let number = read.first().and_then(|r| r.1.clone());
+    read.push((recipient.map(String::from), number));
+    Ok(read
+        .iter()
+        .any(|(name, number)| name.as_ref().is_some_and(|n| own.name_only(n, number.as_deref()))))
+}
+
+/// `needs_human`: a Regel's booking waits as a confirmation, another program hands it to the person.
+fn hold_own_name() -> Error {
+    Error::new(
+        decuma_commands::Code::NeedsHuman,
+        "only your own name connects this Beleg with the business: that the expense is one of the business is for you to confirm",
+    )
+    .de("Nur dein Name verbindet diesen Beleg mit dem Betrieb: Dass die Ausgabe betrieblich ist, bestätigst du selbst.")
+    .next("A person books the proposal of this case, or the waiting confirmation of the rule.")
+    .next_de("Buche den Vorschlag dieses Vorgangs selbst oder bestätige die wartende Regel.")
 }
 
 fn hold_defect() -> Error {
@@ -2247,7 +2299,7 @@ pub struct IssuerAnswerId {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct IssuerAnswerRevoked {
     pub question_id: Uuid,
-    /// The earlier Belege whose time of the supply came from it: they stay as they are.
+    /// The earlier Belege it was used for: they stay as they are.
     pub beleg_ids: Vec<Uuid>,
 }
 
@@ -2273,7 +2325,7 @@ pub struct IssuerAnswerList;
 
 impl Command for IssuerAnswerList {
     const NAME: &'static str = "issuer_answer.list";
-    const DESCRIPTION: &'static str = "The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included.";
+    const DESCRIPTION: &'static str = "The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service). Newest first, revoked ones included.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = crate::eingang::Leer;
     type Output = IssuerAnswers;
@@ -2288,10 +2340,14 @@ impl Command for IssuerAnswerList {
         );
         let rows: Vec<Row> = sqlx::query_as(
             "select id, vorgang_id, bezug->>'issuer_name', antwort, beantwortet_am, (bezug->>'revoked_at')::timestamptz
-             from rueckfrage where art = $1 and zustand = 'beantwortet' and jsonb_typeof(bezug->'issuer') = 'object'
+             from rueckfrage where zustand = 'beantwortet'
+               and (art = $1 and jsonb_typeof(bezug->'issuer') = 'object'
+                 or art = $2 and antwort = $3 and bezug->>'answered_by_person' = 'true')
              order by beantwortet_am desc, id",
         )
         .bind(QUESTION)
+        .bind(crate::anlage::ASSET_QUESTION)
+        .bind(crate::anlage::ONGOING)
         .fetch_all(ctx.db())
         .await?;
         Ok(IssuerAnswers {
@@ -2314,7 +2370,7 @@ pub struct IssuerAnswerRevoke;
 
 impl Command for IssuerAnswerRevoke {
     const NAME: &'static str = "issuer_answer.revoke";
-    const DESCRIPTION: &'static str = "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for.";
+    const DESCRIPTION: &'static str = "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again. What is booked stays; the result names the Belege it was used for.";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const ANHALTEN: bool = true;
     type Payload = IssuerAnswerId;
@@ -2322,11 +2378,14 @@ impl Command for IssuerAnswerRevoke {
     async fn handle(p: IssuerAnswerId, ctx: &mut Ctx) -> Result<IssuerAnswerRevoked, Error> {
         let n = sqlx::query(
             "update rueckfrage set bezug = bezug || jsonb_build_object('revoked_at', coalesce(bezug->>'revoked_at', $3))
-             where id = $1 and art = $2 and zustand = 'beantwortet' and bezug ? 'issuer'",
+             where id = $1 and zustand = 'beantwortet'
+               and (art = $2 and bezug ? 'issuer' or art = $4 and antwort = $5 and bezug->>'answered_by_person' = 'true')",
         )
         .bind(p.question_id)
         .bind(QUESTION)
         .bind(ctx.now.to_rfc3339())
+        .bind(crate::anlage::ASSET_QUESTION)
+        .bind(crate::anlage::ONGOING)
         .execute(ctx.db())
         .await?
         .rows_affected();
@@ -2337,7 +2396,9 @@ impl Command for IssuerAnswerRevoke {
             );
         }
         let beleg_ids = sqlx::query_scalar(
-            "select distinct beleg_id from belegdaten where felder->'issuer_answer'->>'wert' = $1 order by 1",
+            "select distinct beleg_id from belegdaten where felder->'issuer_answer'->>'wert' = $1
+             union select x::uuid from rueckfrage r, jsonb_array_elements_text(r.bezug->'used_for') x where r.id::text = $1
+             order by 1",
         )
         .bind(p.question_id.to_string())
         .fetch_all(ctx.db())

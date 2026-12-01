@@ -223,9 +223,30 @@ pub const ASSET: &str = "asset";
 pub const CONSUMPTION: &str = "consumption";
 pub const ONGOING: &str = "ongoing_service";
 
-/// A person's `ongoing_service` holds for later Belege of the same issuer, Kategorie and description.
-/// Off: every Beleg is asked.
-pub const ONGOING_HOLDS: bool = false;
+/// A Kategorie asked only when the Beleg names a thing supplied or made, or describes nothing readable
+/// (same table; § 6 Abs. 2 Satz 1 EStG: "Anschaffungs- oder Herstellungskosten").
+const ASKED_FOR_A_THING: &str = "fremdleistung_inland";
+
+/// Words of a description that name a thing supplied or made, or a program.
+// ponytail: a word list that only asks; a fact of the reading once the port gives one.
+const THING: [&str; 12] = [
+    "liefer",
+    "herstell",
+    "anfertig",
+    "fertigung",
+    "programm",
+    "software",
+    "entwickl",
+    "gerät",
+    "maschine",
+    "möbel",
+    "hardware",
+    "einrichtung",
+];
+
+/// The Kategorie of shipping: an incidental cost of the delivery on the same Beleg belongs to the
+/// cost of the thing (§ 255 Abs. 1 Satz 2 HGB).
+const INCIDENTAL: &str = "porto";
 
 /// What a proposed line may be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,37 +259,37 @@ pub enum MayBeAsset {
     },
 }
 
-/// Whether a line read as `z` and proposed in `category` may be an asset above the expense limit, so
-/// that the person says first what it is (§ 6 Abs. 2 and 2a EStG). Compared is the net price, also
-/// without Vorsteuerabzug (R 9b Abs. 2 Satz 1 and 2 EStR); a price without tax counts whole.
-/// `limited_right`: the Beleg names a period; such software is no asset. `to_euro`: the rate into
-/// euro, none when not known (asked).
-pub fn may_be_asset(
-    category: Option<&str>,
-    z: &crate::eingang::ZeileFelder,
-    positions: &[crate::eingang::PositionFelder],
-    limited_right: bool,
-    to_euro: Option<Betrag>,
-    limit: Betrag,
-) -> MayBeAsset {
-    let category = category.unwrap_or_default();
-    if !CAN_HOLD_ASSET.contains(&category) || (limited_right && category.starts_with("software_")) {
-        return MayBeAsset::No;
-    }
-    let ask = MayBeAsset::Ask { proposed: false };
-    let wert = |x: &Option<crate::eingang::Feld<Betrag>>| x.as_ref().map(|x| x.wert);
+/// A line proposed as an expense, with what its Beleg says about it.
+pub struct AssetLine<'a> {
+    pub category: Option<&'a str>,
+    pub line: &'a crate::eingang::ZeileFelder,
+    pub positions: &'a [crate::eingang::PositionFelder],
+    /// The net incidental costs of the delivery in other lines.
+    pub incidental: Betrag,
+    /// The Beleg names a period of the right to use it; such software is no asset.
+    pub limited_right: bool,
+    /// What the Beleg is for, as read.
+    pub description: Option<&'a str>,
+    /// The rate into euro, none when not known (asked).
+    pub to_euro: Option<Betrag>,
+}
+
+fn wert(x: &Option<crate::eingang::Feld<Betrag>>) -> Option<Betrag> {
+    x.as_ref().map(|x| x.wert)
+}
+
+/// The net price of a line: printed, or computed; without a rate the whole price.
+fn net(z: &crate::eingang::ZeileFelder) -> Option<Betrag> {
     let (gross, rate) = (wert(&z.brutto), wert(&z.steuersatz));
-    let net = wert(&z.netto)
+    wert(&z.netto)
         .or_else(|| Some(gross? - wert(&z.steuer)?))
         .or_else(|| Some(gross? * Betrag::ONE_HUNDRED / (Betrag::ONE_HUNDRED + rate?)))
-        .or(gross);
-    let (Some(to_euro), Some(net)) = (to_euro, net) else {
-        return ask;
-    };
-    let cent = |b: Betrag| (b * to_euro).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
-    if cent(net) <= limit {
-        return MayBeAsset::No;
-    }
+        .or(gross)
+}
+
+/// Whether all positions of the line's rate are read and add up to the line: their amounts.
+fn itemised(z: &crate::eingang::ZeileFelder, positions: &[crate::eingang::PositionFelder]) -> Option<Vec<Betrag>> {
+    let rate = wert(&z.steuersatz);
     let of_rate: Vec<_> = positions.iter().filter(|p| wert(&p.steuersatz) == rate).collect();
     let amounts: Vec<Betrag> = of_rate
         .iter()
@@ -276,11 +297,49 @@ pub fn may_be_asset(
         .filter(|b| b.zustand == crate::eingang::Zustand::Gelesen && b.wert > Betrag::ZERO)
         .map(|b| b.wert)
         .collect();
-    let sum: Betrag = amounts.iter().sum();
-    let complete = !amounts.is_empty() && amounts.len() == of_rate.len() && (Some(sum) == gross || sum == net);
-    MayBeAsset::Ask {
-        proposed: complete && amounts.iter().all(|a| cent(*a * net / sum) <= limit),
+    let sum = Some(amounts.iter().sum::<Betrag>());
+    (!amounts.is_empty() && amounts.len() == of_rate.len() && (sum == wert(&z.brutto) || sum == net(z)))
+        .then_some(amounts)
+}
+
+/// Whether a line may be an asset above the expense limit, so that the person says first what it is
+/// (§ 6 Abs. 2 and 2a EStG). Compared is the net price, also without Vorsteuerabzug (R 9b Abs. 2
+/// Satz 1 and 2 EStR); a price without tax counts whole.
+pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
+    let category = l.category.unwrap_or_default();
+    let names_thing = || {
+        let texts = l
+            .description
+            .into_iter()
+            .chain(l.positions.iter().map(|p| p.text.wert.as_str()));
+        let text = texts.collect::<Vec<_>>().join(" ").to_lowercase();
+        !text.chars().any(char::is_alphabetic) || THING.iter().any(|w| text.contains(w))
+    };
+    let held = CAN_HOLD_ASSET.contains(&category) || category == ASKED_FOR_A_THING && names_thing();
+    if !held || (l.limited_right && category.starts_with("software_")) {
+        return MayBeAsset::No;
     }
+    let (Some(to_euro), Some(net)) = (l.to_euro, net(l.line)) else {
+        return MayBeAsset::Ask { proposed: false };
+    };
+    let cent = |b: Betrag| (b * to_euro).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    if cent(net + l.incidental) <= limit {
+        return MayBeAsset::No;
+    }
+    let single = itemised(l.line, l.positions).is_some_and(|amounts| {
+        let sum: Betrag = amounts.iter().sum();
+        amounts.iter().all(|a| cent(*a * net / sum) <= limit)
+    });
+    MayBeAsset::Ask {
+        proposed: single && l.incidental.is_zero(),
+    }
+}
+
+/// A line that costs no more than when the earlier answer was given: a position nobody read would
+/// raise it.
+fn no_more_than(now: &Value, then: &Value) -> bool {
+    let amount = |l: &Value| -> Option<Betrag> { ["netto", "brutto"].iter().find_map(|k| l[k].as_str()?.parse().ok()) };
+    matches!((amount(now), amount(then)), (Some(n), Some(t)) if n <= t)
 }
 
 /// The description of a line's Beleg without numbers and months, to compare it with an earlier one.
@@ -352,8 +411,13 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
             .map(|(euro, total)| euro / total),
         _ => Some(Betrag::ONE),
     };
-    let limited_right =
-        f.supply_from.is_some() || f.supply_period.is_some() || f.zeilen.iter().any(|z| z.supply_from.is_some());
+    let incidental: Betrag = d
+        .zeilen
+        .iter()
+        .zip(&f.zeilen)
+        .filter(|(z, _)| z.kategorie.as_deref() == Some(INCIDENTAL))
+        .filter_map(|(_, read)| net(read))
+        .sum();
     let found: Vec<(usize, &crate::erfassung::ZeileErfassung, MayBeAsset)> = d
         .zeilen
         .iter()
@@ -361,18 +425,17 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
         .filter(|(_, z)| z.wirtschaftsgut.is_none())
         .filter_map(|(n, z)| {
             let read = f.zeilen.get(n)?;
-            Some((
-                n,
-                z,
-                may_be_asset(
-                    z.kategorie.as_deref(),
-                    read,
-                    &f.positions,
-                    limited_right,
-                    to_euro,
-                    limit,
-                ),
-            ))
+            let line = AssetLine {
+                category: z.kategorie.as_deref(),
+                line: read,
+                positions: &f.positions,
+                incidental,
+                // A printed month is the time of a supply, no limited right.
+                limited_right: read.supply_from.is_some() || f.supply_from.is_some(),
+                description: f.leistung.as_ref().map(|l| l.wert.as_str()),
+                to_euro,
+            };
+            Some((n, z, may_be_asset(&line, limit)))
         })
         .filter(|(.., m)| *m != MayBeAsset::No)
         .collect();
@@ -418,19 +481,39 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
         .as_ref()
         .map(|l| description(&l.wert))
         .filter(|t| !t.is_empty());
-    let matter = json!({ "issuer_key": issuer, "description": text,
+    let mut positions: Vec<String> = f.positions.iter().map(|p| description(&p.text.wert)).collect();
+    positions.sort();
+    let matter = json!({ "issuer_key": issuer, "description": text, "positions": positions,
         "categories": lines.iter().map(|l| &l["category"]).collect::<Vec<_>>() });
-    if ONGOING_HOLDS && answered.is_none() && issuer.is_some() && text.is_some() {
-        let holds: bool = sqlx::query_scalar(
-            "select exists(select 1 from rueckfrage where art = $1 and zustand = 'beantwortet' and antwort = $2
-               and bezug->'matter' = $3 and bezug->>'answered_by_person' = 'true')",
+    if answered.is_none() && issuer.is_some() && text.is_some() {
+        // The person's newest answer in the matter counts; a revoked one asks again.
+        let earlier: Option<(Uuid, Value)> = sqlx::query_as(
+            "select id, bezug from rueckfrage where art = $1 and zustand = 'beantwortet' and bezug->'matter' = $2
+               and bezug->>'answered_by_person' = 'true' order by beantwortet_am desc, id limit 1",
         )
         .bind(ASSET_QUESTION)
-        .bind(ONGOING)
         .bind(&matter)
-        .fetch_one(ctx.db())
-        .await?;
-        if holds {
+        .fetch_optional(ctx.db())
+        .await?
+        .filter(|(_, b): &(Uuid, Value)| b["ongoing"] == true && b["revoked_at"].is_null());
+        if let Some((id, then)) = earlier
+            && found.iter().zip(&lines).enumerate().all(|(i, ((n, ..), line))| {
+                itemised(&f.zeilen[*n], &f.positions).is_some() || no_more_than(line, &then["lines"][i])
+            })
+        {
+            sqlx::query(
+                "update rueckfrage set bezug = bezug || jsonb_build_object('used_for',
+                   (coalesce(bezug->'used_for', '[]') - $2::text) || to_jsonb($2::text)) where id = $1",
+            )
+            .bind(id)
+            .bind(beleg.to_string())
+            .execute(ctx.db())
+            .await?;
+            ctx.warn(
+                "ongoing_service_by_issuer_answer",
+                "An earlier answer for this issuer applies: an ongoing service, no asset. issuer_answer.list shows it, issuer_answer.revoke ends it.",
+                "Es gilt eine frühere Antwort zu diesem Aussteller: laufende Leistung, kein Wirtschaftsgut. Du kannst sie jederzeit zurücknehmen.",
+            );
             return Ok(None);
         }
     }
@@ -458,6 +541,7 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
             "belegdaten_id": data.id,
             "lines": lines,
             "matter": matter,
+            "issuer_name": f.aussteller.as_ref().map(|a| &a.wert),
             "proposed": proposed.then_some(CONSUMPTION),
             "waiting": waiting,
         }),
@@ -489,7 +573,7 @@ pub(crate) async fn answer_asset(
     if crate::reading::by_person(ctx) {
         sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
             .bind(question)
-            .bind(json!({ "answered_by_person": true }))
+            .bind(json!({ "answered_by_person": true, "ongoing": answer == ONGOING }))
             .execute(ctx.db())
             .await?;
     }

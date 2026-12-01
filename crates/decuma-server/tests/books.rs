@@ -2049,7 +2049,22 @@ async fn a_missing_supply_date_is_one_question_with_choices() {
             json!({ "question_id": q["question_id"], "answer": "deduct", "inputs": { "leistungsdatum": "2026-03-10" } }),
         )
         .await;
-    assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    // 1,000.00 of Bürobedarf: an asset or not is the next question, the day stays answered.
+    assert_eq!(a["state"], "rueckfrage", "{a}");
+    let no_asset = async |b: &Value| {
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+        let q = v["questions"].as_array().unwrap().iter();
+        let q: Vec<_> = q.filter(|q| q["state"] == "offen").collect();
+        assert_eq!(
+            (q.len(), q[0]["kind"].as_str()),
+            (1, Some("asset_or_consumption")),
+            "{v}"
+        );
+        let a = json!({ "question_id": q[0]["question_id"], "answer": "consumption" });
+        let a = i.ok(&t, &m, "question.answer", a).await;
+        assert_eq!(a["state"], "vorgeschlagen", "{a}");
+    };
+    no_asset(&b).await;
     let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
     assert_eq!(d["belegdaten"]["felder"]["leistungsdatum"]["wert"], "2026-03-10");
     assert!(
@@ -2070,6 +2085,7 @@ async fn a_missing_supply_date_is_one_question_with_choices() {
             json!({ "question_id": v["questions"][0]["question_id"], "answer": antwort }),
         )
         .await;
+        no_asset(&b).await;
         let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
         let e = &v["proposal"]["erfassung"];
         if antwort == "wait_for_amendment" {
@@ -2240,17 +2256,16 @@ async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
         json!({ "ust_idnr": "DE 999 999 999" }), // leakguard: allow
     )
     .await;
-    let details = usize::from(!decuma_buchhaltung::rechnungspruefung::DETAILS_NUMBER_COUNTS);
     for (nr, number, asked) in [
-        ("o1", "DE999999999", details), // leakguard: allow
-        ("o2", "DE111111111", 1),       // leakguard: allow
-        // Another number in the master data: only that one is the Mandant's.
+        ("o1", "DE999999999", 0), // leakguard: allow
+        ("o2", "DE111111111", 1), // leakguard: allow
+        // Another number in the master data: only that one is the Mandant's, the other is like none.
         ("o3", "DE999999999", 1), // leakguard: allow
         ("o4", "DE222222222", 0), // leakguard: allow
     ] {
         if nr == "o3" {
             let c = i.fake.last_context().expect("the port got the context");
-            assert_eq!(c.ust_idnr.is_none(), details == 1);
+            assert_eq!(c.ust_idnr.as_deref(), Some("DE 999 999 999")); // leakguard: allow
             i.ok(&t, &m, "master_data.set", json!({ "ust_idnr": "DE222222222" })) // leakguard: allow
                 .await;
         }

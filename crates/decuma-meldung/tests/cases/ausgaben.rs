@@ -294,6 +294,9 @@ struct ProposedLine {
     befristet: bool,
     #[serde(default)]
     positionen: Vec<Betrag>,
+    /// The net shipping in a line of its own Kategorie.
+    versand: Option<Betrag>,
+    beschreibung: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -305,7 +308,7 @@ struct Frage {
 
 /// Whether a proposed line may be an asset (anlage::may_be_asset).
 fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
-    use decuma_buchhaltung::anlage::{CONSUMPTION, MayBeAsset, may_be_asset};
+    use decuma_buchhaltung::anlage::{AssetLine, CONSUMPTION, MayBeAsset, may_be_asset};
     use decuma_buchhaltung::eingang::{Feld, PositionFelder, ZeileFelder, Zustand};
     let g: Wirtschaftsgut = crate::gegeben(f)?;
     let e: Frage = crate::erwartet(f)?;
@@ -340,11 +343,15 @@ fn wirtschaftsgut(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
         },
     };
     let ist = may_be_asset(
-        Some(&l.kategorie),
-        &z,
-        &positions,
-        l.befristet,
-        Some(1.into()),
+        &AssetLine {
+            category: Some(&l.kategorie),
+            line: &z,
+            positions: &positions,
+            incidental: l.versand.unwrap_or_default(),
+            limited_right: l.befristet,
+            description: l.beschreibung.as_deref(),
+            to_euro: Some(1.into()),
+        },
         grenzen(r).aufwand,
     );
     if ist == soll {

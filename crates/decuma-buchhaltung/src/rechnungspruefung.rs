@@ -574,34 +574,41 @@ pub struct OwnSigns {
     pub natural: Vec<(String, Vec<String>)>,
     /// Every stored address of the Mandant.
     pub addresses: Vec<String>,
-    /// `NATURAL_NAME_COUNTS`.
-    pub natural_name_counts: bool,
+    /// Every person stored in the Mandant, with or without a Betrieb.
+    pub persons: Vec<String>,
+    /// A USt-IdNr. stored beside another one, not counted until the person clears which is right:
+    /// printed, it is like no number.
+    pub unclear_numbers: Vec<String>,
 }
 
-/// A natural person's own full name spares the question about the recipient: with her address, or
-/// where the recipient is no condition. Off: it is asked as any other name.
-// Off until a Beleg with nothing but that name is never booked without a person (catalog re-eingang-046).
-pub const NATURAL_NAME_COUNTS: bool = false;
+/// How a name relates to the natural person the Mandant is (kb umsatzsteuer/
+/// rechnungsanforderungen-vorsteuer.md, "Natürliche Person als Mandant").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PersonSign {
+    /// Her full name, alone or with exactly one of her Betriebe.
+    Full,
+    /// Her surname alone or with a shortened first name.
+    Short,
+    /// Another or a second person, another Betrieb or a Rechtsform beside the name, or a full name
+    /// two stored persons carry.
+    Other,
+    /// No word of her name, a stored name, or the Mandant is no natural person.
+    None,
+}
 
-/// A USt-IdNr. stored only under the invoice details counts as the own one. Off: only the master
-/// data's does.
-pub const DETAILS_NUMBER_COUNTS: bool = false;
-
-/// The own USt-IdNr. from the master data and the invoice details of the Betriebe: one Unternehmer has
-/// one (§ 27a Abs. 1 UStG, Abschnitt 27a.1 Abs. 1 Satz 6 UStAE), so two different ones leave the master
-/// data's, or none.
-pub fn own_ust_idnr(master: Option<String>, details: &[String], details_count: bool) -> Option<String> {
-    let set = |n: &&String| !crate::partner::normalisieren(n).is_empty();
-    if let Some(m) = master.filter(|m| set(&m)) {
-        return Some(m);
-    }
-    let first = details.iter().find(set).filter(|_| details_count)?;
+/// The own USt-IdNr. from the master data and the invoice details of the Betriebe, and the numbers
+/// not counted: one Unternehmer has one (§ 27a Abs. 1 UStG, Abschnitt 27a.1 Abs. 1 Satz 6 UStAE), so
+/// two different ones leave the master data's, or none.
+pub fn own_ust_idnr(master: Option<String>, details: &[String]) -> (Option<String>, Vec<String>) {
     let plain = crate::partner::normalisieren;
-    details
-        .iter()
-        .filter(set)
-        .all(|n| plain(n) == plain(first))
-        .then(|| first.clone())
+    let set: Vec<&String> = details.iter().filter(|n| !plain(n).is_empty()).collect();
+    let own = master.filter(|m| !plain(m).is_empty()).or_else(|| {
+        let first = set.first()?;
+        set.iter().all(|n| plain(n) == plain(first)).then(|| first.to_string())
+    });
+    let differs = |n: &&&String| own.as_ref().is_none_or(|o| plain(o) != plain(n));
+    let unclear = set.iter().filter(differs).map(|n| n.to_string()).collect();
+    (own, unclear)
 }
 
 /// The number printed as the recipient's against the Mandant's own.
@@ -619,7 +626,7 @@ impl OwnSigns {
     pub fn number(&self, printed: Option<&str>) -> RecipientNumber {
         let n = crate::partner::normalisieren(printed.unwrap_or_default());
         let own = |x: &String| crate::partner::normalisieren(x) == n;
-        if n.is_empty() {
+        if n.is_empty() || self.unclear_numbers.iter().any(own) {
             RecipientNumber::None
         } else if self.ust_idnr.as_ref().is_some_and(own) || self.steuernummern.iter().any(own) {
             RecipientNumber::Own
@@ -640,10 +647,7 @@ impl OwnSigns {
             })
     }
 
-    /// Whether a name is the full name of the natural person the Mandant is, alone or with exactly one of
-    /// her Betriebe, in any order (kb, "Natürliche Person als Mandant"): every word, nothing else but a
-    /// form of address, an academic degree or "Inhaber".
-    pub fn own_full_name(&self, name: &str) -> bool {
+    fn person_sign(&self, name: &str) -> PersonSign {
         const BESIDE: [&str; 8] = ["inh", "inhaber", "inhaberin", "herr", "herrn", "frau", "dr", "prof"];
         let sorted = |x: &str| {
             let (mut w, _) = name_words(x);
@@ -651,23 +655,60 @@ impl OwnSigns {
             w.sort();
             w
         };
-        let words = sorted(name);
-        if words.is_empty() || !name_words(name).1.is_empty() {
-            return false;
-        }
-        let matching = self.natural.iter().filter(|(p, betriebe)| {
+        let (words, plain_name) = (sorted(name), name_words(name).1.is_empty());
+        // Two Unternehmer, or two persons of one name: the name does not say which.
+        let ambiguous = self.natural.len() > 1
+            || self
+                .natural
+                .iter()
+                .any(|(p, _)| self.persons.iter().filter(|x| sorted(x) == sorted(p)).count() > 1);
+        let full = |(p, betriebe): &(String, Vec<String>)| {
             words == sorted(p) || betriebe.iter().any(|b| words == sorted(&format!("{p} {b}")))
-        });
-        matching.count() == 1
+        };
+        if !words.is_empty() && plain_name && self.natural.iter().any(full) {
+            return if ambiguous { PersonSign::Other } else { PersonSign::Full };
+        }
+        let near = |(p, _): &(String, Vec<String>)| sorted(p).iter().any(|w| words.contains(w));
+        if self.stored_name(name) || !self.natural.iter().any(near) {
+            return PersonSign::None;
+        }
+        let short = |(p, _): &(String, Vec<String>)| {
+            let (stored, _) = name_words(p);
+            let initial = |w: &String| {
+                stored
+                    .iter()
+                    .any(|x| x.starts_with(w.as_str()) && w.chars().count() == 1)
+            };
+            words.iter().all(|w| stored.contains(w) || initial(w)) && stored.last().is_some_and(|l| words.contains(l))
+        };
+        if plain_name && !ambiguous && self.natural.iter().any(short) {
+            PersonSign::Short
+        } else {
+            PersonSign::Other
+        }
     }
 
-    /// A name that shares a word with the natural person the Mandant is, and is not her full name: the
-    /// surname also names the household, so similarity is no sign.
-    fn near_natural_person(&self, name: &str) -> bool {
-        let (words, _) = name_words(name);
-        self.natural
-            .iter()
-            .any(|(p, _)| name_words(p).0.iter().any(|w| words.contains(w)))
+    /// Whether nothing but the name of the natural person the Mandant is connects the Beleg with the
+    /// business: no name of a Betrieb, no brand, no own USt-IdNr. (a Steuernummer is no sign of a
+    /// business). Such a Beleg is booked only by a person (kb, same section, "Für sein Unternehmen";
+    /// Abschnitt 15.2b Abs. 2 Satz 1, 15.2c Abs. 17 Satz 4 UStAE; catalog re-eingang-046).
+    pub fn name_only(&self, name: &str, number: Option<&str>) -> bool {
+        let plain = crate::partner::normalisieren;
+        let number = plain(number.unwrap_or_default());
+        if !number.is_empty() && self.ust_idnr.as_ref().is_some_and(|u| plain(u) == number) {
+            return false;
+        }
+        let words = |x: &str| name_words(x).0.into_iter().collect::<std::collections::BTreeSet<_>>();
+        let named = words(name);
+        match self.person_sign(name) {
+            PersonSign::None => false,
+            // A Betrieb that carries the person's own name says nothing more than the name.
+            PersonSign::Full => !self.natural.iter().any(|(p, betriebe)| {
+                let mut own = betriebe.iter().map(|b| words(b));
+                own.any(|b| !b.is_subset(&words(p)) && b.is_subset(&named))
+            }),
+            PersonSign::Short | PersonSign::Other => true,
+        }
     }
 
     /// The Mandant's name, a Betrieb or a brand as stored, letters and digits only.
@@ -696,16 +737,11 @@ impl OwnSigns {
 
     /// A name that shows the Mandant without its number beside it.
     fn shown_by(&self, name: &str) -> bool {
-        if self.stored_name(name) {
-            return true;
+        match self.person_sign(name) {
+            PersonSign::Full => true,
+            PersonSign::Short | PersonSign::Other => false,
+            PersonSign::None => self.named(name),
         }
-        if self.natural.is_empty() {
-            return self.named(name);
-        }
-        if self.own_full_name(name) {
-            return self.natural_name_counts;
-        }
-        !self.near_natural_person(name) && self.named(name)
     }
 
     /// Whether a name is the Mandant's, also inexactly: a brand, the name without its Rechtsform or
@@ -820,21 +856,20 @@ pub fn recipient_finding(
     let Some(name) = name else {
         return EmpfaengerBefund::Passt;
     };
-    if number == RecipientNumber::None && !own.natural.is_empty() {
-        if own.own_full_name(name) {
-            if !own.own_address(address) {
-                return EmpfaengerBefund::OwnNameOtherAddress;
-            }
-            if own.natural_name_counts {
-                return EmpfaengerBefund::Passt;
-            }
-        } else if !own.stored_name(name) && own.near_natural_person(name) {
-            return EmpfaengerBefund::AndererEmpfaenger;
+    let own_number = number == RecipientNumber::Own;
+    match own.person_sign(name) {
+        PersonSign::Full if own.own_address(address) => return EmpfaengerBefund::Passt,
+        PersonSign::Full | PersonSign::Short if own_number => return EmpfaengerBefund::OwnNumber,
+        PersonSign::Full => return EmpfaengerBefund::OwnNameOtherAddress,
+        PersonSign::Short | PersonSign::Other if own_number && to_the_attention(name) => {
+            return EmpfaengerBefund::OwnNumberOtherPerson;
         }
+        PersonSign::Short | PersonSign::Other => return EmpfaengerBefund::AndererEmpfaenger,
+        PersonSign::None => {}
     }
     let names: Vec<&str> = own.names.iter().map(String::as_str).collect();
     let by_name = empfaenger_befund(name, address, &names, own.address.as_deref());
-    if by_name != EmpfaengerBefund::AndererEmpfaenger || number != RecipientNumber::Own {
+    if by_name != EmpfaengerBefund::AndererEmpfaenger || !own_number {
         return by_name;
     }
     if own.named(name) {
@@ -885,9 +920,16 @@ pub fn recipient_scope(
 }
 
 /// Whether "was it for us?" is asked: another recipient is named and nothing shows the Mandant
-/// (name, also inexact, brand, own number). The address alone is no sign.
-pub fn for_us_open(name: Option<&str>, number: Option<&str>, own: &OwnSigns) -> bool {
-    name.is_some_and(|n| !n.trim().is_empty() && !own.shown_by(n)) && own.number(number) != RecipientNumber::Own
+/// (name, also inexact, brand, own number). The address alone is no sign; another address beside a
+/// natural person's own name may be another person of that name.
+pub fn for_us_open(name: Option<&str>, address: Option<&str>, number: Option<&str>, own: &OwnSigns) -> bool {
+    let Some(name) = name.filter(|n| !n.trim().is_empty()) else {
+        return false;
+    };
+    let elsewhere = own.person_sign(name) == PersonSign::Full
+        && address.is_some_and(|a| !a.trim().is_empty())
+        && !own.own_address(address);
+    (elsewhere || !own.shown_by(name)) && own.number(number) != RecipientNumber::Own
 }
 
 /// What the recipient of a Beleg asks for.
@@ -922,25 +964,23 @@ pub fn recipient_ask(
 ) -> RecipientAsk {
     let number = f.recipient_ust_idnr.as_ref().map(|n| n.wert.as_str());
     let own_number = own.number(number) == RecipientNumber::Own;
+    let address = f.empfaenger_anschrift.as_ref().map(|a| a.wert.as_str());
     match recipient_scope(f, total, limit, kleinunternehmer, abroad) {
         RecipientScope::TaxCaseFirst => RecipientAsk::TaxCaseFirst,
-        RecipientScope::ForUs if for_us_open(name, number, own) => RecipientAsk::Ask(RecipientQuestion {
+        RecipientScope::ForUs if for_us_open(name, address, number, own) => RecipientAsk::Ask(RecipientQuestion {
             for_us: true,
             own_number,
             proposal: None,
         }),
         RecipientScope::ForUs => RecipientAsk::Nothing,
-        RecipientScope::Invoice => {
-            let address = f.empfaenger_anschrift.as_ref().map(|a| a.wert.as_str());
-            match recipient_finding(name, address, number, own) {
-                b if b.asks() => RecipientAsk::Ask(RecipientQuestion {
-                    for_us: false,
-                    own_number,
-                    proposal: b.proposal(),
-                }),
-                _ => RecipientAsk::Nothing,
-            }
-        }
+        RecipientScope::Invoice => match recipient_finding(name, address, number, own) {
+            b if b.asks() => RecipientAsk::Ask(RecipientQuestion {
+                for_us: false,
+                own_number,
+                proposal: b.proposal(),
+            }),
+            _ => RecipientAsk::Nothing,
+        },
     }
 }
 
@@ -994,12 +1034,14 @@ pub(crate) async fn open_recipient_question(
 pub fn own_number_is_recipients(f: &mut Felder, own: &OwnSigns) {
     let text = |x: &Option<crate::eingang::Feld<String>>| x.as_ref().map(|x| x.wert.trim().to_string());
     let issuer = text(&f.aussteller).filter(|x| !x.is_empty());
-    if own.number(text(&f.issuer_ust_idnr).as_deref()) != RecipientNumber::Own || issuer.is_none_or(|i| own.named(&i)) {
+    if own.number(text(&f.issuer_ust_idnr).as_deref()) != RecipientNumber::Own
+        || issuer.is_none_or(|i| own.named(&i) || own.person_sign(&i) != PersonSign::None)
+    {
         return;
     }
     let recipient = text(&f.empfaenger).filter(|x| !x.is_empty());
     let printed_twice = own.number(text(&f.recipient_ust_idnr).as_deref()) == RecipientNumber::Own;
-    if !printed_twice && recipient.as_ref().is_some_and(|r| !own.named(r)) {
+    if !printed_twice && recipient.as_ref().is_some_and(|r| !own.shown_by(r)) {
         return;
     }
     let mut n = f.issuer_ust_idnr.take().expect("own number");
@@ -1064,25 +1106,35 @@ pub(crate) async fn own_signs(ctx: &mut Ctx) -> Result<OwnSigns, Error> {
             None => persons.push((p, vec![b])),
         }
     }
+    let all_persons: Vec<String> = sqlx::query_scalar("select vorname || ' ' || nachname from person")
+        .fetch_all(ctx.db())
+        .await?;
     let address = [strasse, plz, ort].into_iter().flatten().collect::<Vec<_>>().join(" ");
     let mut addresses = vec![address.clone()];
     let mut numbers = vec![];
+    // Two Unternehmer in one Mandant: a number of one beside the name of the other shows nothing.
+    let one = persons.len() < 2;
+    if !one {
+        steuernummern.clear();
+    }
     for (u, s, a) in details {
-        numbers.extend(u);
-        steuernummern.extend(s.filter(|_| DETAILS_NUMBER_COUNTS));
+        numbers.extend(u.filter(|_| one));
+        steuernummern.extend(s.filter(|_| one));
         addresses.extend(a);
     }
     addresses.retain(|a| !a.is_empty());
+    let (ust_idnr, unclear_numbers) = own_ust_idnr(ust_idnr, &numbers);
     Ok(OwnSigns {
         names,
         brands: serde_json::from_value(brands).unwrap_or_default(),
         address: Some(address),
-        ust_idnr: own_ust_idnr(ust_idnr, &numbers, DETAILS_NUMBER_COUNTS),
+        ust_idnr,
         steuernummern,
         people,
         natural: persons,
         addresses,
-        natural_name_counts: NATURAL_NAME_COUNTS,
+        persons: all_persons,
+        unclear_numbers,
     })
 }
 
@@ -1476,76 +1528,113 @@ mod tests {
         assert!(!own.named("Muster Vertriebs GmbH") && !own.named("Muster GmbH & Co. KG") && !own.named("Muster UG"));
     }
 
-    /// A natural person as the Mandant, no number on the invoice: the full name (also with one of her
-    /// Betriebe) and her address, another address, a shortened name, another or two persons, the
-    /// Betrieb of the other person of the household, a Rechtsform (catalog re-eingang-045).
+    /// A natural person as the Mandant (catalog re-eingang-045, -046 no. 3 to 6): the rows of the kb
+    /// table, beside the own number, and what "was it for us?" asks on a small receipt.
     #[test]
     fn a_natural_person_is_named_by_the_full_name_only() {
-        let asks = |name: &str, address: Option<&str>, counts: bool| {
-            let own = OwnSigns {
-                names: vec!["Mia Muster".into(), "Übersetzungen".into(), "Fotografie".into()],
-                address: Some("Musterallee 3 12345 Musterstadt".into()),
-                people: vec!["Mia Muster".into(), "Jan Muster".into()],
-                natural: vec![
-                    ("Mia Muster".into(), vec!["Übersetzungen".into()]),
-                    ("Jan Muster".into(), vec!["Fotografie".into()]),
-                ],
-                addresses: vec!["Musterallee 3 12345 Musterstadt".into()],
-                natural_name_counts: counts,
-                ..Default::default()
-            };
-            let b = recipient_finding(Some(name), address, None, &own);
-            (b.asks(), b.proposal().is_some(), for_us_open(Some(name), None, &own))
+        const N: &str = "DE999999999"; // leakguard: allow
+        let own = |natural: &[(&str, &str)], persons: &[&str]| OwnSigns {
+            names: vec!["Mia Muster".into(), "Übersetzungen".into()],
+            address: Some("Musterallee 3 12345 Musterstadt".into()),
+            ust_idnr: Some(N.into()),
+            people: persons.iter().map(|p| p.to_string()).collect(),
+            natural: natural
+                .iter()
+                .map(|(p, b)| (p.to_string(), vec![b.to_string()]))
+                .collect(),
+            addresses: vec!["Musterallee 3 12345 Musterstadt".into()],
+            persons: persons.iter().map(|p| p.to_string()).collect(),
+            ..Default::default()
+        };
+        let asks = |name: &str, address: Option<&str>, own: &OwnSigns| {
+            let b = recipient_finding(Some(name), address, None, own);
+            let n = recipient_finding(Some(name), address, Some(N), own);
+            (
+                (b.asks(), b.proposal().is_some()),
+                for_us_open(Some(name), address, None, own),
+                n.asks(),
+                own.name_only(name, None),
+            )
         };
         const HERS: Option<&str> = Some("Musterallee 3, 12345 Musterstadt, Deutschland");
         const OTHER: Option<&str> = Some("Hauptstraße 9, 12345 Musterstadt");
-        // (recipient asked, with a proposal, "was it for us?")
+        let (no, proposed, ask) = ((false, false), (true, true), (true, false));
+        let mia = own(&[("Mia Muster", "Übersetzungen")], &["Mia Muster", "Jan Muster"]);
+        // (recipient asked, with a proposal), "was it for us?", asked beside the own number, name only
         for (name, address, expected) in [
-            ("Mia Muster", HERS, (false, false, false)),
-            ("Übersetzungen, Inh. Mia Muster", HERS, (false, false, false)),
-            ("Frau Dr. Mia Muster", HERS, (false, false, false)),
-            ("Mia Muster", OTHER, (true, true, false)),
-            ("Mia Muster", None, (true, true, false)),
-            ("Mia Muster, Übersetzungen", None, (true, true, false)),
-            ("M. Muster", HERS, (true, false, true)),
-            ("Muster", HERS, (true, false, true)),
-            ("Mio Muster", HERS, (true, false, true)),
-            ("Mia Muster und Jan Muster", HERS, (true, false, true)),
-            ("Mia Muster, Fotografie", HERS, (true, false, true)),
-            ("Mia Muster GmbH", HERS, (true, false, true)),
+            ("Mia Muster", HERS, (no, false, false, true)),
+            ("Übersetzungen, Inh. Mia Muster", HERS, (no, false, false, false)),
+            ("Frau Dr. Mia Muster", HERS, (no, false, false, true)),
+            ("Mia Muster", OTHER, (proposed, true, false, true)),
+            ("Mia Muster", None, (proposed, false, false, true)),
+            ("Mia Muster, Übersetzungen", None, (proposed, false, false, false)),
+            ("M. Muster", HERS, (ask, true, false, true)),
+            ("Muster", HERS, (ask, true, false, true)),
+            ("Mio Muster", HERS, (ask, true, true, true)),
+            ("Jan Muster", HERS, (ask, true, true, true)),
+            ("Mia Muster und Jan Muster", HERS, (ask, true, true, true)),
+            ("Mia Muster, Fotografie", HERS, (ask, true, true, true)),
+            ("Mia Muster GmbH", HERS, (ask, true, true, true)),
+            // The Betrieb as stored keeps showing the Mandant.
+            ("Übersetzungen", HERS, (no, false, false, false)),
         ] {
-            assert_eq!(asks(name, address, true), expected, "{name} {address:?}");
-            // Without the rule nothing less is asked than for another name, the stored name apart.
-            let off = asks(name, address, false);
-            assert!(off.0 >= expected.0 && off.2 >= expected.2, "{name} {address:?} {off:?}");
+            assert_eq!(asks(name, address, &mia), expected, "{name} {address:?}");
         }
-        assert_eq!(asks("Mia Muster, Übersetzungen", HERS, false).2, true);
-        // The Betrieb as stored keeps showing the Mandant.
-        assert_eq!(asks("Übersetzungen", HERS, false), (false, false, false));
+        // A second person of the same name, or a second Unternehmer: the name does not say which.
+        let twice = own(&[("Mia Muster", "Übersetzungen")], &["Mia Muster", "Mia Muster"]);
+        let two = own(
+            &[("Mia Muster", "Übersetzungen"), ("Jan Muster", "Fotografie")],
+            &["Mia Muster", "Jan Muster"],
+        );
+        for (who, own) in [("twice", &twice), ("two", &two)] {
+            assert_eq!(asks("Mia Muster", HERS, own), (ask, true, true, true), "{who}");
+        }
+        // Only the own USt-IdNr. or the Betrieb beside the name is a sign of the business; a Betrieb
+        // named like the person is none.
+        assert!(!mia.name_only("Mia Muster", Some("DE 999 999 999"))); // leakguard: allow
+        assert!(mia.name_only("Mia Muster", Some("12/345/67890"))); // leakguard: allow
+        assert!(own(&[("Mia Muster", "Mia Muster")], &["Mia Muster"]).name_only("Mia Muster", None));
         // A company named after the same person asks as before.
         let company = OwnSigns {
             names: vec!["Erika Beispiel GmbH".into()],
             people: vec!["Erika Beispiel".into()],
             ..Default::default()
         };
-        assert!(for_us_open(Some("Erika Beispiel"), None, &company));
+        assert!(for_us_open(Some("Erika Beispiel"), None, None, &company));
+        assert!(!company.name_only("Erika Beispiel", None));
     }
 
     /// One stored number, or the same in both places; two different ones leave the master data's, or
-    /// none (catalog re-eingang-048).
+    /// none, and the other is like no number (catalog re-eingang-048).
     #[test]
     fn the_own_number_is_one() {
-        let own = |master: Option<&str>, details: &[&str], counts| {
-            let d: Vec<String> = details.iter().map(|x| x.to_string()).collect();
-            own_ust_idnr(master.map(String::from), &d, counts)
-        };
         let (a, b) = ("DE 999 999 999", "DE111111111"); // leakguard: allow
-        assert_eq!(own(None, &[a, "DE999999999"], true).as_deref(), Some(a)); // leakguard: allow
-        assert_eq!(own(Some(a), &[a], true).as_deref(), Some(a));
-        assert_eq!(own(Some(a), &[b], true).as_deref(), Some(a));
-        assert_eq!(own(None, &[a, b], true), None);
-        assert_eq!(own(Some(" "), &["", b], true).as_deref(), Some(b));
-        assert_eq!(own(None, &[a], false), None);
+        let sees = |master: Option<&str>, details: &[&str], printed: &str| {
+            let d: Vec<String> = details.iter().map(|x| x.to_string()).collect();
+            let (ust_idnr, unclear_numbers) = own_ust_idnr(master.map(String::from), &d);
+            OwnSigns {
+                ust_idnr,
+                unclear_numbers,
+                ..Default::default()
+            }
+            .number(Some(printed))
+        };
+        use RecipientNumber as R;
+        for (master, details, printed, expected) in [
+            (None, &[a, "DE999999999"][..], a, R::Own), // leakguard: allow
+            (Some(a), &[a], a, R::Own),
+            (Some(a), &[b], a, R::Own),
+            (Some(a), &[b], b, R::None),
+            (Some(a), &[a], b, R::Foreign),
+            (None, &[a, b], a, R::None),
+            (Some(" "), &["", b], b, R::Own),
+        ] {
+            assert_eq!(
+                sees(master, details, printed),
+                expected,
+                "{master:?} {details:?} {printed}"
+            );
+        }
     }
 
     #[test]

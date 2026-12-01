@@ -3,7 +3,8 @@
 # net price of the line. One case per equivalence class.
 #
 # gegeben: kategorie, netto / steuersatz / steuer / brutto of the line, befristet (the Beleg names a
-# period), positionen (the amounts of the itemised positions of its rate).
+# period of the right), positionen (the amounts of the itemised positions of its rate), versand (the
+# net shipping in another line), beschreibung (what the Beleg is for).
 # erwartet: frage, and vorschlag (the answer proposed) where there is one.
 
 [[fall]]
@@ -69,13 +70,13 @@ frage = false
 
 [[fall]]
 id = "ausgaben.wirtschaftsgut.ohne_vorsteuer"
-titel = "Ohne Vorsteuerabzug: 250,00 netto, 297,50 brutto"
+titel = "Ohne Vorsteuerabzug: 240,00 netto, 285,60 brutto"
 klasse = "the net price counts, also without Vorsteuerabzug"
 quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Folgen für die Software"
 norm = "R 9b Abs. 2 Satz 1 und 2 EStR"
 norm_url = "https://esth.bundesfinanzministerium.de/esth/2025/A-Einkommensteuergesetz/II-Einkommen-2-24b/4a-Umsatzsteuerrechtlicher-Vorsteuerabzug-9b/Paragraf-9b/inhalt.html"
 [fall.gegeben]
-zeile = { kategorie = "buerobedarf", netto = "250.00", steuersatz = "19", steuer = "47.50", brutto = "297.50" }
+zeile = { kategorie = "buerobedarf", netto = "240.00", steuersatz = "19", steuer = "45.60", brutto = "285.60" }
 [fall.erwartet]
 frage = false
 
@@ -87,7 +88,7 @@ quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Ergebnis"
 norm = "§ 6 Abs. 2 Satz 1 und 4, Abs. 2a Satz 4 EStG, § 9b Abs. 1 EStG"
 norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
 [fall.gegeben]
-zeile = { kategorie = "fremdleistung_inland", netto = "5000.00", steuersatz = "19", steuer = "950.00", brutto = "5950.00" }
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Projektleitung im März", netto = "5000.00", steuersatz = "19", steuer = "950.00", brutto = "5950.00" }
 [fall.erwartet]
 frage = false
 
@@ -287,3 +288,40 @@ norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
 zeile = { kategorie = "software_inland", befristet = true, netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
 [fall.erwartet]
 frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_programm"
+titel = "Fremdleistung: Herstellung eines Programms, 2.000,00 netto"
+klasse = "a Kategorie of services whose Beleg names a thing made"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Herstellung eines Programms", netto = "2000.00", steuersatz = "19", steuer = "380.00", brutto = "2380.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_unbeschrieben"
+titel = "Fremdleistung ohne lesbare Beschreibung, 2.000,00 netto"
+klasse = "a Kategorie of services, nothing readable described"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", netto = "2000.00", steuersatz = "19", steuer = "380.00", brutto = "2380.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.versand"
+titel = "Schrank 245,00 netto und Versand 10,00 in einer anderen Zeile"
+klasse = "incidental costs of the delivery count for the limit, no proposal"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 255 Abs. 1 Satz 2 HGB"
+norm_url = "https://www.gesetze-im-internet.de/hgb/__255.html"
+herleitung = "245.00 + 10.00 = 255.00 > 250."
+[fall.gegeben]
+zeile = { kategorie = "buerobedarf", netto = "245.00", steuersatz = "19", steuer = "46.55", brutto = "291.55", positionen = ["245.00"], versand = "10.00" }
+[fall.erwartet]
+frage = true
