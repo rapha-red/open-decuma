@@ -1921,7 +1921,11 @@ async fn a_period_recorded_before_the_question_asks_goods_or_service() {
         ("UG-3", "Papier, 3 Stück", 422),
     ] {
         let b = i.beleg_gelesen(&t, &m, nr, read_in_march(nr, what)).await;
-        sqlx::query("update belegdaten set felder = felder || $2 where beleg_id = $1::uuid")
+        sqlx::query(
+            "insert into belegdaten (mandant_id, id, beleg_id, quelle, actor, erfasst_am, felder)
+             select mandant_id, gen_random_uuid(), beleg_id, quelle, actor, erfasst_am + interval '1 second', felder || $2
+             from belegdaten where beleg_id = $1::uuid",
+        )
             .bind(b["beleg_id"].as_str().unwrap())
             .bind(json!({ "supply_from": f("2026-03-15"), "supply_to": f("2026-04-14"), "leistungsdatum": f("2026-04-14") }))
             .execute(&mut db)
