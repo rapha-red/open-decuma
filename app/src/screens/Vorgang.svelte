@@ -665,6 +665,11 @@
 <NichtRelevant bind:open={erledigenFrage} vorgangId={v?.case_id ?? ''} titel={t('erledigen.frage')} ondone={() => (toast(t('toast.erledigt')), zaehlen(), go(close.slice(1)))} />
 
 <style>
+  /* Its intrinsic width is wider than a phone. */
+  input[type='file'] {
+    width: 100%;
+    min-width: 0;
+  }
   .kopf {
     display: flex;
     align-items: baseline;
