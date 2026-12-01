@@ -4711,8 +4711,8 @@ async fn a_payout_long_after_the_change_and_a_wrong_provider() {
 
 /// Istversteuerung until the year-end, Soll after, a payout of early January for a payment of December
 /// (kb Nr. 9, Nr. 7): the day is asked whether the December return is filed before the link or not; unfiled
-/// it is held, filed it is corrected. A Posten of the Soll time needs no day; a link on the credit is named
-/// for review.
+/// it is held, filed it is corrected. A Posten of the Soll time needs no day once customers are stated never to
+/// pay before the supply; a link on the credit is named for review.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_payout_of_january_for_a_payment_of_december() {
     let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
@@ -4837,6 +4837,28 @@ async fn a_payout_of_january_for_a_payment_of_december() {
         {
             wrong.push(format!("filed {filed}: counted in December, {}", f["state"]));
         }
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "bank_transaction.assign",
+                json!({ "bank_transaction_id": u[2], "posten": [posten[2]] }),
+            )
+            .await;
+        // Supplied under Soll on 04.01.: it may have been paid in December, until a person says never before
+        // the supply (catalog ustva-ist-017, ustva-soll-anzahlung-004).
+        if s != 422 {
+            wrong.push(format!(
+                "filed {filed}: a Posten of the Soll time linked without a day: {e}"
+            ));
+        }
+        i.ok(
+            &t,
+            &m,
+            "payment_provider.set_facts",
+            json!({ "payment_provider_id": provider, "never_before_supply": true }),
+        )
+        .await;
         let (s, e) = i
             .cmd(
                 &t,
@@ -5032,7 +5054,10 @@ async fn advances_through_a_provider_under_soll() {
     check(p.held("08").await.is_empty(), "4: a later period is held");
     // -003: supplied on 31.07., paid on 30.06., credited on 02.07.
     let a = p.invoice("RE-901", "2026-07-31", &[(eur, "100.00", None)]).await;
-    check(p.assign(&u, &a, None).await.0 == 422, "1: an advance linked without a day");
+    check(
+        p.assign(&u, &a, None).await.0 == 422,
+        "1: an advance linked without a day",
+    );
     check(
         p.assign(&u, &a, Some("2026-06-30")).await.0 == 422,
         "1: an advance linked with the contract open",
@@ -5048,13 +5073,18 @@ async fn advances_through_a_provider_under_soll() {
     );
     // Tax-free turnover: the day is not asked (-004 number 10).
     let (u, _) = p.payout("2026-07-03", "50.00").await;
-    let x = p.invoice("RE-902", "2026-07-31", &[("erloes_steuerfrei", "50.00", None)]).await;
+    let x = p
+        .invoice("RE-902", "2026-07-31", &[("erloes_steuerfrei", "50.00", None)])
+        .await;
     check(p.assign(&u, &x, None).await.0 == 200, "1: tax-free turnover asked");
     // Performed and paid after: asked while nothing bounds the days (-004 numbers 13, 14).
     let (u, r) = p.payout("2026-07-06", "119.00").await;
     check(r["question_id"] == question, "4: one question per provider");
     let x = p.invoice("RE-903", "2026-06-10", &[(eur, "100.00", None)]).await;
-    check(p.assign(&u, &x, None).await.0 == 422, "1: supply of June without a bound not asked");
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "1: supply of June without a bound not asked",
+    );
     // The statement: by a person only, also as the answer to the question.
     let (_, e) = i
         .cmd(
@@ -5076,21 +5106,24 @@ async fn advances_through_a_provider_under_soll() {
             .await;
         check(e["code"] == "needs_human", "3: a key answers the question");
         let (s, _) = p
-            .cmd(
-                "question.answer",
-                json!({ "question_id": question, "answer": "never" }),
-            )
+            .cmd("question.answer", json!({ "question_id": question, "answer": "never" }))
             .await;
         check(s == 200, "3: a person answers the question");
     }
-    check(p.held("06").await.is_empty() && p.held("07").await.is_empty(), "3: held after the statement");
+    check(
+        p.held("06").await.is_empty() && p.held("07").await.is_empty(),
+        "3: held after the statement",
+    );
     check(p.assign(&u, &x, None).await.0 == 200, "3: supply of June, stated");
     check(p.kz81("06").await == b("200.00"), "3: the supply counts in June");
     let in_june = u.clone();
     // Credited before the supply: the statement does not settle it (-004 number 16).
     let (u, _) = p.payout("2026-07-07", "119.00").await;
     let x = p.invoice("RE-904", "2026-07-31", &[(eur, "100.00", None)]).await;
-    check(p.assign(&u, &x, None).await.0 == 422, "3: credited before the supply, not asked");
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "3: credited before the supply, not asked",
+    );
     check(
         p.assign(&u, &x, Some("2026-07-01")).await.0 == 200 && p.kz81("07").await == b("100.00"),
         "3: credited before the supply, with the day",
@@ -5112,7 +5145,10 @@ async fn advances_through_a_provider_under_soll() {
             &[(eur, "100.00", None), (eur, "100.00", Some("2026-07-31"))],
         )
         .await;
-    check(p.assign(&u, &x, None).await.0 == 422, "27: a line of July paid before it, not asked");
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "27: a line of July paid before it, not asked",
+    );
     check(
         p.assign(&u, &x, Some("2026-06-30")).await.0 == 200 && p.kz81("06").await == b("508.40"),
         &format!("27: both lines in June, {}", p.kz81("06").await),
@@ -5134,11 +5170,17 @@ async fn advances_through_a_provider_under_soll() {
     let mut advance = mark.clone();
     advance["advance"] = json!({});
     p.cmd("bank_transaction.mark_payout", advance).await;
-    check(!p.held("07").await.is_empty(), "26: an advance holds, whatever was stated");
+    check(
+        !p.held("07").await.is_empty(),
+        "26: an advance holds, whatever was stated",
+    );
     p.cmd("bank_transaction.unmark_payout", json!({ "bank_transaction_id": u }))
         .await;
     p.cmd("bank_transaction.mark_payout", mark).await;
-    check(p.held("07").await.is_empty(), "26: the advance survives the mark taken back");
+    check(
+        p.held("07").await.is_empty(),
+        "26: the advance survives the mark taken back",
+    );
     // Taken back: the linked payout is named for review, the periods wait again (Regel 7).
     let (s, r) = p.facts(json!({ "never_before_supply": false })).await;
     check(
@@ -5179,7 +5221,10 @@ async fn advances_through_a_provider_under_soll() {
         (questions.len(), asked) == (1, 0),
         &format!("4: a normal user is asked {questions:?}, links refused {asked}"),
     );
-    check(n.held("06").await.is_empty() && n.held("07").await.is_empty(), "4: a normal user is held");
+    check(
+        n.held("06").await.is_empty() && n.held("07").await.is_empty(),
+        "4: a normal user is held",
+    );
     assert!(wrong.is_empty(), "{wrong:#?}");
     i.ende().await;
 }
@@ -5227,7 +5272,10 @@ async fn an_advance_across_the_change_of_the_besteuerungsart() {
     p.facts(json!({ "never_before_supply": true })).await;
     let x = p.invoice("RE-912", "2026-06-10", &[(eur, "100.00", None)]).await;
     let (u, _) = p.payout("2026-07-02", "119.00").await;
-    check(p.assign(&u, &x, None).await.0 == 422, "11: supplied under Ist, not asked");
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "11: supplied under Ist, not asked",
+    );
     // Number 12: not linked, an open supply under Ist: held in spite of the statement.
     check(
         !p.held("06").await.is_empty() && !p.held("07").await.is_empty(),
@@ -5288,5 +5336,99 @@ async fn an_advance_across_the_change_of_the_besteuerungsart() {
         &format!("8, 9: June {} July {}", p.kz81("06").await, p.kz81("07").await),
     );
     assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// Migration 0157 asks once per provider with a marked payout under Sollversteuerung whether customers pay
+/// there before the supply, per Mandant as the owner under forced row-level security; a Mandant under
+/// Istversteuerung, a Kleinunternehmer and an answered provider are not asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_marked_before_is_asked_about_payments_before_the_supply() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let ku = i.mandant("m-ku@example.org", "juristische_person", "soll", true).await;
+    let mut providers = vec![];
+    for (email, art) in [("m-soll", "soll"), ("m-ist", "ist"), ("m-gesagt", "soll")] {
+        let p = Provider::new(&i, email, art, None).await;
+        p.payout("2026-07-02", "119.00").await;
+        providers.push(p);
+    }
+    providers[2].facts(json!({ "never_before_supply": true })).await;
+    let konto = i.bankkonto(&ku.0, &ku.1).await;
+    let id = i
+        .ok(
+            &ku.0,
+            &ku.1,
+            "payment_provider.create",
+            json!({ "name": "Muster Pay", "seat": "inland" }),
+        )
+        .await["payment_provider_id"]
+        .clone();
+    let p = Provider {
+        i: &i,
+        t: ku.0,
+        m: ku.1,
+        konto,
+        id,
+    };
+    p.payout("2026-07-02", "119.00").await;
+    // As before the migration: nobody was asked.
+    sqlx::query(
+        "update rueckfrage set zustand = 'zurueckgezogen' where art = 'payment_before_supply' and zustand = 'offen'",
+    )
+    .execute(&mut admin)
+    .await
+    .unwrap();
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../decuma-store/migrations/0157_provider_facts.sql"
+    );
+    let sql = std::fs::read_to_string(file).unwrap();
+    let backfill = format!("do $${}", sql.split_once("do $$").unwrap().1);
+    let without_mandant = backfill.replace("perform set_config('decuma.mandant_id', m::text, true);", "");
+    assert_ne!(backfill, without_mandant);
+    let mut owner = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.owner)
+        .await
+        .unwrap();
+    let bypasses: bool =
+        sqlx::query_scalar("select rolsuper or rolbypassrls from pg_roles where rolname = current_user")
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+    assert!(!bypasses, "the owner role must not bypass row-level security");
+    let read = "select r.mandant_id::text || ' ' || (r.bezug->>'zeile') from rueckfrage r
+         where r.art = 'payment_before_supply' and r.zustand = 'offen'";
+    // Without the Mandant set the owner reads no row; with it one question, and none again.
+    let expected = vec![format!("{} Zahlungen vor der Leistung über Muster Pay", providers[0].m)];
+    for (run, rows) in [
+        (&without_mandant, &vec![]),
+        (&backfill, &expected),
+        (&backfill, &expected),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(run.clone()))
+            .execute(&mut owner)
+            .await
+            .unwrap();
+        let open: Vec<String> = sqlx::query_scalar(read).fetch_all(&mut admin).await.unwrap();
+        assert_eq!(&open, rows);
+    }
+    // Answerable: a person says it happens, the contract is asked then.
+    let p = &providers[0];
+    let q = rueckfragen(&i, "payment_before_supply").await;
+    let (s, e) = p
+        .cmd(
+            "question.answer",
+            json!({ "question_id": q[0].0, "answer": "possible" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{e}");
+    assert_eq!(
+        p.held("07").await,
+        ["payment_provider_contract", "provider_payments_unconfirmed"]
+    );
+    let asked = rueckfragen(&i, "payment_provider_contract").await;
+    assert!(asked.iter().any(|(_, b)| b["payment_provider_id"] == p.id), "{asked:?}");
     i.ende().await;
 }

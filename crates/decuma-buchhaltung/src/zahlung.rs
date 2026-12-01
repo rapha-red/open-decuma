@@ -906,10 +906,13 @@ pub fn zaehlt(
     // A section ends with its last day: a payment on that day still comes before the supply (kb
     // reverse-charge-eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten"; Art. 64 Abs. 1
     // of the Directive; catalog ustva-rc-ohne-beleg-001).
-    let vorher = leistung
-        .or(meldedatum)
-        .is_some_and(|m| datum < m || section && empfaenger && datum == m)
-        && betrag > Betrag::ZERO;
+    // The deciding day of a line with own tax is the day it was performed, whatever the header says.
+    let performed = if regel.eigene_steuer() {
+        meldedatum.or(leistung)
+    } else {
+        leistung.or(meldedatum)
+    };
+    let vorher = performed.is_some_and(|m| datum < m || section && empfaenger && datum == m) && betrag > Betrag::ZERO;
     // Vorsteuer of an invoice paid before its deciding day: due on the day invoice and payment
     // both exist (an Anzahlungsrechnung included, catalog ustva-vst-007, op-anzahlung-007).
     if regel.vorsteuer_aus_rechnung()
@@ -1370,7 +1373,13 @@ impl Command for ZahlungErfassen {
                     Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
                     Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
                     Weg::PaymentProvider => (
-                        crate::zahlungsdienstleister::payment_konto(ctx, p.payment_provider_id, p.datum).await?,
+                        crate::zahlungsdienstleister::payment_konto(
+                            ctx,
+                            p.payment_provider_id,
+                            p.datum,
+                            &[op.posten_id],
+                        )
+                        .await?,
                         None,
                     ),
                     Weg::PrivatAusgelegt => {
@@ -1429,11 +1438,12 @@ impl Command for ZahlungErfassen {
                 "Eine Zahlung begleicht entweder Forderungen oder Verbindlichkeiten.",
             ));
         }
+        let ids: Vec<Uuid> = posten.iter().map(|(o, _)| o.posten_id).collect();
         let (konto, bankkonto) = match p.weg {
             Weg::Bank => bank_konto(ctx, p.bankkonto_id).await?,
             Weg::Bar => (crate::kasse::fuer_bar(ctx, None).await?.konto, None),
             Weg::PaymentProvider if art.eingang() => (
-                crate::zahlungsdienstleister::payment_konto(ctx, p.payment_provider_id, p.datum).await?,
+                crate::zahlungsdienstleister::payment_konto(ctx, p.payment_provider_id, p.datum, &ids).await?,
                 None,
             ),
             Weg::PaymentProvider => {

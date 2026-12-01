@@ -809,7 +809,7 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
     }
 }
 
-/// A payout of a payment provider under Istversteuerung whose payments may belong to the period: the
+/// A payout of a payment provider whose payments may belong to the period: the
 /// contract is open, or the day each payment arrived at the provider is missing (kb
 /// umsatzsteuer/soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister und
 /// Marktplätze", Regel 4; catalog ustva-ist-013).
@@ -820,10 +820,10 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool, id: Uui
             "payout_receipt_day",
             match sp {
                 Sprache::De => format!(
-                    "Bei der Auszahlung von {name} vom {d} fehlt der Tag, an dem die Zahlungen dort eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich."
+                    "Bei der Auszahlung von {name} vom {d} fehlt der Tag, an dem die Zahlungen dort eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich. Die Frist läuft weiter: Lässt sich der Tag nicht klären, gib ihn vor dem Fristtag nach bestem Wissen an."
                 ),
                 Sprache::En => format!(
-                    "The payout of {name} of {d} lacks the day its payments arrived there. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible."
+                    "The payout of {name} of {d} lacks the day its payments arrived there. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible. The Frist keeps running: if the day cannot be found out, give it before then to the best of your knowledge."
                 ),
             },
         )
@@ -849,6 +849,28 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool, id: Uui
         kennzahl: None,
         ok: false,
         text,
+    }
+}
+
+/// Payouts of a payment provider under Sollversteuerung that may hold payments before the supply, while nobody
+/// said whether customers pay there before it (Regel 11): one check per provider.
+pub fn before_supply_open(sp: Sprache, id: Uuid, name: &str) -> Pruefung {
+    Pruefung {
+        payment_provider: Some(CheckProvider {
+            payment_provider_id: id,
+            name: name.into(),
+        }),
+        code: "payment_before_supply".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Zahlen Kunden über {name} manchmal, bevor du geleistet hast? Solche Zahlungen zählen an dem Tag, an dem sie dort eingehen, und können in diesen Zeitraum gehören. Antworte vor dem Fristtag; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "Do customers sometimes pay through {name} before you have supplied? Such payments count on the day they arrive there and may belong to this period. A person answers before the Frist (payment_provider.set_facts, never_before_supply); until then no Freigabe is possible."
+            ),
+        },
     }
 }
 

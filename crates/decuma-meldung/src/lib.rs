@@ -494,25 +494,35 @@ pub(crate) async fn berechnen(
             ),
         });
     }
-    // Payments through a provider under Ist, in a period not transmitted yet: their days must be
-    // known (kb soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister", Regeln 4, 9, 10).
+    // Payments through a provider in a period not transmitted yet: their days must be known when they decide
+    // the period (kb soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister", Regeln 4, 9 to 12).
     {
         use decuma_buchhaltung::zahlungsdienstleister as zd;
         let providers = zd::payments_complete(ctx, z.von, z.bis).await?;
-        if !providers.is_empty() && !zd::filed(ctx, z.von, z.bis).await? && zd::ist_in(ctx, z.von, z.bis).await? {
+        if !providers.is_empty() && !zd::filed(ctx, z.von, z.bis).await? && zd::taxed_in(ctx, z.von, z.bis).await? {
+            let mut ask = std::collections::BTreeSet::new();
+            let mut unconfirmed = std::collections::BTreeSet::new();
             for o in zd::unsettled(ctx, None).await? {
                 let complete = providers.iter().any(|p| p.0 == o.payment_provider_id && p.2);
-                if o.holds(z.von, z.bis, complete) {
-                    ergebnis.pruefungen.push(formular::payout_open(
-                        ctx.sprache,
-                        o.credit,
-                        o.contract_known,
-                        o.payment_provider_id,
-                        &o.provider_name,
-                    ));
+                if !o.holds(z.von, z.bis, complete) {
+                    continue;
+                }
+                let (id, name) = (o.payment_provider_id, o.provider_name.as_str());
+                if !o.statement_open {
+                    let check = formular::payout_open(ctx.sprache, o.credit, o.contract_known, id, name);
+                    ergebnis.pruefungen.push(check);
+                    // Under Soll the confirmation of the period is asked only while a payout waits for it.
+                    if o.linked.is_none() {
+                        unconfirmed.insert(id);
+                    }
+                } else if ask.insert(id) {
+                    ergebnis
+                        .pruefungen
+                        .push(formular::before_supply_open(ctx.sprache, id, name));
                 }
             }
-            for (id, name, _) in providers.iter().filter(|p| !p.2) {
+            let ist = zd::ist_in(ctx, z.von, z.bis).await?;
+            for (id, name, _) in providers.iter().filter(|p| !p.2 && (ist || unconfirmed.contains(&p.0))) {
                 ergebnis
                     .pruefungen
                     .push(formular::provider_payments_unconfirmed(ctx.sprache, *id, name));

@@ -309,3 +309,55 @@ netto = "10.00"
 tag = "2026-04-30"
 [fall.erwartet]
 werte = { "86" = "10", "z14.steuer" = "0.70", "z37" = "0.70", "z45" = "0.70", "z48" = "0.70", "83" = "0.70" }
+
+[[fall]]
+id = "ustva.ausgang.anzahlung.eigener_tag"
+titel = "Rechnung mit einer Leistung im Juni und einer im Juli, ganz am 30.06. bezahlt: beide im Juni"
+klasse = "Soll, one payment for lines performed on days of their own: before the supply of one, after the other"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Vereinnahmung über Zahlungsdienstleister und Marktplätze (Regel 11: Zeitraum eines Tags ist der Zeitraum dieses Tags, wenn er vor der Leistung liegt, sonst der Zeitraum der Leistung)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 bis 4 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "The line of 10.06. counts in June by its supply, the line of 31.07. in June by the payment before it: 100.00 + 100.00, tax 38.00."
+[fall.gegeben]
+zeitraum = "2026-06"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "100.00"
+leistung = "2026-06-10"
+rechnung = "2026-06-10"
+beleg = "R1"
+zahlung = [{ datum = "2026-06-30" }]
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "100.00"
+leistung = "2026-07-31"
+rechnung = "2026-06-10"
+beleg = "R1"
+[fall.erwartet]
+werte = { "81" = "200", "z13.steuer" = "38.00", "z37" = "38.00", "z45" = "38.00", "z48" = "38.00", "83" = "38.00" }
+
+[[fall]]
+id = "ustva.ausgang.anzahlung.kopf_spaeter"
+titel = "Kopf der Rechnung 31.07., einzige Zeile am 12.06. ausgeführt, am 10.07. bezahlt: Juni"
+klasse = "Soll, payment after the supply of the line but before the day of the header"
+quelle_kb = "umsatzsteuer/soll-und-istversteuerung.md#Vereinnahmung über Zahlungsdienstleister und Marktplätze (Regel 11)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. a Satz 1 bis 4 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "The first line gives the day of the header (31.07., tax-free, no Kennzahl 81); the line of 12.06. was performed before the payment: June, 100.00 and 19.00."
+[fall.gegeben]
+zeitraum = "2026-06"
+[[fall.gegeben.buchung]]
+schluessel = "FREI_OHNE_VST"
+netto = "10.00"
+leistung = "2026-07-31"
+rechnung = "2026-07-31"
+beleg = "R1"
+zahlung = [{ datum = "2026-07-10" }]
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "100.00"
+leistung = "2026-06-12"
+rechnung = "2026-07-31"
+beleg = "R1"
+[fall.erwartet]
+werte = { "81" = "100", "z13.steuer" = "19.00", "z37" = "19.00", "z45" = "19.00", "z48" = "19.00", "83" = "19.00" }

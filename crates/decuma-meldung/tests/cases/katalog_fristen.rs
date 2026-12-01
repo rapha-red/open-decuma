@@ -1005,7 +1005,11 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     .iter()
                     .find(|x| s(x, "art").is_some_and(|a| a.starts_with("Auszahlung")));
                 let credit = payout.and_then(|x| tag(x, "datum")).ok_or("Auszahlung")?;
-                datum = crate::katalog::provider_receipt(Some("zieht die Entgelte"), true, datum, credit)?;
+                let ist = decuma_buchhaltung::zahlungsdienstleister::Supply {
+                    day: None,
+                    on_receipt: true,
+                };
+                datum = crate::katalog::provider_receipt(Some("zieht die Entgelte"), ist, datum, credit)?;
             }
             Ok(crate::ustva::Zahlung {
                 storniert: None,

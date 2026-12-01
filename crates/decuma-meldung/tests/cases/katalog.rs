@@ -7,6 +7,9 @@
 //! expected values are never touched. A case the engine disagrees with is listed with our
 //! derivation in `tests/cases/katalog/abweichungen.toml` and does not fail the run until it passes.
 
+use decuma_buchhaltung::zahlungsdienstleister::{
+    Advance, PayoutDays, ProviderContract, Supply, Terms, Unsettled, receipt_day,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Datelike, NaiveDate};
@@ -885,7 +888,10 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
         ) {
             (Some(paid), Some(a)) => Some(provider_receipt(
                 v.dienstleister.as_deref(),
-                g.besteuerungsart.as_deref() == Some("ist"),
+                Supply {
+                    day: v.leistung(),
+                    on_receipt: g.besteuerungsart.as_deref() == Some("ist"),
+                },
                 paid.datum,
                 a.datum,
             )?),
@@ -1232,26 +1238,178 @@ fn kennung(d: NaiveDate, quartal: bool) -> String {
 /// The receipt of a payment through a provider, as bank_transaction.assign decides it.
 pub(crate) fn provider_receipt(
     contract: Option<&str>,
-    ist: bool,
+    supply: Supply,
     paid: NaiveDate,
     credit: NaiveDate,
 ) -> Result<NaiveDate, String> {
-    use decuma_buchhaltung::zahlungsdienstleister::{PayoutDays, ProviderContract, receipt_day};
-    let contract = contract
-        .is_some_and(|c| c.starts_with("zieht die Entgelte"))
-        .then_some(ProviderContract::Collects);
-    receipt_day(
-        "the payment provider",
-        contract,
-        ist,
-        PayoutDays {
-            credit,
-            customer_paid_on: Some(paid),
+    let terms = Terms {
+        contract: contract
+            .is_some_and(|c| c.starts_with("zieht die Entgelte"))
+            .then_some(ProviderContract::Collects),
+        ..Default::default()
+    };
+    let d = PayoutDays {
+        credit,
+        customer_paid_on: Some(paid),
+        stated: None,
+        advance: None,
+    };
+    receipt_day("the payment provider", &terms, &[supply], d, &month_of).map_err(|e| format!("refused: {}", e.message))
+}
+
+/// The calendar month of a day (the cases of payments through a provider file monthly).
+fn month_of(d: NaiveDate) -> (NaiveDate, NaiveDate) {
+    ustva::zeitraum(&kennung(d, false)).map_or((d, d), |z| (z.von, z.bis))
+}
+
+/// When the day of a payment through a provider is asked, which periods wait, and where a known day counts
+/// (ustva-soll-anzahlung-004, ustva-ist-017): the days asked and held as bank_transaction.assign and the
+/// Voranmeldung decide them.
+fn possible_days_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let change = k.id == "ustva-ist-017";
+    let months: Vec<String> = if change {
+        ["2026-10", "2026-11", "2026-12", "2027-01", "2027-02", "2027-03"]
+            .map(String::from)
+            .into()
+    } else {
+        // Stated once for all rows in the remark of the catalog: every period from February is open.
+        (2..=7).map(|m| format!("2026-{m:02}")).collect()
+    };
+    let mut diff = vec![];
+    for (l, e) in k
+        .gegeben
+        .lagen
+        .iter()
+        .zip(k.erwartet["ergebnis"].as_array().ok_or("ergebnis")?)
+    {
+        let s = |f: &str| l.get(f).and_then(|x| x.as_str());
+        let day = |f: &str| s(f).map(tag);
+        let contract = match s("vertrag") {
+            None => Some(ProviderContract::Collects),
+            Some(c) if c.starts_with("zieht") => Some(ProviderContract::Collects),
+            Some(c) if c.starts_with("kauft") => Some(ProviderContract::BuysClaim),
+            Some(_) => None,
+        };
+        let terms = Terms {
+            contract,
+            never_before_supply: s("angabe_einer_person").map(|_| true),
+            connected_since: day("fruehester_tag").or(day("verbindung_seit")),
+            buyer_bears_risk: s("vertrag").map(|c| c.contains("übernimmt das Ausfallrisiko")),
+        };
+        // Payout of every row of -004: 02.04.2026 (remark of the catalog).
+        let credit = day("auszahlung").unwrap_or(tag("2026-04-02"));
+        let performed = day("leistungsdatum");
+        let on_receipt =
+            performed.is_some_and(|d| change && (d < tag("2027-01-01")) == (s("wechsel") == Some("Ist zu Soll")));
+        let taxed = s("behandlung").is_none();
+        if !taxed && r.regel("FREI_OHNE_VST").is_some_and(|x| x.eigene_steuer()) {
+            diff.push("tax-free turnover counts as own tax".into());
+        }
+        let supplies: Vec<Supply> = performed
+            .filter(|_| taxed)
+            .map(|d| Supply {
+                day: Some(d),
+                on_receipt,
+            })
+            .into_iter()
+            .collect();
+        let at = |paid: Option<NaiveDate>| PayoutDays {
+            credit: paid.filter(|_| s("auszahlung").is_none() && change).unwrap_or(credit),
+            customer_paid_on: paid,
             stated: None,
-            same_period: (paid.year(), paid.month()) == (credit.year(), credit.month()),
-        },
-    )
-    .map_err(|e| format!("refused: {}", e.message))
+            advance: None,
+        };
+        let unlinked = l.get("zugeordnet").and_then(|x| x.as_bool()) == Some(false);
+        let mut open = Unsettled {
+            umsatz_id: Uuid::nil(),
+            payment_provider_id: Uuid::nil(),
+            provider_name: "P".into(),
+            credit,
+            linked: (!unlinked).then_some(Betrag::ONE),
+            contract_known: contract.is_some(),
+            statement_open: false,
+            days: vec![],
+            advance: None,
+        };
+        let question = if unlinked {
+            let may_be_ist = l.get("offene_leistung_unter_ist").and_then(|x| x.as_bool()) == Some(true);
+            open.days.extend(terms.unlinked(credit, may_be_ist));
+            (!open.days.is_empty()).then_some("Zuordnung der Auszahlung")
+        } else {
+            let d = at(day("kunde"));
+            match receipt_day("P", &terms, &supplies, d, &month_of) {
+                Ok(x) => {
+                    let p = supplies.iter().map(|s| kennung(s.counts(x), false)).next();
+                    if let Some(z) = e.get("zeitraum").and_then(|x| x.as_str())
+                        && p.as_deref() != Some(z)
+                    {
+                        diff.push(format!("{l}: counts in {p:?}"));
+                    }
+                    None
+                }
+                Err(x) => {
+                    let next = x.next_step.unwrap_or_default();
+                    open.days = supplies.iter().map(|s| s.led(terms.possible(&d, s))).collect();
+                    Some(if next.contains("question about the contract") {
+                        "Vertrag"
+                    } else if next.contains("receipt_day") {
+                        "Tag der Vereinnahmung"
+                    } else {
+                        "Tag der Kundenzahlung"
+                    })
+                }
+            }
+        };
+        if e.get("frage").and_then(|x| x.as_str()) != question {
+            diff.push(format!("{l}: asks {question:?}"));
+        }
+        let mut waits = vec![];
+        for m in &months {
+            let z = ustva::zeitraum(m)?;
+            if question.is_some() && open.holds(z.von, z.bis, false) {
+                waits.push(toml::Value::from(m.as_str()));
+            }
+        }
+        let expected = e.get("wartet").and_then(|x| x.as_array()).cloned().unwrap_or_default();
+        if waits != expected {
+            diff.push(format!("{l}: waits {waits:?}"));
+        }
+        // Known days: what counts in each period.
+        if let Some(periods) = e.get("zeitraeume").and_then(|x| x.as_array()) {
+            let net = |v: &toml::Value| v.get("netto").and_then(|x| x.as_str()).map(betrag).unwrap_or_default();
+            let payments: Vec<(Option<NaiveDate>, Betrag)> = match l.get("zahlungen").and_then(|x| x.as_array()) {
+                Some(v) => v
+                    .iter()
+                    .map(|p| (p.get("kunde").and_then(|x| x.as_str()).map(tag), net(p)))
+                    .collect(),
+                None => vec![(day("kunde"), net(l))],
+            };
+            let mut sums: BTreeMap<String, Betrag> = BTreeMap::new();
+            for (paid, netto) in payments {
+                let x = receipt_day("P", &terms, &supplies, at(paid), &month_of).map_err(|e| e.message.clone())?;
+                *sums.entry(kennung(supplies[0].counts(x), false)).or_default() += netto;
+            }
+            let expected: BTreeMap<String, Betrag> = periods
+                .iter()
+                .filter_map(|p| {
+                    let f = |n: &str| p.get(n).and_then(|x| x.as_str());
+                    Some((f("zeitraum")?.to_string(), betrag(f("kz_81")?)))
+                })
+                .collect();
+            let tax_fits = periods.iter().all(|p| {
+                let f = |n: &str| p.get(n).and_then(|x| x.as_str()).map(betrag).unwrap_or_default();
+                f("steuer") == f("kz_81") * Betrag::new(19, 2)
+            });
+            if sums != expected || !tax_fits {
+                diff.push(format!("{l}: counts {sums:?}"));
+            }
+        }
+    }
+    if diff.is_empty() {
+        Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
 }
 
 /// Answers about an Organschaft (ustva-organ-001): open until a person answers, no proposal; from its
@@ -1335,7 +1493,15 @@ fn payout_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     let mut g = abbilden(r, k)?;
     let mut vorher = g.clone();
     for z in &k.gegeben.zahlungen {
-        let tag = provider_receipt(k.gegeben.mandant.dienstleister.as_deref(), true, z.kunde, z.bank)?;
+        let tag = provider_receipt(
+            k.gegeben.mandant.dienstleister.as_deref(),
+            Supply {
+                day: Some(z.kunde),
+                on_receipt: true,
+            },
+            z.kunde,
+            z.bank,
+        )?;
         let buchung = |zahlung| Buchung {
             schluessel: "UST_19".into(),
             netto: Some(z.netto),
@@ -1387,7 +1553,6 @@ fn payout_day_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
 /// Which periods not transmitted yet wait for an open payout or an advance (ustva-ist-016). The notice of
 /// a correction after the link (number 4) is proved by the database runner (payouts_to_review).
 fn open_payout_fall(k: &KFall) -> Result<Gedeckt, String> {
-    use decuma_buchhaltung::zahlungsdienstleister::{Advance, Unsettled};
     let mut diff = vec![];
     for (l, e) in k
         .gegeben
@@ -1411,7 +1576,11 @@ fn open_payout_fall(k: &KFall) -> Result<Gedeckt, String> {
             credit: tag(advance.or(s("auszahlung")).ok_or("auszahlung")?),
             linked: None,
             contract_known: s("vertrag").is_none(),
-            earliest: s("posten_fruehester_tag").map(tag),
+            statement_open: false,
+            days: vec![(
+                s("posten_fruehester_tag").map(tag),
+                Some(tag(advance.or(s("auszahlung")).ok_or("auszahlung")?)),
+            )],
             advance: advance.map(|_| Advance {
                 customer_paid_on: s("eingang").filter(|d| *d != "unbekannt").map(tag),
             }),
@@ -2460,6 +2629,9 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if !k.gegeben.zahlungen.is_empty() {
         return payout_day_fall(r, k);
+    }
+    if k.id == "ustva-ist-017" || k.id == "ustva-soll-anzahlung-004" {
+        return possible_days_fall(r, k);
     }
     if k.id == "ustva-ist-016" {
         return open_payout_fall(k);

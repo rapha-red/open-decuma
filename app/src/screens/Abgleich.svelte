@@ -83,7 +83,7 @@
   const diff = $derived(posten.length ? posten.reduce((s, p) => s + (reste.get(p) ?? 0), 0) - offen : 0)
 
   // The contract leaves the day open: a bought claim, or an advance paid out before the payment arrived.
-  const askDay = $derived(a?.payout?.day_needed && (a.payout.contract === 'buys_claim' || (a.payout.contract === 'collects' && customerPaidOn > a.umsatz.posting_date)))
+  const askDay = $derived(a?.payout && (a.payout.contract === 'buys_claim' || (a.payout.contract === 'collects' && customerPaidOn > a.umsatz.posting_date)))
 
   async function zuordnen() {
     busy = true
@@ -112,12 +112,16 @@
     }
   }
 
-  async function unmark() {
+  const unmark = () => anbieter('bank_transaction.unmark_payout', { bank_transaction_id: umsatzId })
+  const vorLeistung = (nie: boolean) => anbieter('payment_provider.set_facts', { payment_provider_id: a!.payout!.payment_provider_id, never_before_supply: nie })
+  async function anbieter<N extends 'bank_transaction.unmark_payout' | 'payment_provider.set_contract' | 'payment_provider.set_facts'>(name: N, p: Parameters<typeof command<N>>[1]) {
     busy = true
     error = null
+    warnungen = []
     try {
-      await command('bank_transaction.unmark_payout', { bank_transaction_id: umsatzId })
+      const r = await command(name, p)
       await laden()
+      warnungen = r.warnings ?? []
     } catch (e) {
       error = e
     } finally {
@@ -321,8 +325,11 @@
             </ul>
           </details>
         {/if}
-        {#if a.payout?.day_needed && posten.length}
-          <label class="field"><span>{t('abgleich.payout.paid_on', { name: a.payout.name })}</span><input type="date" bind:value={customerPaidOn} max={heute()} data-testid="customer-paid-on" /></label>
+        {#if a.payout && a.payout.contract !== 'platform_is_customer' && posten.length}
+          <label class="field"><span>{t('abgleich.payout.paid_on', { name: a.payout.name })}</span><input type="date" bind:value={customerPaidOn} max={heute()} data-testid="customer-paid-on" />{#if !a.payout.day_needed}<span class="hint">{t('abgleich.payout.paid_on.hint')}</span>{/if}</label>
+          {#if !a.payout.contract && (customerPaidOn || a.payout.never_before_supply === false)}
+            <div class="actions left" role="group" aria-label={t('fr.contract', { name: a.payout.name })}><span class="strong">{t('fr.contract', { name: a.payout.name })}</span>{#each ['collects', 'buys_claim', 'platform_is_customer'] as const as c (c)}<button type="button" class="btn small" disabled={busy} onclick={() => anbieter('payment_provider.set_contract', { payment_provider_id: a!.payout!.payment_provider_id, contract: c })}>{t(`fr.contract.${c}`, { name: a.payout.name })}</button>{/each}</div>
+          {/if}
           {#if askDay}<label class="field"><span>{t('abgleich.payout.day')}</span><input type="date" bind:value={receiptDay} max={heute()} data-testid="receipt-day" /></label>{/if}
         {/if}
         {#if diff > 0}
@@ -342,6 +349,14 @@
       </section>
     {/if}
 
+    {#if a.payout && a.payout.contract !== 'platform_is_customer'}
+      <div class="actions left" role="group" aria-label={t('fr.before_supply', { name: a.payout.name })} data-testid="before-supply">
+        <span class="strong">{t('fr.before_supply', { name: a.payout.name })}</span>
+        {#if a.payout.never_before_supply !== true}<button type="button" class="btn small" disabled={busy} onclick={() => vorLeistung(true)}>{t('fr.before_supply.never')}</button>{/if}
+        {#if a.payout.never_before_supply !== false}<button type="button" class="btn small" disabled={busy} onclick={() => vorLeistung(false)}>{t('fr.before_supply.possible')}</button>{/if}
+        {#if a.payout.never_before_supply !== null}<span class="quiet">{t(a.payout.never_before_supply ? 'abgleich.payout.never' : 'abgleich.payout.possible')}</span>{/if}
+      </div>
+    {/if}
     {#if a.payout && !zugeordnet.length}<p><button type="button" class="btn small" disabled={busy} onclick={unmark} data-testid="unmark-payout">{t('abgleich.payout.unmark', { name: a.payout.name })}</button></p>{/if}
 
     <Warnungen {warnungen} />

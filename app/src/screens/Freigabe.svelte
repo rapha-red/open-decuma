@@ -83,7 +83,7 @@
 
   /** The payment providers failed checks of this code name, each once. */
   const anbieter = (code: string) => [...new Map(fehlgeschlagen.filter((p) => p.code === code && p.payment_provider).map((p) => [p.payment_provider!.payment_provider_id, p.payment_provider!])).values()]
-  // Payments through providers (Istversteuerung): the contract, or that the period is complete by the report.
+  // Payments through providers: whether customers pay before the supply, the contract, or that the period is complete by the report.
   async function anbieterSetzen(f: () => Promise<unknown>) {
     busy = true
     error = null
@@ -209,6 +209,9 @@
         <h2 class="label"><span class="term" use:tip={t('fr.pruefungen.tip')}>{t('fr.pruefungen')}</span></h2>
         {#if fehlgeschlagen.length}
           <ul class="plain">{#each fehlgeschlagen as p, i (i)}<li class="status attn">{p.text}</li>{/each}</ul>
+          {#each anbieter('payment_before_supply') as x (x.payment_provider_id)}
+            <div class="actions left" role="group" aria-label={t('fr.before_supply', { name: x.name })} data-testid="before-supply"><span class="strong">{t('fr.before_supply', { name: x.name })}</span>{#each [true, false] as nie (nie)}<button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.set_facts', { payment_provider_id: x.payment_provider_id, never_before_supply: nie }))}>{t(nie ? 'fr.before_supply.never' : 'fr.before_supply.possible')}</button>{/each}</div>
+          {/each}
           {#each anbieter('payment_provider_contract') as x (x.payment_provider_id)}
             <div class="actions left" role="group" aria-label={t('fr.contract', { name: x.name })} data-testid="provider-contract"><span class="strong">{t('fr.contract', { name: x.name })}</span>{#each ['collects', 'buys_claim', 'platform_is_customer'] as const as c (c)}<button type="button" class="btn" disabled={busy} onclick={() => anbieterSetzen(() => command('payment_provider.set_contract', { payment_provider_id: x.payment_provider_id, contract: c }))}>{t(`fr.contract.${c}`, { name: x.name })}</button>{/each}</div>
           {/each}

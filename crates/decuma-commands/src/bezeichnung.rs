@@ -204,6 +204,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Markierung als Auszahlung zurückgenommen",
     ),
     (
+        "payment_provider.set_facts",
+        "Facts about a payment provider stated",
+        "Angaben zu einem Zahlungsdienstleister gemacht",
+    ),
+    (
         "payment_provider.confirm_payments",
         "Customer payments of a period confirmed",
         "Kundenzahlungen eines Zeitraums bestätigt",
