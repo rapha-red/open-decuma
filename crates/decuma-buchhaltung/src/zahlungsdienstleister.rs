@@ -262,12 +262,11 @@ pub async fn ist_in(ctx: &mut Ctx, von: NaiveDate, bis: NaiveDate) -> Result<boo
     Ok(ist(ctx, von).await? || ist(ctx, bis).await?)
 }
 
-/// Whether a credit may carry a payment of a day under Istversteuerung that still decides a period: on
-/// its day, or on the last such day before it while that period is not filed (a change of the
-/// Besteuerungsart between both; no fixed distance, kb Regel 9).
-async fn ist_reach(ctx: &mut Ctx, credit: NaiveDate) -> Result<bool, Error> {
+/// The last day under Istversteuerung up to `credit` (a change of the Besteuerungsart before it; no fixed
+/// distance, kb Regel 9); none: never.
+async fn last_ist(ctx: &mut Ctx, credit: NaiveDate) -> Result<Option<NaiveDate>, Error> {
     if ist(ctx, credit).await? {
-        return Ok(true);
+        return Ok(Some(credit));
     }
     let changes: Vec<NaiveDate> = sqlx::query_scalar(
         "select distinct gueltig_ab from stammdaten_stand
@@ -278,10 +277,47 @@ async fn ist_reach(ctx: &mut Ctx, credit: NaiveDate) -> Result<bool, Error> {
     .await?;
     for last in changes.into_iter().filter_map(|d| d.pred_opt()) {
         if ist(ctx, last).await? {
-            return match period(ctx, last).await? {
-                Some((von, bis)) => Ok(!filed(ctx, von, bis).await?),
-                None => Ok(true),
-            };
+            return Ok(Some(last));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the payments of a credit not linked may need their day: under Istversteuerung, while the period
+/// of the last such day is not filed, or with an open Posten dated under it (its tax counts on payment,
+/// whatever is filed: a filed period is corrected, Regel 7).
+async fn needs_day(ctx: &mut Ctx, credit: NaiveDate) -> Result<bool, Error> {
+    let Some(last) = last_ist(ctx, credit).await? else {
+        return Ok(false);
+    };
+    if last == credit {
+        return Ok(true);
+    }
+    match period(ctx, last).await? {
+        Some((von, bis)) if filed(ctx, von, bis).await? => {}
+        _ => return Ok(true),
+    }
+    for p in crate::zahlung::alle(ctx, credit, None).await? {
+        if p.art == crate::zahlung::Art::Forderung
+            && p.rest > Betrag::ZERO
+            && ist(ctx, p.leistungsdatum.unwrap_or(p.datum)).await?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the link of a credit to these Posten needs the day of receipt: the credit is under
+/// Istversteuerung, or one of them is dated under it. What is filed does not matter here.
+async fn link_needs_day(ctx: &mut Ctx, credit: NaiveDate, posten: &[Uuid]) -> Result<bool, Error> {
+    if ist(ctx, credit).await? {
+        return Ok(true);
+    }
+    for id in posten {
+        let p = crate::zahlung::einer(ctx, *id).await?;
+        if ist(ctx, p.leistungsdatum.unwrap_or(p.datum)).await? {
+            return Ok(true);
         }
     }
     Ok(false)
@@ -303,6 +339,7 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
         by_hand: bool,
         old_day: Option<String>,
         days: Vec<NaiveDate>,
+        posten_days: Vec<NaiveDate>,
         advance: bool,
         advance_paid_on: Option<NaiveDate>,
         basis: Option<String>,
@@ -313,7 +350,7 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
         "select u.id, u.buchungstag as credit, u.betrag, p.name, p.id as provider, p.vereinnahmung as old_day,
            coalesce((select v.contract from zahlungsdienstleister_vertrag v where v.zahlungsdienstleister_id = p.id order by v.nr desc limit 1),
              case when p.vereinnahmung = 'customer_payment' then 'collects' end) as contract,
-           l.links, l.by_hand, l.days, v.umsatz_id is not null as advance, v.customer_paid_on as advance_paid_on,
+           l.links, l.by_hand, l.days, l.posten_days, v.umsatz_id is not null as advance, v.customer_paid_on as advance_paid_on,
            k.contract as basis, k.customer_paid_on as basis_paid_on, k.stated as basis_stated
          from auszahlung a join bankumsatz u on u.id = a.umsatz_id
          left join lateral (select * from payout_mark x where x.umsatz_id = u.id order by x.nr desc limit 1) m on true
@@ -322,7 +359,10 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
          left join lateral (select x.contract, x.customer_paid_on, x.stated from payout_basis x where x.umsatz_id = u.id order by x.nr desc limit 1) k on true
          cross join lateral (select count(*) as links,
              coalesce(bool_and(not o.eigene_buchung), false) as by_hand,
-             coalesce(array_agg(z.datum) filter (where z.weg = 'payment_provider'), '{}') as days
+             coalesce(array_agg(z.datum) filter (where z.weg = 'payment_provider'), '{}') as days,
+             coalesce(array_agg(coalesce((select (d.felder->'leistungsdatum'->>'wert')::date from buchung_beleg g join belegdaten d on d.beleg_id = g.beleg_id
+               where g.buchung_id = z.posten_id order by d.nr desc limit 1), (select b.datum from buchung b where b.id = z.posten_id)))
+               filter (where z.posten_id is not null), '{}') as posten_days
            from zuordnung o left join zahlung z on z.buchung_id = o.buchung_id
            where o.umsatz_id = u.id
              and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)
@@ -336,7 +376,16 @@ pub async fn unsettled(ctx: &mut Ctx, provider: Option<Uuid>) -> Result<Vec<Unse
     .await?;
     let mut out = vec![];
     for r in rows {
-        if !ist_reach(ctx, r.credit).await? {
+        // Not linked: the hold, which the Meldung applies to its unfiled periods under Istversteuerung.
+        // Linked: by the credit and the days of its Posten.
+        let mut relevant = match r.links > 0 {
+            false => last_ist(ctx, r.credit).await?.is_some(),
+            true => ist(ctx, r.credit).await?,
+        };
+        for day in &r.posten_days {
+            relevant = relevant || ist(ctx, *day).await?;
+        }
+        if !relevant {
             continue;
         }
         let contract = r.contract.as_deref().and_then(ProviderContract::aus);
@@ -409,8 +458,21 @@ pub(crate) async fn basis(
 /// Under Istversteuerung a marked payout is linked with the day of its payments (posten with
 /// customer_paid_on, or provider_payments), never by a payment recorded by bank, a capture or "kein Beleg":
 /// those count on the day of the credit. A platform that is the customer pays with the credit.
-pub(crate) async fn refuse_credit_day(ctx: &mut Ctx, p: &PaymentProvider, credit: NaiveDate) -> Result<(), Error> {
-    if p.contract == Some(ProviderContract::PlatformIsCustomer) || !ist_reach(ctx, credit).await? {
+/// `days`: those of the supplies it would pay.
+pub(crate) async fn refuse_credit_day(
+    ctx: &mut Ctx,
+    p: &PaymentProvider,
+    credit: NaiveDate,
+    days: &[NaiveDate],
+) -> Result<(), Error> {
+    if p.contract == Some(ProviderContract::PlatformIsCustomer) {
+        return Ok(());
+    }
+    let mut needed = needs_day(ctx, credit).await?;
+    for day in days {
+        needed = needed || ist(ctx, *day).await?;
+    }
+    if !needed {
         return Ok(());
     }
     Err(validation(
@@ -553,13 +615,14 @@ pub fn receipt_day(
     }
 }
 
-/// [`receipt_day`] of a marked payout; a stated day only from a person.
+/// [`receipt_day`] of a marked payout; a stated day only from a person. `posten`: those it is linked to.
 pub(crate) async fn payout_day(
     ctx: &mut Ctx,
     p: &PaymentProvider,
     credit: NaiveDate,
     customer_paid_on: Option<NaiveDate>,
     stated: Option<NaiveDate>,
+    posten: Option<&[Uuid]>,
 ) -> Result<NaiveDate, Error> {
     if stated.is_some() && !person(ctx) {
         return Err(person_only(
@@ -574,11 +637,13 @@ pub(crate) async fn payout_day(
             "Der Tag liegt in der Zukunft.",
         ));
     }
-    let ist = ist_reach(ctx, credit).await?
-        || match customer_paid_on {
-            Some(d) => self::ist(ctx, d).await?,
-            None => false,
-        };
+    let ist = match posten {
+        Some(ids) => link_needs_day(ctx, credit, ids).await?,
+        None => needs_day(ctx, credit).await?,
+    } || match customer_paid_on {
+        Some(d) => self::ist(ctx, d).await?,
+        None => false,
+    };
     let same_period = match customer_paid_on {
         Some(d) => same_period(ctx, credit, d).await?,
         None => false,
@@ -736,8 +801,9 @@ pub(crate) async fn apart(
     credit: NaiveDate,
     customer_paid_on: Option<NaiveDate>,
     stated: Option<NaiveDate>,
+    posten: &[Uuid],
 ) -> Result<Option<(String, NaiveDate)>, Error> {
-    let tag = payout_day(ctx, p, credit, customer_paid_on, stated).await?;
+    let tag = payout_day(ctx, p, credit, customer_paid_on, stated, Some(posten)).await?;
     if tag == credit && customer_paid_on.is_none() && stated.is_none() {
         return Ok(None);
     }
@@ -803,7 +869,7 @@ pub(crate) async fn recorded_payments(
         ));
     }
     for (_, tag, _) in &rows {
-        let day = payout_day(ctx, p, credit, Some(*tag), None).await?;
+        let day = payout_day(ctx, p, credit, Some(*tag), None, None).await?;
         if !same_period(ctx, day, *tag).await? {
             return Err(validation(
                 format!("a payment of {tag} counts on {day} by the contract with {}", p.name),
@@ -1233,7 +1299,7 @@ impl Command for MarkPayout {
                 .execute(ctx.db())
                 .await?;
         }
-        let ist = ist_reach(ctx, u.buchungstag).await?;
+        let ist = needs_day(ctx, u.buchungstag).await?;
         let question: Option<Uuid> = sqlx::query_scalar(
             "select id from rueckfrage where art = $1 and zustand = 'offen' and bezug->>'payment_provider_id' = $2 limit 1",
         )

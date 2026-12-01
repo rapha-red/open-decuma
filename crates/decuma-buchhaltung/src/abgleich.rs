@@ -1230,7 +1230,7 @@ impl Command for BankumsatzLesen {
         .await?;
         let payout = match crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await? {
             Some(a) => Some(PayoutOf {
-                day_needed: crate::zahlungsdienstleister::payout_day(ctx, &a, u.buchungstag, None, None)
+                day_needed: crate::zahlungsdienstleister::payout_day(ctx, &a, u.buchungstag, None, None, None)
                     .await
                     .is_err(),
                 payment_provider_id: a.payment_provider_id,
@@ -1444,7 +1444,9 @@ async fn an_posten(
     // The payout of a payment provider: under Istversteuerung the contract decides the day of receipt.
     let anbieter = crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await?;
     let apart = match &anbieter {
-        Some(a) => crate::zahlungsdienstleister::apart(ctx, a, u.buchungstag, customer_paid_on, receipt_day).await?,
+        Some(a) => {
+            crate::zahlungsdienstleister::apart(ctx, a, u.buchungstag, customer_paid_on, receipt_day, ids).await?
+        }
         None => None,
     };
     let tag = apart.as_ref().map_or(u.buchungstag, |(_, t)| *t);
@@ -1917,7 +1919,23 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         .next_de("Markiere die Gutschrift zuerst als Auszahlung."));
     }
     if let (Some(a), true) = (&anbieter, p.erfassung.is_some() || p.zahlung_buchung_id.is_some()) {
-        crate::zahlungsdienstleister::refuse_credit_day(ctx, a, u.buchungstag).await?;
+        let mut days: Vec<NaiveDate> = p
+            .erfassung
+            .iter()
+            .flat_map(|e| [e.belegdaten.leistungsdatum, e.belegdaten.belegdatum])
+            .flatten()
+            .collect();
+        if let Some(b) = p.zahlung_buchung_id {
+            let paid: Vec<Uuid> = sqlx::query_scalar("select distinct posten_id from zahlung where buchung_id = $1")
+                .bind(b)
+                .fetch_all(ctx.db())
+                .await?;
+            for id in paid {
+                let o = zahlung::einer(ctx, id).await?;
+                days.push(o.leistungsdatum.unwrap_or(o.datum));
+            }
+        }
+        crate::zahlungsdienstleister::refuse_credit_day(ctx, a, u.buchungstag, &days).await?;
     }
     if let Some(ids) = &p.posten {
         return an_posten(ctx, &l, &u, ids, p.differenz, tage).await;
@@ -2291,7 +2309,7 @@ impl Command for PassendeZuordnen {
                 // A payout of a payment provider whose day the credit does not carry waits for its day.
                 if let Some(pr) = crate::zahlungsdienstleister::der_auszahlung(ctx, a.umsatz_id).await? {
                     let credit = l.umsatz(a.umsatz_id)?.buchungstag;
-                    if crate::zahlungsdienstleister::payout_day(ctx, &pr, credit, None, None)
+                    if crate::zahlungsdienstleister::payout_day(ctx, &pr, credit, None, None, None)
                         .await
                         .is_err()
                     {
@@ -2506,7 +2524,7 @@ impl Command for Klaeren {
             }
             Antwort::KeinBeleg => {
                 if let Some(a) = crate::zahlungsdienstleister::der_auszahlung(ctx, u.umsatz_id).await? {
-                    crate::zahlungsdienstleister::refuse_credit_day(ctx, &a, u.buchungstag).await?;
+                    crate::zahlungsdienstleister::refuse_credit_day(ctx, &a, u.buchungstag, &[u.buchungstag]).await?;
                 }
                 let kategorie = p.kategorie.clone().ok_or_else(|| {
                     validation("kein_beleg needs a kategorie", "Kein Beleg braucht eine Kategorie.")
