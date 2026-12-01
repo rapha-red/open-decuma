@@ -65,7 +65,7 @@
   const inWaehrung = (c: number | null) => (text(fe.waehrung) && text(fe.waehrung) !== 'EUR' ? geld(c).replace('€', text(fe.waehrung)) : geld(c))
 
   function fuellen() {
-    vorab = art = folgt = anteil = undefined
+    vorab = art = rechnungZu = anteil = undefined
     const fd = beleg?.belegdaten?.felder
     f.aussteller = text(fd?.aussteller)
     f.belegdatum = text(fd?.belegdatum)
@@ -168,7 +168,7 @@
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)
   // The invoice of an expense booked before it: its case, or null for an expense of its own.
-  let folgt = $state<string | null | undefined>(undefined)
+  let rechnungZu = $state<string | null | undefined>(undefined)
   let anteil = $state<'full' | 'partial' | 'none' | undefined>(undefined)
   const steuerfrei = () => command('master_data.set_from', { valid_from: `${(f.leistungsdatum || heute()).slice(0, 4)}-01-01`, exempt_turnover: true }).then(() => toast(t('steuerfrei.gespeichert')), (x) => (error = x))
   let art = $state<'goods' | 'service' | undefined>(undefined)
@@ -209,7 +209,7 @@
 
   const buchen = () =>
     tun(async () => {
-      const r = await command('buchung.record', { case_id: folgt ?? v!.case_id, prepayments: folgt === null ? [] : undefined, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab, supply_kind: art, input_tax_share: anteil })
+      const r = await command('buchung.record', { case_id: rechnungZu ?? v!.case_id, prepayments: rechnungZu === null ? [] : undefined, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab, supply_kind: art, input_tax_share: anteil })
       warnungen = r.warnings ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))
@@ -600,7 +600,7 @@
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
           {#if bearbeitbar && !f.leistungsdatum && tagVorschlag(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = tagVorschlag(error)!)}>{t('leistung.vorschlag.tag', { tag: datum(tagVorschlag(error)!) })}</button></div>{/if}
-          {#if bearbeitbar && zahlungFolgt(error)}<div class="actions left" data-testid="invoice-follows"><button type="button" class="btn small" aria-pressed={!!folgt} onclick={() => (folgt = zahlungFolgt(error))}>{t('folgt.ja')}</button><button type="button" class="btn small" aria-pressed={folgt === null} onclick={() => (folgt = null)}>{t('folgt.nein')}</button></div>{/if}
+          {#if bearbeitbar && zahlungFolgt(error)}<div class="actions left" data-testid="invoice-follows"><button type="button" class="btn small" aria-pressed={!!rechnungZu} onclick={() => (rechnungZu = zahlungFolgt(error))}>{t('folgt.ja')}</button><button type="button" class="btn small" aria-pressed={rechnungZu === null} onclick={() => (rechnungZu = null)}>{t('folgt.nein')}</button></div>{/if}
           {#if bearbeitbar && fragtSteuerfrei(error)}<div class="actions left" data-testid="exempt-turnover"><button type="button" class="btn small" onclick={steuerfrei}>{t('steuerfrei.ja')}</button></div>{/if}
           {#if bearbeitbar && (fragtAnteil(error) || anteil)}<div class="actions left" data-testid="input-tax-share">{#each ['full', 'partial', 'none'] as const as x (x)}<button type="button" class="btn small" aria-pressed={anteil === x} onclick={() => (anteil = x)}>{t(`anteil.${x}`)}</button>{/each}</div>{/if}
           {#if bearbeitbar && (fragtArt(error) || art)}<div class="actions left" data-testid="supply-kind"><button type="button" class="btn small" aria-pressed={art === 'service'} onclick={() => (art = 'service')}>{t('art.dienstleistung')}</button><button type="button" class="btn small" aria-pressed={art === 'goods'} onclick={() => ((art = 'goods'), (f.leistungsdatum = ''))}>{t('art.ware')}</button>{#if art === 'goods'}<p class="quiet small">{t('art.ware.tag')}</p>{/if}</div>{/if}
