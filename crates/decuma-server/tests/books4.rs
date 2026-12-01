@@ -2705,7 +2705,7 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
         let (s, r) = erfassen(nr, netto, issuer, json!({})).await;
         assert_eq!((s, &r["retry_payload"]["case_id"]), (422, &fall), "{r}");
     }
-    let (s, r) = erfassen("RG-3", "200.00", "Andere GmbH", json!({ "prepayments": [] })).await;
+    let (s, r) = erfassen("RG-3", "200.00", "Andere GmbH", json!({ "not_paid_before": true })).await;
     assert_eq!(s, 200, "an expense of its own: {r}");
     let (s, r) = erfassen("RG-4", "400.00", "Beratung Muster KG", json!({ "case_id": fall })).await;
     assert_eq!(s, 200, "{r}");
