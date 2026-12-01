@@ -424,6 +424,19 @@ impl BelegdatenEingabe {
     /// aufbewahrung.md, "Tag der Leistung", Nummer 1); a day stated beside it stays.
     fn days_from_periods(&mut self) -> Result<(), Error> {
         match (self.whole_month, self.leistungsdatum, self.supply_to) {
+            // A single day other than the last one says the opposite of the whole month (kb Nummer 3a).
+            (Some(true), Some(d), Some(to)) if d != to => {
+                return Err(validation(
+                    format!("whole_month true contradicts the leistungsdatum {d}: a supply over the whole month counts with its last day ({to})"),
+                    format!(
+                        "„Ganzer Monat“ widerspricht dem Tag der Leistung {}: Eine Leistung über den ganzen Monat zählt mit seinem letzten Tag ({}).",
+                        DE.tag(d),
+                        DE.tag(to)
+                    ),
+                )
+                .next("Send whole_month true without that day when the supply covers the month, or the day without whole_month when it was made on that day.")
+                .next_de("Lass den Tag weg, wenn die Leistung den ganzen Monat betrifft, oder nimm „ganzer Monat“ weg, wenn sie an diesem Tag erbracht wurde."));
+            }
             (Some(true), _, Some(to)) => self.leistungsdatum = Some(to),
             (Some(true), _, None) => {
                 return Err(validation(
@@ -2867,20 +2880,26 @@ impl Command for Erfassen {
         crate::batch::record(p, ctx).await
     }
     async fn handle(mut p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
-        if let Some(b) = p.beleg_id {
-            let read = eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder);
-            if read.is_none() {
-                p.belegdaten.keep_printed(None);
-            }
-            if let Some(f) = read {
-                let amounts = crate::gutschrift::self_billing(ctx, b).await?.is_none();
-                for (field, read, given) in p.belegdaten.complete_from(&f, amounts)? {
-                    ctx.warn(
-                        "read_value_overridden",
-                        &format!("{field}: the Beleg was read as {read}, captured is {given}; both stay in its history."),
-                        &format!("{field}: Der Beleg wurde als {read} gelesen, erfasst ist {given}; beides bleibt im Verlauf."),
-                    );
-                }
+        let read = match p.beleg_id {
+            Some(b) => eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
+            None => None,
+        };
+        // A period typed without a reading (also without a Beleg) is days.
+        if read.is_none() {
+            p.belegdaten.keep_printed(None);
+        }
+        if let Some(b) = p.beleg_id
+            && let Some(f) = read
+        {
+            let amounts = crate::gutschrift::self_billing(ctx, b).await?.is_none();
+            for (field, read, given) in p.belegdaten.complete_from(&f, amounts)? {
+                ctx.warn(
+                    "read_value_overridden",
+                    &format!("{field}: the Beleg was read as {read}, captured is {given}; both stay in its history."),
+                    &format!(
+                        "{field}: Der Beleg wurde als {read} gelesen, erfasst ist {given}; beides bleibt im Verlauf."
+                    ),
+                );
             }
         }
         erfassen(ctx, p, None, None, None).await

@@ -169,6 +169,10 @@
   // The Beleg names only the month of the supply (or a whole month that does not say which): the person
   // can say that the supply covers all of it; another day than the last one says the opposite.
   let ganzerMonat = $state(false)
+  // Ticking it sets the last day; another day typed clears it (the server refuses the two together).
+  $effect(() => {
+    if (f.leistungsdatum && f.leistungsdatum !== text(fe.supply_to)) ganzerMonat = false
+  })
   const monatOffen = $derived.by(() => {
     const [von, bis] = [text(fe.supply_from), text(fe.supply_to)]
     if (!von.endsWith('-01') || text(fe.supply_precision) === 'days') return false
@@ -596,7 +600,7 @@
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
           {#if bd?.felder.issuer_answer}<p class="quiet small" data-testid="aus-frueherer-antwort">{t('leistung.frueher')}</p>{/if}
-          {#if bearbeitbar && monatOffen}<label class="check"><input type="checkbox" bind:checked={ganzerMonat} data-testid="ganzer-monat" /> <span>{t('leistung.ganzer_monat')}</span></label>{/if}
+          {#if bearbeitbar && monatOffen}<label class="check"><input type="checkbox" bind:checked={ganzerMonat} onchange={() => ganzerMonat && (f.leistungsdatum = text(fe.supply_to))} data-testid="ganzer-monat" /> <span>{t('leistung.ganzer_monat')}</span></label>{/if}
           {#if bearbeitbar && !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
           {#if bearbeitbar && fragtWare(error)}<div class="actions left" data-testid="ware"><button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.istLeistung)} onclick={() => zeilen.forEach((z) => ((z.istLeistung = true), (z.geliefertAm = undefined)))}>{t('ware.dienstleistung')}</button>{#if f.leistungsdatum}<button type="button" class="btn small" aria-pressed={zeilen.every((z) => z.geliefertAm)} onclick={() => zeilen.forEach((z) => ((z.geliefertAm = f.leistungsdatum), (z.istLeistung = undefined)))}>{t('ware.geliefert', { tag: datum(f.leistungsdatum) })}</button>{/if}</div>{/if}
           {#if bearbeitbar && fragtVorab(error)}<div class="actions left" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}

@@ -267,7 +267,7 @@ pub(crate) fn month_payment_error(paid: NaiveDate, last: NaiveDate) -> decuma_co
         format!("paid on {paid}; the Beleg names only the month {month}, and you do not deduct the tax you owe in full: whether the supply was made after this payment decides its period (§ 13b Abs. 4 Satz 2 UStG)"),
         format!("Bezahlt am {}; der Beleg nennt nur den Monat {month_de}, und du ziehst die geschuldete Steuer nicht voll ab: Ob die Leistung nach dieser Zahlung erbracht wurde, bestimmt ihren Zeitraum (§ 13b Abs. 4 Satz 2 UStG).", crate::DE.tag(paid)),
     )
-    .next(format!("Proposal: the period of the payment ({}). Correct the Beleg (beleg_data.correct with korrektur_buchen) with whole_month true when the supply covers the whole month, else with its day as leistungsdatum (and whole_month false when that is the last day), then record the payment again.", paid.format("%Y-%m")))
+    .next(format!("Proposal: the period of the payment ({}). Give the time of the supply with whole_month true when it covers the whole month, else its day as leistungsdatum (and whole_month false when that is the last day): in the capture itself while it is not booked (buchung.record), else by beleg_data.correct with korrektur_buchen and then recording the payment again.", paid.format("%Y-%m")))
     .next_de(format!("Vorschlag: der Zeitraum der Zahlung ({}). Gib am Beleg an, ob die Leistung den ganzen Monat betrifft, oder den Tag der Leistung, und ordne die Zahlung danach erneut zu.", crate::DE.monat(paid)))
 }
 

@@ -3787,6 +3787,16 @@ async fn a_printed_month_is_assumed_or_asked_by_the_deduction() {
         assert_eq!(s, 422, "{e}");
         p["belegdaten"]["whole_month"] = json!(true);
         i.ok(&t, &m, "buchung.record", p).await;
+        // A period typed without a Beleg is days: nothing asked.
+        let eb =
+            json!({ "rationale": "Rechnung nicht erhalten", "empfaenger": "Beratung Muster Inc", "zweck": "Beratung" });
+        i.ok(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "eigenbeleg": eb, "paid": "noch_offen", "belegdaten": data("E-1", "40.00") }),
+        )
+        .await;
     }
     i.ende().await;
 }

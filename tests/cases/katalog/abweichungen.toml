@@ -101,6 +101,11 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: the own Voranmeldung of a month in which the Organschaft begins or ends is not split by the deciding day of each transaction; the Meldung is refused with the days named (ustva-organ-001)."
 
 [[abweichung]]
+id = "ustva-rc-monat-002"
+urteil = "nicht_gebaut"
+herleitung = "Built: the question for the day, its proposal and the answers with a day or the whole month. Not built: the answer that the day can no longer be found (event 1, last answer, expected nicht_berechenbar); the question offers no such answer, so a person who does not know the day can only choose the whole month, which books the period of the payment."
+
+[[abweichung]]
 id = "ustva-rc-ohne-ausweis-001"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the seat an address alone gives is no list of answers without a proposal; the amounts of both answers are those of the Steuerschlüssel (RC_EU_19, RC_AUSLAND_19)."
