@@ -518,11 +518,12 @@ fn main() {
         }
         je_domaene.push(format!("{domaene}: {n}"));
     }
-    let kat = katalog::alle(&r);
+    let mut kat = katalog::alle(&r);
     bestanden += kat.bestanden;
     durchgefallen += kat.fehler.len();
     fehler.extend(kat.fehler.iter().cloned());
-    let (kn, kok, kf) = kategorien::alle(&r);
+    let (kn, kok, kf, kabw) = kategorien::alle(&r);
+    kat.abweichend.extend(kabw);
     bestanden += kok;
     durchgefallen += kf.len();
     fehler.extend(kf);
