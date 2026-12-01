@@ -1,4 +1,6 @@
 // Transmission with the own ELSTER certificate (flag `eric`, ADR 0055).
+type Entry = { de: string; en: string; quelle?: string }
+
 export const ELSTER = {
   'elster.titel': { de: 'ELSTER-Zertifikat', en: 'ELSTER certificate' },
   'elster.sub': { de: 'Mit deinem eigenen Zertifikat gehen freigegebene Meldungen direkt an ELSTER.', en: 'With your own certificate released Meldungen go to ELSTER directly.' },
@@ -41,4 +43,4 @@ export const ELSTER = {
   'fr.eric.unklar': { de: 'Es ist nicht bekannt, ob die Übermittlung angekommen ist. Sieh in Mein ELSTER unter deinen übermittelten Formularen nach und trage hier ein, was du gefunden hast. Vorher wird nichts erneut gesendet.', en: 'It is not known whether the transmission arrived. Look in Mein ELSTER under your transmitted forms and record here what you found. Nothing is sent again before.' },
   'fr.eric.angekommen': { de: 'Sie ist angekommen', en: 'It arrived' },
   'fr.eric.nicht': { de: 'Sie ist nicht angekommen', en: 'It did not arrive' },
-} as const
+} satisfies Record<string, Entry>

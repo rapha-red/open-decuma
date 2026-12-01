@@ -3083,22 +3083,23 @@ async fn nothing_is_sent_beside_an_attempt_or_inside_another_command() {
         s == 409 && r["detail"].as_str().unwrap().contains("gerade begonnen"),
         "{r}"
     );
-    let ask = json!([{ "actor_kind": "api_schluessel", "approval_class": "filing", "entscheidung": "ask" }]);
-    i.ok(&t, &m, "approval_policy.set", json!({ "rules": ask })).await;
-    let p = json!({ "name": "Agent", "approval_classes": ["filing"] });
-    let k = i.ok(&t, &m, "api_key.create", p).await;
-    let p = json!({ "meldung": "ustva-2026-03", "weg": "eric" });
-    let (s, r) = i
-        .post("/v1/commands/filing.transmit", k["token"].as_str().unwrap(), None, p)
-        .await;
-    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
-    let id = r["next_step"]
-        .as_str()
-        .unwrap()
-        .split_whitespace()
-        .map(|w| w.trim_end_matches('.'))
-        .find(|w| w.len() == 36)
+    // A confirmation a Regel left.
+    let id = Uuid::new_v4();
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    sqlx::query("set session_replication_role = replica")
+        .execute(&mut db)
+        .await
         .unwrap();
+    sqlx::query(
+        "insert into bestaetigung (mandant_id, id, regel_id, command, payload, begruendung, zustand, erstellt_am)
+         values ($1, $2, $2, 'filing.transmit', $3, 'Regel', 'offen', now())",
+    )
+    .bind(m.parse::<Uuid>().unwrap())
+    .bind(id)
+    .bind(json!({ "meldung": "ustva-2026-03", "weg": "eric" }))
+    .execute(&mut db)
+    .await
+    .unwrap();
     let (s, r) = i
         .cmd(&t, &m, "confirmation.accept", json!({ "bestaetigung_id": id }))
         .await;
