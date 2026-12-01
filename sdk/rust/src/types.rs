@@ -3769,6 +3769,12 @@ pub enum CaptureProblem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CheckProvider {
+    pub name: String,
+    pub payment_provider_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Checklist {
     pub steps: Vec<Step>,
 }
@@ -6712,6 +6718,9 @@ pub struct FormularPruefung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kennzahl: Option<String>,
     pub ok: bool,
+    /// The payment provider the check is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payment_provider: Option<CheckProvider>,
     pub text: String,
 }
 

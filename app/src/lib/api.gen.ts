@@ -13010,6 +13010,11 @@ export interface components {
          * @enum {string}
          */
         CaptureProblem: "unreadable" | "low_resolution" | "too_dark" | "glare" | "blurred" | "too_far" | "cut_off";
+        CheckProvider: {
+            name: string;
+            /** Format: uuid */
+            payment_provider_id: string;
+        };
         Checklist: {
             steps: components["schemas"]["Step"][];
         };
@@ -15931,6 +15936,8 @@ export interface components {
             code: string;
             kennzahl?: string | null;
             ok: boolean;
+            /** @description The payment provider the check is about. */
+            payment_provider?: components["schemas"]["CheckProvider"] | null;
             text: string;
         };
         Formularwert: {

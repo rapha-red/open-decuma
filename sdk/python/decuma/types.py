@@ -2120,6 +2120,11 @@ class CalendarPayload(TypedDict):
     year: int
 
 
+class CheckProvider(TypedDict):
+    name: str
+    payment_provider_id: str
+
+
 class Checklist(TypedDict):
     steps: list[Step]
 
@@ -3832,6 +3837,7 @@ class FormularPruefung(TypedDict):
     code: str
     kennzahl: NotRequired[str | None]
     ok: bool
+    payment_provider: NotRequired[CheckProvider | None]
     text: str
 
 
