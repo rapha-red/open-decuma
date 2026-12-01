@@ -827,7 +827,7 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_of: Option<Uuid>) ->
         ),
     };
     Pruefung {
-        code: code.into(),
+        code,
         kennzahl: None,
         ok: false,
         text,
