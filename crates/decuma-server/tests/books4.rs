@@ -5466,7 +5466,7 @@ async fn a_captured_advance_of_a_payout_is_refused_and_not_booked() {
                 "rows": [{ "category": "erloes_inland_19", "netto": "100.00" }] } } }),
         )
         .await;
-    if s != 422 || !e.to_string().contains("payout of Muster Pay") {
+    if s != 422 || !e.to_string().contains("Auszahlung von Muster Pay") {
         wrong.push(format!("the capture of an advance: {s} {e}"));
     }
     let (s, e) = p
@@ -5476,7 +5476,7 @@ async fn a_captured_advance_of_a_payout_is_refused_and_not_booked() {
                 "eigenbeleg": { "rationale": "x", "empfaenger": "y", "zweck": "z" } }),
         )
         .await;
-    if s != 422 || !e.to_string().contains("payout of Muster Pay") {
+    if s != 422 || !e.to_string().contains("Auszahlung von Muster Pay") {
         wrong.push(format!("no Beleg for an advance: {s} {e}"));
     }
     if count().await != before || p.kz81("06").await != b("0.00") || p.kz81("07").await != b("0.00") {
@@ -5602,6 +5602,7 @@ async fn what_a_person_states_releases_the_payouts() {
     let x = f
         .invoice("RE-951", "2026-06-10", &[("erloes_inland_19", "100.00", None)])
         .await;
+    let (early, _) = f.payout("2026-06-02", "119.00").await;
     let (u, _) = f.payout("2026-07-02", "119.00").await;
     let (s, e) = f.assign(&u, &x, Some("2026-08-05")).await;
     check(
@@ -5610,7 +5611,7 @@ async fn what_a_person_states_releases_the_payouts() {
     );
     // Numbers 4 and 8: the day unknown waits from the earliest day on; "not paid until" releases up to it.
     f.facts(json!({ "connected_since": "2026-06-01" })).await;
-    let (u, _) = f.payout("2026-06-02", "119.00").await;
+    let u = early;
     for m in ["06", "07"] {
         check(!f.held(m).await.is_empty(), format!("018 no. 4: {m} not held"));
     }
@@ -5672,7 +5673,12 @@ async fn what_a_person_states_releases_the_payouts() {
 /// § 19 is declared by hand.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_advance_received_as_a_kleinunternehmer() {
-    let i = start("2026-10-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    // Payments of the year before need the limits of that year.
+    let mut rules = decuma_regelwerk::eingebaut();
+    for d in rules.iter_mut().filter(|d| d.name.starts_with("grenze-kleindifferenz")) {
+        d.text = d.text.replace("gueltig_ab = 2026-01-01", "gueltig_ab = 2025-01-01");
+    }
+    let i = start("2026-10-25T10:00:00Z", rules).await;
     let mut wrong: Vec<String> = vec![];
     let mut check = |ok: bool, what: String| {
         if !ok {
