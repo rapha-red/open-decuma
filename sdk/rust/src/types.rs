@@ -6278,10 +6278,6 @@ pub struct Felder {
     /// the recipient's address.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empfaenger_anschrift: Option<Belegfeldstring>,
-    /// An invoice with a period whose positions are not billed by time: the period does not say whether it is of
-    /// goods (each delivery its own day) or of a service (the last day).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub goods_or_service_open: Option<bool>,
     /// The type code of an E-Rechnung (BT-3): 380 invoice, 381 credit note, 384 corrected
     /// invoice, 389 self-billed invoice.
     #[serde(default, skip_serializing_if = "Option::is_none")]

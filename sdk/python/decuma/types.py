@@ -3588,7 +3588,6 @@ class Felder(TypedDict):
     dispatched_on: NotRequired[BelegfeldNaiveDate | None]
     empfaenger: NotRequired[Belegfeldstring | None]
     empfaenger_anschrift: NotRequired[Belegfeldstring | None]
-    goods_or_service_open: NotRequired[bool]
     invoice_type_code: NotRequired[Belegfeldstring | None]
     issuer_answer: NotRequired[BelegfeldUuid | None]
     issuer_ust_idnr: NotRequired[Belegfeldstring | None]
