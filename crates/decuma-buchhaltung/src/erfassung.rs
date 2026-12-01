@@ -2082,12 +2082,12 @@ pub(crate) async fn erfassen(
     // What a capture cannot state stays from the record before it: a credit note's reference and
     // its type code (gutschrift::lage reads them again).
     if let Some(vor) = eingang::verlauf(ctx, beleg).await?.into_iter().next() {
+        keep_printed(&mut felder, &vor.felder);
         felder.corrects_invoice_number = vor.felder.corrects_invoice_number;
         felder.invoice_type_code = vor.felder.invoice_type_code;
         if e.belegdaten.positions.is_none() {
-            felder.positions = vor.felder.positions.clone();
+            felder.positions = vor.felder.positions;
         }
-        keep_printed(&mut felder, &vor.felder);
     }
     ust_idnr_format(ctx, &felder).await?;
     // The check of the invoice requirements for Vorsteuer from an invoice (Books 4).
@@ -2711,9 +2711,6 @@ fn keep_printed(f: &mut Felder, before: &Felder) {
     let address = |x: &Felder| x.aussteller_anschrift.as_ref().map(|a| letters(&a.wert));
     if f.issuer_country.is_none() && (f.aussteller_anschrift.is_none() || address(f) == address(before)) {
         f.issuer_country = before.issuer_country.clone();
-        if f.aussteller_anschrift.is_none() {
-            f.aussteller_anschrift = before.aussteller_anschrift.clone();
-        }
     }
     f.reverse_charge_note = f
         .reverse_charge_note
@@ -2971,6 +2968,10 @@ impl Command for BelegdatenKorrigieren {
         }
         if let Some(before) = &vorher {
             keep_printed(&mut felder, before);
+            // Left out, it is still printed: its state, read or not, stays a sign.
+            felder.aussteller_anschrift = felder
+                .aussteller_anschrift
+                .or_else(|| before.aussteller_anschrift.clone());
         }
         if aktiv.is_none() {
             ust_idnr_format(ctx, &felder).await?;
