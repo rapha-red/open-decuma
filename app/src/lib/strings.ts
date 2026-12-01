@@ -676,6 +676,7 @@ export const S = {
   'beleg.feld.aussteller': { de: "Aussteller", en: "Aussteller (issuer)" },
   'beleg.feld.belegdatum': { de: "Belegdatum", en: "Belegdatum (document date)" },
   'leistung.frueher': { de: 'Leistungszeitpunkt aus früherer Antwort zu diesem Aussteller', en: 'Time of the supply from an earlier answer for this issuer' },
+  'leistung.ganzer_monat': { de: 'Leistung für den ganzen Monat, zum Beispiel Miete oder Abo', en: 'Service for the whole month, for example rent or a subscription' },
   'ware.dienstleistung': { de: 'Dienstleistung', en: 'Service' },
   'ware.geliefert': { de: 'Ware, geliefert am {tag}', en: 'Goods, delivered on {tag}' },
   'beleg.feld.leistungsdatum': { de: "Leistungsdatum", en: "Leistungsdatum (date of service)" },

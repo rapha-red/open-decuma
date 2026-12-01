@@ -426,6 +426,14 @@ impl BelegdatenEingabe {
     fn days_from_periods(&mut self) -> Result<(), Error> {
         match (self.whole_month, self.leistungsdatum, self.supply_to) {
             (Some(true), _, Some(to)) => self.leistungsdatum = Some(to),
+            (Some(true), _, None) => {
+                return Err(validation(
+                    "whole_month needs the month (supply_from and supply_to)",
+                    "Für eine Leistung über den ganzen Monat fehlt der Monat.",
+                )
+                .next("Give its first and last day as supply_from and supply_to.")
+                .next_de("Gib den ersten und den letzten Tag des Monats an."));
+            }
             (Some(false), None, _) => {
                 return Err(validation(
                     "whole_month false needs the day of the supply (leistungsdatum)",
@@ -473,19 +481,23 @@ impl BelegdatenEingabe {
                 .map(|x| x.wert.clone())
         }
         if let Some(r) = read {
-            let (from, to) = (sure(&r.supply_from), sure(&r.supply_to));
+            // The day given confirms a period that still needed a look.
+            let (from, to) = (
+                r.supply_from.as_ref().map(|x| x.wert),
+                r.supply_to.as_ref().map(|x| x.wert),
+            );
             self.supply_text = self.supply_text.take().or_else(|| sure(&r.supply_text));
             self.advance_invoice = self.advance_invoice.or_else(|| sure(&r.advance_invoice));
             let last = match (from, to) {
                 (Some(a), Some(b)) if calendar_month(a, b) => Some(b),
                 _ => None,
             };
-            let as_read = self.leistungsdatum.is_none() || self.leistungsdatum == last || self.whole_month.is_some();
+            let as_read = self.leistungsdatum == last || self.whole_month.is_some();
             if last.is_some() && as_read && self.supply_from.is_none() && self.supply_to.is_none() {
                 (self.supply_from, self.supply_to) = (from, to);
             }
             if (self.supply_from, self.supply_to) == (from, to) {
-                self.supply_precision = self.supply_precision.or_else(|| sure(&r.supply_precision));
+                self.supply_precision = self.supply_precision.or(r.supply_precision.as_ref().map(|x| x.wert));
                 if last.is_some() && self.leistungsdatum.is_none_or(|d| Some(d) == last) {
                     self.whole_month = self.whole_month.or_else(|| sure(&r.whole_month));
                 }

@@ -262,8 +262,8 @@ herleitung = "Number 8 of the case (added after the last port) is not built: the
 
 [[abweichung]]
 id = "re-eingang-043"
-urteil = "fix_engine"
-herleitung = "The engine asks nothing: a printed month counts with its last day (supply_date::month_end), also when the seat of the issuer, the rate, an Organschaft, the Kleinunternehmer status, the certificate for Bauleistungen or the Geschäftsjahr changes inside it or a daily rate is used."
+urteil = "nicht_gebaut"
+herleitung = "Built for what the books record with a day: the Kleinunternehmer status, the Organkreis and the rate of the Steuerschlüssel (supply_date::changes_inside; numbers 1, 3, 4, 5, 9, 10 as expected). Not built: the seat of the issuer (2), the certificate of the recipient of Bauleistungen (6), a Geschäftsjahr that ends inside a month (7) and a permitted daily rate (8) have no dated record, so a printed month counts with its last day there."
 
 [[abweichung]]
 id = "re-eingang-045"
