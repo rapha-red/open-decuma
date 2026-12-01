@@ -57,6 +57,12 @@ pub(crate) fn resource(basis: &str) -> String {
     format!("{basis}/mcp")
 }
 
+/// Whether a client means this endpoint: the query of the address it connects with (`?areas=`) is
+/// no part of the resource.
+fn is_resource(r: &str, basis: &str) -> bool {
+    r.split('?').next().unwrap_or_default().trim_end_matches('/') == resource(basis)
+}
+
 // ---------- clients ----------
 
 #[derive(Clone)]
@@ -297,10 +303,7 @@ async fn pruefen(
             "PKCE mit S256 ist Pflicht.",
         ));
     }
-    if a.resource
-        .as_deref()
-        .is_some_and(|r| r.trim_end_matches('/') != resource(basis))
-    {
+    if a.resource.as_deref().is_some_and(|r| !is_resource(r, basis)) {
         return Err(ungueltig("unknown resource", "Unbekannte resource."));
     }
     Ok(k)
@@ -630,9 +633,7 @@ async fn token_route(State(app): State<App>, Form(f): Form<HashMap<String, Strin
             if !pkce_passt(g("code_verifier"), challenge.as_deref().unwrap_or_default()) {
                 return Ok(grant_fehler("code_verifier does not match"));
             }
-            if f.get("resource")
-                .is_some_and(|r| r.trim_end_matches('/') != resource(&basis(&app)))
-            {
+            if f.get("resource").is_some_and(|r| !is_resource(r, &basis(&app))) {
                 return Ok(oauth_fehler(
                     StatusCode::BAD_REQUEST,
                     "invalid_target",

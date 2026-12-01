@@ -257,7 +257,7 @@ impl Area {
     }
 
     /// The area of a Command or query; one an embedding build adds and the table does not know is
-    /// core, so a chosen set never hides it.
+    /// core, so a chosen set never hides it; one whose first segment the table knows is in that area.
     pub fn of(name: &str) -> Area {
         Area::listed(name).unwrap_or(Area::Core)
     }

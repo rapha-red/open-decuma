@@ -60,7 +60,7 @@ impl Command for AccessFlags {
 #[schemars(rename = "AccessCommandsPayload")]
 #[serde(deny_unknown_fields)]
 pub struct BefehlePayload {
-    /// Only these areas.
+    /// Exactly these areas (core only when named).
     #[serde(default)]
     pub areas: Vec<Area>,
 }
@@ -112,7 +112,8 @@ pub struct Werkzeug {
     #[serde(rename = "description")]
     pub beschreibung: String,
     /// Its area: a part of the tools a client may load alone (`/mcp?areas=`); no right.
-    pub area: Area,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     /// The row of the Freigaberichtlinie that decides a Command; none for queries and
     /// administration.
     #[serde(rename = "approval_class")]
@@ -135,7 +136,7 @@ impl Werkzeug {
             name: e.name.into(),
             art: e.kind,
             beschreibung: e.description.into(),
-            area: Area::of(e.name),
+            area: Some(Area::of(e.name).name().into()),
             freigabeklasse: e.freigabeklasse,
             nur_mensch: e.human_inhaber_only || e.run_by == crate::RunBy::Person,
             idempotent: e.idempotent,

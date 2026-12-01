@@ -615,7 +615,7 @@ async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
     if let Some(x) = frist.as_mut()
         && !f.gesendet.is_empty()
     {
-        x.ohne_folge();
+        x.clear_consequence();
     }
     let erkannt_am = match f.gesendet.last() {
         Some(g) if !f.bereits_uebermittelt() => {

@@ -168,7 +168,7 @@ pub struct Frist {
 
 impl Frist {
     /// The Meldung is filed: no consequence of a passed Frist is shown, with or without an amount.
-    pub fn ohne_folge(&mut self) {
+    pub fn clear_consequence(&mut self) {
         self.folge = None;
         self.folge_ohne_zahllast = None;
     }
@@ -952,7 +952,7 @@ impl Command for Liste {
         for f in &mut fristen {
             if erledigt(ctx, f).await? {
                 f.lage = Lage::Erledigt;
-                f.ohne_folge();
+                f.clear_consequence();
             }
         }
         Ok(FristenListe { jahr, fristen })

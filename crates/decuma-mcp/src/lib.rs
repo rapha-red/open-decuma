@@ -274,6 +274,18 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
 
 const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). An amount is a decimal with a point, as a string (\"1234.50\"). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
 
+/// [`INSTRUCTIONS`]; with areas chosen, also that the list is a part and what that means for a next step.
+fn instructions(areas: &[Area]) -> String {
+    if areas.is_empty() {
+        return INSTRUCTIONS.into();
+    }
+    let names: Vec<&str> = areas.iter().map(|a| a.name()).collect();
+    format!(
+        "{INSTRUCTIONS} This connection lists only the tools of {} and core: a tool named by a next step or row but not listed is called by its name, or the person adds its area to the address; access.commands names all you can use.",
+        names.join(", ")
+    )
+}
+
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
 }
@@ -348,13 +360,13 @@ async fn antworten(
                 "protocolVersion": LEGACY.iter().find(|v| **v == asked).unwrap_or(&LEGACY[0]),
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": server_info(),
-                "instructions": INSTRUCTIONS
+                "instructions": instructions(areas)
             }))
         }
         "server/discover" => Ok(json!({
             "supportedVersions": supported(),
             "capabilities": { "tools": {} },
-            "instructions": INSTRUCTIONS
+            "instructions": instructions(areas)
         })),
         "ping" => Ok(json!({})),
         "tools/list" => visible(ruf)

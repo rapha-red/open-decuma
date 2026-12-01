@@ -1033,6 +1033,15 @@ fn every_command_has_one_area() {
         without.is_empty(),
         "no area in crates/decuma-commands/src/area.rs: {without:?}"
     );
+    // No area without a row: it could not be chosen.
+    let schema = schemars::schema_for!(Area);
+    let named: Vec<&str> = schema.as_value()["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(named.join(", "), Area::names());
     let mut seen = std::collections::BTreeSet::new();
     for (area, n) in Area::table() {
         assert!(seen.insert(n), "{n} twice");

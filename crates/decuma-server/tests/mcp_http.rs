@@ -352,6 +352,15 @@ async fn areas_filter_the_tool_list_and_no_right() {
     let at = |q: &str| format!("{base}/mcp{q}");
 
     i.mcp = at("?areas=bank,administration");
+    // The client is told that the list is a part.
+    let hello =
+        json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } });
+    let (_, r, _) = i.rpc(Some(&k), "initialize", hello.clone(), false).await;
+    let text = r["result"]["instructions"].as_str().unwrap();
+    assert!(
+        text.contains("only the tools of bank, administration and core"),
+        "{text}"
+    );
     let tools = i.tools(&k).await;
     let expected: Vec<String> = all.iter().filter(|t| in_set.contains(t)).cloned().collect();
     assert_eq!(tools, expected);
@@ -384,6 +393,11 @@ async fn areas_filter_the_tool_list_and_no_right() {
         "{outside}"
     );
     i.mcp = at("?areas=");
+    let (_, r, _) = i.rpc(Some(&k), "initialize", hello, false).await;
+    assert!(
+        !r["result"]["instructions"].as_str().unwrap().contains("lists only"),
+        "{r}"
+    );
     assert_eq!(i.tools(&k).await, all);
 
     i.mcp = at("?areas=books,nope");
@@ -662,7 +676,8 @@ impl I {
                 ("code_challenge", &challenge),
                 ("code_challenge_method", "S256"),
                 ("state", "zustand-1"),
-                ("resource", &format!("{}/mcp", self.url)),
+                // The address an app connects with may choose areas; the resource is the endpoint.
+                ("resource", &format!("{}/mcp?areas=bank", self.url)),
             ])
             .await;
         assert_eq!(s, 302);
@@ -716,7 +731,17 @@ impl I {
             )
             .await;
         assert_eq!(s, 400);
-        let (s, r) = self.token(&[&base[..], &[("code_verifier", &verifier)]].concat()).await;
+        let mit = |resource: &str| {
+            let resource = format!("{}/{resource}", self.url);
+            let verifier = verifier.clone();
+            async move {
+                let rest = [("code_verifier", verifier.as_str()), ("resource", resource.as_str())];
+                self.token(&[&base[..], &rest].concat()).await
+            }
+        };
+        let (s, r) = mit("other?x=/mcp").await;
+        assert_eq!((s, r["error"].as_str()), (400, Some("invalid_target")));
+        let (s, r) = mit("mcp?areas=bank,books").await;
         assert_eq!(s, 200, "{r}");
         r
     }
