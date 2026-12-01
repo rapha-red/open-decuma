@@ -1691,7 +1691,7 @@ fn month_payment(r: &Regeln, v: &Vorgang, quartal: bool) -> Result<MonthPayment,
             eingang: v.rechnungsdatum,
         },
     )
-    .map_err(|e| e.message)?
+    .map_err(|e| format!("missing {e}"))?
     .ok_or("no deciding day")?;
     let text = v.leistungszeitpunkt_auf_dem_beleg.as_deref().unwrap_or_default();
     let voll = v.vorsteuerabzug.as_deref() == Some("voll");

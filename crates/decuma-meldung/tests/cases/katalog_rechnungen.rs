@@ -2289,7 +2289,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                     eingang: Some(erhalten),
                 },
             )
-            .map_err(|e| e.message)?;
+            .map_err(|e| format!("missing {e}"))?;
             let z = &liste(x, "zahlungen")[0];
             let paid = zaehlt(
                 vst,
