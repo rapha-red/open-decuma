@@ -239,3 +239,53 @@ herleitung = "Built: an invoice to follow is refused for these categories, the B
 id = "re-lesen-023"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: three answers of a person, the gate reading::flag_hold, the waiting Buchung as not deductible and the corrected bill; proved by crates/decuma-server/tests/work1.rs a_typed_recipient_does_not_release_a_bill_over_the_limit_by_its_tip and the_answer_on_the_recipient_of_a_bill_holds_as_given."
+
+[[abweichung]]
+id = "re-eingang-040"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the printed words of the time of the supply are not recorded. The month is kept as a month (supply_period) and its last day computed, a printed period gives its last day, a single day stays (supply_date::from_reading); the recorded day does not say whether it was computed or printed."
+
+[[abweichung]]
+id = "re-eingang-041"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the product compares no printed month with a captured period; the capture holds the day."
+
+[[abweichung]]
+id = "re-eingang-042"
+urteil = "nicht_gebaut"
+herleitung = "Not built: a printed month without its year is no value of supply_period (YYYY-MM); the missing day is asked with the Belegdatum as the proposal (supply_date::question), not with the month."
+
+[[abweichung]]
+id = "re-eingang-043"
+urteil = "fix_engine"
+herleitung = "The engine asks nothing: a printed month counts with its last day (supply_date::month_end), also when the seat of the issuer, the rate, an Organschaft, the Kleinunternehmer status, the certificate for Bauleistungen or the Geschäftsjahr changes inside it or a daily rate is used."
+
+[[abweichung]]
+id = "re-eingang-044"
+urteil = "nicht_gebaut"
+herleitung = "Not built: an incoming advance invoice has no expected period of supply and no month of receipt; a payment before a supply of a later month is asked (supply_date::prepaid_open), so the case's silent period is not computed."
+
+[[abweichung]]
+id = "re-eingang-045"
+urteil = "fix_engine"
+herleitung = "The engine asks too little: an address that differs or is missing (3, 4, 10), two persons (7), another person's Betrieb (8), a Rechtsform (9) and a second person of the same name in the household (11) pass without a question, the name compared by its letters (rechnungspruefung::empfaenger_befund). The proposal is not built."
+
+[[abweichung]]
+id = "re-eingang-046"
+urteil = "nicht_gebaut"
+herleitung = "Not built: a Beleg only the name of a natural person connects with the business is not kept for a person's confirmation, and there is no list of such Belege before the Voranmeldung; on a small receipt an address that never was the person's is not compared (rechnungspruefung::for_us_open)."
+
+[[abweichung]]
+id = "re-eingang-047"
+urteil = "nicht_gebaut"
+herleitung = "Not built: an issuer with the Mandant's name or USt-IdNr. is an own invoice whatever else the Beleg shows, with no question and no proposal (reading::FindingCode::IssuerIsMandant, no Vorsteuer); a name with the Betrieb beside it and an Innenumsatz are not recognised."
+
+[[abweichung]]
+id = "re-eingang-048"
+urteil = "nicht_gebaut"
+herleitung = "Not built: only the USt-IdNr. of the master data is the own one (rechnungspruefung::own_signs); a number stored only with the invoice details (1), the notice of two different numbers (3, 4) and an earlier own number (5) are unknown. The product asks then, it deducts nothing more."
+
+[[abweichung]]
+id = "re-lesen-025"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the Kategorie persons booked before for an issuer is taken without comparing Steuerschlüssel, rate and description (supply_date::category_by_booking, only for the time of the supply); the question about an asset is not built."

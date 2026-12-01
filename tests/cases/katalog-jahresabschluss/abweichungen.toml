@@ -237,3 +237,28 @@ herleitung = "Not expressible without the database: the Anzahlung before its inv
 id = "ja-euer-035"
 urteil = "nicht_vergleichbar"
 herleitung = "Not one Meldung: the split over the corrected lines and what is asked run in crates/decuma-erklaerung/src/euer.rs (money_back_is_of_the_corrected_lines); the question which lines money back without a correction, or above it, is of (numbers 4 and 5) and its answer: crates/decuma-server/tests/work1.rs money_back_without_a_correction_is_asked."
+
+[[abweichung]]
+id = "ja-anlage-010"
+urteil = "fix_engine"
+herleitung = "The engine compares the gross cost: without Vorsteuerabzug the Anschaffungskosten of 952.00 are held against the limit of 800 (verzeichnis::behandeln, anlage::einordnen), so the asset is depreciated; R 9b Abs. 2 EStR counts the net value of 800.00 (Sofortabzug of 952.00)."
+
+[[abweichung]]
+id = "ja-anlage-059"
+urteil = "fix_engine"
+herleitung = "The engine compares the gross cost with the limits, as ja-anlage-010: numbers 1, 4, 6 and 7 differ; 2, 3 and 5 agree. The share of a partly deductible tax (7) is no input."
+
+[[abweichung]]
+id = "ja-anlage-060"
+urteil = "nicht_gebaut"
+herleitung = "Not built: no line of a running expense is asked whether it is an asset; the person states it with the capture (wirtschaftsgut)."
+
+[[abweichung]]
+id = "ja-anlage-061"
+urteil = "nicht_gebaut"
+herleitung = "Not built: as ja-anlage-060; a position has no quantity and unit price."
+
+[[abweichung]]
+id = "ja-anlage-062"
+urteil = "fix_engine"
+herleitung = "The engine computes without asking: software is held against the limit of 800 with its gross cost (anlage::einordnen_art), 952.00 is an intangible asset; which value counts under R 5.5 EStR is open, the case expects the question with both ways."
