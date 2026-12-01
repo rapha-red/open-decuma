@@ -559,7 +559,10 @@ pub fn xml(text: &str) -> Gelesen {
         return Gelesen::KeinStandard { kennung };
     }
     let mut felder = if syntax == "ubl" { ubl(&k) } else { cii(&k) };
-    felder.goods_or_service_open = !k.units_of_time();
+    felder.goods_or_service_open = felder
+        .units
+        .as_deref()
+        .is_none_or(|u| crate::supply_date::supply_kind(None, u) != crate::supply_date::SupplyKind::LastDay);
     let schema: Vec<String> = [
         (felder.rechnungsnummer.is_none(), "the invoice number (BT-1) is missing"),
         (
