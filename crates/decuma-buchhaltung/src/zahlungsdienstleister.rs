@@ -2081,10 +2081,11 @@ impl Command for MarkPayout {
         }
         let pr = lesen(ctx, p.payment_provider_id).await?;
         let mut tax = Tax::load(ctx).await?;
-        let receipt = needs_day(ctx, &mut tax, u.buchungstag).await?;
+        let needs = needs_day(ctx, &mut tax, u.buchungstag, pr.ist_supplies_recorded_until).await?;
+        let receipt = needs == Receipt::Yes;
         let question_id = if pr.contract.is_none() && receipt {
             Some(ask_contract(ctx, &pr, u.umsatz_id).await?)
-        } else if tax.exempt(u.buchungstag) || pr.terms().unlinked(u.buchungstag, receipt).is_none() {
+        } else if tax.exempt(u.buchungstag) || pr.terms().unlinked(u.buchungstag, needs != Receipt::No).is_none() {
             None
         } else if !receipt && pr.never_before_supply.is_none() {
             Some(ask_before_supply(ctx, &pr, u.umsatz_id).await?)
