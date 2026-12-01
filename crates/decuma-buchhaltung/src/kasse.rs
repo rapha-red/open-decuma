@@ -502,7 +502,7 @@ impl Command for Eintragen {
                     e_rechnung_weg: None,
                     self_billing_tax: None,
                     input_tax_share: None,
-                    supply_kind: None,
+                    not_paid_before: false,
                     beleg_id: Some(t.beleg_id),
                     eigenbeleg: None,
                     vorgang_id: None,

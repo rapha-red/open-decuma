@@ -18,7 +18,7 @@ use serde::Deserialize;
 use crate::regeln::Regeln;
 use crate::{Fall, Gedeckt};
 
-#[derive(Clone, Debug, Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Gegeben {
     /// `2026-03` or `2026-Q1`.
@@ -92,6 +92,12 @@ pub struct Buchung {
     /// The reduction is a write-off for uncollectability (Kennzahl 50 or 37).
     #[serde(default)]
     pub uneinbringlich: bool,
+    /// The supply is a section: its last day is `leistung`.
+    #[serde(default)]
+    pub section: bool,
+    /// Refunds of its payment without an invoice (refund::lines).
+    #[serde(default)]
+    pub refund: Vec<Zahlung>,
 }
 
 #[derive(Clone, Debug, Deserialize, serde::Serialize)]
@@ -275,6 +281,16 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
             kostenstelle_id: None,
         });
         let brutto = s.abs();
+        let mut refunded = Betrag::ZERO;
+        for z in &erste.refund {
+            let x = z.betrag.unwrap_or(brutto - refunded);
+            let original: Vec<JZeile> = zeilen[..zeilen.len() - 1].to_vec();
+            out.push((
+                z.datum,
+                decuma_buchhaltung::refund::lines(&original, brutto, refunded, x, z.datum),
+            ));
+            refunded += x;
+        }
         // Payments of the Forderung under Ist: the due shares of each line.
         let mut vorher = Betrag::ZERO;
         for z in &erste.zahlung {
@@ -296,6 +312,7 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                             x,
                             Some(d),
                             tage(erste).leistung,
+                            erste.section,
                             // Possession as stated, else the invoice date (zahlung::rechnungsbesitz).
                             tage(erste).erhalten.or(tage(erste).rechnung),
                             z.datum,

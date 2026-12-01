@@ -313,7 +313,7 @@ impl Command for ForderungAusbuchen {
     }
 }
 
-fn geld(konto: &str, seite: Seite, betrag: Betrag) -> Zeile {
+pub(crate) fn geld(konto: &str, seite: Seite, betrag: Betrag) -> Zeile {
     Zeile {
         konto: konto.into(),
         seite,

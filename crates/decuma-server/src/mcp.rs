@@ -4,13 +4,14 @@
 //! an app connected over OAuth; every call goes through the executor like a REST call.
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use decuma_cli::Problem;
+use decuma_commands::area::Area;
 use decuma_commands::{BoxFuture, Call, Error, Kind, Sprache, Target};
 use decuma_mcp::fehler;
 use serde_json::{Value, json};
@@ -70,7 +71,12 @@ fn dekodiert(v: &str) -> Option<String> {
     }
 }
 
-async fn endpunkt(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Response {
+async fn endpunkt(
+    State(app): State<App>,
+    Query(query): Query<Vec<(String, String)>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     let basis = oauth::basis(&app);
     // DNS rebinding: a browser page of another origin is refused.
     if let Some(o) = headers.get(header::ORIGIN)
@@ -114,6 +120,15 @@ async fn endpunkt(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Re
             "one JSON-RPC request or notification per POST",
         );
     }
+    // The areas the client chose for its tool list (`/mcp?areas=books,bank`).
+    let areas = query.iter().filter(|(k, _)| k == "areas").map(|(_, v)| v.as_str());
+    let areas = match Area::read(&areas.collect::<Vec<_>>().join(",")) {
+        Ok(a) => a,
+        Err(unknown) => {
+            let message = format!("unknown area {unknown}; areas takes a comma list of {}", Area::names());
+            return rpc_fehler(StatusCode::BAD_REQUEST, &id, fehler::INVALID_PARAMS, &message);
+        }
+    };
     let modern = decuma_mcp::version(&msg).map(String::from);
     if let Some(v) = &modern {
         // The mirrored headers must say what the body says.
@@ -143,7 +158,7 @@ async fn endpunkt(State(app): State<App>, headers: HeaderMap, body: Bytes) -> Re
         headers: &headers,
         sprache,
     };
-    let Some(antwort) = decuma_mcp::handle(&app.exec.registry, &ruf, &msg).await else {
+    let Some(antwort) = decuma_mcp::handle_in(&app.exec.registry, &ruf, &msg, &areas).await else {
         return StatusCode::ACCEPTED.into_response();
     };
     let status = match antwort["error"]["code"].as_i64() {

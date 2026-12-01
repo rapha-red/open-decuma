@@ -16,8 +16,8 @@ Datenarten KapG and EUn, version 202401, in two stages (kb verwaltung/fragebogen
      a difference between stage 2 and 3 is a line `stage 2/3 differ <file>: ...`.
 
 Usage (run with `python -I`, the interpreter of DECUMA_ORAKEL_PYTHON; scripts/orakel/elsterfse-pruefen.sh):
-  elsterfse-pruefen.py --setup [<ERiC-44.3.6.0-Dokumentation.zip>]   fetch (or take) the archive, check its
-        pinned SHA-256, extract the ElsterFSE files into ${XDG_CACHE_HOME:-~/.cache}/decuma-orakel, drop the archive
+  elsterfse-pruefen.py --setup [<ERiC-<release>-Dokumentation.zip>]   fetch (or take) the archive of the pinned release
+        (eric-pruefen.py), check its SHA-256, extract the ElsterFSE files into ${XDG_CACHE_HOME:-~/.cache}/decuma-orakel, drop the archive
   elsterfse-pruefen.py <file.xml> [...]       one line per file: `OK <file>` or `ABGELEHNT <file>: <codes>`
         (`schema` for stage 1, with the reason on the next line); `HINWEIS <file>: <codes>`
   elsterfse-pruefen.py --fixtures <fixtures.toml>   the official samples and their mutations: one line per
@@ -29,6 +29,7 @@ Nothing of the archive enters the repository or an image (ERiC licence).
 import datetime
 import functools
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -42,56 +43,48 @@ import xml.etree.ElementTree as ET
 import zipfile
 from decimal import Decimal, InvalidOperation
 
-ARCHIV_URL = "https://download.elster.de/download/eric/eric_44/ERiC-44.3.6.0-Dokumentation.zip"
-ARCHIV_SHA256 = "bad21c27ecce56d04fc04bccfd2dfa17b9ff2455aa878758100fc73a28492ad5"
+_spec = importlib.util.spec_from_file_location("eric", os.path.join(os.path.dirname(os.path.abspath(__file__)), "eric-pruefen.py"))
+P = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(P)
+
 VERSION = "202401"
 DATENARTEN = ("KapG", "EUn")
 # SHA-256 over the extracted files (sorted "path sha256" lines), checked on every run.
-BAUM_SHA256 = "3ba9c071c14887875bb26329cc143dbe7bf1bcb09e3b2762b1640fe18dc766c8"
-PREFIX = "ERiC-44.3.6.0/Dokumentation/"
+BAUM_SHA256 = "cc97e021fcc59ad1cdf312fa92473170a90efd854a3b10d0ce5a2782c01a2b76"
+PREFIX = f"ERiC-{P.RELEASE}/Dokumentation/"
 CACHE = os.path.join(
-    os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "decuma-orakel", "elsterfse-44.3.6.0"
+    os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "decuma-orakel", f"elsterfse-{P.RELEASE}"
 )
 ELSTER_NS = "http://www.elster.de/elsterxml/schema/v11"
 
 
 def _gebraucht(name):
-    if name.endswith("/"):
-        return False
-    if name.startswith(PREFIX + "ElsterBasisSchema/Schema/"):
+    if name.startswith("ElsterBasisSchema/Schema/"):
         return True
-    return any(name.startswith(f"{PREFIX}Datenarten/ElsterFSE/{d}/") and VERSION in name for d in DATENARTEN)
+    return any(name.startswith(f"Datenarten/ElsterFSE/{d}/") and VERSION in name for d in DATENARTEN)
 
 
-def baum_hash():
-    zeilen = []
-    for wurzel, _, dateien in os.walk(CACHE):
-        for d in dateien:
-            p = os.path.join(wurzel, d)
-            with open(p, "rb") as f:
-                zeilen.append(f"{os.path.relpath(p, CACHE)} {hashlib.sha256(f.read()).hexdigest()}")
-    return hashlib.sha256("\n".join(sorted(zeilen)).encode()).hexdigest()
-
-
-def setup(archiv=None):
+def setup(cache, gebraucht, pin, archiv=None):
+    """The files of the documentation package `gebraucht(path)` names, in `cache`; `pin` is their tree_hash."""
     if archiv:
         with open(archiv, "rb") as f:
             daten = f.read()
     else:
-        with urllib.request.urlopen(ARCHIV_URL, timeout=600) as r:
+        with urllib.request.urlopen(P.DOKU_URL, timeout=600) as r:
             daten = r.read()
-    if hashlib.sha256(daten).hexdigest() != ARCHIV_SHA256:
+    if hashlib.sha256(daten).hexdigest() != P.DOKU_SHA256:
         raise RuntimeError("checksum of the archive differs from the pinned one")
-    shutil.rmtree(CACHE, ignore_errors=True)
+    shutil.rmtree(cache, ignore_errors=True)
     with zipfile.ZipFile(io.BytesIO(daten)) as z:
-        for n in filter(_gebraucht, z.namelist()):
-            ziel = os.path.join(CACHE, n[len(PREFIX):])
+        for n in z.namelist():
+            if n.endswith("/") or not n.startswith(PREFIX) or not gebraucht(n[len(PREFIX):]):
+                continue
+            ziel = os.path.join(cache, n[len(PREFIX):])
             os.makedirs(os.path.dirname(ziel), exist_ok=True)
             with open(ziel, "wb") as f:
                 f.write(z.read(n))
-    h = baum_hash()
-    if h != BAUM_SHA256:
-        raise RuntimeError(f"extracted files hash {h}, pinned {BAUM_SHA256}")
+    if (h := P.tree_hash(cache)) != pin:
+        raise RuntimeError(f"extracted files hash {h}, pinned {pin}")
 
 
 def pfad(datenart, art):
@@ -612,7 +605,7 @@ class Pruefer:
     def __init__(self):
         if not os.path.isdir(CACHE):
             raise RuntimeError(f"cache {CACHE} missing: run scripts/orakel/elsterfse-pruefen.sh --setup")
-        if baum_hash() != BAUM_SHA256:
+        if P.tree_hash(CACHE) != BAUM_SHA256:
             raise RuntimeError(f"files in {CACHE} differ from the pinned ones: run --setup again")
         self.schema = Schema()
         self.regelwerke = {d: Regelwerk(pfad(d, "ods"), d) for d in DATENARTEN}
@@ -796,7 +789,7 @@ def stufe3_zeilen(ergebnis, unterschiede, n):
         f"{sum(bool(d) for d in unterschiede.values())} differ from stage 2"
     )
     if z("skipped"):
-        print(f"{STUFE3}: {z('skipped')} skipped (needs ERiC 45)")
+        print(f"{STUFE3}: {z('skipped')} skipped (no plugin)")
 
 
 def erwartet3(x, e):
@@ -817,7 +810,7 @@ def erwartet3(x, e):
 def main(argv):
     try:
         if argv[:1] == ["--setup"]:
-            setup(argv[1] if len(argv) > 1 else None)
+            setup(CACHE, _gebraucht, BAUM_SHA256, *argv[1:2])
             print(f"setup: {CACHE}")
             return 0
         p = Pruefer()

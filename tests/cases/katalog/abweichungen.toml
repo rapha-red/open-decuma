@@ -84,3 +84,18 @@ herleitung = "A table of effects per answer, not a Meldung. Built: asked before 
 id = "ustva-rc-abschnitt-007"
 urteil = "nicht_vergleichbar"
 herleitung = "Facts per Eingangsleistung, not a Meldung: the table runs in crates/decuma-buchhaltung/src/regeln.rs (the_turn_of_the_year_is_asked_per_supply)."
+
+[[abweichung]]
+id = "ustva-organ-002"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the own Voranmeldung of a month in which the Organschaft begins or ends is not split by the deciding day of each transaction; the Meldung is refused with the days named (ustva-organ-001)."
+
+[[abweichung]]
+id = "ustva-organ-003"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the own Voranmeldung of a month in which the Organschaft begins or ends is not split by the deciding day of each transaction; the Meldung is refused with the days named (ustva-organ-001)."
+
+[[abweichung]]
+id = "ustva-organ-004"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the own Voranmeldung of a month in which the Organschaft begins or ends is not split by the deciding day of each transaction; the Meldung is refused with the days named (ustva-organ-001)."

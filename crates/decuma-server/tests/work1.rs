@@ -1957,9 +1957,12 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
             .await;
         let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
         let z = &b["belegdaten"]["felder"]["zeilen"][0];
-        i.cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "supply_kind": kind, "belegdaten": {
-            "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-03-25", "leistungsdatum": "2026-04-14",
-            "rows": [{ "category": category, "netto": z["netto"]["wert"], "steuersatz": "19", "steuer": z["steuer"]["wert"] }] } }))
+        let mut row = json!({ "category": category, "netto": z["netto"]["wert"], "steuersatz": "19", "steuer": z["steuer"]["wert"] });
+        for (k, v) in kind.as_object().into_iter().flatten() {
+            row[k] = v.clone();
+        }
+        i.cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-03-25", "leistungsdatum": "2026-04-14", "rows": [row] } }))
             .await
     };
     let (s, r) = record("P-1", "software_inland", Value::Null).await;
@@ -1967,16 +1970,13 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
     let (s, r) = record("P-2", "buerobedarf", Value::Null).await;
     assert_eq!(s, 422, "{r}");
     assert!(r.to_string().contains("Ware oder Dienstleistung?"), "{r}");
-    // Goods have a day of delivery; the end of the period is none by itself.
-    let (s, r) = record("P-2b", "buerobedarf", json!("goods")).await;
-    assert!(s == 422 && r.to_string().contains("eigenen Tag der Lieferung"), "{r}");
-    let (s, r) = record("P-3", "buerobedarf", json!("service")).await;
+    let (s, r) = record("P-3", "buerobedarf", json!({ "is_service": true })).await;
     assert!(s == 200 && r["buchung_id"].is_string(), "{r}");
     let (s, r) = record("P-4", "buerobedarf", Value::Null).await;
     assert_eq!(s, 200, "{r}");
     assert!(i.kz(&t, &m, "ustva-2026-03", "66").await.is_none());
     // Reversed and captured again: what the first capture recorded forgets nothing.
-    let (s, r) = record("P-6", "fachliteratur", json!("service")).await;
+    let (s, r) = record("P-6", "fachliteratur", json!({ "is_service": true })).await;
     assert_eq!(s, 200, "{r}");
     let mut db = i.admin().await;
     let beleg: Uuid = sqlx::query_scalar("select beleg_id from buchung_beleg where buchung_id = $1::uuid")
@@ -2001,9 +2001,9 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
         .await;
     let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
     let z = &b["belegdaten"]["felder"]["zeilen"][0];
-    i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "supply_kind": "goods", "belegdaten": {
+    i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
         "rechnungsnummer": "P-7", "rechnung_erhalten_am": "2026-03-25", "rows": [{ "category": "buerobedarf", "netto": z["netto"]["wert"], "steuersatz": "19",
-            "steuer": z["steuer"]["wert"], "leistungsdatum": "2026-04-02" }] } })).await;
+            "steuer": z["steuer"]["wert"], "delivered_on": "2026-04-02" }] } })).await;
     let (s, r) = record("P-8", "buerobedarf", Value::Null).await;
     assert!(s == 422 && r.to_string().contains("Ware oder Dienstleistung?"), "{r}");
     // Printed period of an invoice that is no E-Rechnung (re-lesen-024, numbers 6, 7 and 9).

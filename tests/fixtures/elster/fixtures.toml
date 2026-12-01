@@ -1,5 +1,5 @@
-# Fixtures of scripts/orakel/elster-pruefen.py --fixtures: official samples of the ERiC documentation
-# package 45.1.5.0 (read from the oracle's cache, never committed) and synthetic changes to them, built
+# Fixtures of scripts/orakel/elster-pruefen.py --fixtures: official samples of the documentation package of
+# the pinned ERiC release (last run: 45.2.6.0; read from the oracle's cache, never committed) and synthetic changes to them, built
 # at run time. `sample` is the path in the package below Dokumentation/. `expect`: "ok" (accepted),
 # "schema" (stage 1 rejects) or the error code of the Jahresdokumentation (Fehler or Hinweis) the
 # change must raise (stage 2; the file may raise more). An oracle that accepts or rejects everything
@@ -40,6 +40,35 @@ id = "ustva-2027-period-in-future"
 sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2027.xml"
 expect = "11085134"
 
+# The W-IdNr. has 11 characters in 2026 and 17, with the Unterscheidungsmerkmal, in 2027 (productive release;
+# the beta 45.1.5.0 still had 11).
+[[fixture]]
+id = "ustva-2026-widnr-11"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
+change = "insert_after"
+path = "//Umsatzsteuervoranmeldung/Steuernummer"
+element = "WIdNr"
+value = "DE100000008" # leakguard: allow (synthetic)
+expect = "ok"
+
+[[fixture]]
+id = "ustva-2027-widnr-11"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2027.xml"
+change = "insert_after"
+path = "//Umsatzsteuervoranmeldung/Steuernummer"
+element = "WIdNr"
+value = "DE100000008" # leakguard: allow (synthetic)
+expect = "schema"
+
+[[fixture]]
+id = "ustva-2027-widnr-17"
+sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2027.xml"
+change = "insert_after"
+path = "//Umsatzsteuervoranmeldung/Steuernummer"
+element = "WIdNr"
+value = "DE100000008-00001" # leakguard: allow (synthetic)
+expect = "ok"
+
 [[fixture]]
 id = "ustva-kz83-missing"
 sample = "Datenarten/ElsterAnmeldung/UStVA/Beispiele/UStVA_2026.xml"
@@ -63,7 +92,6 @@ path = "//Umsatzsteuervoranmeldung/Kz86"
 element = "Kz21"
 value = "100"
 expect = "schema"
-stage3 = "ok" # ERiC reads the Kennzahlen in any order; the schema does not
 
 [[fixture]]
 id = "ustva-kz35-without-kz36"

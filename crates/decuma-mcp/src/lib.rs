@@ -8,6 +8,7 @@
 //! without state.
 
 use decuma_cli::{Client, Problem, inline_schema};
+use decuma_commands::area::Area;
 use decuma_commands::{BoxFuture, KONTO_MIT_SCHLUESSEL, Kind, Registry, Scope};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
@@ -273,6 +274,23 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
 
 const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). An amount is a decimal with a point, as a string (\"1234.50\"). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
 
+/// [`INSTRUCTIONS`]; with areas chosen, also that the list is a part and what that means for a next step.
+fn instructions(areas: &[Area]) -> String {
+    if areas.is_empty() {
+        return INSTRUCTIONS.into();
+    }
+    let mut names: Vec<&str> = Vec::new();
+    for a in areas.iter().chain([&Area::Core]) {
+        if !names.contains(&a.name()) {
+            names.push(a.name());
+        }
+    }
+    format!(
+        "{INSTRUCTIONS} This connection lists only the tools of {}: a tool named by a next step or row but not listed is called by its name, or the person adds its area to the address; access.commands names all you can use.",
+        names.join(", ")
+    )
+}
+
 fn server_info() -> Value {
     json!({ "name": "decuma", "version": env!("CARGO_PKG_VERSION") })
 }
@@ -285,6 +303,13 @@ pub fn version(msg: &Value) -> Option<&str> {
 
 /// Answers one JSON-RPC message; None for notifications.
 pub async fn handle(registry: &Registry, ruf: &(impl Ruf + ?Sized), msg: &Value) -> Option<Value> {
+    handle_in(registry, ruf, msg, &[]).await
+}
+
+/// As [`handle`]; `tools/list` keeps the tools of `areas` and of core (none chosen: all). The filter
+/// comes after the caller's own list, so it only leaves tools out, and `tools/call` knows nothing
+/// of it: what may be called is the Freigaberichtlinie's alone.
+pub async fn handle_in(registry: &Registry, ruf: &(impl Ruf + ?Sized), msg: &Value, areas: &[Area]) -> Option<Value> {
     let id = msg.get("id")?.clone();
     let params = &msg["params"];
     let modern = version(msg);
@@ -299,7 +324,10 @@ pub async fn handle(registry: &Registry, ruf: &(impl Ruf + ?Sized), msg: &Value)
             "_meta lacks io.modelcontextprotocol/clientCapabilities".to_string(),
             Value::Null,
         )),
-        _ => antworten(registry, ruf, msg["method"].as_str().unwrap_or_default(), params).await,
+        _ => {
+            let method = msg["method"].as_str().unwrap_or_default();
+            antworten(registry, ruf, method, params, areas).await
+        }
     };
     Some(match result {
         Ok(mut r) => {
@@ -328,6 +356,7 @@ async fn antworten(
     ruf: &(impl Ruf + ?Sized),
     method: &str,
     params: &Value,
+    areas: &[Area],
 ) -> Result<Value, (i64, String, Value)> {
     match method {
         "initialize" => {
@@ -336,18 +365,21 @@ async fn antworten(
                 "protocolVersion": LEGACY.iter().find(|v| **v == asked).unwrap_or(&LEGACY[0]),
                 "capabilities": { "tools": { "listChanged": false } },
                 "serverInfo": server_info(),
-                "instructions": INSTRUCTIONS
+                "instructions": instructions(areas)
             }))
         }
         "server/discover" => Ok(json!({
             "supportedVersions": supported(),
             "capabilities": { "tools": {} },
-            "instructions": INSTRUCTIONS
+            "instructions": instructions(areas)
         })),
         "ping" => Ok(json!({})),
         "tools/list" => visible(ruf)
             .await
-            .map(|v| json!({ "tools": tools(registry, Some(&v)) }))
+            .map(|mut v| {
+                v.retain(|n| areas.is_empty() || matches!(Area::of(n), a if a == Area::Core || areas.contains(&a)));
+                json!({ "tools": tools(registry, Some(&v)) })
+            })
             .map_err(|e| (fehler::INVALID_REQUEST, e, Value::Null)),
         "tools/call" => Ok(call(registry, ruf, params).await),
         other => Err((
@@ -400,7 +432,7 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         return tool_error(json!({
             "code": "validation",
             "detail": format!("{} needs a rationale", entry.name),
-            "next_step": "Say in rationale why you issue this Command; it is stored in the history (Command-Log)."
+            "next_step": "Say why in rationale; it is stored in the history."
         }));
     }
     let origin = args.get("origin").filter(|o| !o.is_null()).cloned();
@@ -431,7 +463,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     }
 }
 
-fn tool_error(problem: Value) -> Value {
+/// A refusal of a tool call; a member without a value (no next Command, nothing to retry) is left out.
+fn tool_error(mut problem: Value) -> Value {
+    if let Some(o) = problem.as_object_mut() {
+        o.retain(|_, v| !v.is_null());
+    }
     json!({ "content": [{ "type": "text", "text": problem.to_string() }], "structuredContent": problem, "isError": true })
 }
 

@@ -256,7 +256,7 @@ werte = [["50", "-100"], ["83", "0.00"]]
 regel = "vorzeichen:50"
 
 # The whole ELSTER data set (envelope and Nutzdaten) against the official XSD and the rules of the
-# Jahresdokumentation UStVA 2026 (scripts/orakel/elster-pruefen.sh, ERiC documentation 45.1.5.0).
+# Jahresdokumentation UStVA 2026 (scripts/orakel/elster-pruefen.sh, ERiC documentation 45.2.6.0).
 # Synthetic files in tests/fixtures/elster/; run with DECUMA_ORAKEL=1, else skipped.
 
 [[fall]]

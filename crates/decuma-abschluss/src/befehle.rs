@@ -2218,8 +2218,28 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         .map(|k| (k, false))
         .collect();
     klaerung.push((kapest.to_string(), true));
+    // A customer's payment at a payment provider whose payout comes after the Stichtag is no open
+    // difference of the Geldtransit Konto.
+    let at_provider: Betrag = sqlx::query_scalar(
+        "select coalesce(sum(z.betrag), 0) from zahlung z join buchung b on b.id = z.buchung_id
+         where z.weg = 'payment_provider' and b.betrieb_id = $1 and z.datum <= $2
+           and not exists (select 1 from buchung s where s.storno_von = b.id and s.datum <= $2)
+           and not exists (select 1 from zuordnung o join bankumsatz u on u.id = o.umsatz_id
+             where o.buchung_id = b.id and u.buchungstag <= $2
+               and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id))",
+    )
+    .bind(j.betrieb)
+    .bind(j.stichtag)
+    .fetch_one(ctx.db())
+    .await?;
+    let transit = j.k("1460").ok();
     for (k, rest) in klaerung {
-        let Some(s) = salden.get(&k).copied().filter(|s| !s.is_zero()) else {
+        let open = if transit.as_ref() == Some(&k) {
+            at_provider
+        } else {
+            Betrag::ZERO
+        };
+        let Some(s) = salden.get(&k).map(|s| *s - open).filter(|s| !s.is_zero()) else {
             continue;
         };
         let mut p = neu(

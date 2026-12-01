@@ -80,6 +80,7 @@ datenbankfehler!(Sonstiger, "beispiel.datenbank_fehler", "XX000");
 struct I {
     db: DevDatabase,
     url: String,
+    mcp: String,
     app: App,
     clock: Arc<SettableClock>,
     http: reqwest::Client,
@@ -118,6 +119,7 @@ async fn start(mcp: Mcp) -> I {
     I {
         db,
         url: format!("http://{addr}"),
+        mcp: format!("http://{addr}/mcp"),
         app,
         clock,
         http: reqwest::Client::builder()
@@ -226,7 +228,7 @@ impl I {
         let mut params = params;
         let mut r = self
             .http
-            .post(format!("{}/mcp", self.url))
+            .post(&self.mcp)
             .header("accept", "application/json, text/event-stream");
         if modern {
             params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} });
@@ -323,6 +325,89 @@ async fn database_errors_reach_no_caller_in_their_own_words() {
         );
         assert!(!rest["next_step"].as_str().unwrap().is_empty());
     }
+    i.db.drop().await.unwrap();
+}
+
+/// `/mcp?areas=` only leaves tools out of the list: core stays, nothing the key does not have comes
+/// in, and a call outside the set is decided by the policy as before. An unknown name is refused
+/// with the valid ones.
+#[tokio::test]
+async fn areas_filter_the_tool_list_and_no_right() {
+    let mut i = start(Mcp::An).await;
+    let s = i.account("a@example.com").await;
+    let m = i.gmbh(&s, "A GmbH").await;
+    i.zweiter_faktor(&s).await;
+    let (_, k) = i.key(&s, &m, json!([])).await;
+    let (_, writer) = i.key(&s, &m, json!(["ledger_write"])).await;
+    let all = i.tools(&k).await;
+    let query = |p: Value| i.cmd("queries", "access.commands", &k, Some(&m), p);
+    let names = |v: Value| -> Vec<String> {
+        let v = v.as_array().unwrap().iter();
+        v.map(|n| n.as_str().unwrap().replace('.', "_")).collect()
+    };
+    let in_set = names(query(json!({ "areas": ["core", "bank", "administration"] })).await.1);
+    let (st, r) = query(json!({ "areas": ["banks"] })).await;
+    assert!(st == 422 && r["next_step"].as_str().unwrap().contains("`bank`"), "{r}");
+    let base = i.url.clone();
+    let at = |q: &str| format!("{base}/mcp{q}");
+
+    i.mcp = at("?areas=bank,administration");
+    // The client is told that the list is a part.
+    let hello =
+        json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } });
+    let (_, r, _) = i.rpc(Some(&k), "initialize", hello.clone(), false).await;
+    let text = r["result"]["instructions"].as_str().unwrap();
+    assert!(text.contains("only the tools of bank, administration, core:"), "{text}");
+    let tools = i.tools(&k).await;
+    let expected: Vec<String> = all.iter().filter(|t| in_set.contains(t)).cloned().collect();
+    assert_eq!(tools, expected);
+    let has = |n: &str| tools.contains(&n.to_string());
+    assert!(has("bank_transaction_list") && has("search") && has("rule_list") && !has("journal_list"));
+    // The set names the areas of rules and writes, this key has none of them.
+    assert!(!has("bank_account_create") && !has("api_key_create"), "{tools:?}");
+    // Outside the set: the call is the policy's, for the key that has the right and for the one without.
+    let r = i.tool(&k, "journal_list", json!({ "payload": {} })).await;
+    assert_eq!(r["isError"], false, "{r}");
+    let select = json!({ "payload": { "kontenrahmen": "skr04" }, "rationale": "Test" });
+    let outside = i.tool(&k, "kontenrahmen_select", select.clone()).await;
+    let reached = i.tool(&writer, "kontenrahmen_select", select.clone()).await;
+    // The reader is stopped by the policy, the writer by the handler (no Kontenrahmen is loaded here).
+    let code = |r: &Value| r["structuredContent"]["code"].as_str().unwrap().to_string();
+    assert_ne!(code(&outside), "validation", "{outside}");
+    assert_eq!(code(&reached), "validation", "{reached}");
+    for q in ["?areas=books&areas=", ""] {
+        i.mcp = at(q);
+        assert_eq!(i.tool(&k, "kontenrahmen_select", select.clone()).await, outside);
+        assert_eq!(i.tool(&writer, "kontenrahmen_select", select.clone()).await, reached);
+    }
+    // No member without a value in a refusal.
+    assert!(
+        !outside["structuredContent"]
+            .as_object()
+            .unwrap()
+            .values()
+            .any(Value::is_null),
+        "{outside}"
+    );
+    i.mcp = at("?areas=");
+    let (_, r, _) = i.rpc(Some(&k), "initialize", hello, false).await;
+    assert!(
+        !r["result"]["instructions"].as_str().unwrap().contains("lists only"),
+        "{r}"
+    );
+    assert_eq!(i.tools(&k).await, all);
+
+    i.mcp = at("?areas=books,nope");
+    for modern in [true, false] {
+        let (s, r, _) = i.rpc(Some(&k), "tools/list", json!({}), modern).await;
+        let text = r["error"]["message"].as_str().unwrap();
+        assert!(
+            s == 400 && text.contains("nope") && text.contains("core, belege, bank"),
+            "{r}"
+        );
+    }
+    // Without a credential the answer is the challenge, whatever the query says.
+    assert_eq!(i.rpc(None, "tools/list", json!({}), true).await.0, 401);
     i.db.drop().await.unwrap();
 }
 
@@ -588,7 +673,8 @@ impl I {
                 ("code_challenge", &challenge),
                 ("code_challenge_method", "S256"),
                 ("state", "zustand-1"),
-                ("resource", &format!("{}/mcp", self.url)),
+                // The address an app connects with may choose areas; the resource is the endpoint.
+                ("resource", &format!("{}/mcp?areas=bank", self.url)),
             ])
             .await;
         assert_eq!(s, 302);
@@ -642,7 +728,17 @@ impl I {
             )
             .await;
         assert_eq!(s, 400);
-        let (s, r) = self.token(&[&base[..], &[("code_verifier", &verifier)]].concat()).await;
+        let mit = |resource: &str| {
+            let resource = format!("{}/{resource}", self.url);
+            let verifier = verifier.clone();
+            async move {
+                let rest = [("code_verifier", verifier.as_str()), ("resource", resource.as_str())];
+                self.token(&[&base[..], &rest].concat()).await
+            }
+        };
+        let (s, r) = mit("other?x=/mcp").await;
+        assert_eq!((s, r["error"].as_str()), (400, Some("invalid_target")));
+        let (s, r) = mit("mcp?areas=bank,books").await;
         assert_eq!(s, 200, "{r}");
         r
     }
@@ -719,6 +815,16 @@ async fn oauth_connects_an_app_for_one_mandant() {
     ]);
     let (s, loc) = i.authorize(&p).await;
     assert_eq!((s, loc.as_str()), (400, ""));
+    // Neither is a resource of another host; without it the same request goes on to the consent.
+    p[2] = ("redirect_uri", "http://127.0.0.1:5000/callback");
+    assert_eq!(i.authorize(&p).await.0, 302);
+    let nul = format!("{base}/mcp?\0");
+    for foreign in ["https://evil.example/mcp", &nul] {
+        p.push(("resource", foreign));
+        let (s, loc) = i.authorize(&p).await;
+        assert_eq!((s, loc.as_str()), (400, ""), "{foreign:?}");
+        p.pop();
+    }
 
     // Sign-in includes the second factor; consent needs the second factor set up.
     let sa = i.account("a@example.com").await;

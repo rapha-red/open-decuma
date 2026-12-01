@@ -23,8 +23,8 @@ export const BEZAHLT: Bezahlt[] = ['noch_offen', 'bank', 'bar', 'privat_ausgeleg
 const fragtLeistung = (e: unknown) => e instanceof Problem && /keinen Tag der Leistung|no day of the supply/.test(`${e.detail}`)
 /** The day it proposes, if any. */
 export const tagVorschlag = (e: unknown) => (fragtLeistung(e) ? (e as Problem).retry_payload?.belegdaten?.leistungsdatum : undefined)
-/** A period on the invoice: goods or a service? */
-export const fragtArt = (e: unknown) => e instanceof Problem && /Ware oder Dienstleistung|goods or a service|goods are delivered/.test(`${e.detail}`)
+/** A period on the invoice, goods or a service: the row the refusal asks about. */
+export const fragtArt = (e: unknown) => (e instanceof Problem && /Ware oder Dienstleistung|goods or a service/.test(`${e.detail}`) ? Number(/(?:Zeile|line) (\d+)/i.exec(`${e.detail}`)?.[1] ?? 1) - 1 : undefined)
 /** A section over the turn of the year: are there exempt turnovers, and how much of the tax is deducted? */
 export const fragtSteuerfrei = (e: unknown) => e instanceof Problem && /steuerfreie Umsätze ohne Vorsteuerabzug gebucht|tax-free turnovers without the deduction/.test(`${e.detail}`)
 export const fragtAnteil = (e: unknown) => e instanceof Problem && /wie viel der Steuer auf diese Leistung|how much of the tax of this service/.test(`${e.detail}`)
