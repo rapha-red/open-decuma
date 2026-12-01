@@ -678,7 +678,10 @@ pub const HANDWRITTEN_ANSWERS: [(&str, &str, &str, &str, &str); 4] = [
         "Es gilt der gedruckte Betrag: Buche die Rechnung mit den gedruckten Beträgen und fordere beim Aussteller eine berichtigte Rechnung an (§ 31 Abs. 5 UStDV).",
     ),
 ];
-/// Opens a question with choices that only a person answers; nothing is booked by the answer.
+/// The marker of a question whose answer is only recorded, in its `bezug`.
+const RECORD_ONLY: &str = "record_only";
+
+/// Opens a question with choices that only a person answers; the answer is recorded, nothing is booked by it.
 pub async fn ask(
     ctx: &mut Ctx,
     vorgang: Uuid,
@@ -693,6 +696,7 @@ pub async fn ask(
     let mut bezug = choices_bezug(&c, None, None);
     bezug["frage_en"] = json!(en);
     bezug["frage_de"] = json!(de);
+    bezug[RECORD_ONLY] = json!(true);
     crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
     Ok(())
 }
@@ -2645,6 +2649,34 @@ pub(crate) async fn answer(
             "The answer is saved; the Beleg stays held until a person answers this question.",
             "Die Antwort ist gespeichert; der Beleg bleibt angehalten, bis eine Person diese Frage beantwortet hat.",
         );
+        return Ok(());
+    }
+    if bezug[RECORD_ONLY] == json!(true) {
+        if !by_person(ctx) {
+            return Err(
+                Error::new(decuma_commands::Code::NeedsHuman, "a person answers this question")
+                    .de("Diese Frage beantwortet ein Mensch.")
+                    .next("Ask a person of the Mandant to answer it.")
+                    .next_de("Bitte eine Person, sie zu beantworten."),
+            );
+        }
+        sqlx::query("update rueckfrage set zustand = 'beantwortet', antwort = $2, beantwortet_am = $3 where id = $1")
+            .bind(rueckfrage)
+            .bind(antwort)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        // A case that was only this question ends with it.
+        let rest: bool = sqlx::query_scalar(
+            "select exists(select 1 from beleg where vorgang_id = $1) or exists(select 1 from buchung where vorgang_id = $1)
+                 or exists(select 1 from rueckfrage where vorgang_id = $1 and zustand <> 'beantwortet')",
+        )
+        .bind(vorgang)
+        .fetch_one(ctx.db())
+        .await?;
+        if !rest {
+            crate::eingang::erledigen(ctx, vorgang, "sonstiges", Some(antwort)).await?;
+        }
         return Ok(());
     }
     let beleg: Uuid = bezug["beleg_id"]

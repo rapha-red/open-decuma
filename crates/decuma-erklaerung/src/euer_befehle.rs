@@ -427,7 +427,7 @@ pub async fn rechnen_bis(
     let mut unsupported = None;
     // What was paid on each Posten: (Posten, day, amount); a Buchung that reduces it without money.
     let skonto: Vec<String> = SKONTO.iter().filter_map(|k| plan.konto_der_regel(k).ok()).collect();
-    let mut ereignisse: BTreeMap<Uuid, Vec<(NaiveDate, eu::Event)>> = BTreeMap::new();
+    let mut ereignisse: BTreeMap<Uuid, Vec<(Uuid, NaiveDate, eu::Event)>> = BTreeMap::new();
     // (Posten, Buchung) of what reduced a price.
     let mut minderungen: Vec<(Uuid, Uuid)> = vec![];
     let personenkonto = |k: &str| matches!(rolle(k).as_deref(), Some("forderungen" | "verbindlichkeiten"));
@@ -565,7 +565,7 @@ pub async fn rechnen_bis(
         let e = ereignisse.entry(z.posten).or_default();
         let gezahlt = eu::paid(z.betrag, how);
         if !gezahlt.is_zero() {
-            e.push((z.datum, eu::Event::Paid(gezahlt)));
+            e.push((z.buchung, z.datum, eu::Event::Paid(gezahlt)));
         }
         let offen = z.betrag - gezahlt;
         if offen > Betrag::ZERO {
@@ -574,14 +574,15 @@ pub async fn rechnen_bis(
             let (g, _) = gruppen(p, owed(p), schuld, personenkonto);
             let je_gruppe: Option<Vec<Betrag>> = l.filter(|_| z.minderung || verrechnet).and_then(|l| {
                 let (k, b) = gruppen(l, owed(l), !schuld, personenkonto);
-                let b: Vec<Betrag> = b.into_iter().map(|x| x * offen / owed(l)).collect();
+                let b = eu::proportional(offen, &b);
                 (!g.is_empty() && !k.is_empty() && k.iter().all(|k| g.contains(k))).then(|| {
                     g.iter()
-                        .map(|x| k.iter().position(|y| y == x).map_or(Betrag::ZERO, |i| b[i].round_dp(2)))
+                        .map(|x| k.iter().position(|y| y == x).map_or(Betrag::ZERO, |i| b[i]))
                         .collect()
                 })
             });
             e.push((
+                z.buchung,
                 z.datum,
                 je_gruppe.map_or(eu::Event::ReducedAll(offen), eu::Event::Reduced),
             ));
@@ -681,7 +682,8 @@ pub async fn rechnen_bis(
             let v = if x.1 == "haben" { x.2 } else { -x.2 };
             match x.4.as_deref() {
                 Some("steuer") => posten.push(einzeln(rg.steuer, v, z.datum)),
-                Some("basis") => advances.push((z.buchung, z.datum, x.3.clone(), v)),
+                // A fee the bank kept is a line of its own (below).
+                Some("basis") if Some(&x.0) == erhaltene.as_ref() => advances.push((z.buchung, z.datum, x.3.clone(), v)),
                 _ => {}
             }
         }
@@ -737,15 +739,16 @@ pub async fn rechnen_bis(
             ausgleiche
                 .iter()
                 .find(|z| !z.storniert && z.posten == i && z.konto == konto)
-                .map(|z| (i, z.datum))
+                .map(|z| (i, z.buchung, z.datum))
         });
-        if verrechnet.is_some_and(|v| v.1.year() == tag.year()) {
+        if verrechnet.is_some_and(|v| v.2.year() == tag.year()) {
             continue;
         }
-        if let Some((i, am)) = verrechnet
+        // Only the set-off itself: another payment of that day counts.
+        if let Some((i, buchung, _)) = verrechnet
             && let Some(e) = ereignisse.get_mut(&i)
         {
-            e.retain(|e| e.0 != am);
+            e.retain(|e| e.0 != buchung);
         }
         let schluessel = format!("prepayment.{id}");
         match zeile_von(&schluessel, &None) {
@@ -802,7 +805,7 @@ pub async fn rechnen_bis(
                 }
             } else {
                 if let Some(e) = ereignisse.get_mut(&z.posten) {
-                    e.retain(|e| e.0 != *tag);
+                    e.retain(|e| e.0 != z.buchung);
                 }
             }
         }
@@ -832,6 +835,14 @@ pub async fn rechnen_bis(
             }
         }
     }
+    // A payment the bank sent back (Rücklastschrift, failed transfer).
+    let returned: BTreeSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
+        "select z.buchung_id from zuordnung z join bankumsatz u on u.id = z.umsatz_id where u.return_reason is not null",
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
     // The Storno of a payment: the payment counts nothing, so neither does its reversal.
     let reversed: BTreeSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
         "select b.id from buchung b join zahlung z on z.buchung_id = b.storno_von and z.posten_id <> z.buchung_id",
@@ -865,8 +876,13 @@ pub async fn rechnen_bis(
                         .any(|x| rolle(&x.0).as_deref() == Some("forderungen") && x.1 == "haben");
                 let (g, gross) = gruppen(l, brutto, schuld, personenkonto);
                 keys = g;
-                let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().unzip();
-                if eu::return_open(&ev) && tage.iter().any(|t| t.year() == jahr) {
+                let back: Vec<eu::Event> = ev
+                    .iter()
+                    .filter(|e| schuld && !returned.contains(&e.0))
+                    .map(|e| e.2.clone())
+                    .collect();
+                let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().map(|(_, t, e)| (t, e)).unzip();
+                if eu::return_open(&back) && tage.iter().any(|t| t.year() == jahr) {
                     unsupported = Some(not_computed(
                         "money came back after a correction that does not say which lines it is of, or more than was corrected",
                         "Nach einer Rechnungskorrektur kam Geld zurück, und die Korrektur sagt nicht, zu welchen Zeilen es gehört, oder es ist mehr als korrigiert wurde.",

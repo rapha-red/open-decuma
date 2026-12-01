@@ -2076,6 +2076,26 @@ async fn pruefungen(ctx: &mut Ctx, j: &Jahr, b: &Basis) -> Result<Vec<Pruefung>,
         ));
     }
     out.push(p);
+    // Expenses whose invoice is still to come (kb, "Ausgabe bezahlt, Rechnung folgt", 1).
+    let follows = decuma_buchhaltung::anzahlung::follows_open(ctx, j.stichtag).await?;
+    if !follows.is_empty() {
+        let n = follows.len();
+        let mut p = neu(
+            ctx,
+            "invoices_to_follow",
+            false,
+            true,
+            format!("{n} expenses are booked gross while their invoice follows."),
+            format!("{n} Ausgaben sind brutto gebucht, ihre Rechnung folgt."),
+            Some(follows.iter().map(|f| f.betrag).sum()),
+            "#/eingang",
+        );
+        p.posten = follows
+            .iter()
+            .map(|f| format!("{} {} {}", ctx.sprache.tag(f.datum), f.payee.as_deref().unwrap_or_default(), ctx.sprache.eur(f.betrag)))
+            .collect();
+        out.push(p);
+    }
     out.push(leistungstage(ctx, j).await?);
     out.push(gutschrift_rest(ctx, j).await?);
     let ohne: i64 = sqlx::query_scalar(

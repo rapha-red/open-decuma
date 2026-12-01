@@ -1750,11 +1750,53 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
     let (s, r) = record("P-2", "buerobedarf", Value::Null).await;
     assert_eq!(s, 422, "{r}");
     assert!(r.to_string().contains("Ware oder Dienstleistung?"), "{r}");
+    // Goods have a day of delivery; the end of the period is none by itself.
+    let (s, r) = record("P-2b", "buerobedarf", json!("goods")).await;
+    assert!(s == 422 && r.to_string().contains("eigenen Tag der Lieferung"), "{r}");
     let (s, r) = record("P-3", "buerobedarf", json!("service")).await;
     assert!(s == 200 && r["buchung_id"].is_string(), "{r}");
     let (s, r) = record("P-4", "buerobedarf", Value::Null).await;
     assert_eq!(s, 200, "{r}");
     assert!(i.kz(&t, &m, "ustva-2026-03", "66").await.is_none());
+    // Reversed and captured again: what the first capture recorded forgets nothing.
+    let (s, r) = record("P-6", "fachliteratur", json!("service")).await;
+    assert_eq!(s, 200, "{r}");
+    let mut db = i.admin().await;
+    let beleg: Uuid = sqlx::query_scalar("select beleg_id from buchung_beleg where buchung_id = $1::uuid")
+        .bind(r["buchung_id"].as_str().unwrap())
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    i.ok_grund(&t, &m, "buchung.storno", json!({ "buchung_id": r["buchung_id"] })).await;
+    let (s, r) = i.cmd(&t, &m, "buchung.record", json!({ "beleg_id": beleg, "paid": "noch_offen", "belegdaten": { "rechnung_erhalten_am": "2026-03-25",
+        "leistungsdatum": "2026-04-14", "rows": [{ "category": "fachliteratur", "netto": "100.00", "steuersatz": "19" }] } })).await;
+    assert!(s == 422 && r.to_string().contains("Ware oder Dienstleistung?"), "{r}");
+    // Another answer of the same issuer and Kategorie: asked again.
+    let x = format!("{}<!-- P-7 -->", xml.replace("RE-2026-0100", "P-7"));
+    let d = i.ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(x) })).await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    let z = &b["belegdaten"]["felder"]["zeilen"][0];
+    i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "supply_kind": "goods", "belegdaten": {
+        "rechnungsnummer": "P-7", "rechnung_erhalten_am": "2026-03-25", "rows": [{ "category": "buerobedarf", "netto": z["netto"]["wert"], "steuersatz": "19",
+            "steuer": z["steuer"]["wert"], "leistungsdatum": "2026-04-02" }] } })).await;
+    let (s, r) = record("P-8", "buerobedarf", Value::Null).await;
+    assert!(s == 422 && r.to_string().contains("Ware oder Dienstleistung?"), "{r}");
+    // Printed period of an invoice that is no E-Rechnung (re-lesen-024, numbers 6, 7 and 9).
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    for (nr, category, what, frage) in [
+        ("PD-6", "buerobedarf", "Papier, 3 Stück", true),
+        ("PD-7", "software_inland", "Nutzung", false),
+        ("PD-9", "fachliteratur", "Online-Zugang, 1 Monat", false),
+    ] {
+        let felder = json!({ "belegart": f("rechnung"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-30"), "supply_from": f("2026-03-15"), "supply_to": f("2026-04-14"),
+            "rechnungsnummer": f(nr), "brutto": f("119.00"), "leistung": f(what),
+            "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }] });
+        let b = i.beleg_gelesen(&t, &m, nr, felder).await;
+        let (s, r) = i.cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "rechnung_erhalten_am": "2026-03-30",
+            "rows": [{ "category": category, "netto": "100.00", "steuersatz": "19", "steuer": "19.00" }] } })).await;
+        assert_eq!(s, if frage { 422 } else { 200 }, "{nr}: {r}");
+        assert_eq!(r.to_string().contains("Ware oder Dienstleistung?"), frage, "{nr}: {r}");
+    }
     // Only the end is stated (number 7): asked with it as the proposal; a caller's own supply_to is the day.
     let x = xml
         .replace("RE-2026-0100", "P-5")
@@ -1783,6 +1825,39 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
     );
     i.ok(&t, &m, "buchung.record", p(json!("2026-03-31"))).await;
     assert!(i.kz(&t, &m, "ustva-2026-03", "66").await.is_some());
+    i.ende().await;
+}
+
+/// A section over the turn of the year whose tax the company owes (catalog ustva-rc-abschnitt-007): with exempt
+/// turnovers the share of the deduction is asked, also when the app sends the last day; with exempt turnovers booked
+/// but not stated, the master datum first.
+#[tokio::test]
+async fn the_turn_of_the_year_asks_for_the_share_of_the_deduction() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("jahreswechsel-anteil@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let section = async |nr: &str, share: Value, day: Value| {
+        let b = i.beleg(&t, &m, nr, "0.00").await;
+        i.cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "input_tax_share": share, "belegdaten": {
+            "belegart": "rechnung", "issuer": "Software Beispiel", "belegdatum": "2026-01-20", "rechnung_erhalten_am": "2026-01-20", "rechnungsnummer": nr, "leistungsdatum": day,
+            "supply_from": "2025-12-15", "supply_to": "2026-01-14", "rows": [{ "category": "software_eu", "netto": "100.00", "steuersatz": "19" }] } })).await
+    };
+    let (s, r) = section("JW-1", Value::Null, Value::Null).await;
+    assert_eq!(s, 200, "full deduction: {r}");
+    let b = i.beleg(&t, &m, "JW-0", "0.00").await;
+    i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": "Muster GmbH", "belegdatum": "2026-01-10",
+        "leistungsdatum": "2026-01-10", "rechnungsnummer": "JW-0", "rows": [{ "category": "erloes_steuerfrei", "netto": "100.00" }] } })).await;
+    let (s, r) = section("JW-2", Value::Null, json!("2026-01-14")).await;
+    assert!(s == 422 && r.to_string().contains("Stammdaten"), "{r}");
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "exempt_turnover": true })).await;
+    let (s, r) = section("JW-3", Value::Null, json!("2026-01-14")).await;
+    assert!(s == 422 && r.to_string().contains("input_tax_share") | r.to_string().contains("anteilig"), "{r}");
+    let (s, r) = section("JW-4", json!("partial"), Value::Null).await;
+    assert_eq!((s, r["retry_payload"]["belegdaten"]["leistungsdatum"].as_str()), (422, Some("2026-01-14")), "{r}");
+    for (nr, share, day) in [("JW-5", json!("partial"), json!("2026-01-14")), ("JW-6", json!("full"), Value::Null)] {
+        let (s, r) = section(nr, share, day).await;
+        assert_eq!(s, 200, "{nr}: {r}");
+    }
     i.ende().await;
 }
 

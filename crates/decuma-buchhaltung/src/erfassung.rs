@@ -315,8 +315,11 @@ pub struct BelegdatenEingabe {
     /// Internal: the end of a period whose beginning the Beleg does not state.
     #[serde(skip)]
     pub(crate) read_period_end: Option<NaiveDate>,
-    /// Internal: the periods read from an E-Rechnung that may bill goods (Felder::goods_or_service_open); the app
-    /// sends the last day as the Leistungsdatum.
+    /// Internal: only the beginning of a period is stated.
+    #[serde(skip)]
+    pub(crate) read_period_open: bool,
+    /// Internal: the periods read that may bill goods (Felder::goods_or_service_open); the app sends the last day as
+    /// the Leistungsdatum.
     #[serde(skip)]
     pub(crate) open_periods: Vec<(NaiveDate, NaiveDate)>,
 }
@@ -434,6 +437,23 @@ impl BelegdatenEingabe {
         Ok(())
     }
 
+    /// What the stored record says about the period, beside the fields a capture takes over: every way to a Buchung
+    /// asks by it (erfassen).
+    pub(crate) fn periods_read(&mut self, read: &Felder) {
+        self.open_periods = std::iter::once((&read.supply_from, &read.supply_to))
+            .chain(read.zeilen.iter().map(|z| (&z.supply_from, &z.supply_to)))
+            .filter(|_| read.goods_or_service_open)
+            .filter_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
+            .collect();
+        let half = read.leistungsdatum.is_none();
+        self.read_period_end = read
+            .supply_to
+            .as_ref()
+            .filter(|_| half && read.supply_from.is_none())
+            .map(|x| x.wert);
+        self.read_period_open = half && read.supply_from.is_some() && read.supply_to.is_none();
+    }
+
     /// Completes the Belegdaten of a capture from the stored ones (the reading, or a person's
     /// correction of it): a field the payload leaves out is taken over, and the overrides are
     /// returned as (field, read, given). A value that still needs a look is not taken over; the two
@@ -446,8 +466,28 @@ impl BelegdatenEingabe {
         amounts: bool,
     ) -> Result<Vec<(&'static str, String, String)>, Error> {
         let mut overrides = vec![];
+        let day_given = self.leistungsdatum.is_some() || self.supply_to.is_some();
         if self.supply_sections.is_empty() && self.leistungsdatum.is_none() && self.zeilen.len() < 2 {
             self.supply_sections = read.supply_sections.clone();
+        }
+        // Positions with periods of their own, captured in other rows: no day of the whole invoice, each row needs
+        // its section (kb Nummer 1a).
+        let sections: Vec<eingang::SupplySection> = read
+            .zeilen
+            .iter()
+            .filter_map(|z| {
+                Some(eingang::SupplySection {
+                    from: z.supply_from.as_ref()?.wert,
+                    to: z.supply_to.as_ref()?.wert,
+                })
+            })
+            .collect();
+        let apart = !day_given
+            && !self.zeilen.is_empty()
+            && self.zeilen.len() != read.zeilen.len()
+            && sections.windows(2).any(|s| s[0].to != s[1].to);
+        if apart && self.supply_sections.is_empty() {
+            self.supply_sections = sections;
         }
         fn take<T: Clone + PartialEq + std::fmt::Debug>(
             field: &'static str,
@@ -525,14 +565,9 @@ impl BelegdatenEingabe {
         let day = |x: &NaiveDate| x.to_string();
         // A period in the payload is the day. Half a period of the structured part (no day was read with
         // it) is none: its end is the proposal of the question (kb Nummer 1c).
-        self.open_periods = std::iter::once((&read.supply_from, &read.supply_to))
-            .chain(read.zeilen.iter().map(|z| (&z.supply_from, &z.supply_to)))
-            .filter(|_| read.goods_or_service_open)
-            .filter_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
-            .collect();
-        let half = read.leistungsdatum.is_none() && read.supply_from.is_none();
-        self.read_period_end = read.supply_to.as_ref().filter(|_| half).map(|x| x.wert);
-        if self.supply_to.is_none() && self.leistungsdatum.is_none() && !half {
+        self.periods_read(read);
+        let half = read.leistungsdatum.is_none() && (read.supply_from.is_none() || read.supply_to.is_none());
+        if self.supply_to.is_none() && self.leistungsdatum.is_none() && !half && !apart {
             (self.supply_from, self.supply_to) = (
                 read.supply_from
                     .as_ref()
@@ -545,7 +580,7 @@ impl BelegdatenEingabe {
             );
         }
         let stated = self.leistungsdatum.is_some();
-        if stated || self.supply_to.is_none() {
+        if !apart && (stated || self.supply_to.is_none()) {
             take(
                 "leistungsdatum",
                 &mut self.leistungsdatum,
@@ -621,6 +656,10 @@ impl BelegdatenEingabe {
                         .as_ref()
                         .filter(|d| d.zustand == Zustand::Gelesen)
                         .map(|d| d.wert);
+                    // The end of the row's period stays one.
+                    if z.leistungsdatum.is_some() && r.supply_to.as_ref().map(|d| d.wert) == z.leistungsdatum {
+                        (z.supply_from, z.supply_to) = (r.supply_from.as_ref().map(|d| d.wert), z.leistungsdatum);
+                    }
                 }
             }
         }
@@ -849,7 +888,7 @@ pub struct Erfassung {
     /// With exempt_turnover: how much of the tax the recipient owes is deducted, when asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_tax_share: Option<regeln::InputTaxShare>,
-    /// What an E-Rechnung with a period bills, when asked; for goods with the day as leistungsdatum.
+    /// What a period bills, when asked; goods: with the day in each row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_kind: Option<crate::supply_date::SupplyKind>,
 }
@@ -951,6 +990,12 @@ pub(crate) async fn erfassen(
     if let Some(v) = &vorab {
         e.prepayment_for = e.prepayment_for.or(v.kind);
         e.bezahlt = Some(Bezahlt::NochOffen);
+    }
+    // Every way here (a capture, an answer, a correction, an amendment) asks about the period the Beleg was read with.
+    if let Some(b) = e.beleg_id
+        && let Some(read) = eingang::verlauf(ctx, b).await?.into_iter().next()
+    {
+        e.belegdaten.periods_read(&read.felder);
     }
     let day_stated =
         e.belegdaten.leistungsdatum.is_some() || e.belegdaten.zeilen.iter().any(|z| z.leistungsdatum.is_some());
@@ -1374,7 +1419,9 @@ pub(crate) async fn erfassen(
             let net = z.netto.or(z.brutto).unwrap_or_default();
             regeln::dauerleistung_13b(&regel, net, from, to, tage.rechnung, &Default::default())?;
             // Without a full deduction a section over the turn of the year is not booked unasked.
-            let turn = if chrono::Datelike::year(&from) != chrono::Datelike::year(&to) && !day_stated {
+            // The app sends the last day read as the day: that states nothing of the share.
+            let last_day = d.leistungsdatum == Some(to) && z.leistungsdatum.is_none_or(|l| l == to);
+            let turn = if chrono::Datelike::year(&from) != chrono::Datelike::year(&to) && (!day_stated || last_day) {
                 let ku = status.kleinunternehmer
                     || regeln::status(ctx, from).await?.kleinunternehmer
                     || regeln::status(ctx, to).await?.kleinunternehmer;
@@ -1386,22 +1433,28 @@ pub(crate) async fn erfassen(
                 .await?
                 .and_then(|v| v.as_bool());
                 let booked: bool = sqlx::query_scalar(
-                    "select exists(select 1 from buchungszeile where steuerschluessel = 'FREI_OHNE_VST')",
+                    "select exists(select 1 from buchungszeile l join buchung b on b.id = l.buchung_id
+                      where l.steuerschluessel = 'FREI_OHNE_VST' and b.storno_von is null
+                        and not exists (select 1 from buchung s where s.storno_von = b.id))",
                 )
                 .fetch_one(ctx.db())
                 .await?;
-                regeln::year_turn(ku, mb.is_some() || !abziehbar, exempt, booked, e.input_tax_share)
+                // Stated as the last day: confirmed.
+                match regeln::year_turn(ku, mb.is_some() || !abziehbar, exempt, booked, e.input_tax_share) {
+                    regeln::YearTurn::LastDay if day_stated => regeln::YearTurn::Nothing,
+                    t => t,
+                }
             } else {
                 regeln::YearTurn::Nothing
             };
             match turn {
                 regeln::YearTurn::MasterDatum => {
                     return Err(validation(
-                        "tax-free turnovers without the deduction of Vorsteuer are booked; whether you have such turnovers is not stated",
-                        "Es sind steuerfreie Umsätze ohne Vorsteuerabzug gebucht; ob du solche Umsätze hast, ist nicht angegeben.",
+                        "tax-free turnovers without the deduction of Vorsteuer are booked, but the master data do not say that you have such turnovers",
+                        "Es sind steuerfreie Umsätze ohne Vorsteuerabzug gebucht, in den Stammdaten steht aber nicht, dass du solche Umsätze hast.",
                     )
-                    .next("State it in the master data (master_data.set_from, exempt_turnover), then capture again.")
-                    .next_de("Gib es in den Stammdaten an und erfasse dann erneut."));
+                    .next("State it (master_data.set_from, exempt_turnover true), or reverse those Buchungen if they are wrong; then capture again.")
+                    .next_de("Gib es an, oder storniere diese Buchungen, wenn sie falsch sind; erfasse dann erneut."));
                 }
                 regeln::YearTurn::Share => {
                     return Err(validation(
@@ -1495,7 +1548,7 @@ pub(crate) async fn erfassen(
         }
         // A period that may bill goods: each delivery has its own day, so it is asked where the days lead
         // to different periods (kb Nummer 1c; catalog re-lesen-021, number 12).
-        if e.supply_kind.is_none()
+        if e.supply_kind != Some(crate::supply_date::SupplyKind::Service)
             && regel.meldezeitraum == "leistung_und_rechnung"
             && erstattet.is_none()
             && z.kategorie
@@ -1511,8 +1564,24 @@ pub(crate) async fn erfassen(
             // Paid on the Beleg: with it every day counts in the period of the possession.
             if !vorab
                 && crate::supply_date::days_differ(&vaz, from, to, possession)
-                && !service_remembered(ctx, &d, z.kategorie.as_deref()).await?
             {
+                // Goods have a day of delivery; the last day of the period is none by itself.
+                if e.supply_kind.is_some() {
+                    if z.leistungsdatum.is_none() || z.supply_to.is_some() {
+                        return Err(validation(
+                            format!("line {n}: goods are delivered on a day of their own; the end of the period {from} to {to} is not that day by itself"),
+                            format!("Zeile {n}: Ware hat einen eigenen Tag der Lieferung; das Ende des Zeitraums {} bis {} ist es nicht von selbst. Ware oder Dienstleistung?", DE.tag(from), DE.tag(to)),
+                        )
+                        .next("Give the day of the delivery as leistungsdatum of the row, one row per delivery.")
+                        .next_de("Trag den Tag der Lieferung ein, je Lieferung eine Zeile."));
+                    }
+                } else if service_remembered(ctx, e.beleg_id, z.kategorie.as_deref()).await? {
+                    ctx.warn(
+                        "supply_kind_remembered",
+                        "A service, as you answered for this issuer and Kategorie before.",
+                        "Dienstleistung, wie du es für diesen Aussteller und diese Kategorie schon beantwortet hast.",
+                    );
+                } else {
                 return Err(validation(
                     format!("line {n}: the invoice bills the period {from} to {to}; whether it is goods or a service decides the period of the Vorsteuer"),
                     format!("Zeile {n}: Die Rechnung nennt den Zeitraum {} bis {}; ob sie Ware oder eine Dienstleistung betrifft, bestimmt den Zeitraum der Vorsteuer. Ware oder Dienstleistung?", DE.tag(from), DE.tag(to)),
@@ -1520,18 +1589,20 @@ pub(crate) async fn erfassen(
                 .next(format!("A service: confirm supply_kind service (retry_payload), {to} counts. Goods: give supply_kind goods and the day of the delivery as leistungsdatum, one row per delivery."))
                 .next_de(format!("Dienstleistung: bestätige sie, es zählt der {}. Ware: gib den Tag der Lieferung als Leistungsdatum an, je Lieferung eine Zeile.", DE.tag(to)))
                 .retry(serde_json::json!({ "supply_kind": "service" })));
+                }
             }
         }
         // Tax the recipient owes hangs on the supply, not on the printed date (kb umsatzsteuer/
         // reverse-charge-eingangsleistungen.md, "Rechnung ohne Leistungszeitpunkt").
         if empfaenger && leistung.is_none() && erstattet.is_none() {
+            let proposal = d.read_period_end.unwrap_or(belegdatum);
             return Err(validation(
                 format!("line {n}: no day of the supply was found on the Beleg; it decides the period of {key}"),
                 format!("Zeile {n}: Auf dem Beleg wurde kein Tag der Leistung gefunden; er bestimmt den Zeitraum für „{}“.", regel.bezeichnung),
             )
-            .next(format!("Proposal: {belegdatum}, when the service was supplied in the month of the invoice; confirm it (retry_payload), or give the day, or the last day of the period (supply_from, supply_to)."))
-            .next_de(format!("Vorschlag: {}, wenn die Leistung im Monat der Rechnung erbracht wurde; bestätige ihn, oder gib den Tag oder den Zeitraum der Leistung an.", DE.tag(belegdatum)))
-            .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": belegdatum } })));
+            .next(format!("Proposal: {proposal}, when the service was supplied then; confirm it (retry_payload), or give the day, or the last day of the period (supply_from, supply_to)."))
+            .next_de(format!("Vorschlag: {}, wenn die Leistung im Monat der Rechnung erbracht wurde; bestätige ihn, oder gib den Tag oder den Zeitraum der Leistung an.", DE.tag(proposal)))
+            .retry(serde_json::json!({ "belegdaten": { "leistungsdatum": proposal } })));
         }
         if regel.meldezeitraum == "leistung_und_rechnung" && erstattet.is_none() {
             match (leistung, tage.rechnung) {
@@ -1548,6 +1619,7 @@ pub(crate) async fn erfassen(
                         q.proposal = end;
                         q.period_end = true;
                     }
+                    q.open = d.read_period_open;
                     return Err(q.error(n, &regel.bezeichnung));
                 }
                 // Paid in cash or privately on the Beleg: kb rule 6 decides the period (no question; the
@@ -1812,6 +1884,21 @@ pub(crate) async fn erfassen(
     // schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 2 to 5).
     let mut anzahlung_frage: Option<Vec<crate::anzahlung::Geleistet>> = None;
     if richtung.as_deref() == Some("ausgabe") && e.prepayment_for.is_none() && !e.erstattung {
+        // Paid before, the invoice to follow: captured into its case, never as a second expense (kb "Ausgabe bezahlt,
+        // Rechnung folgt", 2).
+        if vorab.is_none()
+            && korrektur_von.is_none()
+            && e.prepayments.is_none()
+            && let Some(f) = crate::anzahlung::follows_candidate(ctx, d.aussteller.as_deref(), brutto_summe).await?
+        {
+            return Err(validation(
+                format!("a payment of {} on {} is booked already as an expense whose invoice follows: is this its invoice?", f.betrag, f.datum),
+                format!("Eine Zahlung über {} vom {} ist schon als Ausgabe gebucht, deren Rechnung folgt: Ist das ihre Rechnung?", DE.eur(f.betrag), DE.tag(f.datum)),
+            )
+            .next("If it is, capture it into that case (retry_payload, case_id); if not, capture it with prepayments: [].")
+            .next_de("Wenn ja, erfasse sie in diesem Vorgang; wenn nicht, erfasse sie als eigene Ausgabe.")
+            .retry(serde_json::json!({ "case_id": f.vorgang })));
+        }
         let offen =
             crate::anzahlung::geleistete(ctx, d.aussteller.as_deref(), e.geschaeftspartner_id, korrektur_von).await?;
         let abgesetzt = e.deducted_on_invoice.unwrap_or_default();
@@ -2038,6 +2125,10 @@ pub(crate) async fn erfassen(
     if let Some(vor) = eingang::verlauf(ctx, beleg).await?.into_iter().next() {
         felder.corrects_invoice_number = vor.felder.corrects_invoice_number;
         felder.invoice_type_code = vor.felder.invoice_type_code;
+        felder.goods_or_service_open = vor.felder.goods_or_service_open;
+        if felder.goods_or_service_open && felder.supply_to.is_none() {
+            (felder.supply_from, felder.supply_to) = (vor.felder.supply_from, vor.felder.supply_to);
+        }
         if e.belegdaten.positions.is_none() {
             felder.positions = vor.felder.positions;
         }
@@ -2455,6 +2546,24 @@ pub(crate) async fn erfassen(
             },
         )
         .await?;
+        // Paid more than the invoice: the difference stays open (kb "Ausgabe bezahlt, Rechnung folgt", 3).
+        let more = v.betrag - v.betrag.min(p.rest);
+        if v.kind.is_none() && more > Betrag::ZERO {
+            crate::reading::ask(
+                ctx,
+                vorgang,
+                (
+                    &format!("{more} more was paid than this invoice asks. What is it?"),
+                    &format!("Es wurden {} mehr bezahlt, als diese Rechnung verlangt. Was ist es?", DE.eur(more)),
+                ),
+                &[
+                    ("further_invoice", "Another invoice follows", "Eine weitere Rechnung folgt"),
+                    ("credit", "A credit with the supplier", "Ein Guthaben beim Lieferanten"),
+                    ("other", "Something else", "Etwas anderes"),
+                ],
+            )
+            .await?;
+        }
     }
     if e.beleg_id.is_some() {
         ersetzt_original(ctx, beleg, buchung_id).await?;
@@ -3077,21 +3186,38 @@ enum Umgerechnet {
     KursFehlt(Erfasst),
 }
 
-/// Whether a person said before that the periods of this issuer and category bill a service.
-async fn service_remembered(ctx: &mut Ctx, d: &BelegdatenEingabe, category: Option<&str>) -> Result<bool, Error> {
-    let (Some(issuer), Some(category)) = (d.aussteller.as_deref(), category) else {
+/// Whether the answers a person gave before for the periods of this issuer (its USt-IdNr., else name and seat) and
+/// Kategorie all say a service. A capture whose rows have other Kategorien remembers nothing: which of them was asked
+/// is not recorded.
+async fn service_remembered(ctx: &mut Ctx, beleg: Option<Uuid>, category: Option<&str>) -> Result<bool, Error> {
+    let (Some(beleg), Some(category)) = (beleg, category) else {
         return Ok(false);
     };
-    Ok(sqlx::query_scalar(
-        "select exists(select 1 from buchung b where b.actor->>'kind' = 'human' and b.erfassung->>'supply_kind' = 'service'
-           and lower(trim(b.erfassung->'belegdaten'->>'issuer')) = lower(trim($1))
-           and b.erfassung->'belegdaten'->'rows' @> jsonb_build_array(jsonb_build_object('category', $2::text))
-           and not exists (select 1 from buchung s where s.storno_von = b.id))",
+    let Some(read) = eingang::verlauf(ctx, beleg).await?.into_iter().next() else {
+        return Ok(false);
+    };
+    let Some(issuer) = crate::reading::issuer_key(&read.felder) else {
+        return Ok(false);
+    };
+    let before: Vec<(String, Value)> = sqlx::query_as(
+        "select b.erfassung->>'supply_kind', d.felder from buchung b
+           join lateral (select felder from belegdaten x where x.beleg_id = (b.erfassung->>'beleg_id')::uuid
+                          order by erfasst_am desc, nr desc limit 1) d on true
+         where b.actor->>'kind' = 'human' and b.erfassung->>'supply_kind' is not null
+           and not exists (select 1 from jsonb_array_elements(b.erfassung->'belegdaten'->'rows') r where r->>'category' is distinct from $1)
+           and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)",
     )
-    .bind(issuer)
     .bind(category)
-    .fetch_one(ctx.db())
-    .await?)
+    .fetch_all(ctx.db())
+    .await?;
+    let own: Vec<bool> = before
+        .into_iter()
+        .filter(|(_, f)| {
+            serde_json::from_value::<Felder>(f.clone()).is_ok_and(|f| crate::reading::issuer_key(&f).as_ref() == Some(&issuer))
+        })
+        .map(|(k, _)| k == "service")
+        .collect();
+    Ok(!own.is_empty() && own.iter().all(|s| *s))
 }
 
 /// Converts the amounts of a capture in a foreign currency to euro, line by line before any sum,

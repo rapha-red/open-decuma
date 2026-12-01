@@ -3045,6 +3045,36 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 .ok_or("grenze kleinbetragsrechnung")?;
             trinkgeld_fall(&g, e, betrag(v[0]["betrag"].as_str().ok_or("betrag")?))
         }
+        // Goods or a service by Kategorie and unit, for any invoice with a printed period (supply_date::service_category,
+        // time_unit, days_differ).
+        "lesen" if id == "re-lesen-024" => {
+            use decuma_buchhaltung::supply_date as sd;
+            let d = |t: &str| t.parse::<chrono::NaiveDate>().map_err(|e| e.to_string());
+            let received = d("2026-03-30")?;
+            for b in liste(&g, "belege") {
+                let x = nr(e, b.get("nr").and_then(Value::as_integer).ok_or("nr")?)?;
+                let (von, bis) = (d(s(b, "von").ok_or("von")?)?, d(s(b, "bis").ok_or("bis")?)?);
+                let category = match s(b, "kategorie").ok_or("kategorie")? {
+                    "Buchführung" => "buchfuehrung",
+                    "Plattformentgelt" => "plattform_eu",
+                    "Gas" => "gas",
+                    "Software" => "software_inland",
+                    "Jahresabschluss" => "jahresabschluss",
+                    "Versicherung" => "versicherung",
+                    "Wareneingang" => "wareneingang",
+                    _ => "",
+                };
+                let unit = s(b, "einheit").is_some_and(|u| sd::time_unit(&format!("1 {u}")));
+                let taxed = s(b, "steuer").is_none_or(|t| betrag(t) > Betrag::ZERO);
+                let ask = taxed && !unit && !sd::service_category(category) && sd::days_differ("monat", von, bis, received);
+                let wort = format!("Beleg {}", b["nr"]);
+                soll(&wort, ask, x.get("frage").and_then(Value::as_bool) == Some(true))?;
+                if let Some(z) = s(x, "zeitraum") {
+                    soll(&wort, bis.max(received).format("%Y-%m").to_string().as_str(), z)?;
+                }
+            }
+            Ok(())
+        }
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }

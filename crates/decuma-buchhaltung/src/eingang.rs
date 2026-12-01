@@ -426,7 +426,7 @@ pub struct Felder {
     /// month's base fee): their periods, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply_sections: Vec<SupplySection>,
-    /// An E-Rechnung whose positions are not billed by time: its period does not say whether it is of
+    /// An invoice with a period whose positions are not billed by time: the period does not say whether it is of
     /// goods (each delivery its own day) or of a service (the last day).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub goods_or_service_open: bool,
@@ -1299,6 +1299,7 @@ pub(crate) async fn mit_port_lesen(
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
     crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     crate::supply_date::from_reading(&mut felder, false);
+    felder.goods_or_service_open = crate::supply_date::goods_open(&felder);
     crate::reading::tip_outside_total(&mut felder);
     let grenze =
         crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
@@ -1989,6 +1990,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 positions: None,
                 supply_sections: f.supply_sections.clone(),
                 read_period_end: None,
+                read_period_open: false,
                 open_periods: vec![],
             },
             erstattung: false,

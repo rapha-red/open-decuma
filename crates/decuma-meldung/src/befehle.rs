@@ -881,6 +881,26 @@ async fn meldung_ausgeben(ctx: &mut Ctx, s: &Stand) -> Result<Meldung, Error> {
             ),
         ));
     }
+    let follows = if s.bereits_uebermittelt() {
+        vec![]
+    } else {
+        decuma_buchhaltung::anzahlung::follows_open(ctx, s.z.bis).await?
+    };
+    if !follows.is_empty() {
+        let names = follows
+            .iter()
+            .map(|f| format!("{} {}", f.payee.as_deref().unwrap_or_default(), s.sp.eur(f.betrag)).trim().to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        hinweise.push(hinweis(
+            "invoices_to_follow",
+            tx(
+                s.sp,
+                format!("Paid without Vorsteuer, the invoice follows: {names}. Is an invoice here? Then capture it into its case."),
+                format!("Ohne Vorsteuer gebucht, die Rechnung folgt: {names}. Ist eine Rechnung da? Dann erfasse sie in ihrem Vorgang."),
+            ),
+        ));
+    }
     let wege = wege(ctx)
         .into_iter()
         .filter(|w| w.meldungsarten().contains(&MELDUNGSART))

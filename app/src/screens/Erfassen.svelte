@@ -8,13 +8,13 @@
   // capture goes through `bank_transaction.assign`, which links it.
   import { command, query, type Warnung } from '../lib/api'
   import { zaehlen } from '../lib/app.svelte'
-  import { t } from '../lib/i18n.svelte'
+  import { t, datum } from '../lib/i18n.svelte'
   import { go, route } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { heute } from '../lib/mandant'
   import { tip } from '../lib/tip'
   import { liste as laden } from '../lib/liste'
-  import { cent, dezimal, kategorien, fragtErhalten, fragtLeistung, fragtVorab, fragtArt, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
+  import { cent, dezimal, kategorien, fragtErhalten, fragtVorab, fragtArt, tagVorschlag, zahlungFolgt, fragtSteuerfrei, fragtAnteil, zurueck, type Bezahlt, type Beleg, type Kategorie } from '../lib/buch'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
@@ -36,6 +36,10 @@
   let zeilen = $state<Zeile[]>([leereZeile()])
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)
+  // The invoice of an expense booked before it: its case, or null for an expense of its own.
+  let folgt = $state<string | null | undefined>(undefined)
+  let anteil = $state<'full' | 'partial' | 'none' | undefined>(undefined)
+  const steuerfrei = () => command('master_data.set_from', { valid_from: `${(f.leistungsdatum || heute()).slice(0, 4)}-01-01`, exempt_turnover: true }).then(() => toast(t('steuerfrei.gespeichert')), (x) => (error = x))
   let art = $state<'goods' | 'service' | undefined>(undefined)
   let error = $state<unknown>(null)
   let warnungen = $state<Warnung[]>([])
@@ -81,7 +85,8 @@
       const erfassung = {
         business_partner_id: await partnerVon(),
         beleg_id: belegId,
-        case_id: vorgangId,
+        case_id: folgt ?? vorgangId,
+        prepayments: folgt === null ? [] : undefined,
         eigenbeleg: belegId ? undefined : { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
         belegdaten: {
           ...weitereAngaben(beleg?.belegdaten?.felder),
@@ -90,7 +95,7 @@
           leistungsdatum: f.leistungsdatum || undefined,
           rechnungsnummer: f.rechnungsnummer.trim() || undefined,
           rechnung_erhalten_am: (mitVorsteuer(zeilen, liste) && f.erhalten) || undefined,
-          rows: zeilen.map(zeileEingabe),
+          rows: zeilen.map((z) => (art === 'goods' ? { ...zeileEingabe(z), leistungsdatum: f.leistungsdatum || undefined, supply_from: undefined, supply_to: undefined } : zeileEingabe(z))),
         },
         erstattung: f.erstattung,
         paid: f.bezahlt,
@@ -99,6 +104,7 @@
         deducted_on_invoice: cent(f.abgesetzt) ? dezimal(cent(f.abgesetzt)!) : undefined,
         prepaid_period: vorab,
         supply_kind: art,
+        input_tax_share: anteil,
         gift: zeilen.some((z) => z.kategorie === 'geschenk') ? { recipient: f.geschenkAn.trim(), scatter_items: f.streu } : undefined,
         typical_work_clothing: zeilen.some((z) => z.kategorie === 'kleidung') ? (f.berufskleidung ?? undefined) : undefined,
       }
@@ -158,8 +164,11 @@
         <label class="field"><span><Glosse text={t('beleg.feld.belegdatum')} imLink /></span><input type="date" bind:value={f.belegdatum} required /></label>
         <label class="field"><span><Glosse text={t('beleg.feld.leistungsdatum')} imLink /></span><input type="date" bind:value={f.leistungsdatum} /></label>
       </div>
-      {#if !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
-      {#if fragtArt(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="supply-kind"><button type="button" class="btn small" aria-pressed={art === 'service'} onclick={() => (art = 'service')}>{t('art.dienstleistung')}</button><button type="button" class="btn small" aria-pressed={art === 'goods'} onclick={() => (art = 'goods')}>{t('art.ware')}</button></div>{/if}
+      {#if !f.leistungsdatum && tagVorschlag(error)}<div class="actions left" style="margin-bottom: var(--s4)"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = tagVorschlag(error)!)}>{t('leistung.vorschlag.tag', { tag: datum(tagVorschlag(error)!) })}</button></div>{/if}
+      {#if zahlungFolgt(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="invoice-follows"><button type="button" class="btn small" aria-pressed={!!folgt} onclick={() => (folgt = zahlungFolgt(error))}>{t('folgt.ja')}</button><button type="button" class="btn small" aria-pressed={folgt === null} onclick={() => (folgt = null)}>{t('folgt.nein')}</button></div>{/if}
+      {#if fragtSteuerfrei(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="exempt-turnover"><button type="button" class="btn small" onclick={steuerfrei}>{t('steuerfrei.ja')}</button></div>{/if}
+      {#if (fragtAnteil(error) || anteil)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="input-tax-share">{#each ['full', 'partial', 'none'] as const as x (x)}<button type="button" class="btn small" aria-pressed={anteil === x} onclick={() => (anteil = x)}>{t(`anteil.${x}`)}</button>{/each}</div>{/if}
+      {#if fragtArt(error) || art}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="supply-kind"><button type="button" class="btn small" aria-pressed={art === 'service'} onclick={() => (art = 'service')}>{t('art.dienstleistung')}</button><button type="button" class="btn small" aria-pressed={art === 'goods'} onclick={() => ((art = 'goods'), (f.leistungsdatum = ''))}>{t('art.ware')}</button>{#if art === 'goods'}<p class="quiet small">{t('art.ware.tag')}</p>{/if}</div>{/if}
       {#if fragtVorab(error)}<div class="actions left" style="margin-bottom: var(--s4)" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
       {#if mitVorsteuer(zeilen, liste) && (f.erhalten || fragtErhalten(error))}
         <label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>

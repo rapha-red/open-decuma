@@ -1024,6 +1024,10 @@ pub struct AbPayload {
     /// Nr. 1 UStG).
     #[serde(default)]
     pub exempt_turnover: Option<bool>,
+    /// What the company does in a few words ("Art des Unternehmens"), at most 25 characters; a person states it.
+    #[serde(default)]
+    #[schemars(length(max = 25))]
+    pub business_kind: Option<String>,
 }
 
 // kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8.
@@ -1194,6 +1198,20 @@ impl Command for StammdatenAbSetzen {
             .de("gesamtumsatz_vorjahr ist der Umsatz des vorangegangenen Kalenderjahres (0 oder mehr), gültig ab dem 1. Januar.")
             .next(format!("Set gueltig_ab to {}-01-01.", p.gueltig_ab.year()))
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
+        }
+        if let Some(k) = p.business_kind.as_deref().map(str::trim) {
+            if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
+                return Err(Error::new(Code::NeedsHuman, "a person states the kind of the business")
+                    .de("Die Art des Unternehmens gibt ein Mensch an.")
+                    .next("Ask a person of the Mandant to enter it.")
+                    .next_de("Bitte eine Person, sie einzutragen."));
+            }
+            if k.is_empty() || k.chars().count() > 25 {
+                return Err(Error::new(Code::Validation, "the kind of the business has 1 to 25 characters")
+                    .de("Die Art des Unternehmens hat 1 bis 25 Zeichen.")
+                    .next("Shorten it to a few words.")
+                    .next_de("Kürze sie auf wenige Wörter."));
+            }
         }
         let jahresanfang = (p.gueltig_ab.month(), p.gueltig_ab.day()) == (1, 1);
         if !jahresanfang
@@ -1462,6 +1480,7 @@ impl Command for StammdatenAbSetzen {
             ("requested_returns", json!(p.requested_returns)),
             ("erwerbsschwelle", json!(p.erwerbsschwelle)),
             ("exempt_turnover", json!(p.exempt_turnover)),
+            ("business_kind", json!(p.business_kind.as_deref().map(str::trim))),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;

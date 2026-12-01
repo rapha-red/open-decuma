@@ -138,7 +138,7 @@ pub enum Event {
 }
 
 /// `amount` over `weights`, the last line with a weight takes the rest of the rounding.
-fn proportional(amount: Betrag, weights: &[Betrag]) -> Vec<Betrag> {
+pub fn proportional(amount: Betrag, weights: &[Betrag]) -> Vec<Betrag> {
     let sum: Betrag = weights.iter().copied().sum();
     let mut out = vec![Betrag::ZERO; weights.len()];
     let Some(last) = weights.iter().rposition(|w| !w.is_zero()).filter(|_| !sum.is_zero()) else {
@@ -230,7 +230,8 @@ pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
 }
 
 /// Money back that no correction shares out: the correction names no line, or less than came back (kb,
-/// "Rückzahlung des Lieferanten", 3 and 4): asked. A payment sent back without a correction is none.
+/// "Rückzahlung des Lieferanten", 3 and 4), or no correction at all: asked. A returned payment (Rücklastschrift) is
+/// no money back; the caller leaves it out.
 pub fn return_open(events: &[Event]) -> bool {
     let back: Betrag = events
         .iter()
@@ -253,7 +254,7 @@ pub fn return_open(events: &[Event]) -> bool {
             Event::Paid(_) => {}
         }
     }
-    whole || !lines.is_zero() && lines < back
+    whole || lines < back
 }
 
 /// The counter Konto of a taken-over settlement row (kb, "Aus einem übernommenen Journal").
@@ -688,5 +689,5 @@ fn money_back_is_of_the_corrected_lines() {
     let back = || Event::Paid(x("-224.00"));
     assert!(return_open(&[back(), Event::ReducedAll(x("224.00"))]));
     assert!(return_open(&[back(), Event::Reduced(vec![x("0.00"), x("214.00")])]));
-    assert!(!return_open(&[back()]));
+    assert!(return_open(&[back()]), "without a correction");
 }

@@ -544,7 +544,14 @@ mod tests {
 /// that names the Umsatzsteuer.
 pub fn umsatzsteuer_zeitraum(text: &str, quarterly: bool) -> Option<String> {
     let t = text.to_uppercase();
-    if !["UMS.ST", "UMSATZST", "UST"].iter().any(|w| t.contains(w)) {
+    // As words: "AUGUST" names no Umsatzsteuer. A text that names the Lohnsteuer too is read by a person.
+    let named = |w: &str| {
+        let w = w.trim_matches(|c: char| !c.is_alphanumeric());
+        matches!(w, "UST" | "USTVA" | "UMS.ST" | "UMSST" | "U-ST") || w.starts_with("UMSATZST")
+    };
+    if !t.split(|c: char| c.is_whitespace() || "/,;:".contains(c)).any(named)
+        || ["LOHNST", "LST", "LOHNSTEUER"].iter().any(|l| t.contains(l))
+    {
         return None;
     }
     let words: Vec<&str> = t.split_whitespace().collect();

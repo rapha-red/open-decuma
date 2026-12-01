@@ -842,13 +842,70 @@ pub(crate) async fn folgt_buchen(
             storno_von: None,
             korrektur_von: None,
             erfassung: Some(
-                serde_json::json!({ INVOICE_FOLLOWS: { "category": f.kategorie, "supply_to": supply_to } }),
+                serde_json::json!({ INVOICE_FOLLOWS: { "category": f.kategorie, "supply_to": supply_to, "payee": f.eigenbeleg.empfaenger, "bank_name": u.name } }),
             ),
         },
     )
     .await?;
     crate::abgleich::verknuepfen(ctx, u, id, true).await?;
     Ok(id)
+}
+
+/// Not settled by an invoice of its Vorgang (b: the Buchung, l: its gross line).
+const UNSETTLED: &str = "b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
+    and not exists (select 1 from zahlung z join buchung i on i.id = z.posten_id
+      where i.vorgang_id = b.vorgang_id and z.konto = l.konto and i.id <> b.id
+        and not exists (select 1 from buchung s where s.storno_von in (i.id, z.buchung_id)))";
+
+/// An expense paid whose invoice is still to come: its Vorgang, day, gross amount and payee.
+pub struct FollowsOpen {
+    pub vorgang: Uuid,
+    pub datum: NaiveDate,
+    pub betrag: Betrag,
+    pub payee: Option<String>,
+    bank_name: Option<String>,
+}
+
+/// The expenses whose invoice is still to come, up to a day (kb "Ausgabe bezahlt, Rechnung folgt", 1: listed before
+/// every Voranmeldung and the closing).
+pub async fn follows_open(ctx: &mut Ctx, bis: NaiveDate) -> Result<Vec<FollowsOpen>, Error> {
+    let rows: Vec<(Uuid, NaiveDate, Betrag, Option<String>, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select b.vorgang_id, b.datum, l.betrag, b.erfassung->'invoice_follows'->>'payee', b.erfassung->'invoice_follows'->>'bank_name'
+           from buchung b join buchungszeile l on l.buchung_id = b.id and l.seite = 'soll'
+          where b.erfassung ? 'invoice_follows' and b.vorgang_id is not null and b.datum <= $1 and {UNSETTLED}
+          order by b.datum, b.nummer"
+    )))
+    .bind(bis)
+    .fetch_all(ctx.db())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(vorgang, datum, betrag, payee, bank_name)| FollowsOpen {
+            vorgang,
+            datum,
+            betrag,
+            payee,
+            bank_name,
+        })
+        .collect())
+}
+
+/// The one of them an invoice captured elsewhere may belong to: the same gross amount, or the same name.
+pub(crate) async fn follows_candidate(
+    ctx: &mut Ctx,
+    issuer: Option<&str>,
+    gross: Betrag,
+) -> Result<Option<FollowsOpen>, Error> {
+    let plain = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let issuer = issuer.map(plain).filter(|i| !i.is_empty());
+    Ok(follows_open(ctx, ctx.heute()).await?.into_iter().find(|f| {
+        f.betrag == gross
+            || [&f.payee, &f.bank_name]
+                .into_iter()
+                .flatten()
+                .map(|n| plain(n))
+                .any(|n| issuer.as_ref() == Some(&n))
+    }))
 }
 
 /// The own Anzahlung ([`vorab_buchen`]) or the expense ([`folgt_buchen`]) booked gross in a Vorgang,
@@ -861,13 +918,12 @@ pub(crate) struct Vorab {
 }
 
 pub(crate) async fn vorab(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Vorab>, Error> {
-    let r: Option<(NaiveDate, serde_json::Value, String, Betrag)> = sqlx::query_as(
+    let r: Option<(NaiveDate, serde_json::Value, String, Betrag)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select b.datum, coalesce(b.erfassung->'prepayment_gross', 'null'::jsonb), l.konto, l.betrag from buchung b
            join buchungszeile l on l.buchung_id = b.id and l.seite = 'soll'
-         where b.vorgang_id = $1 and (b.erfassung ? 'prepayment_gross' or b.erfassung ? 'invoice_follows') and b.storno_von is null
-           and not exists (select 1 from buchung s where s.storno_von = b.id)
+         where b.vorgang_id = $1 and (b.erfassung ? 'prepayment_gross' or b.erfassung ? 'invoice_follows') and {UNSETTLED}
          limit 1",
-    )
+    )))
     .bind(vorgang)
     .fetch_optional(ctx.db())
     .await?;

@@ -229,11 +229,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: closing.workbook lists, in its check gutschrift_rest, a supplier's correction of the year whose part on consideration already paid is not booked (gross of the credit note above the gross booked with it), with the open part and the next step to record the repayment or offset; Decuma books nothing (decuma-abschluss befehle.rs gutschrift_rest); proved by crates/decuma-server/tests/work1.rs a_correction_above_the_open_rest_is_listed_before_the_close."
 
 [[abweichung]]
-id = "ja-ebilanz-056"
-urteil = "nicht_gebaut"
-herleitung = "The order of the facts for the previous Wirtschaftsjahr is built (ebilanz_befehle::mandant_daten). Not built: the optional master datum of the Art des Unternehmens (NIL until then, as the catalog has it where it is missing)."
-
-[[abweichung]]
 id = "ja-euer-033"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: the Anzahlung before its invoice counts gross in the year of the payment, its line is asked (euer_befehle); proved by crates/decuma-server/tests/books4.rs an_expense_whose_invoice_follows. Not built: the tax of an Anzahlung on an asset in the year of the payment when the invoice comes later (number 3: nothing before the invoice)."

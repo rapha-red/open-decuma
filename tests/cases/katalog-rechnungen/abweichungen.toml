@@ -242,10 +242,6 @@ herleitung = "Not expressible without the database: the capture asks (supply_dat
 
 [[abweichung]]
 id = "re-lesen-023"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the three answers to the question for the recipient; until then the hold says that the name is entered only when it stands on the bill."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible without the database: three answers of a person, the gate reading::flag_hold, the waiting Buchung as not deductible and the corrected bill; proved by crates/decuma-server/tests/work1.rs a_typed_recipient_does_not_release_a_bill_over_the_limit_by_its_tip."
 
-[[abweichung]]
-id = "re-lesen-024"
-urteil = "nicht_gebaut"
-herleitung = "Built for the E-Rechnung with the categories of the product (no category of energy). Not built: the same question for a printed period, which counts with its last day until then (the latest period of the Vorsteuer)."

@@ -4271,6 +4271,36 @@ fn ebilanz_fall(r: &Alle, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // The previous Wirtschaftsjahr by the facts; the Art des Unternehmens and the country are written by the
+        // instance (ja-ebilanz-055 and the server test).
+        "ja-ebilanz-056" => {
+            use chrono::Datelike;
+            for (f, soll) in arr(g, "datensaetze").iter().zip(arr(e, "ergebnis")) {
+                let d = |k: &str| s(f, k).and_then(|x| x.parse::<NaiveDate>().ok());
+                let recorded = f.get("rumpfwirtschaftsjahr").and_then(Value::as_array).map(|r| {
+                    let x = |i: usize| r[i].as_str().unwrap().parse::<NaiveDate>().unwrap();
+                    (x(0), x(1))
+                });
+                let opening = d("eroeffnungsbilanz");
+                let before = d("frueheste_buchung").into_iter().chain(opening).min();
+                let ist = decuma_erklaerung::ebilanz_befehle::previous_year(
+                    2026,
+                    recorded,
+                    before,
+                    opening.filter(|o| o.year() == 2025),
+                    d("beginn_taetigkeit"),
+                );
+                for (k, x) in [
+                    ("fiscalPreviousYearBegin", ist.map(|v| v.0)),
+                    ("fiscalPreviousYearEnd", ist.map(|v| v.1)),
+                ] {
+                    let x = x.map_or("NIL".to_string(), |x| x.to_string());
+                    if s(soll, k) != Some(x.as_str()) {
+                        diff.push(format!("nr {} {k}: engine {x}, expected {:?}", f["nr"], s(soll, k)));
+                    }
+                }
+            }
+        }
         // The Betriebsvermögensvergleich from the books: the distribution in the year of its
         // resolution, a contribution on the subscribed capital or the capital reserve; a vGA booked as
         // an expense and a hidden contribution booked as income stay in the result.

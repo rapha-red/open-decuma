@@ -10,7 +10,7 @@
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { tip } from '../lib/tip'
-  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtLeistung, fragtVorab, fragtArt, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
+  import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtVorab, fragtArt, tagVorschlag, zahlungFolgt, fragtSteuerfrei, fragtAnteil, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { zeitraumName } from '../lib/lohn'
   import { wer, vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
@@ -65,6 +65,7 @@
   const inWaehrung = (c: number | null) => (text(fe.waehrung) && text(fe.waehrung) !== 'EUR' ? geld(c).replace('€', text(fe.waehrung)) : geld(c))
 
   function fuellen() {
+    vorab = art = folgt = anteil = undefined
     const fd = beleg?.belegdaten?.felder
     f.aussteller = text(fd?.aussteller)
     f.belegdatum = text(fd?.belegdatum)
@@ -160,12 +161,16 @@
       currency: text(fe.waehrung) || undefined,
       // The day of receipt only where a line carries Vorsteuer (a line without it asks none).
       rechnung_erhalten_am: (vorsteuer && f.erhalten) || undefined,
-      rows: zeilen.map(zeileEingabe),
+      rows: zeilen.map((z) => (art === 'goods' ? { ...zeileEingabe(z), leistungsdatum: f.leistungsdatum || undefined, supply_from: undefined, supply_to: undefined } : zeileEingabe(z))),
     }
   }
 
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)
+  // The invoice of an expense booked before it: its case, or null for an expense of its own.
+  let folgt = $state<string | null | undefined>(undefined)
+  let anteil = $state<'full' | 'partial' | 'none' | undefined>(undefined)
+  const steuerfrei = () => command('master_data.set_from', { valid_from: `${(f.leistungsdatum || heute()).slice(0, 4)}-01-01`, exempt_turnover: true }).then(() => toast(t('steuerfrei.gespeichert')), (x) => (error = x))
   let art = $state<'goods' | 'service' | undefined>(undefined)
 
   async function tun(fn: () => Promise<unknown>) {
@@ -204,7 +209,7 @@
 
   const buchen = () =>
     tun(async () => {
-      const r = await command('buchung.record', { case_id: v!.case_id, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab, supply_kind: art })
+      const r = await command('buchung.record', { case_id: folgt ?? v!.case_id, prepayments: folgt === null ? [] : undefined, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab, supply_kind: art, input_tax_share: anteil })
       warnungen = r.warnings ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))
@@ -594,8 +599,11 @@
           <h3><Glosse text={t('vorgang.belegdaten')} /></h3>
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
-          {#if bearbeitbar && !f.leistungsdatum && f.belegdatum && fragtLeistung(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = f.belegdatum)}>{t('leistung.vorschlag')}</button></div>{/if}
-          {#if bearbeitbar && fragtArt(error)}<div class="actions left" data-testid="supply-kind"><button type="button" class="btn small" aria-pressed={art === 'service'} onclick={() => (art = 'service')}>{t('art.dienstleistung')}</button><button type="button" class="btn small" aria-pressed={art === 'goods'} onclick={() => (art = 'goods')}>{t('art.ware')}</button></div>{/if}
+          {#if bearbeitbar && !f.leistungsdatum && tagVorschlag(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = tagVorschlag(error)!)}>{t('leistung.vorschlag.tag', { tag: datum(tagVorschlag(error)!) })}</button></div>{/if}
+          {#if bearbeitbar && zahlungFolgt(error)}<div class="actions left" data-testid="invoice-follows"><button type="button" class="btn small" aria-pressed={!!folgt} onclick={() => (folgt = zahlungFolgt(error))}>{t('folgt.ja')}</button><button type="button" class="btn small" aria-pressed={folgt === null} onclick={() => (folgt = null)}>{t('folgt.nein')}</button></div>{/if}
+          {#if bearbeitbar && fragtSteuerfrei(error)}<div class="actions left" data-testid="exempt-turnover"><button type="button" class="btn small" onclick={steuerfrei}>{t('steuerfrei.ja')}</button></div>{/if}
+          {#if bearbeitbar && (fragtAnteil(error) || anteil)}<div class="actions left" data-testid="input-tax-share">{#each ['full', 'partial', 'none'] as const as x (x)}<button type="button" class="btn small" aria-pressed={anteil === x} onclick={() => (anteil = x)}>{t(`anteil.${x}`)}</button>{/each}</div>{/if}
+          {#if bearbeitbar && (fragtArt(error) || art)}<div class="actions left" data-testid="supply-kind"><button type="button" class="btn small" aria-pressed={art === 'service'} onclick={() => (art = 'service')}>{t('art.dienstleistung')}</button><button type="button" class="btn small" aria-pressed={art === 'goods'} onclick={() => ((art = 'goods'), (f.leistungsdatum = ''))}>{t('art.ware')}</button>{#if art === 'goods'}<p class="quiet small">{t('art.ware.tag')}</p>{/if}</div>{/if}
           {#if bearbeitbar && fragtVorab(error)}<div class="actions left" data-testid="vorab"><button type="button" class="btn small" aria-pressed={vorab === 'payment'} onclick={() => (vorab = 'payment')}>{t('vorab.zahlung')}</button><button type="button" class="btn small" aria-pressed={vorab === 'supply'} onclick={() => (vorab = 'supply')}>{t('vorab.leistung')}</button></div>{/if}
           {#if bearbeitbar && vorsteuer && (f.erhalten || fragtErhalten(error))}<label class="field"><span use:tip={t('beleg.feld.rechnung_erhalten_am.tip')}>{t('beleg.feld.rechnung_erhalten_am')}</span><input type="date" bind:value={f.erhalten} required /></label>{/if}
           {#if bearbeitbar}

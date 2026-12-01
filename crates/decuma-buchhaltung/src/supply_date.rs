@@ -73,7 +73,7 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
     }
 }
 
-/// What a period of an E-Rechnung bills.
+/// What a period of an invoice bills.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SupplyKind {
@@ -91,11 +91,55 @@ pub fn service_category(category: &str) -> bool {
         "beratung",
         "buchfuehrung",
         "jahresabschluss",
+        "steuerberatung",
+        "rechtsberatung",
         "plattform",
+        "vermittlung",
+        "zahlungsentgelt",
+        "hosting",
+        "domain",
+        "fortbildung",
+        "porto",
+        "versand",
         "werbung",
+        // Energy and water count with the last day of the reading period, whatever the unit (number 2).
+        "strom",
+        "gas",
+        "waerme",
+        "kaelte",
+        "wasser",
     ]
     .iter()
     .any(|p| category.starts_with(p))
+}
+
+/// Whether a printed quantity is billed by time or the kilowatt hour ("3 Monate", "12,5 Std."): a service, or energy
+/// (kb Nummer 1c, "Andere Rechnungen mit gedrucktem Zeitraum": the printed unit instead of BT-130).
+pub fn time_unit(text: &str) -> bool {
+    let words: Vec<String> = text
+        .split(|c: char| c.is_whitespace() || "()x×;/".contains(c))
+        .map(|w| w.trim_matches(|c: char| ".,:".contains(c)).to_lowercase())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let quantity = |w: &str| w.starts_with(|c: char| c.is_ascii_digit()) && w.chars().all(|c| c.is_ascii_digit() || ",.".contains(c));
+    words.windows(2).any(|w| {
+        quantity(&w[0])
+            && matches!(
+                w[1].as_str(),
+                "stunde" | "stunden" | "std" | "tag" | "tage" | "woche" | "wochen" | "monat" | "monate" | "jahr" | "jahre" | "kwh"
+            )
+    })
+}
+
+/// Whether a reading with a printed period leaves open if it bills goods: not billed by time.
+pub fn goods_open(f: &Felder) -> bool {
+    let period = |a: &Option<Feld<NaiveDate>>, b: &Option<Feld<NaiveDate>>| a.is_some() && b.is_some();
+    let printed = period(&f.supply_from, &f.supply_to) || f.zeilen.iter().any(|z| period(&z.supply_from, &z.supply_to));
+    let by_time = match f.positions.is_empty() {
+        false => f.positions.iter().all(|p| time_unit(&p.text.wert)),
+        true => f.leistung.as_ref().is_some_and(|l| time_unit(&l.wert)),
+    };
+    printed && !by_time
 }
 
 /// Whether the days of a period of deliveries lead to different periods of the Vorsteuer: the day of
@@ -116,6 +160,8 @@ pub struct Question {
     pub only_same_month: bool,
     /// The proposal is the stated end of a period, not the Belegdatum.
     pub period_end: bool,
+    /// Only the beginning of a period is stated: nothing is proposed (kb Nummer 1c).
+    pub open: bool,
 }
 
 /// `grenze`: the limit of a small-amount invoice on that day (rechnungspruefung::kleinbetrag_grenze).
@@ -126,6 +172,7 @@ pub fn question(belegdatum: NaiveDate, belegart: Option<Belegart>, brutto: Optio
         proposal: belegdatum,
         only_same_month: !klein,
         period_end: false,
+        open: false,
     }
 }
 
@@ -133,6 +180,14 @@ impl Question {
     /// The refusal that asks; nothing of the Vorsteuer is booked until the person answers.
     pub fn error(&self, n: usize, bezeichnung: &str) -> decuma_commands::Error {
         let (p, p_de) = (self.proposal, crate::DE.tag(self.proposal));
+        if self.open {
+            return crate::validation(
+                format!("line {n}: the Beleg names only the beginning of the supply; its end decides the period for {bezeichnung}"),
+                format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung, nur ihren Beginn; das Ende bestimmt den Zeitraum für „{bezeichnung}“."),
+            )
+            .next("Enter the last day of the supply as leistungsdatum.")
+            .next_de("Trag den letzten Tag der Leistung ein.");
+        }
         let (what, what_de) = if self.period_end {
             ("the end of the period stated", "das angegebene Ende des Zeitraums")
         } else {
@@ -310,6 +365,8 @@ mod tests {
         let days = |vaz, a, b| days_differ(vaz, d(a), d(b), d("2026-03-30"));
         assert!(!days("monat", "2026-02-15", "2026-03-15") && days("monat", "2026-03-15", "2026-04-14"));
         assert!(days("quartal", "2026-03-15", "2026-04-14") && !days("quartal", "2026-02-15", "2026-03-31"));
+        assert!(time_unit("Wartung, 3 Monate") && time_unit("12,5 Std. Beratung") && !time_unit("Büromaterial, 3 Stück"));
+        assert!(!time_unit("Monatskalender 2026"));
         assert!(service_category("software_inland") && !service_category("buerobedarf"));
         assert!(prepaid_open(d("2026-04-02"), d("2026-03-28")) && !prepaid_open(d("2026-03-30"), d("2026-03-28")));
     }

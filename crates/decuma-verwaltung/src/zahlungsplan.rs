@@ -514,7 +514,12 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
     )
     .fetch_all(ctx.db())
     .await?;
+    // A line that pays payroll stays hidden from whoever may not see it.
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
     for u in decuma_buchhaltung::abgleich::offene(ctx).await? {
+        if verborgen.contains_key(&u.umsatz_id) {
+            continue;
+        }
         let amt = norm(u.name.as_deref().unwrap_or_default()).contains("finanz")
             || norm(u.name.as_deref().unwrap_or_default()).contains("bundeskasse")
             || (!norm(&stnr).is_empty() && norm(&u.verwendungszweck).contains(&norm(&stnr)));
@@ -536,6 +541,8 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         }
     }
     for (schluessel, b, tag, p) in bank {
+        // Recorded as filed elsewhere meanwhile: the bank row is its payment.
+        zeilen.retain(|z| z.schluessel != format!("ustva-{p}") || z.betrag != Some(-b));
         let (y, rest) = p.split_once('-').unwrap_or_default();
         let k = match rest.parse::<usize>() {
             Ok(m) => format!("{} {y}", MONATE[m - 1]),
@@ -1071,7 +1078,16 @@ async fn buchen(
     // The release of an unused Gewerbesteuerrückstellung, a second Buchung.
     let mut aufloesung = None;
     match (konto, regel(&z.steuerart)) {
-        (Some(k), _) if z.art == "bank" => {
+        (Some(k), r) if z.art == "bank" => {
+            let allowed = r.and_then(|r| kplan.konto_der_regel(&r).ok()).is_some_and(|r| r == k);
+            if !allowed && kplan.konten.get(&k).is_some_and(|x| x.art == "steuer") {
+                return Err(validation(
+                    "a payment of the Finanzamt is never booked against a Vorsteuer or Umsatzsteuer Konto",
+                    "Eine Zahlung des Finanzamts wird nie gegen ein Vorsteuer- oder Umsatzsteuerkonto gebucht.",
+                )
+                .next("Give the Konto of the Umsatzsteuer of that year, or leave konto out for the prepayments.")
+                .next_de("Gib das Konto für die Umsatzsteuer jenes Jahres an, oder lass das Konto weg (Vorauszahlungen)."));
+            }
             let seite = if betrag > Betrag::ZERO {
                 Seite::Soll
             } else {
@@ -1114,6 +1130,16 @@ async fn buchen(
             let erstattung = betrag < Betrag::ZERO;
             let net: Betrag = offen.iter().map(|x| x.1).sum();
             let net = if erstattung { net } else { -net };
+            // What earlier rows of the bank took of it already (kb: at most up to the balance).
+            let used: Betrag = sqlx::query_scalar(
+                "select coalesce(sum(abs(u.betrag)), 0) from steuerzahlung s join bankumsatz u on u.id = s.bankumsatz_id
+                  where s.art = 'bank' and u.buchungstag >= $1 and (u.betrag > 0) = $2",
+            )
+            .bind(ab)
+            .bind(erstattung)
+            .fetch_one(ctx.db())
+            .await?;
+            let net = net - used;
             // ponytail: the Konto of the Umsatzsteuer of earlier years is not in the Kontenrahmen yet; the person names it.
             if !offen.is_empty() && !period.starts_with(&datum.format("%Y-").to_string()) {
                 let k: Vec<&str> = offen.iter().map(|x| x.0.as_str()).collect();
@@ -1364,6 +1390,12 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
                     "Zuordnung lösen",
                 )
             })?;
+        if z.art == "bank" && !z.schluessel.starts_with(&format!("bank-{u}-")) {
+            return Err(validation(
+                "this row is the payment of another Bankumsatz",
+                "Diese Zeile gehört zu einem anderen Bankumsatz.",
+            ));
+        }
         if Some(-umsatz.betrag) != z.betrag {
             return Err(validation(
                 format!("the Bankumsatz {} is not the payment {:?}", umsatz.betrag, z.betrag),

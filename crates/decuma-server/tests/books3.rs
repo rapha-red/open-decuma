@@ -2150,6 +2150,49 @@ async fn kz(i: &I, t: &str, m: &str, meldung: &str, k: &str) -> String {
         .to_string()
 }
 
+/// An Anzahlung received less a fee the bank kept, in the Einnahmenüberschussrechnung: the Entgelt and the tax in full,
+/// the fee once as an expense (kb jahresabschluss/euer-und-anlage-aveuer.md, "Bankentgelt").
+#[tokio::test(flavor = "multi_thread")]
+async fn the_fee_of_a_received_anzahlung_is_deducted_once() {
+    let i = start("2026-03-15T09:00:00Z").await;
+    let (t, m) = i
+        .mandant_als(
+            "anzahlung-entgelt@example.com",
+            false,
+            json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person" }),
+            json!({ "steuernummer": "Muster-Steuernummer" }),
+        )
+        .await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "gewinnermittlung": "einnahmenueberschuss" })).await;
+    let k = i.kunde(&t, &m, json!({})).await;
+    let e = i
+        .ok(&t, &m, "invoice.create_draft", json!({ "kind": "anzahlung", "customer_id": k, "leistungsdatum": "2026-05-31",
+            "line_items": [{ "name": "Beratung", "quantity": "1", "unit": "pauschal", "net_price": "100.00", "category": "erloes_inland_19" }] }))
+        .await;
+    let a = i.ok(&t, &m, "invoice.issue", json!({ "invoice_id": e["invoice_id"] })).await;
+    let bank = i
+        .ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 1), "opening_balance": "0.00", "opened_on": "2026-01-01" }))
+        .await["bank_account_id"]
+        .clone();
+    let u = i
+        .ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": bank, "opening_balance": { "amount": "0.00", "date": "2026-03-14" },
+            "closing_balance": { "amount": "117.50", "date": "2026-03-14" },
+            "umsaetze": [{ "posting_date": "2026-03-14", "amount": "117.50", "name": "Beispiel AG", "remittance_info": "Anzahlung" }] }))
+        .await["bank_transaction_ids"][0]
+        .clone();
+    i.ok(&t, &m, "bank_transaction.assign", json!({ "bank_transaction_id": u, "posten": [a["open_item_id"]], "difference": "bankgebuehr" })).await;
+    let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+    let zeile = |nr: u64| {
+        e["rows"].as_array().unwrap().iter().find(|z| z["nr"] == nr).and_then(|z| z["wert"].as_str().map(str::to_string)).unwrap_or_default()
+    };
+    assert_eq!(
+        [15, 16, 17, 61].map(zeile),
+        ["100.00", "", "19.00", "1.50"].map(String::from),
+        "{e}"
+    );
+    i.ende().await;
+}
+
 /// Anzahlungsrechnung and Schlussrechnung under Sollversteuerung (catalog op-anzahlung-001, -003,
 /// -004; kb buchfuehrung/skonto-anzahlung-forderungsausfall.md, Beispiel 3; § 13 Abs. 1 Nr. 1
 /// Buchst. a Satz 4, § 14 Abs. 5 UStG, Abschnitt 14.8 UStAE): the Anzahlungsrechnung posts nothing
