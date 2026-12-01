@@ -15457,7 +15457,7 @@
           },
           "typical_work_clothing": {
             "default": null,
-            "description": "Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing\nthat cannot be worn privately (H 4.7 EStH); without it the capture asks.",
+            "description": "Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing\nthat cannot be worn privately; without it the capture asks.",
             "type": [
               "boolean",
               "null"
@@ -47318,7 +47318,7 @@
           },
           "restnutzungsdauer": {
             "default": null,
-            "description": "With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,\nwhich the person confirms (R 7.4 Abs. 9 EStR).",
+            "description": "With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,\nwhich the person confirms.",
             "format": "uint32",
             "minimum": 0,
             "type": [

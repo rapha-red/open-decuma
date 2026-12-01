@@ -12035,7 +12035,7 @@ export interface components {
             /**
              * Format: date
              * @description Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
-             *     Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
+             *     Eingang in Decuma lie in different months.
              * @default null
              */
             rechnung_erhalten_am?: string | null;
@@ -14538,7 +14538,7 @@ export interface components {
             /**
              * Format: date
              * @description Set by incoming_invoice.receive_amendment when the correction does not work back: the
-             *     day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+             *     day it arrived, from which the Vorsteuer counts.
              * @default null
              */
             amendment_received_on?: string | null;
@@ -14555,8 +14555,7 @@ export interface components {
              */
             betrieb_id?: string | null;
             /**
-             * @description Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2
-             *     Satz 2 und 3 EStG); stored with the Buchung.
+             * @description Occasion and participants of a Bewirtung (Kategorie `bewirtung`); stored with the Buchung.
              * @default null
              */
             bewirtung?: components["schemas"]["Bewirtung"] | null;
@@ -14593,7 +14592,7 @@ export interface components {
             gesellschafter_id?: string | null;
             /**
              * @description A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked
-             *     together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
+             *     together; stored with the Buchung for the Freigrenze per recipient.
              * @default null
              */
             gift?: components["schemas"]["GiftCapture"] | null;
@@ -14635,7 +14634,7 @@ export interface components {
             /**
              * Format: date
              * @description With `erstattung`: the day the money went back, which decides the period of the change of
-             *     the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+             *     the base; asked when absent.
              * @default null
              */
             refunded_on?: string | null;
@@ -14649,7 +14648,7 @@ export interface components {
             text?: string | null;
             /**
              * @description Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
-             *     that cannot be worn privately (H 4.7 EStH); without it the capture asks.
+             *     that cannot be worn privately; without it the capture asks.
              * @default null
              */
             typical_work_clothing?: boolean | null;
@@ -22450,7 +22449,7 @@ export interface components {
         };
         /**
          * @description The person's choice on a self-billing credit note that shows more tax than the
-         *     Mandant owes (`buchung.record` `self_billing_tax`).
+         *     Mandant owes.
          */
         SelfBillingTax: "object" | "declare_excess";
         SendenPayload: {
@@ -25251,7 +25250,7 @@ export interface components {
             /**
              * Format: uint32
              * @description With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-             *     which the person confirms (R 7.4 Abs. 9 EStR).
+             *     which the person confirms.
              * @default null
              */
             restnutzungsdauer?: number | null;
@@ -25585,7 +25584,7 @@ export interface components {
             netto?: string | number | null;
             /**
              * @description The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
-             *     deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+             *     deduction): refused until the deductible amount is decided.
              * @default false
              */
             partly_deductible?: boolean;
