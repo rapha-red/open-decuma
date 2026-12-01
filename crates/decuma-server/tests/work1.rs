@@ -1661,6 +1661,206 @@ async fn an_agent_correction_leaves_an_image_part_differs_hold() {
     i.ende().await;
 }
 
+/// beleg_data.correct with only the fields to change (a correction names what was wrong): a field
+/// left out keeps its recorded value and its state, `clear` removes one, the lines count as a whole;
+/// the record before stays readable. On a booked Beleg the Korrektur keeps the capture the same way.
+#[tokio::test]
+async fn a_partial_correction_keeps_what_it_does_not_name() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("teil-korrektur@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let mut read = buerobedarf("TK-1");
+    read["aussteller"]["zustand"] = json!("bitte_pruefen");
+    read["aussteller_anschrift"] = json!({ "wert": "Musterweg 1, 12345 Musterstadt", "zustand": "gelesen" });
+    read["supply_from"] = json!({ "wert": "2026-03-01", "zustand": "gelesen" });
+    read["supply_to"] = json!({ "wert": "2026-03-30", "zustand": "gelesen" });
+    read["corrects_invoice_number"] = json!({ "wert": "TK-0", "zustand": "gelesen" });
+    let b = i.beleg_gelesen(&t, &m, "TK-1", read).await;
+    let lesen = || i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] }));
+    let correct = |d: Value| json!({ "beleg_id": b["beleg_id"], "belegdaten": d });
+    let before = lesen().await["belegdaten"]["felder"].clone();
+    // A program names one field.
+    i.exec_als(
+        agent.clone(),
+        &m,
+        "beleg_data.correct",
+        correct(json!({ "rechnungsnummer": "TK-1A" })),
+    )
+    .await
+    .unwrap();
+    let mut expected = before.clone();
+    expected["rechnungsnummer"]["wert"] = json!("TK-1A");
+    let r = lesen().await;
+    assert_eq!(
+        r["belegdaten"]["felder"], expected,
+        "the rest as read, the unsure issuer still to check"
+    );
+    assert_eq!(r["history"][1]["felder"], before, "the record before stays readable");
+    assert_eq!(
+        (
+            &r["belegdaten"]["origin"]["rechnungsnummer"]["source"],
+            &r["belegdaten"]["origin"]["aussteller"]["source"]
+        ),
+        (&json!("person"), &json!("port")),
+        "{r}"
+    );
+    // Null is not given (the stored proposals carry it); the same day as recorded keeps the period.
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        correct(json!({ "issuer": "Papier Muster KG", "rechnungsnummer": null, "leistungsdatum": "2026-03-30", "rows": [] })),
+    )
+    .await;
+    expected["aussteller"]["zustand"] = json!("gelesen");
+    assert_eq!(lesen().await["belegdaten"]["felder"], expected);
+    // A line that names no amount keeps the recorded ones.
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        correct(json!({ "rows": [{ "category": "software_inland" }] })),
+    )
+    .await;
+    expected["zeilen"][0]["kategorie"]["wert"] = json!("software_inland");
+    assert_eq!(lesen().await["belegdaten"]["felder"], expected);
+    // Another day replaces the recorded period; amounts given without a total replace the total.
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        correct(json!({ "leistungsdatum": "2026-03-20", "rows": [{ "category": "buerobedarf", "brutto": "238.00", "steuersatz": "19" }] })),
+    )
+    .await;
+    let f = lesen().await["belegdaten"]["felder"].clone();
+    assert!(
+        f["supply_to"].is_null() && f["supply_from"].is_null() && f["brutto"].is_null(),
+        "{f}"
+    );
+    assert_eq!(
+        (
+            f["zeilen"].as_array().unwrap().len(),
+            &f["zeilen"][0]["netto"],
+            &f["rechnungsnummer"]["wert"]
+        ),
+        (1, &Value::Null, &json!("TK-1A")),
+        "{f}"
+    );
+    // Explicitly removed; a field cannot be given and removed, an unknown name is refused.
+    let clear = |d: Value, c: Value| json!({ "beleg_id": b["beleg_id"], "belegdaten": d, "clear": c });
+    for x in [
+        clear(json!({ "rechnungsnummer": "TK-2" }), json!(["rechnungsnummer"])),
+        clear(json!({}), json!(["number"])),
+    ] {
+        let (s, r) = i.cmd(&t, &m, "beleg_data.correct", x).await;
+        assert_eq!(s, 422, "{r}");
+    }
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        clear(
+            json!({}),
+            json!(["rechnungsnummer", "issuer_postal_address", "leistungsdatum"]),
+        ),
+    )
+    .await;
+    let r = lesen().await;
+    let f = &r["belegdaten"]["felder"];
+    assert!(
+        f["rechnungsnummer"].is_null() && f["aussteller_anschrift"].is_null() && f["leistungsdatum"].is_null(),
+        "{f}"
+    );
+    assert_eq!(f["aussteller"]["wert"], "Papier Muster KG");
+    assert_eq!(r["history"][1]["felder"]["rechnungsnummer"]["wert"], "TK-1A");
+
+    // Booked: the Korrektur keeps the capture (day of receipt, cost center and the like) and the record.
+    let b = i.beleg_gelesen(&t, &m, "TK-3", buerobedarf("TK-3")).await;
+    let mut e = i.vorgang(&t, &m, &b).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-04-01");
+    e["paid"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let partial = |d: Value| json!({ "beleg_id": b["beleg_id"], "belegdaten": d, "korrektur_buchen": true });
+    let captured = |r: &Value| {
+        let id: Uuid = r["buchung_id"].as_str().unwrap().parse().unwrap();
+        let i = &i;
+        async move {
+            sqlx::query_scalar::<_, Value>("select erfassung->'belegdaten' from buchung where id = $1")
+                .bind(id)
+                .fetch_one(&mut i.admin().await)
+                .await
+                .unwrap()
+        }
+    };
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "beleg_data.correct",
+            partial(json!({ "rechnungsnummer": "TK-3A" })),
+        )
+        .await;
+    let c = captured(&r).await;
+    assert_eq!(
+        (
+            &c["rechnungsnummer"],
+            &c["issuer"],
+            &c["rechnung_erhalten_am"],
+            &c["rows"][0]["brutto"]
+        ),
+        (
+            &json!("TK-3A"),
+            &json!("Papier Muster KG"),
+            &json!("2026-04-01"),
+            &json!("119.00")
+        ),
+        "{c}"
+    );
+    // A program corrects the amounts only.
+    let r = i
+        .exec_als(
+            agent,
+            &m,
+            "beleg_data.correct",
+            partial(json!({ "rows": [{ "category": "buerobedarf", "netto": "200.00", "steuersatz": "19" }] })),
+        )
+        .await
+        .unwrap();
+    let c = captured(&r).await;
+    assert_eq!(
+        (
+            &c["rechnungsnummer"],
+            &c["issuer"],
+            &c["rechnung_erhalten_am"],
+            &c["brutto"]
+        ),
+        (
+            &json!("TK-3A"),
+            &json!("Papier Muster KG"),
+            &json!("2026-04-01"),
+            &Value::Null
+        ),
+        "{c}"
+    );
+    let bu = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": r["buchung_id"] }))
+        .await;
+    assert_eq!(bu["soll"], "238.00", "{bu}");
+    let l = i.q(&t, &m, "incoming_invoice.list", json!({})).await;
+    let z = l["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|z| z["beleg_id"] == b["beleg_id"])
+        .unwrap();
+    assert_eq!(
+        (&z["rechnungsnummer"], &z["supplier"], &z["brutto"]),
+        (&json!("TK-3A"), &json!("Papier Muster KG"), &json!("238.00")),
+        "{z}"
+    );
+    i.ende().await;
+}
+
 /// re-lesen-015 nr 2: a program's answer who changed the amount is kept and logged, the Beleg stays
 /// held; a person's answer alone releases it (no beleg_data.correct beside it).
 #[tokio::test]
@@ -2441,6 +2641,17 @@ async fn the_invoice_checks_of_the_capture_hold_a_read_beleg() {
     );
     let v = i.vorgang(&t, &m, &b).await;
     assert_eq!(v["held"], json!({ "codes": ["invoice_detail_missing"] }), "{v}");
+    // Only net and rate were read, 240.00 at 19 Prozent: 285.60 gross, above the limit.
+    let netto = json!({ "belegart": f("rechnung"), "aussteller": f("Muster Markt"), "aussteller_anschrift": f("Marktplatz 1, 12345 Musterstadt"),
+        "belegdatum": f("2026-03-30"), "leistung": f("Büromaterial"),
+        "zeilen": [{ "kategorie": f("buerobedarf"), "steuersatz": f("19"), "netto": f("240.00") }] });
+    let b = i.beleg_gelesen(&t, &m, "PL-1N", netto).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(
+        (&v["held"], &v["amount"]),
+        (&json!({ "codes": ["invoice_detail_missing"] }), &json!("285.60")),
+        "{v}"
+    );
     // E-invoice due: a supply of 2028.
     i.clock.set("2028-03-01T09:00:00Z".parse().unwrap());
     let (t, m) = i.gmbh("pruefung-lesen-2028@example.com").await;

@@ -95,24 +95,45 @@ fn grenze(r: &Regeln, kennung: &str, schluessel: &str) -> Result<Betrag, String>
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Brutto {
-    brutto: Betrag,
+    #[serde(default)]
+    brutto: Option<Betrag>,
+    /// Belegdaten (flat) whose gross total is meant instead.
+    #[serde(default)]
+    felder: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Kleinbetrag {
     kleinbetrag: bool,
+    #[serde(default)]
+    brutto: Option<Betrag>,
 }
 
 fn kleinbetragsrechnung(f: &Fall, r: &Regeln) -> Result<Gedeckt, String> {
     let g: Brutto = crate::gegeben(f)?;
     let e: Kleinbetrag = crate::erwartet(f)?;
     let limit = grenze(r, "kleinbetragsrechnung", "gesamtbetrag")?;
-    let ist = decuma_buchhaltung::rechnungspruefung::pruefen(&Default::default(), g.brutto, limit).kleinbetrag;
-    if ist == e.kleinbetrag {
+    let brutto = match (g.brutto, &g.felder) {
+        (Some(b), None) => b,
+        (None, Some(x)) => {
+            let x: decuma_buchhaltung::eingang::Felder =
+                serde_json::from_value(als_feld(x)).map_err(|x| format!("felder: {x}"))?;
+            if x.brutto_gesamt() != Some(decuma_buchhaltung::rechnungspruefung::brutto_der_felder(&x)) {
+                return Err(format!("the two gross totals differ: {:?}", x.brutto_gesamt()));
+            }
+            decuma_buchhaltung::rechnungspruefung::brutto_der_felder(&x)
+        }
+        _ => return Err("give brutto or felder".into()),
+    };
+    let ist = decuma_buchhaltung::rechnungspruefung::pruefen(&Default::default(), brutto, limit).kleinbetrag;
+    if ist == e.kleinbetrag && e.brutto.is_none_or(|b| b == brutto) {
         Ok(Gedeckt::new())
     } else {
-        Err(format!("kleinbetrag {ist}, expected {}", e.kleinbetrag))
+        Err(format!(
+            "kleinbetrag {ist} (gross {brutto}), expected {}",
+            e.kleinbetrag
+        ))
     }
 }
 
