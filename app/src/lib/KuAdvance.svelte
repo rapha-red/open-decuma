@@ -4,12 +4,12 @@
   import { command, type Schemas } from './api'
   import { t, datum } from './i18n.svelte'
   import { geld } from './buch'
-  import Fehler from './Fehler.svelte'
+  import Refusal from './Refusal.svelte'
 
   let { a, fertig }: { a: Schemas['KuAdvance']; fertig: () => void } = $props()
   let busy = $state(false)
   let error = $state<unknown>(null)
-  async function set(counts: Schemas['Counts'], declared = false) {
+  async function set(counts: Schemas['KuAdvanceCounts'], declared = false) {
     busy = true
     error = null
     try {
@@ -33,5 +33,5 @@
       {#each a.answers as c (c)}<button type="button" class="btn small" disabled={busy} onclick={() => set(c)}>{t(`ku.advance.${c}`)}</button>{/each}
     {/if}
   </div>
-  <Fehler {error} />
+  <Refusal {error} />
 {/if}

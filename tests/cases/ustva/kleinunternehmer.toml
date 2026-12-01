@@ -241,3 +241,48 @@ netto = "1000.00"
 tag = "2026-01-20"
 [fall.erwartet]
 werte = { "81" = "1000", "z13.steuer" = "190.00", "z37" = "190.00", "z45" = "190.00", "z48" = "190.00", "83" = "190.00" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.nachsteuer"
+titel = "Anzahlung im Vorjahr als Kleinunternehmer, Leistung unter Regelbesteuerung: Nachsteuer in Kennzahl 65"
+klasse = "advance of an earlier calendar year under § 19 UStG, Soll: Kennzahl 65 in the period of the supply, the rest in 81"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Anzahlung vor dem Übergang zur Regelbesteuerung (Regel 1)"
+norm = "§ 19 Abs. 1, § 10 Abs. 1 Satz 2 UStG; Anleitung USt 1 E 2026 zu Zeile 46"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__19.html"
+herleitung = "Gross 1,071.00 (900.00 + 171.00); advance 357.00 x 19/119 = 57.00; the rest 600.00 and 114.00; 114.00 + 57.00 = 171.00."
+[fall.gegeben]
+zeitraum = "2026-02"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-01-01"
+wechsel = "vorjahr"
+[[fall.gegeben.buchung]]
+schluessel = "UST_19"
+netto = "900.00"
+leistung = "2026-02-11"
+rechnung = "2026-02-11"
+zahlung = [{ datum = "2025-11-20", betrag = "357.00" }, { datum = "2026-03-02", betrag = "714.00" }]
+[fall.erwartet]
+werte = { "65" = "57.00", "81" = "600", "z13.steuer" = "114.00", "z37" = "114.00", "z45" = "114.00", "z48" = "171.00", "83" = "171.00" }
+
+[[fall]]
+id = "ustva.kleinunternehmer.nachsteuer_ist"
+titel = "Dieselbe Anzahlung bei Istversteuerung, 7 Prozent: Nachsteuer im Zeitraum der Leistung, der Rest bei Zahlung"
+klasse = "advance of an earlier calendar year under § 19 UStG, Ist, reduced rate: Kennzahl 65 in the period of the supply"
+quelle_kb = "umsatzsteuer/kleinunternehmer-19-ustg.md#Anzahlung vor dem Übergang zur Regelbesteuerung (Regel 1)"
+norm = "§ 13 Abs. 1 Nr. 1 Buchst. b, § 19 Abs. 1 UStG; Anleitung USt 1 E 2026 zu Zeile 46"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13.html"
+herleitung = "Advance 214.00 x 7/107 = 14.00; nothing else is received in February."
+[fall.gegeben]
+zeitraum = "2026-02"
+besteuerungsart = "ist"
+kleinunternehmer = true
+regelbesteuerung_ab = "2026-01-01"
+wechsel = "verzicht"
+[[fall.gegeben.buchung]]
+schluessel = "UST_7"
+netto = "500.00"
+leistung = "2026-02-11"
+rechnung = "2026-02-11"
+zahlung = [{ datum = "2025-11-20", betrag = "214.00" }, { datum = "2026-03-02", betrag = "321.00" }]
+[fall.erwartet]
+werte = { "65" = "14.00", "z48" = "14.00", "83" = "14.00" }

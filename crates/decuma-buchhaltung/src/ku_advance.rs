@@ -19,6 +19,7 @@ use crate::{DE, not_found, regeln};
 /// Where a person says the advance counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "KuAdvanceCounts")]
 pub enum Counts {
     /// The period of its receipt.
     Receipt,
@@ -225,6 +226,7 @@ pub struct KuAdvance {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "KuAdvanceState")]
 pub enum AdvanceState {
     /// The period is asked (kleinunternehmer.set_advance_period).
     Asked,
@@ -494,6 +496,7 @@ pub struct AdvancePeriodPayload {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KuAdvancePeriod")]
 pub struct AdvancePeriod {
     pub payment_id: Uuid,
     pub counts: Counts,
@@ -504,6 +507,7 @@ pub struct AdvancePeriod {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "KuAdvanceByHand")]
 pub struct ByHand {
     pub day: NaiveDate,
     pub net: Betrag,
