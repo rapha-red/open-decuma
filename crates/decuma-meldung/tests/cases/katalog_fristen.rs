@@ -1008,6 +1008,7 @@ fn op_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 let ist = decuma_buchhaltung::zahlungsdienstleister::Supply {
                     day: None,
                     on_receipt: true,
+                    ku_until: None,
                 };
                 datum = crate::katalog::provider_receipt(Some("zieht die Entgelte"), ist, datum, credit)?;
             }

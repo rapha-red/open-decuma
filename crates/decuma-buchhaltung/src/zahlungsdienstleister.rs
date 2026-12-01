@@ -2124,6 +2124,8 @@ mod tests {
             statement_open: false,
             days: vec![(earliest, Some(credit))],
             advance,
+            not_paid_until: None,
+            ist_unconfirmed: None,
             payment_provider_id: Uuid::nil(),
             provider_name: "P".into(),
         };
@@ -2165,6 +2167,7 @@ mod tests {
         let supply = |on_receipt| Supply {
             day: Some(t(3, 10)),
             on_receipt,
+            ku_until: None,
         };
         let r = |c, ist, paid, stated| {
             let terms = Terms {
@@ -2176,6 +2179,7 @@ mod tests {
                 customer_paid_on: paid,
                 stated,
                 advance: None,
+                not_paid_until: None,
             };
             receipt_day("P", &terms, &[supply(ist)], d, &month)
         };

@@ -1522,7 +1522,7 @@ fn sold_claim_fall(k: &KFall) -> Result<Gedeckt, String> {
                     .and_then(|c| c["brutto"].as_str())
                     .map(betrag)
                     .unwrap_or_default();
-                let net = decuma_buchhaltung::regeln::netto_aus_brutto(gross, Betrag::from(19));
+                let net = gross - decuma_buchhaltung::regeln::steuer_aus_brutto(gross, Betrag::from(19));
                 let expected = &e["zeitraeume"][0];
                 let want = |f: &str| expected[f].as_str().unwrap_or_default();
                 let got = kennung(supply.counts(x), false);

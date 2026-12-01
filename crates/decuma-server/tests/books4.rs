@@ -5666,6 +5666,300 @@ async fn what_a_person_states_releases_the_payouts() {
     i.ende().await;
 }
 
+/// An advance received as a Kleinunternehmer for a turnover under regular taxation (kb kleinunternehmer-19-ustg.md,
+/// "Anzahlung vor dem Übergang zur Regelbesteuerung"; catalog ustva-ku-025): Kennzahl 65 for one of an earlier
+/// calendar year, whatever the Besteuerungsart becomes; else asked of a person, the periods wait; a period under
+/// § 19 is declared by hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_advance_received_as_a_kleinunternehmer() {
+    let i = start("2026-10-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut wrong: Vec<String> = vec![];
+    let mut check = |ok: bool, what: String| {
+        if !ok {
+            wrong.push(what);
+        }
+    };
+    let eur = "erloes_inland_19";
+    struct Ku<'a> {
+        i: &'a I,
+        t: String,
+        m: String,
+    }
+    impl Ku<'_> {
+        async fn cmd(&self, name: &str, p: Value) -> (u16, Value) {
+            self.i.cmd(&self.t, &self.m, name, p).await
+        }
+        async fn status(&self, from: &str, p: Value) {
+            let mut x = json!({ "valid_from": from });
+            x.as_object_mut().unwrap().extend(p.as_object().unwrap().clone());
+            self.i.ok(&self.t, &self.m, "master_data.set_from", x).await;
+        }
+        async fn invoice(&self, nr: &str, day: &str, supply: &str, kat: &str, net: &str) -> Value {
+            let bel = self.i.beleg(&self.t, &self.m, nr).await;
+            let r = self
+                .cmd(
+                    "buchung.record",
+                    json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": nr, "belegdatum": day,
+                        "leistungsdatum": supply, "rechnungsnummer": nr, "rechnung_erhalten_am": day, "rows": [{ "category": kat, "netto": net }] } }),
+                )
+                .await;
+            assert_eq!(r.0, 200, "{}", r.1);
+            r.1["buchung_id"].clone()
+        }
+        async fn pay(&self, posten: &Value, day: &str, amount: &str) -> Value {
+            self.i
+                .ok(
+                    &self.t,
+                    &self.m,
+                    "payment.record",
+                    json!({ "posten": [{ "open_item_id": posten, "amount": amount }], "date": day, "weg": "bank" }),
+                )
+                .await
+        }
+        async fn kz(&self, month: &str, k: &str) -> Betrag {
+            dec(&self.i.kz(&self.t, &self.m, &format!("ustva-2026-{month}"), k).await["gemeldet"])
+        }
+        async fn held(&self, month: &str) -> Vec<Value> {
+            let f = self
+                .i
+                .q(
+                    &self.t,
+                    &self.m,
+                    "filing.get",
+                    json!({ "meldung": format!("ustva-2026-{month}") }),
+                )
+                .await;
+            let checks = f["checks"].as_array().unwrap().iter();
+            checks
+                .filter(|c| c["code"] == "ku_advance" && c["ok"] == false)
+                .cloned()
+                .collect()
+        }
+        async fn advances(&self) -> Value {
+            self.i.q(&self.t, &self.m, "kleinunternehmer.status", json!({})).await["advances"].clone()
+        }
+    }
+    let new = async |name: &str, art: &str| {
+        let (t, m) = i
+            .mandant(&format!("{name}@example.org"), "juristische_person", art, true)
+            .await;
+        Ku { i: &i, t, m }
+    };
+    // Numbers 2 and 3: of an earlier calendar year.
+    for (art, other) in [("soll", "ist"), ("ist", "soll")] {
+        let k = new(&format!("ku65-{art}"), art).await;
+        k.status(
+            "2025-01-01",
+            json!({ "kleinunternehmer": true, "besteuerungsart": art, "voranmeldungszeitraum": "monat" }),
+        )
+        .await;
+        k.status("2026-01-01", json!({ "kleinunternehmer": false })).await;
+        let x = k.invoice("RE-961", "2026-01-20", "2026-01-20", eur, "5000.00").await;
+        k.pay(&x, "2025-12-15", "2380.00").await;
+        k.pay(&x, "2026-01-25", "3570.00").await;
+        let got = (k.kz("01", "81").await, k.kz("01", "65").await, k.kz("01", "83").await);
+        check(
+            got == (b("3000"), b("380.00"), b("950.00")) && k.held("01").await.is_empty(),
+            format!("2 {art}: {got:?}"),
+        );
+        k.status("2026-01-01", json!({ "besteuerungsart": other })).await;
+        let got = (k.kz("01", "81").await, k.kz("01", "65").await);
+        check(
+            got == (b("3000"), b("380.00")),
+            format!("2 {art}, changed after: {got:?}"),
+        );
+        // Number 13: supplied under § 19, the rest after the turn of the year: nothing.
+        let y = k
+            .invoice(
+                "RE-962",
+                "2025-12-15",
+                "2025-12-15",
+                "erloes_kleinunternehmer",
+                "5950.00",
+            )
+            .await;
+        k.pay(&y, "2025-11-11", "2380.00").await;
+        let r = k.pay(&y, "2026-01-20", "3570.00").await;
+        check(
+            !codes(&r).contains(&"kleinunternehmer_nachversteuerung".to_string()) && k.held("01").await.is_empty(),
+            format!("13 {art}: {r}"),
+        );
+        // A Verzicht that reaches back (kb Regel 5): the payment is booked anew.
+        k.status("2025-01-01", json!({ "kleinunternehmer": false })).await;
+        check(
+            k.held("01").await.len() == 1,
+            format!("5 {art}: a payment booked as Nachsteuer by other facts does not hold"),
+        );
+    }
+    // Number 8: the limit crossed on 03.08., everything received before: whether and when is asked.
+    let k = new("ku8", "soll").await;
+    k.status("2026-08-03", json!({ "kleinunternehmer": false })).await;
+    let key = i
+        .ok(
+            &k.t,
+            &k.m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let x = k.invoice("RE-963", "2026-09-10", "2026-09-10", eur, "5000.00").await;
+    k.pay(&x, "2026-05-11", "5950.00").await;
+    let held = k.held("09").await;
+    check(
+        held.len() == 1 && k.held("08").await.is_empty() && k.held("10").await.is_empty(),
+        format!("8: {held:?}"),
+    );
+    let a = held.first().map(|c| c["ku_advance"].clone()).unwrap_or_default();
+    check(
+        a["answers"] == json!(["receipt", "supply", "not_taxable"]) && a["counts"].is_null() && a["tax"] == "950.00",
+        format!("8: {a}"),
+    );
+    let answer =
+        |counts: &str, declared: bool| json!({ "payment_id": a["payment_id"], "counts": counts, "declared": declared });
+    let set = "kleinunternehmer.set_advance_period";
+    let (_, e) = i.cmd(&key, &k.m, set, answer("receipt", false)).await;
+    check(e["code"] == "needs_human", format!("8: a key answers: {e}"));
+    let (s, _) = k.cmd(set, answer("crossing", false)).await;
+    check(s != 200, "8: an answer that was not offered".into());
+    let (s, r) = k.cmd(set, answer("receipt", false)).await;
+    check(
+        s == 200 && r["by_hand"] == json!({ "day": "2026-05-11", "net": "5000.00", "tax": "950.00" }),
+        format!("9: {r}"),
+    );
+    check(
+        k.held("09").await.is_empty() && k.kz("09", "81").await == b("0") && k.kz("09", "83").await == b("0.00"),
+        format!("9: September {}", k.kz("09", "81").await),
+    );
+    check(
+        k.advances().await[0]["state"] == "by_hand",
+        "9: the point is closed".into(),
+    );
+    let (s, _) = k.cmd(set, answer("receipt", true)).await;
+    check(
+        s == 200 && k.advances().await == json!([]),
+        "9: declared, still open".into(),
+    );
+    let (s, r) = k.cmd(set, answer("supply", false)).await;
+    check(
+        s == 200 && k.kz("09", "81").await == b("5000") && k.held("09").await.is_empty(),
+        format!("8: changed to the supply: {r}"),
+    );
+    let (s, r) = k.cmd(set, answer("not_taxable", false)).await;
+    check(
+        s == 200 && k.kz("09", "81").await == b("0") && k.kz("09", "83").await == b("0.00"),
+        format!("8: not taxable: {r}"),
+    );
+    // Number 11: Soll, the rest before the supply: no question.
+    let x = k.invoice("RE-964", "2026-09-12", "2026-09-12", eur, "5000.00").await;
+    k.pay(&x, "2026-05-11", "2380.00").await;
+    k.pay(&x, "2026-08-20", "3570.00").await;
+    check(
+        k.held("09").await.is_empty() && (k.kz("08", "81").await, k.kz("09", "81").await) == (b("3000"), b("2000")),
+        format!(
+            "11: August {} September {}",
+            k.kz("08", "81").await,
+            k.kz("09", "81").await
+        ),
+    );
+    // Number 12: Istversteuerung, the rest in October: three periods wait.
+    let k = new("ku12", "ist").await;
+    k.status("2026-08-03", json!({ "kleinunternehmer": false })).await;
+    let x = k.invoice("RE-965", "2026-09-10", "2026-09-10", eur, "5000.00").await;
+    k.pay(&x, "2026-05-11", "2380.00").await;
+    k.pay(&x, "2026-10-20", "3570.00").await;
+    for m in ["08", "09", "10"] {
+        check(k.held(m).await.len() == 1, format!("12: {m} is not held"));
+    }
+    let a = k.advances().await[0].clone();
+    let (s, r) = k
+        .cmd(set, json!({ "payment_id": a["payment_id"], "counts": "crossing" }))
+        .await;
+    check(
+        s == 200
+            && (k.kz("08", "81").await, k.kz("09", "81").await, k.kz("10", "81").await)
+                == (b("2000"), b("0"), b("3000"))
+            && k.held("09").await.is_empty(),
+        format!(
+            "12: {r} {} {} {}",
+            k.kz("08", "81").await,
+            k.kz("09", "81").await,
+            k.kz("10", "81").await
+        ),
+    );
+    // Booked as turnover of a Kleinunternehmer before the change was known: the invoice is corrected first.
+    let k = new("ku-alt", "soll").await;
+    let x = k
+        .invoice(
+            "RE-966",
+            "2026-05-04",
+            "2026-09-10",
+            "erloes_kleinunternehmer",
+            "5950.00",
+        )
+        .await;
+    k.pay(&x, "2026-05-11", "2380.00").await;
+    k.status("2026-08-03", json!({ "kleinunternehmer": false })).await;
+    let held = k.held("09").await;
+    check(
+        held.len() == 1 && held[0]["ku_advance"]["state"] == "invoice_to_correct",
+        format!("an invoice as a Kleinunternehmer: {held:?}"),
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// A purchase of land (catalog ustva-rc-grestg-002; kb reverse-charge-eingangsleistungen.md, "Alle Fälle des § 13b
+/// UStG"): nothing is booked without the answer; opted: Kennzahl 73 and 74, never 84 and 85; else no Kennzahl.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_purchase_of_land_is_asked() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("land@example.org", "juristische_person", "soll", false).await;
+    let mut wrong: Vec<String> = vec![];
+    for (nr, answer, kz73) in [
+        ("RE-971", None, "0"),
+        ("RE-972", Some("no_option"), "0"),
+        ("RE-973", Some("whole_business"), "0"),
+        ("RE-974", Some("taxed_by_option"), "100000"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let mut w = json!({ "selbstaendig_nutzbar": true, "kind": "grundstueck_unbebaut" });
+        if let Some(a) = answer {
+            w["land_purchase"] = json!(a);
+        }
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "buchung.record",
+                json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": format!("Verkäufer {nr}"),
+                    "belegdatum": "2026-06-20", "leistungsdatum": "2026-06-15", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-06-20",
+                    "rows": [{ "category": "hardware", "netto": "100000.00", "steuersatz": "19", "wirtschaftsgut": w }] } }),
+            )
+            .await;
+        let booked = s == 200;
+        if booked != answer.is_some() {
+            wrong.push(format!("{nr}: {s} {e}"));
+        }
+        for (k, want) in [
+            ("73", kz73),
+            ("74", if kz73 == "0" { "0" } else { "19000.00" }),
+            ("84", "0"),
+            ("85", "0"),
+            ("66", "0"),
+        ] {
+            let got = dec(&i.kz(&t, &m, "ustva-2026-06", k).await["gemeldet"]);
+            if got != b(want) {
+                wrong.push(format!("{nr}: Kennzahl {k} {got}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
 /// Migration 0157 asks once per provider with a marked payout under Sollversteuerung whether customers pay
 /// there before the supply, per Mandant as the owner under forced row-level security; a Mandant under
 /// Istversteuerung, a Kleinunternehmer and an answered provider are not asked.
@@ -5740,6 +6034,24 @@ async fn a_provider_marked_before_is_asked_about_payments_before_the_supply() {
             .unwrap();
         let open: Vec<String> = sqlx::query_scalar(read).fetch_all(&mut admin).await.unwrap();
         assert_eq!(&open, rows);
+    }
+    // 0161 and 0162 as the same owner.
+    for (table, file) in [
+        ("payout_not_paid", "0161_payout_not_paid"),
+        ("ku_advance", "0162_ku_advance"),
+    ] {
+        let file = format!("{}/../decuma-store/migrations/{file}.sql", env!("CARGO_MANIFEST_DIR"));
+        let sql = format!("drop table {table}; {}", std::fs::read_to_string(file).unwrap());
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&mut owner)
+            .await
+            .unwrap();
+        let forced: bool = sqlx::query_scalar("select relforcerowsecurity from pg_class where relname = $1")
+            .bind(table)
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+        assert!(forced, "{table}");
     }
     // Answerable: a person says it happens, the contract is asked then.
     let p = &providers[0];
