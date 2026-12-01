@@ -58,9 +58,9 @@ pub(crate) fn resource(basis: &str) -> String {
 }
 
 /// Whether a client means this endpoint: the query of the address it connects with (`?areas=`) is
-/// no part of the resource.
+/// no part of the resource; a fragment never is one (RFC 8707 section 2).
 fn is_resource(r: &str, basis: &str) -> bool {
-    r.split('?').next().unwrap_or_default().trim_end_matches('/') == resource(basis)
+    !r.contains('#') && r.split('?').next().unwrap_or_default().trim_end_matches('/') == resource(basis)
 }
 
 // ---------- clients ----------
@@ -436,7 +436,8 @@ impl Command for Zustimmen {
         .bind(ctx.now + Duration::minutes(CODE_GUELTIG_MINUTEN))
         .bind(&a.redirect_uri)
         .bind(&a.code_challenge)
-        .bind(&a.resource)
+        // The checked address, never the caller's text.
+        .bind(a.resource.as_ref().map(|_| resource(&basis)))
         .execute(ctx.db())
         .await?;
         let code = token("dc", mandant, id, &secret);
@@ -819,6 +820,43 @@ async fn register(State(app): State<App>, Json(b): Json<Value>) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The resource is this endpoint, byte for byte, but for a trailing slash and the query.
+    #[test]
+    fn a_resource_is_the_endpoint_of_this_installation() {
+        let is = |r: &str| is_resource(r, "https://x.example");
+        for r in [
+            "",
+            "/",
+            "?areas=bank",
+            "/?areas=bank",
+            "?@evil/mcp",
+            "??a",
+            "?%00",
+        ] {
+            assert!(is(&format!("https://x.example/mcp{r}")), "{r}");
+        }
+        for r in [
+            "",
+            "https://evil.example/mcp",
+            "https://evil.example/mcp?areas=bank",
+            "https://evil.example/?https://x.example/mcp",
+            "https://x.example.evil.example/mcp",
+            "https://x.example@evil/mcp",
+            "https://x.example:444/mcp",
+            "http://x.example/mcp",
+            "https://X.example/mcp",
+            "https://x.example/mcp@evil",
+            "https://x.example/mcp2",
+            "https://x.example/other/mcp",
+            "https://x.example?/mcp",
+            "https://x.example/mcp%3Fareas=bank",
+            "https://x.example/mcp#f",
+            "https://x.example/mcp?areas=bank#f",
+        ] {
+            assert!(!is(r), "{r}");
+        }
+    }
 
     #[test]
     fn redirect_matches_exactly_or_on_any_loopback_port() {

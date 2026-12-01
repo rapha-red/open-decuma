@@ -357,10 +357,7 @@ async fn areas_filter_the_tool_list_and_no_right() {
         json!({ "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } });
     let (_, r, _) = i.rpc(Some(&k), "initialize", hello.clone(), false).await;
     let text = r["result"]["instructions"].as_str().unwrap();
-    assert!(
-        text.contains("only the tools of bank, administration and core"),
-        "{text}"
-    );
+    assert!(text.contains("only the tools of bank, administration, core:"), "{text}");
     let tools = i.tools(&k).await;
     let expected: Vec<String> = all.iter().filter(|t| in_set.contains(t)).cloned().collect();
     assert_eq!(tools, expected);
@@ -676,8 +673,9 @@ impl I {
                 ("code_challenge", &challenge),
                 ("code_challenge_method", "S256"),
                 ("state", "zustand-1"),
-                // The address an app connects with may choose areas; the resource is the endpoint.
-                ("resource", &format!("{}/mcp?areas=bank", self.url)),
+                // The address an app connects with may choose areas; the resource is the endpoint, and
+                // only the endpoint is stored (a NUL of the query would be a database error).
+                ("resource", &format!("{}/mcp?areas=bank\0", self.url)),
             ])
             .await;
         assert_eq!(s, 302);
@@ -816,6 +814,12 @@ async fn oauth_connects_an_app_for_one_mandant() {
         ("code_challenge", challenge.as_str()),
         ("code_challenge_method", "S256"),
     ]);
+    let (s, loc) = i.authorize(&p).await;
+    assert_eq!((s, loc.as_str()), (400, ""));
+    // Neither is a resource of another host; without it the same request goes on to the consent.
+    p[2] = ("redirect_uri", "http://127.0.0.1:5000/callback");
+    assert_eq!(i.authorize(&p).await.0, 302);
+    p.push(("resource", "https://evil.example/mcp"));
     let (s, loc) = i.authorize(&p).await;
     assert_eq!((s, loc.as_str()), (400, ""));
 

@@ -279,9 +279,14 @@ fn instructions(areas: &[Area]) -> String {
     if areas.is_empty() {
         return INSTRUCTIONS.into();
     }
-    let names: Vec<&str> = areas.iter().map(|a| a.name()).collect();
+    let mut names: Vec<&str> = Vec::new();
+    for a in areas.iter().chain([&Area::Core]) {
+        if !names.contains(&a.name()) {
+            names.push(a.name());
+        }
+    }
     format!(
-        "{INSTRUCTIONS} This connection lists only the tools of {} and core: a tool named by a next step or row but not listed is called by its name, or the person adds its area to the address; access.commands names all you can use.",
+        "{INSTRUCTIONS} This connection lists only the tools of {}: a tool named by a next step or row but not listed is called by its name, or the person adds its area to the address; access.commands names all you can use.",
         names.join(", ")
     )
 }
