@@ -439,10 +439,6 @@ pub struct Felder {
     /// month's base fee): their periods, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply_sections: Vec<SupplySection>,
-    /// An invoice with a period whose positions are not billed by time: the period does not say whether it is of
-    /// goods (each delivery its own day) or of a service (the last day).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub goods_or_service_open: bool,
     /// The day the goods were sent, as printed ("Versandt am"), and what that day means.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dispatched_on: Option<Feld<NaiveDate>>,
@@ -1314,7 +1310,6 @@ pub(crate) async fn mit_port_lesen(
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
     crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     crate::supply_date::from_reading(&mut felder, false);
-    felder.goods_or_service_open = crate::supply_date::goods_open(&felder);
     crate::reading::tip_outside_total(&mut felder);
     let grenze =
         crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
@@ -2014,7 +2009,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 read_period_end: None,
                 read_period_open: false,
                 read_sections: vec![],
-                open_periods: vec![],
+                read_by_time: false,
                 read_units: vec![],
             },
             erstattung: false,
@@ -3503,6 +3498,20 @@ pub(crate) async fn reopen_own_cases(ctx: &mut Ctx, buchung: Uuid, number: i64) 
     .bind(ctx.now)
     .execute(ctx.db())
     .await?;
+    Ok(())
+}
+
+/// The cases of open questions on the difference between a payment and the invoice `buchung` end with its Storno.
+pub(crate) async fn end_over_payment_questions(ctx: &mut Ctx, buchung: Uuid, number: i64) -> Result<(), Error> {
+    let open: Vec<Uuid> = sqlx::query_scalar(
+        "select vorgang_id from rueckfrage where zustand = 'offen' and bezug->>'over_payment_of' = $1",
+    )
+    .bind(buchung.to_string())
+    .fetch_all(ctx.db())
+    .await?;
+    for v in open {
+        erledigen(ctx, v, "sonstiges", Some(&format!("Storno von Buchung {number}"))).await?;
+    }
     Ok(())
 }
 

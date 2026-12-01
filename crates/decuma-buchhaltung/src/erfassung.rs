@@ -331,10 +331,9 @@ pub struct BelegdatenEingabe {
     /// Internal: every period read.
     #[serde(skip)]
     pub(crate) read_sections: Vec<(NaiveDate, NaiveDate)>,
-    /// Internal: the periods read that may bill goods (Felder::goods_or_service_open); the app sends the last day as
-    /// the Leistungsdatum.
+    /// Internal: the periods read are billed by time, as the record itself says (supply_date::billed_by_time).
     #[serde(skip)]
-    pub(crate) open_periods: Vec<(NaiveDate, NaiveDate)>,
+    pub(crate) read_by_time: bool,
     /// Internal: the units of the positions as read.
     #[serde(skip)]
     pub(crate) read_units: Vec<String>,
@@ -461,11 +460,7 @@ impl BelegdatenEingabe {
             .chain(read.zeilen.iter().map(|z| (&z.supply_from, &z.supply_to)))
             .filter_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
             .collect();
-        self.open_periods = if read.goods_or_service_open {
-            self.read_sections.clone()
-        } else {
-            vec![]
-        };
+        self.read_by_time = crate::supply_date::billed_by_time(read);
         let half = read.leistungsdatum.is_none();
         self.read_period_end = read
             .supply_to
@@ -770,7 +765,6 @@ impl BelegdatenEingabe {
                 })
                 .collect(),
             supply_sections: self.supply_sections.clone(),
-            goods_or_service_open: false,
             dispatched_on: None,
             dispatch: None,
             order_email: None,
@@ -1676,54 +1670,56 @@ pub(crate) async fn erfassen(
             }
             .copied()
         };
+        let period = stated(z.supply_from, z.supply_to)
+            .or(stated(d.supply_from, d.supply_to))
+            .or_else(read);
+        if let (Some(day), Some((from, to))) = (z.delivered_on, period)
+            && !(from..=to).contains(&day)
+        {
+            return Err(validation(
+                format!("line {n}: delivered_on {day} lies outside the period of the Beleg, {from} to {to}"),
+                format!(
+                    "Zeile {n}: Der Tag der Lieferung ({}) liegt nicht im Zeitraum des Belegs ({} bis {}).",
+                    DE.tag(day),
+                    DE.tag(from),
+                    DE.tag(to)
+                ),
+            ));
+        }
         if let (true, None, None) = (abziehbar && regel.vorsteuer_aus_rechnung(), erstattet, e.prepayment_for)
             && e.beleg_id.is_some()
-            && let Some((from, to)) = stated(z.supply_from, z.supply_to)
-                .or(stated(d.supply_from, d.supply_to))
-                .or_else(read)
+            && let Some((from, to)) = period
+            && z.is_service != Some(true)
             // Another day than the last one was stated: it answers the question.
-            && (z.delivered_on.is_some() || day.is_none_or(|l| l == to))
+            && z.delivered_on.is_none()
+            && day.is_none_or(|l| l == to)
             // Read as billed by time or by the kilowatt hour.
-            && !(d.read_sections.contains(&(from, to)) && !d.open_periods.contains(&(from, to)))
+            && !(d.read_by_time && d.read_sections.contains(&(from, to)))
         {
-            if let Some(day) = z.delivered_on {
-                if !(from..=to).contains(&day) {
+            let period = crate::supply_date::SupplyPeriod {
+                from,
+                to,
+                held: tage.erhalten.or(tage.eingang).unwrap_or(belegdatum),
+                paid: vorab.then_some(belegdatum),
+            };
+            let kind = crate::supply_date::supply_kind(Some(kname), &d.read_units);
+            let same =
+                crate::zahlungsdienstleister::same_period(ctx, period.vorsteuer(from), period.vorsteuer(to)).await?;
+            if period.asks(kind, same) {
+                if kind == crate::supply_date::SupplyKind::Open && service_before(ctx, &d, kname).await? {
+                    ctx.warn(
+                        "supply_kind_remembered",
+                        "A service, as you answered for this issuer and Kategorie before.",
+                        "Dienstleistung, wie du es für diesen Aussteller und diese Kategorie schon beantwortet hast.",
+                    );
+                } else {
                     return Err(validation(
-                        format!("line {n}: delivered_on {day} lies outside the period of the Beleg, {from} to {to}"),
-                        format!(
-                            "Zeile {n}: Der Tag der Lieferung ({}) liegt nicht im Zeitraum des Belegs ({} bis {}).",
-                            DE.tag(day),
-                            DE.tag(from),
-                            DE.tag(to)
-                        ),
-                    ));
-                }
-            } else if z.is_service != Some(true) {
-                let period = crate::supply_date::SupplyPeriod {
-                    from,
-                    to,
-                    held: tage.erhalten.or(tage.eingang).unwrap_or(belegdatum),
-                    paid: vorab.then_some(belegdatum),
-                };
-                let kind = crate::supply_date::supply_kind(Some(kname), &d.read_units);
-                let same = crate::zahlungsdienstleister::same_period(ctx, period.vorsteuer(from), period.vorsteuer(to))
-                    .await?;
-                if period.asks(kind, same) {
-                    if kind == crate::supply_date::SupplyKind::Open && service_before(ctx, &d, kname).await? {
-                        ctx.warn(
-                            "supply_kind_remembered",
-                            "A service, as you answered for this issuer and Kategorie before.",
-                            "Dienstleistung, wie du es für diesen Aussteller und diese Kategorie schon beantwortet hast.",
-                        );
-                    } else {
-                        return Err(validation(
                             format!("line {n}: goods or a service? The period {from} to {to} gives different periods of the Vorsteuer for goods"),
                             format!("Zeile {n}: Ware oder Dienstleistung? Der Zeitraum {} bis {} führt bei Ware zu verschiedenen Zeiträumen der Vorsteuer.", DE.tag(from), DE.tag(to)),
                         )
                         .retry(serde_json::json!({ "belegdaten": { "rows": [{ "is_service": true }] } }))
                         .next("Give is_service true for the line (its last day counts; a person's answer holds for the issuer and Kategorie), or delivered_on, the day the goods were delivered (several deliveries: one line per day).")
                         .next_de("Gib für die Zeile an, dass es eine Dienstleistung ist (dann zählt der letzte Tag), oder den Tag der Lieferung der Ware (mehrere Lieferungen: eine Zeile je Tag)."));
-                    }
                 }
             }
         }
@@ -2723,6 +2719,11 @@ pub(crate) async fn erfassen(
                 ],
             )
             .await?;
+            sqlx::query("update rueckfrage set bezug = bezug || jsonb_build_object('over_payment_of', $2::text) where vorgang_id = $1")
+                .bind(question)
+                .bind(buchung_id.to_string())
+                .execute(ctx.db())
+                .await?;
         }
     }
     if e.beleg_id.is_some() {
@@ -3187,7 +3188,6 @@ fn keep_periods(new: &mut Felder, before: &Felder) {
             (*from, *to) = (f.clone(), t.clone());
         }
     }
-    new.goods_or_service_open = before.goods_or_service_open;
     new.units = before.units.clone();
     keep(
         &new.leistungsdatum,

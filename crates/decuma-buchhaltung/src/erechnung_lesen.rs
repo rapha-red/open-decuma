@@ -559,10 +559,6 @@ pub fn xml(text: &str) -> Gelesen {
         return Gelesen::KeinStandard { kennung };
     }
     let mut felder = if syntax == "ubl" { ubl(&k) } else { cii(&k) };
-    felder.goods_or_service_open = felder
-        .units
-        .as_deref()
-        .is_none_or(|u| crate::supply_date::supply_kind(None, u) != crate::supply_date::SupplyKind::LastDay);
     let schema: Vec<String> = [
         (felder.rechnungsnummer.is_none(), "the invoice number (BT-1) is missing"),
         (
@@ -719,7 +715,7 @@ mod tests {
         assert_eq!(split(&["50.00", "40.00"]), None, "not the net of the breakdown: asked");
         // What the positions bill: by time (or the kilowatt hour) a service, by the piece open.
         let open = |t: &str| match xml(t) {
-            Gelesen::ERechnung { felder, .. } => felder.goods_or_service_open,
+            Gelesen::ERechnung { felder, .. } => !crate::supply_date::billed_by_time(&felder),
             _ => panic!("not read"),
         };
         let unit = |u: &str| {

@@ -138,15 +138,14 @@ pub fn time_unit(text: &str) -> bool {
     })
 }
 
-/// Whether a reading with a printed period leaves open if it bills goods: not billed by time.
-pub fn goods_open(f: &Felder) -> bool {
-    let period = |a: &Option<Feld<NaiveDate>>, b: &Option<Feld<NaiveDate>>| a.is_some() && b.is_some();
-    let printed = period(&f.supply_from, &f.supply_to) || f.zeilen.iter().any(|z| period(&z.supply_from, &z.supply_to));
-    let by_time = match f.positions.is_empty() {
-        false => f.positions.iter().all(|p| time_unit(&p.text.wert)),
-        true => f.leistung.as_ref().is_some_and(|l| time_unit(&l.wert)),
-    };
-    printed && !by_time
+/// Whether a record says that its period is billed by time or the kilowatt hour: by the units of an E-Rechnung, else by
+/// what is printed. A record that says nothing of it does not.
+pub fn billed_by_time(f: &Felder) -> bool {
+    match f.units.as_deref() {
+        Some(u) if !u.is_empty() => supply_kind(None, u) == SupplyKind::LastDay,
+        _ if !f.positions.is_empty() => f.positions.iter().all(|p| time_unit(&p.text.wert)),
+        _ => f.leistung.as_ref().is_some_and(|l| time_unit(&l.wert)),
+    }
 }
 
 /// The question for the day of the supply of a Beleg that names none: the Belegdatum as the

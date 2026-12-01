@@ -228,7 +228,7 @@ herleitung = "Not expressible without the database: a Buchung of an E-Rechnung w
 [[abweichung]]
 id = "re-lesen-021"
 urteil = "nicht_vergleichbar"
-herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, one line per position with its own period (number 10), different months asked, the end day as the proposal (7), none for a beginning alone (8). goods over the turn of a period (11, 12): supply_date::supply_kind and SupplyPeriod, asked by the capture; proved by crates/decuma-server/tests/work1.rs the_structured_part_of_an_e_rechnung_caps_the_vorsteuer."
+herleitung = "The structured part is read in crates/decuma-buchhaltung/src/erechnung_lesen.rs (the_period_of_the_structured_part_gives_its_last_day): BT-72, the period of invoice and lines with its last day, one line per position with its own period (number 10), different months asked, the end day as the proposal (7), none for a beginning alone (8). goods over the turn of a period (11, 12): supply_date::supply_kind and SupplyPeriod, asked by the capture; proved by crates/decuma-server/tests/work1.rs a_period_of_an_e_rechnung_asks_goods_or_service, a_corrected_period_asks_goods_or_service and a_period_recorded_before_the_question_asks_goods_or_service."
 
 [[abweichung]]
 id = "re-eingang-039"
