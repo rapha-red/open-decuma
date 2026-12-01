@@ -251,12 +251,12 @@ herleitung = "The engine compares the gross cost with the limits, as ja-anlage-0
 [[abweichung]]
 id = "ja-anlage-060"
 urteil = "nicht_gebaut"
-herleitung = "Not built: no line of a running expense is asked whether it is an asset; the person states it with the capture (wirtschaftsgut)."
+herleitung = "Not built: number 2 only where the person chooses the Kategorie in the question for it; a capture of her own (buchung.record) books without the question, and no field of the capture states the answer. The others are built; 6 and 14 in the server test an_ongoing_service_is_asked_once_until_revoked."
 
 [[abweichung]]
 id = "ja-anlage-061"
 urteil = "nicht_gebaut"
-herleitung = "Not built: as ja-anlage-060; a position has no quantity and unit price."
+herleitung = "Not built: a position has no quantity and unit price, so number 1 is asked without the proposal (anlage::may_be_asset); the others are built."
 
 [[abweichung]]
 id = "ja-anlage-062"

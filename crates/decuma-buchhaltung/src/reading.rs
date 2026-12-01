@@ -1428,12 +1428,24 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 /// - an invoice that should have been an e-invoice (rechnungspruefung::at_reading, its question):
 ///   no Vorsteuer from the invoice before the answer; after wait or without, only while the
 ///   capture waits (BMF vom 15.10.2024, Rn. 56 to 59).
+/// - a Beleg only the name of the natural person the Mandant is connects with the business
+///   (`own_name_only`): a program's booking needs her confirmation.
 pub(crate) async fn flag_hold(
     ctx: &mut Ctx,
     beleg: Uuid,
     booking: Booking<'_>,
     korrigiert: Option<Uuid>,
 ) -> Result<Option<Error>, Error> {
+    let recipient = match &booking {
+        Booking::Capture(e) => e.belegdaten.empfaenger.as_deref(),
+        Booking::Manual { .. } => None,
+    };
+    if !by_person(ctx)
+        && own_name_only(ctx, beleg, recipient).await?
+        && !matches!(korrigiert, Some(k) if own_and_read_before(ctx, beleg, k).await?)
+    {
+        return Ok(Some(hold_own_name()));
+    }
     // Also for a correction: what is booked without the name is not corrected to a deduction by typing it.
     if let Some((answer, day)) = tip_recipient(ctx, beleg).await? {
         let p = booking.probe(ctx).await?;
@@ -1520,6 +1532,46 @@ pub(crate) async fn flag_hold(
         return Ok(Some(hold_useful_life()));
     }
     Ok(None)
+}
+
+/// Whether nothing but the name of the natural person the Mandant is connects the Beleg with the
+/// business (OwnSigns::name_only), in any record of its Belegdaten or in the capture: a program that
+/// corrects or leaves out the recipient releases nothing.
+async fn own_name_only(ctx: &mut Ctx, beleg: Uuid, recipient: Option<&str>) -> Result<bool, Error> {
+    let natural: bool = sqlx::query_scalar(
+        "select exists(select 1 from mandant where mandant_id = $1 and mandantenart = 'natuerliche_person')",
+    )
+    .bind(ctx.target.id())
+    .fetch_one(ctx.db())
+    .await?;
+    if !natural {
+        return Ok(false);
+    }
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    let mut read: Vec<(Option<String>, Option<String>)> = crate::eingang::verlauf(ctx, beleg)
+        .await?
+        .into_iter()
+        .map(|d| {
+            let wert = |x: Option<Feld<String>>| x.map(|x| x.wert);
+            (wert(d.felder.empfaenger), wert(d.felder.recipient_ust_idnr))
+        })
+        .collect();
+    let number = read.first().and_then(|r| r.1.clone());
+    read.push((recipient.map(String::from), number));
+    Ok(read
+        .iter()
+        .any(|(name, number)| name.as_ref().is_some_and(|n| own.name_only(n, number.as_deref()))))
+}
+
+/// `needs_human`: a Regel's booking waits as a confirmation, another program hands it to the person.
+fn hold_own_name() -> Error {
+    Error::new(
+        decuma_commands::Code::NeedsHuman,
+        "only your own name connects this Beleg with the business: that the expense is one of the business is for you to confirm",
+    )
+    .de("Nur dein Name verbindet diesen Beleg mit dem Betrieb: Dass die Ausgabe betrieblich ist, bestätigst du selbst.")
+    .next("A person books the proposal of this case, or the waiting confirmation of the rule.")
+    .next_de("Buche den Vorschlag dieses Vorgangs selbst oder bestätige die wartende Regel.")
 }
 
 fn hold_defect() -> Error {
@@ -1804,16 +1856,15 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
     let known_issuers: Vec<String> = sqlx::query_scalar("select name from geschaeftspartner")
         .fetch_all(ctx.db())
         .await?;
-    let (name, ust): (Option<String>, Option<String>) =
-        sqlx::query_as("select anzeigename, ust_idnr from mandant where mandant_id = $1")
-            .bind(ctx.target.id())
-            .fetch_optional(ctx.db())
-            .await?
-            .unwrap_or_default();
-    let mut mandant_names: Vec<String> = sqlx::query_scalar("select bezeichnung from betrieb")
-        .fetch_all(ctx.db())
-        .await?;
-    mandant_names.extend(name);
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    // A natural person issues its invoices under its own name, with or without a Betrieb: never an
+    // expense with Vorsteuer (kb, "Natürliche Person als Mandant", own invoice at the issuer).
+    let mut mandant_names = own.names;
+    mandant_names.push(own.display_name);
+    for (p, betriebe) in &own.natural {
+        mandant_names.push(p.clone());
+        mandant_names.extend(betriebe.iter().flat_map(|b| [format!("{p} {b}"), format!("{b} {p}")]));
+    }
     let bewirtung_food_rate = match crate::regeln::kategorien(ctx, tag).await {
         Ok((_, k)) => k
             .iter()
@@ -1832,7 +1883,7 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
         ust_formats,
         known_issuers,
         mandant_names,
-        mandant_ust_idnr: ust,
+        mandant_ust_idnr: own.ust_idnr,
         max_age_days: MAX_AGE_DAYS,
         max_supply_gap_days: MAX_SUPPLY_GAP_DAYS,
     })
@@ -1843,21 +1894,16 @@ pub async fn check_context(ctx: &mut Ctx, f: &Felder) -> Result<CheckContext, Er
 pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::MandantContext, Error> {
     let heute = ctx.heute();
     let kleinunternehmer = crate::regeln::status(ctx, heute).await?.kleinunternehmer;
-    let (name, ust_idnr): (Option<String>, Option<String>) =
-        sqlx::query_as("select anzeigename, ust_idnr from mandant where mandant_id = $1")
-            .bind(ctx.target.id())
-            .fetch_optional(ctx.db())
-            .await?
-            .unwrap_or_default();
-    let mut names: Vec<String> = sqlx::query_scalar("select bezeichnung from betrieb")
-        .fetch_all(ctx.db())
-        .await?;
-    names.extend(name);
+    let own = crate::rechnungspruefung::own_signs(ctx).await?;
+    let mut names = own.names;
+    if !names.contains(&own.display_name) {
+        names.push(own.display_name);
+    }
     names.dedup();
     Ok(decuma_ports::MandantContext {
         kleinunternehmer,
         names,
-        ust_idnr,
+        ust_idnr: own.ust_idnr,
     })
 }
 
@@ -2346,7 +2392,7 @@ pub(crate) fn issuer_key(f: &Felder) -> Option<String> {
         .find(|k| !k.is_empty())
 }
 
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     s.chars()
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
@@ -2553,7 +2599,7 @@ pub struct IssuerAnswerId {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct IssuerAnswerRevoked {
     pub question_id: Uuid,
-    /// The earlier Belege whose time of the supply came from it: they stay as they are.
+    /// The earlier Belege it was used for: they stay as they are.
     pub beleg_ids: Vec<Uuid>,
 }
 
@@ -2579,7 +2625,7 @@ pub struct IssuerAnswerList;
 
 impl Command for IssuerAnswerList {
     const NAME: &'static str = "issuer_answer.list";
-    const DESCRIPTION: &'static str = "The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included.";
+    const DESCRIPTION: &'static str = "The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service). Newest first, revoked ones included.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = crate::eingang::Leer;
     type Output = IssuerAnswers;
@@ -2594,10 +2640,14 @@ impl Command for IssuerAnswerList {
         );
         let rows: Vec<Row> = sqlx::query_as(
             "select id, vorgang_id, bezug->>'issuer_name', antwort, beantwortet_am, (bezug->>'revoked_at')::timestamptz
-             from rueckfrage where art = $1 and zustand = 'beantwortet' and jsonb_typeof(bezug->'issuer') = 'object'
+             from rueckfrage where zustand = 'beantwortet'
+               and (art = $1 and jsonb_typeof(bezug->'issuer') = 'object'
+                 or art = $2 and antwort = $3 and bezug->>'answered_by_person' = 'true')
              order by beantwortet_am desc, id",
         )
         .bind(QUESTION)
+        .bind(crate::anlage::ASSET_QUESTION)
+        .bind(crate::anlage::ONGOING)
         .fetch_all(ctx.db())
         .await?;
         Ok(IssuerAnswers {
@@ -2620,7 +2670,7 @@ pub struct IssuerAnswerRevoke;
 
 impl Command for IssuerAnswerRevoke {
     const NAME: &'static str = "issuer_answer.revoke";
-    const DESCRIPTION: &'static str = "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for.";
+    const DESCRIPTION: &'static str = "Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again. What is booked stays; the result names the Belege it was used for.";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
     const ANHALTEN: bool = true;
     type Payload = IssuerAnswerId;
@@ -2628,11 +2678,14 @@ impl Command for IssuerAnswerRevoke {
     async fn handle(p: IssuerAnswerId, ctx: &mut Ctx) -> Result<IssuerAnswerRevoked, Error> {
         let n = sqlx::query(
             "update rueckfrage set bezug = bezug || jsonb_build_object('revoked_at', coalesce(bezug->>'revoked_at', $3))
-             where id = $1 and art = $2 and zustand = 'beantwortet' and bezug ? 'issuer'",
+             where id = $1 and zustand = 'beantwortet'
+               and (art = $2 and bezug ? 'issuer' or art = $4 and antwort = $5 and bezug->>'answered_by_person' = 'true')",
         )
         .bind(p.question_id)
         .bind(QUESTION)
         .bind(ctx.now.to_rfc3339())
+        .bind(crate::anlage::ASSET_QUESTION)
+        .bind(crate::anlage::ONGOING)
         .execute(ctx.db())
         .await?
         .rows_affected();
@@ -2643,7 +2696,9 @@ impl Command for IssuerAnswerRevoke {
             );
         }
         let beleg_ids = sqlx::query_scalar(
-            "select distinct beleg_id from belegdaten where felder->'issuer_answer'->>'wert' = $1 order by 1",
+            "select distinct beleg_id from belegdaten where felder->'issuer_answer'->>'wert' = $1
+             union select x::uuid from rueckfrage r, jsonb_array_elements_text(r.bezug->'used_for') x where r.id::text = $1
+             order by 1",
         )
         .bind(p.question_id.to_string())
         .fetch_all(ctx.db())
@@ -2705,8 +2760,20 @@ pub(crate) async fn ask_recipient_owed_day(
     Ok(())
 }
 
+/// The question for the day of the supply, as a reading asks it.
+pub(crate) fn missing_day() -> ReadingQuestion {
+    ReadingQuestion {
+        kind: QuestionKind::MissingSupplyDate,
+        field: None,
+        free_text: false,
+        options: vec![],
+        proposed: None,
+        flags: vec![],
+    }
+}
+
 /// Asks for the day of the supply of the case's Beleg when its data name none and Vorsteuer can
-/// arise from it; true when it asked.
+/// arise from it, or the recipient may owe its tax; true when it asked.
 pub(crate) async fn ask_missing_day(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
     let beleg: Option<Uuid> =
         sqlx::query_scalar("select id from beleg where vorgang_id = $1 and eigenbeleg is null order by nummer limit 1")
@@ -2726,21 +2793,19 @@ pub(crate) async fn ask_missing_day(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool
     let ku = crate::regeln::status(ctx, tag).await.is_ok_and(|s| s.kleinunternehmer);
     if f.leistungsdatum.is_some()
         || f.belegdatum.is_none()
-        || !crate::supply_date::vorsteuer_possible(&f, ku)
         || crate::rechnungsbesitz::supply_confirmed(ctx, beleg).await?.is_some()
     {
         return Ok(false);
     }
-    let q = ReadingQuestion {
-        kind: QuestionKind::MissingSupplyDate,
-        field: None,
-        free_text: false,
-        options: vec![],
-        proposed: None,
-        flags: vec![],
-    };
-    crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
-    open_question(ctx, vorgang, beleg, &q, &f).await?;
+    if crate::supply_date::vorsteuer_possible(&f, ku) {
+        crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
+        open_question(ctx, vorgang, beleg, &missing_day(), &f).await?;
+    } else if f.prepaid_credit.is_none() && recipient_may_owe(ctx, &f).await? {
+        crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
+        ask_recipient_owed_day(ctx, vorgang, beleg, &f, None).await?;
+    } else {
+        return Ok(false);
+    }
     Ok(true)
 }
 
@@ -2974,6 +3039,41 @@ pub(crate) async fn answer(
     Ok(())
 }
 
+/// A net amount in doubt because the Beleg prints none per rate: read without doubt, the tax of its
+/// rate and the total of the Beleg settle it when the tax fits the rate and all lines add up to the
+/// total exactly (§ 14 Abs. 4 Satz 1 Nr. 7 and 8 UStG: net, rate and tax belong together). A rule of
+/// the certainty of the reading, not of the tax: `apply` checks the result as any other. The gross
+/// of such a line follows. One amount that does not fit, or is in doubt itself, leaves every doubt.
+pub(crate) fn net_proved_by_the_printed_amounts(f: &mut Felder) {
+    let read = |x: &Option<Feld<Betrag>>| x.as_ref().filter(|x| x.zustand == Zustand::Gelesen).map(|x| x.wert);
+    let doubtful = |x: &Option<Feld<Betrag>>| x.as_ref().is_some_and(|x| x.zustand == Zustand::BittePruefen);
+    if !f.zeilen.iter().any(|z| doubtful(&z.netto)) {
+        return;
+    }
+    let Some(total) = read(&f.brutto) else { return };
+    let mut sum = Betrag::ZERO;
+    for z in &f.zeilen {
+        let (Some(net), Some(rate), Some(tax)) =
+            (z.netto.as_ref().map(|n| n.wert), read(&z.steuersatz), read(&z.steuer))
+        else {
+            return;
+        };
+        let proved = rate > Betrag::ZERO && crate::regeln::steuer_aus_netto(net, rate) == tax;
+        if (doubtful(&z.netto) && !proved) || z.brutto.as_ref().is_some_and(|b| b.wert != net + tax) {
+            return;
+        }
+        sum += net + tax;
+    }
+    if sum != total {
+        return;
+    }
+    for z in &mut f.zeilen {
+        for x in [&mut z.netto, &mut z.brutto].into_iter().flatten() {
+            x.zustand = Zustand::Gelesen;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -2999,6 +3099,71 @@ mod tests {
             wert,
             zustand: Zustand::Gelesen,
         })
+    }
+
+    /// A net amount the Beleg does not print per rate, next to a printed tax, rate and total: the
+    /// doubt ends when all of them fit, and stays when one does not or is itself in doubt.
+    #[test]
+    fn a_doubtful_net_is_settled_by_the_printed_amounts_around_it() {
+        let doubt = |wert: &str| {
+            Some(Feld {
+                wert: b(wert),
+                zustand: Zustand::BittePruefen,
+            })
+        };
+        let line = |n: &str, r: &str, t: &str| ZeileFelder {
+            netto: doubt(n),
+            steuersatz: feld(b(r)),
+            steuer: feld(b(t)),
+            ..Default::default()
+        };
+        let beleg = || Felder {
+            brutto: feld(b("424.05")),
+            zeilen: vec![line("297.00", "19", "56.43"), line("66.00", "7", "4.62")],
+            ..Default::default()
+        };
+        let settled = |mut f: Felder| {
+            net_proved_by_the_printed_amounts(&mut f);
+            !f.zu_pruefen()
+        };
+        assert!(settled(beleg()));
+        // The gross of the line, added up from the net, with it.
+        let mut f = beleg();
+        f.zeilen[0].brutto = doubt("353.43");
+        assert!(settled(f));
+        let altered: [fn(&mut Felder); 8] = [
+            // Another total: the sum does not close.
+            |f| f.brutto.as_mut().unwrap().wert = "424.06".parse().unwrap(),
+            // The total itself is in doubt, or not read.
+            |f| f.brutto.as_mut().unwrap().zustand = Zustand::BittePruefen,
+            |f| f.brutto = None,
+            // The tax is in doubt, or does not fit the rate although the sum closes.
+            |f| f.zeilen[0].steuer.as_mut().unwrap().zustand = Zustand::BittePruefen,
+            |f| {
+                f.zeilen[0].netto.as_mut().unwrap().wert = "296.00".parse().unwrap();
+                f.zeilen[1].netto.as_mut().unwrap().wert = "67.00".parse().unwrap();
+            },
+            // The rate is in doubt; a line of rate 0, whose tax proves nothing.
+            |f| f.zeilen[0].steuersatz.as_mut().unwrap().zustand = Zustand::BittePruefen,
+            |f| {
+                let z = &mut f.zeilen[1];
+                z.steuersatz.as_mut().unwrap().wert = Betrag::ZERO;
+                z.steuer.as_mut().unwrap().wert = Betrag::ZERO;
+                z.netto.as_mut().unwrap().wert = "70.62".parse().unwrap();
+            },
+            // A printed gross of the line that differs.
+            |f| {
+                f.zeilen[0].brutto = Some(Feld {
+                    wert: "353.40".parse().unwrap(),
+                    zustand: Zustand::Gelesen,
+                })
+            },
+        ];
+        for (n, change) in altered.iter().enumerate() {
+            let mut f = beleg();
+            change(&mut f);
+            assert!(!settled(f), "{n}");
+        }
     }
 
     #[test]
