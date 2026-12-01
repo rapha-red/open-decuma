@@ -36,7 +36,7 @@
         <li class="row static">
           <span>
             <strong>{r.issuer ?? t('aussteller.ohne_name')}</strong>: {t(`aussteller.antwort.${r.answer}` as Key)}
-            <span class="quiet">· {datum(r.answered_at)}{#if r.revoked_at} · {t('aussteller.widerrufen_am', { tag: datum(r.revoked_at) })}{/if}</span>
+            <span class="quiet">· {datum(r.answered_at)}{#if r.revoked_at}{' · '}{t('aussteller.widerrufen_am', { tag: datum(r.revoked_at) })}{/if}</span>
           </span>
           {#if !r.revoked_at}
             <button type="button" class="link-btn" disabled={busy} onclick={() => widerrufen(r.question_id)}>{t('aussteller.widerrufen')}</button>

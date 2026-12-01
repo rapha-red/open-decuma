@@ -1641,6 +1641,7 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
         "<cac:AccountingSupplierParty>",
         "<cac:InvoicePeriod><cbc:StartDate>2026-03-15</cbc:StartDate><cbc:EndDate>2026-04-14</cbc:EndDate></cac:InvoicePeriod><cac:AccountingSupplierParty>",
     );
+    // As the app sends it: the day read stands in the form.
     let record = async |nr: &str, category: &str, kind: Value| {
         let x = xml.replace("RE-2026-0100", nr);
         let x = format!("{x}<!-- {nr} -->");
@@ -1650,7 +1651,7 @@ async fn a_period_of_an_e_rechnung_asks_goods_or_service() {
         let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
         let z = &b["belegdaten"]["felder"]["zeilen"][0];
         i.cmd(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "supply_kind": kind, "belegdaten": {
-            "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-03-25",
+            "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-03-25", "leistungsdatum": "2026-04-14",
             "rows": [{ "category": category, "netto": z["netto"]["wert"], "steuersatz": "19", "steuer": z["steuer"]["wert"] }] } }))
             .await
     };
@@ -2617,7 +2618,7 @@ async fn a_correction_above_the_open_rest_is_listed_before_the_close() {
 #[tokio::test]
 async fn money_back_after_the_correction_of_a_paid_invoice() {
     let i = start().await;
-    i.clock.set("2026-11-20T09:00:00Z".parse().unwrap());
+    i.clock.set("2026-12-14T09:00:00Z".parse().unwrap());
     let (t, m) = i.natuerlich("zurueck-korrektur@example.com").await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" })).await;
     let bank = i
@@ -2639,7 +2640,6 @@ async fn money_back_after_the_correction_of_a_paid_invoice() {
     let gs = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-12-04"),
         "rechnungsnummer": f("ZG-1"), "corrects_invoice_number": f("ZK-1"), "brutto": f("214.00"),
         "zeilen": [{ "netto": f("200.00"), "steuersatz": f("7"), "steuer": f("14.00"), "brutto": f("214.00") }] });
-    i.clock.set("2026-12-14T09:00:00Z".parse().unwrap());
     let c = i.beleg_gelesen(&t, &m, "ZG-1", gs).await;
     i.ok(&t, &m, "buchung.record", json!({ "beleg_id": c["beleg_id"], "erstattung": true, "refunded_on": "2026-12-10", "paid": "noch_offen", "belegdaten": {
         "rows": [{ "category": "buerobedarf", "netto": "200.00", "steuersatz": "7" }] } })).await;

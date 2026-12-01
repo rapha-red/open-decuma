@@ -315,9 +315,10 @@ pub struct BelegdatenEingabe {
     /// Internal: the end of a period whose beginning the Beleg does not state.
     #[serde(skip)]
     pub(crate) read_period_end: Option<NaiveDate>,
-    /// Internal: Felder::goods_or_service_open of the reading.
+    /// Internal: the period read from an E-Rechnung that may bill goods (Felder::goods_or_service_open); the app
+    /// sends its last day as the Leistungsdatum.
     #[serde(skip)]
-    pub(crate) goods_or_service_open: bool,
+    pub(crate) open_period: Option<(NaiveDate, NaiveDate)>,
 }
 
 /// The latest provable day an invoice was in possession, with its evidence.
@@ -524,7 +525,12 @@ impl BelegdatenEingabe {
         let day = |x: &NaiveDate| x.to_string();
         // A period in the payload is the day. Half a period of the structured part (no day was read with
         // it) is none: its end is the proposal of the question (kb Nummer 1c).
-        self.goods_or_service_open = read.goods_or_service_open;
+        self.open_period = read
+            .supply_from
+            .as_ref()
+            .zip(read.supply_to.as_ref())
+            .filter(|_| read.goods_or_service_open)
+            .map(|(a, b)| (a.wert, b.wert));
         let half = read.leistungsdatum.is_none() && read.supply_from.is_none();
         self.read_period_end = read.supply_to.as_ref().filter(|_| half).map(|x| x.wert);
         if self.supply_to.is_none() && self.leistungsdatum.is_none() && !half {
@@ -1488,18 +1494,13 @@ pub(crate) async fn erfassen(
         }
         // A period that may bill goods: each delivery has its own day, so it is asked where the days lead
         // to different periods (kb Nummer 1c; catalog re-lesen-021, number 12).
-        let (from, to) = match z.supply_to {
-            Some(_) => (z.supply_from, z.supply_to),
-            None => (d.supply_from, d.supply_to),
-        };
-        if d.goods_or_service_open
-            && e.supply_kind.is_none()
+        if e.supply_kind.is_none()
             && regel.meldezeitraum == "leistung_und_rechnung"
             && erstattet.is_none()
             && z.kategorie
                 .as_deref()
                 .is_none_or(|k| !crate::supply_date::service_category(k))
-            && let (Some(from), Some(to), Some(r)) = (from, to, tage.rechnung)
+            && let (Some((from, to)), Some(r)) = (d.open_period, tage.rechnung)
             && leistung == Some(to)
         {
             let vaz = crate::rechnungsbesitz::vaz(ctx, r).await?;
