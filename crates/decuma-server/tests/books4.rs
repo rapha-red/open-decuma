@@ -3680,6 +3680,117 @@ async fn a_payment_before_the_supply_decides_the_period_and_an_unpaid_section_is
     i.ende().await;
 }
 
+/// Only the month is printed (kb belegfunktion-und-aufbewahrung.md, "Tag der Leistung", Nummer 3a;
+/// catalog ustva-rc-monat-001, -002): a payment in that month before the invoice of the next one counts in
+/// the period of the payment, shown as an assumption, with a full deduction; without one the day is asked
+/// and the answer moves the period. Printed days are asked nothing. A change inside the month asks for the
+/// day at the capture.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_printed_month_is_assumed_or_asked_by_the_deduction() {
+    let i = start("2026-07-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    for (ku, email) in [(false, "voll@example.org"), (true, "ohne@example.org")] {
+        let (t, m) = i.mandant(email, "natuerliche_person", "soll", ku).await;
+        let konto = i.bankkonto(&t, &m).await;
+        let u = i
+            .liefern(
+                &t,
+                &m,
+                &konto,
+                &[
+                    ("2026-06-10", "-100.00", "Beratung Muster Inc", "B-1"),
+                    ("2026-06-11", "-70.00", "Beratung Muster Inc", "B-2"),
+                ],
+            )
+            .await;
+        let data = |nr: &str, netto: &str| {
+            json!({ "belegart": "rechnung", "issuer": "Beratung Muster Inc", "belegdatum": "2026-07-03", "rechnungsnummer": nr,
+                "supply_from": "2026-06-01", "supply_to": "2026-06-30", "rows": [{ "category": "software_drittland", "netto": netto }] })
+        };
+        let record = async |nr: &str, netto: &str, precision: Option<&str>| {
+            let bel = i.beleg(&t, &m, &format!("{email}{nr}")).await;
+            let mut d = data(nr, netto);
+            if let Some(p) = precision {
+                d["supply_precision"] = json!(p);
+            }
+            let p = json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": d });
+            let r = i.ok(&t, &m, "buchung.record", p).await;
+            (bel["beleg_id"].clone(), r["buchung_id"].clone())
+        };
+        let (beleg, posten) = record("B-1", "100.00", Some("month")).await;
+        let (_, days) = record("B-2", "70.00", None).await;
+        let pay = async |u: &str, p: &Value| {
+            i.cmd(
+                &t,
+                &m,
+                "bank_transaction.assign",
+                json!({ "bank_transaction_id": u, "posten": [p] }),
+            )
+            .await
+        };
+        // Days typed: the last one is printed, so the payment comes before it, no question.
+        let (s, r) = pay(&u[1], &days).await;
+        assert_eq!(s, 200, "{r}");
+        assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "84").await["exakt"]), b("70.00"));
+        let (s, r) = pay(&u[0], &posten).await;
+        let hints = async || -> Vec<String> {
+            let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": beleg })).await;
+            d["hints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|h| h["code"].as_str().map(String::from))
+                .collect()
+        };
+        assert!(hints().await.contains(&"supply_month_printed".to_string()));
+        if !ku {
+            assert_eq!(s, 200, "{r}");
+            assert!(
+                r["warnings"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|w| w["code"] == "supply_period_assumed"),
+                "{r}"
+            );
+            assert!(hints().await.contains(&"supply_period_assumed".to_string()));
+            assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "84").await["exakt"]), b("170.00"));
+            assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "84").await["exakt"]), b("0.00"));
+            continue;
+        }
+        assert_eq!(s, 422, "{r}");
+        assert!(r["next_step"].as_str().unwrap().contains("whole_month"), "{r}");
+        // The day before the payment: the invoice decides.
+        let mut d = data("B-1", "100.00");
+        for k in ["supply_from", "supply_to"] {
+            d.as_object_mut().unwrap().remove(k);
+        }
+        d["leistungsdatum"] = json!("2026-06-05");
+        let c = json!({ "beleg_id": beleg, "belegdaten": d, "korrektur_buchen": true });
+        let r = i.ok(&t, &m, "beleg_data.correct", c).await;
+        let (s, e) = pay(&u[0], &r["buchung_id"]).await;
+        assert_eq!(s, 200, "{e}");
+        assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "84").await["exakt"]), b("70.00"));
+        assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "84").await["exakt"]), b("100.00"));
+        // The Organkreis ends on 14.06.: the day is asked, the answer "whole month" books.
+        i.ok(
+            &t,
+            &m,
+            "organkreis.answer",
+            json!({ "answer": "ja", "ab": "2026-01-01", "bis": "2026-06-14" }),
+        )
+        .await;
+        let bel = i.beleg(&t, &m, "B-3").await;
+        let mut d = data("B-3", "30.00");
+        d["supply_precision"] = json!("month");
+        let mut p = json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": d });
+        let (s, e) = i.cmd(&t, &m, "buchung.record", p.clone()).await;
+        assert_eq!(s, 422, "{e}");
+        p["belegdaten"]["whole_month"] = json!(true);
+        i.ok(&t, &m, "buchung.record", p).await;
+    }
+    i.ende().await;
+}
+
 /// The two refusals of a section whose tax the recipient owes, each with a retry that succeeds: paid
 /// by bank before its last day in another month (the bank line gives the day), and over the turn of the
 /// year without full deduction (ustva-rc-abschnitt-006: asked, proposal the last day).

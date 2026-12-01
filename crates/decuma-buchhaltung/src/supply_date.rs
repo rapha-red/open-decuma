@@ -7,8 +7,270 @@
 
 use chrono::{Datelike, NaiveDate};
 use decuma_core::Betrag;
+use serde::{Deserialize, Serialize};
 
 use crate::eingang::{Belegart, Feld, Felder};
+
+/// Whether the Beleg prints the calendar month of the supply or its days (kb buchfuehrung/
+/// belegfunktion-und-aufbewahrung.md, "Tag der Leistung", Nummer 3a). Kept beside the period, which a
+/// month fills with its first and last day: the last day is then computed, "as printed" is the month.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SupplyPrecision {
+    Month,
+    Days,
+}
+
+/// Whether the period is exactly one calendar month.
+pub fn calendar_month(from: NaiveDate, to: NaiveDate) -> bool {
+    from.day() == 1 && month_end(&from.format("%Y-%m").to_string()) == Some(to)
+}
+
+/// Whether a printed month `YYYY-MM` and a captured period say the same (Nummer 3a, "Gleich sind" and
+/// "Nicht gleich sind"; catalog re-eingang-041): the first to the last day of that month of that year.
+pub fn same_month(printed: &str, from: NaiveDate, to: NaiveDate) -> bool {
+    calendar_month(from, to) && from.format("%Y-%m").to_string() == printed
+}
+
+/// The month number of a `supply_period` printed without its year (`--MM`).
+pub fn month_without_year(period: &str) -> Option<u32> {
+    period
+        .strip_prefix("--")
+        .filter(|m| m.len() == 2)?
+        .parse()
+        .ok()
+        .filter(|m| (1..=12).contains(m))
+}
+
+/// The proposal for a month without its year (Nummer 3a, "Monat ohne Jahr"; catalog re-eingang-042):
+/// the latest such month that does not begin after the Belegdatum, the next one for a Beleg that bills
+/// in advance. The year is never completed silently.
+pub fn month_proposal(month: u32, belegdatum: NaiveDate, in_advance: bool) -> Option<(NaiveDate, NaiveDate)> {
+    let first = NaiveDate::from_ymd_opt(belegdatum.year(), month, 1)?;
+    let year = belegdatum.year() - i32::from(first > belegdatum) + i32::from(in_advance);
+    let first = NaiveDate::from_ymd_opt(year, month, 1)?;
+    Some((first, month_end(&first.format("%Y-%m").to_string())?))
+}
+
+/// The proposal for a reading that names a month without its year and no other time of the supply.
+pub fn open_month(f: &Felder) -> Option<(NaiveDate, NaiveDate)> {
+    if f.leistungsdatum.is_some() {
+        return None;
+    }
+    let month = month_without_year(&f.supply_period.as_ref()?.wert)?;
+    month_proposal(month, f.belegdatum.as_ref()?.wert, planned(f))
+}
+
+/// The Beleg bills before the supply (an Anzahlungsrechnung, BT-3 386 included): the period it prints is
+/// the planned one, no proof that the supply was made (Nummer 3a, "Monat der Vereinnahmung";
+/// Abschnitt 14.8 Abs. 4 Satz 3 UStAE; catalog re-eingang-044).
+pub fn planned(f: &Felder) -> bool {
+    f.advance_invoice.as_ref().is_some_and(|x| x.wert) || f.invoice_type_code.as_ref().is_some_and(|c| c.wert == "386")
+}
+
+/// The time of the supply of a reading in one form: first and last day, a single day as both.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SupplyTime {
+    pub from: NaiveDate,
+    pub to: NaiveDate,
+    /// None: the source does not distinguish (a whole month in BT-73 and BT-74).
+    pub precision: Option<SupplyPrecision>,
+}
+
+impl SupplyTime {
+    /// The last day as the Beleg prints it; none when only its month is printed.
+    pub fn printed_last_day(&self) -> Option<NaiveDate> {
+        (self.precision != Some(SupplyPrecision::Month)).then_some(self.to)
+    }
+}
+
+pub fn supply_time(f: &Felder) -> Option<SupplyTime> {
+    let day = f.leistungsdatum.as_ref().map(|x| x.wert);
+    match (&f.supply_from, &f.supply_to) {
+        (Some(a), Some(b)) if a.wert <= b.wert => Some(SupplyTime {
+            from: a.wert,
+            to: b.wert,
+            precision: f.supply_precision.as_ref().map(|x| x.wert),
+        }),
+        _ => day.map(|d| SupplyTime {
+            from: d,
+            to: d,
+            precision: Some(SupplyPrecision::Days),
+        }),
+    }
+}
+
+/// What a stored period says about the supply: one day, a section, or a calendar month that leaves
+/// open which of both (Nummer 3a, "Wirkung des Monatsletzten").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Span {
+    Day,
+    Section,
+    Month,
+}
+
+/// `whole_month`: a person's answer; another day than the last one answers it too.
+pub fn span(
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+    day: Option<NaiveDate>,
+    precision: Option<SupplyPrecision>,
+    whole_month: Option<bool>,
+) -> Span {
+    let (Some(a), Some(b)) = (from, to) else {
+        return if from.is_some() { Span::Section } else { Span::Day };
+    };
+    if a == b {
+        return Span::Day;
+    }
+    if !calendar_month(a, b) || precision == Some(SupplyPrecision::Days) {
+        return Span::Section;
+    }
+    match whole_month {
+        Some(true) => Span::Section,
+        Some(false) => Span::Day,
+        None if day.is_some_and(|d| d != b) => Span::Day,
+        None => Span::Month,
+    }
+}
+
+/// [`span`] of stored Belegdaten.
+pub(crate) fn stored_span(felder: &serde_json::Value) -> Span {
+    let day = |f: &str| felder[f]["wert"].as_str().and_then(|d| d.parse().ok());
+    span(
+        day("supply_from"),
+        day("supply_to"),
+        day("leistungsdatum"),
+        serde_json::from_value(felder["supply_precision"]["wert"].clone()).ok(),
+        felder["whole_month"]["wert"].as_bool(),
+    )
+}
+
+/// A payment in the printed month of a supply whose tax the recipient owes (Kennzahl 84/85 and 73/74).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MonthPayment {
+    /// Every day of the month gives the same period.
+    Same,
+    /// The period of the payment, the earliest one, shown as an assumption: the tax is deducted in full
+    /// in the same period, so nothing to pay depends on it.
+    Assumed,
+    /// The day is asked, the period of the payment is the proposal.
+    Ask,
+}
+
+/// Nummer 3a, "Wirkung des Monatsletzten" (§ 13b Abs. 2, Abs. 4 Satz 2 UStG; catalog ustva-rc-monat-001 to
+/// -003): `last` is the last day of the month, `meldedatum` the deciding day of the line (the invoice, at
+/// the latest the end of the following month), `same_period` whether the payment lies in its
+/// Voranmeldungszeitraum.
+pub fn month_payment(
+    regel: &crate::regeln::SchluesselRegel,
+    span: Span,
+    last: Option<NaiveDate>,
+    paid: NaiveDate,
+    meldedatum: NaiveDate,
+    same_period: bool,
+    full_deduction: bool,
+) -> MonthPayment {
+    let month = |d: NaiveDate| (d.year(), d.month());
+    let open = span == Span::Month
+        && regel.richtung == "eingang"
+        && regel.steuer_schuldet.as_deref() == Some("empfaenger")
+        && regel.anzahlung_bei_zahlung
+        && regel.meldezeitraum == "rechnung_spaetestens_folgemonat"
+        && last.is_some_and(|l| month(l) == month(paid))
+        && paid < meldedatum
+        && !same_period;
+    match (open, full_deduction) {
+        (false, _) => MonthPayment::Same,
+        (true, true) => MonthPayment::Assumed,
+        (true, false) => MonthPayment::Ask,
+    }
+}
+
+/// Whether something that hangs on the day of the supply changes inside the month (Nummer 3a, "Wechsel im
+/// Monat"; catalog re-eingang-043): `changes` are the first days of the new state. A change on the first
+/// of the month does not split it.
+pub fn month_split(from: NaiveDate, to: NaiveDate, changes: &[NaiveDate]) -> bool {
+    changes.iter().any(|d| from < *d && *d <= to)
+}
+
+/// [`month_split`] by what the books record with a day: the Kleinunternehmer status, the Organkreis, and
+/// the rate of the Steuerschlüssel used.
+// ponytail: the seat of the issuer, the certificate of § 13b Abs. 5 UStG, a daily rate and a
+// Wirtschaftsjahr that ends inside a month have no dated record; add them here once they have.
+pub(crate) async fn changes_inside(
+    ctx: &mut decuma_commands::Ctx,
+    from: NaiveDate,
+    to: NaiveDate,
+    keys: &[String],
+) -> Result<bool, decuma_commands::Error> {
+    let organkreis: Vec<(Option<NaiveDate>, Option<NaiveDate>)> =
+        sqlx::query_as("select ab, bis from organkreis_antwort where antwort = 'ja'")
+            .fetch_all(ctx.db())
+            .await?;
+    let days: Vec<NaiveDate> = organkreis
+        .into_iter()
+        .flat_map(|(ab, bis)| [ab, bis.and_then(|b| b.succ_opt())])
+        .flatten()
+        .collect();
+    if month_split(from, to, &days)
+        || crate::regeln::status(ctx, from).await?.kleinunternehmer
+            != crate::regeln::status(ctx, to).await?.kleinunternehmer
+    {
+        return Ok(true);
+    }
+    let (_, first) = crate::regeln::schluessel(ctx, from).await?;
+    let (_, last) = crate::regeln::schluessel(ctx, to).await?;
+    let rate = |r: &[crate::regeln::SchluesselRegel], k: &str| r.iter().find(|x| x.schluessel == k).map(|x| x.satz);
+    Ok(keys.iter().any(|k| rate(&first, k) != rate(&last, k)))
+}
+
+/// The refusal that asks for the day when only the month is printed.
+pub(crate) fn day_of_month_error(from: NaiveDate) -> decuma_commands::Error {
+    let (month, month_de) = (from.format("%Y-%m"), crate::DE.monat(from));
+    crate::validation(
+        format!("the Beleg names the month {month} as the time of the supply, and something that hangs on the day changes within it"),
+        format!("Der Beleg nennt als Leistungszeitpunkt den Monat {month_de}, und innerhalb dieses Monats ändert sich etwas, das vom Tag abhängt."),
+    )
+    .next("Give the day of the supply as leistungsdatum (with whole_month false when it was the last day), or whole_month true when the supply covers the whole month.")
+    .next_de("Gib den Tag der Leistung an; bei einer Leistung für den ganzen Monat (Miete, Abo, Wartung) bestätige das.")
+}
+
+/// The question for a month the Beleg names without its year.
+pub(crate) fn open_month_error(n: usize, from: NaiveDate, to: NaiveDate) -> decuma_commands::Error {
+    let (month, month_de) = (from.format("%Y-%m"), crate::DE.monat(from));
+    crate::validation(
+        format!("line {n}: the Beleg names the month of the supply without its year; the year decides the period"),
+        format!("Zeile {n}: Der Beleg nennt den Monat der Leistung ohne Jahr; das Jahr bestimmt den Zeitraum."),
+    )
+    .next(format!("Proposal: {month}. Confirm it (retry_payload), or give the period (supply_from, supply_to) or the day of the supply (leistungsdatum)."))
+    .next_de(format!("Vorschlag: {month_de}. Bestätige ihn, oder trag den Tag oder den Zeitraum der Leistung ein."))
+    .retry(serde_json::json!({ "belegdaten": { "supply_from": from, "supply_to": to, "supply_precision": "month" } }))
+}
+
+/// The assumption shown at the payment and at the Beleg ([`MonthPayment::Assumed`]).
+pub(crate) fn assumed_period_text(paid: NaiveDate) -> (String, String) {
+    (
+        format!(
+            "The Beleg names only the month of the supply. The tax you owe on what was paid on {paid} is declared in the period of this payment (assumption); it is deducted in the same period. If the supply was made before the payment, give its day at the Beleg."
+        ),
+        format!(
+            "Der Beleg nennt nur den Monat der Leistung. Die Steuer, die du auf die Zahlung vom {} schuldest, steht im Zeitraum dieser Zahlung (Annahme); sie wird im selben Zeitraum abgezogen. Lag die Leistung vor der Zahlung, trag ihren Tag am Beleg ein.",
+            crate::DE.tag(paid)
+        ),
+    )
+}
+
+/// The question a payment in the printed month raises without a full deduction ([`MonthPayment::Ask`]).
+pub(crate) fn month_payment_error(paid: NaiveDate, last: NaiveDate) -> decuma_commands::Error {
+    let (month, month_de) = (last.format("%Y-%m"), crate::DE.monat(last));
+    crate::validation(
+        format!("paid on {paid}; the Beleg names only the month {month}, and you do not deduct the tax you owe in full: whether the supply was made after this payment decides its period (§ 13b Abs. 4 Satz 2 UStG)"),
+        format!("Bezahlt am {}; der Beleg nennt nur den Monat {month_de}, und du ziehst die geschuldete Steuer nicht voll ab: Ob die Leistung nach dieser Zahlung erbracht wurde, bestimmt ihren Zeitraum (§ 13b Abs. 4 Satz 2 UStG).", crate::DE.tag(paid)),
+    )
+    .next(format!("Proposal: the period of the payment ({}). Correct the Beleg (beleg_data.correct with korrektur_buchen) with whole_month true when the supply covers the whole month, else with its day as leistungsdatum (and whole_month false when that is the last day), then record the payment again.", paid.format("%Y-%m")))
+    .next_de(format!("Vorschlag: der Zeitraum der Zahlung ({}). Gib am Beleg an, ob die Leistung den ganzen Monat betrifft, oder den Tag der Leistung, und ordne die Zahlung danach erneut zu.", crate::DE.monat(paid)))
+}
 
 /// The last day of a calendar month `YYYY-MM` (§ 31 Abs. 4 UStDV: the month as the time of the
 /// supply; a span counts with its last day, Abschnitt 14.5 Abs. 16 Nr. 4 UStAE).
@@ -26,7 +288,48 @@ pub fn month_end(month: &str) -> Option<NaiveDate> {
 /// A printed period gives its last day, per line and for the Beleg, also over a day read beside it
 /// (Nummer 1: the period is recorded, the day is computed from it); one that ends before it begins
 /// gives none.
+///
+/// A printed month fills the period with its first and last day and keeps the precision `month`
+/// (Nummer 3a); printed days are never turned into a month. A month without its year stays open
+/// ([`open_month`]).
 pub fn from_reading(f: &mut Felder, e_invoice: bool) {
+    f.whole_month = None;
+    if let Some(m) = f.supply_period.clone()
+        && let Some(last) = month_end(&m.wert)
+        && f.leistungsdatum.as_ref().is_none_or(|d| d.wert == last)
+        && match (&f.supply_from, &f.supply_to) {
+            (None, None) => {
+                f.zeilen.is_empty()
+                    || f.zeilen
+                        .iter()
+                        .any(|z| z.leistungsdatum.is_none() && z.supply_to.is_none())
+            }
+            (Some(a), Some(b)) => same_month(&m.wert, a.wert, b.wert),
+            _ => false,
+        }
+    {
+        let day = |wert| {
+            Some(Feld {
+                wert,
+                zustand: m.zustand,
+            })
+        };
+        f.supply_from = day(last.with_day(1).unwrap_or(last));
+        f.supply_to = day(last);
+        f.supply_precision.get_or_insert(Feld {
+            wert: SupplyPrecision::Month,
+            zustand: m.zustand,
+        });
+    }
+    if f.supply_precision.is_none()
+        && let (Some(a), Some(b)) = (&f.supply_from, &f.supply_to)
+        && !calendar_month(a.wert, b.wert)
+    {
+        f.supply_precision = Some(Feld {
+            wert: SupplyPrecision::Days,
+            zustand: a.zustand.max(b.zustand),
+        });
+    }
     let last = |from: &Option<Feld<NaiveDate>>, to: &Option<Feld<NaiveDate>>| {
         let to = to.as_ref()?;
         let from = from.as_ref();

@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{Datelike, NaiveDate};
 use decuma_buchhaltung::kleinunternehmer::{Lage, lage};
 use decuma_buchhaltung::regeln::steuer_aus_netto;
+use decuma_buchhaltung::supply_date::{MonthPayment, Span};
 use decuma_core::{Betrag, Uuid};
 use decuma_meldung::formular;
 use serde::Deserialize;
@@ -207,6 +208,9 @@ struct Vorgang {
     /// The Rechnung names only the calendar month of the supply (`YYYY-MM`, § 31 Abs. 4 UStDV).
     #[serde(default)]
     leistungszeitraum: Option<String>,
+    /// The time of the supply in the words of the Beleg (ustva-rc-monat-*).
+    #[serde(default)]
+    leistungszeitpunkt_auf_dem_beleg: Option<String>,
     /// A service performed over a span (§ 13b Abs. 3 UStG).
     #[serde(default)]
     leistung_von: Option<NaiveDate>,
@@ -534,6 +538,53 @@ impl Vorgang {
             _ => None,
         }
     }
+}
+
+/// The time of the supply as a reader gives it by its contract (eingang::Felder): a month with or
+/// without its year, printed days, or the fields BT-73 and BT-74 of an E-Rechnung, which do not say
+/// which of both they are; completed by the product (supply_date::from_reading).
+pub(crate) fn gedruckt(text: &str) -> decuma_buchhaltung::eingang::Felder {
+    use decuma_buchhaltung::eingang::{Feld, Felder, Zustand};
+    use decuma_buchhaltung::supply_date::{SupplyPrecision, from_reading};
+    fn g<T>(wert: T) -> Option<Feld<T>> {
+        Some(Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        })
+    }
+    const MONATE: [&str; 12] = [
+        "Januar",
+        "Februar",
+        "März",
+        "April",
+        "Mai",
+        "Juni",
+        "Juli",
+        "August",
+        "September",
+        "Oktober",
+        "November",
+        "Dezember",
+    ];
+    let mut f = Felder::default();
+    if let Some((a, b)) = text.strip_prefix("BT-73 ").and_then(|x| x.split_once(", BT-74 ")) {
+        (f.supply_from, f.supply_to) = (g(tag(a)), g(tag(b)));
+        f.leistungsdatum = g(tag(b));
+        return f;
+    }
+    f.supply_text = g(text.to_string());
+    if let Some((a, b)) = text.split_once(" bis ") {
+        (f.supply_from, f.supply_to) = (g(tag(a)), g(tag(b)));
+        f.supply_precision = g(SupplyPrecision::Days);
+    } else {
+        let (month, year) = text.split_once(' ').unwrap_or((text, "-"));
+        match MONATE.iter().position(|m| *m == month) {
+            Some(m) => f.supply_period = g(format!("{year}-{:02}", m + 1)),
+            None => f.leistungsdatum = g(tag(text)),
+        }
+    }
+    from_reading(&mut f, false);
+    f
 }
 
 /// A fact the product has no input for: the engine cannot be asked, so the case disagrees.
@@ -1032,7 +1083,10 @@ fn abbilden(r: &Regeln, k: &KFall) -> Result<Gegeben, String> {
             steuer,
             leistung: v.leistung().or(v.eust_entstanden_am).or(paid_on),
             rechnung: v.rechnungsdatum.or(paid_on),
-            section: v.leistung_von.is_some(),
+            section: v.leistung_von.is_some()
+                || v.leistungszeitpunkt_auf_dem_beleg
+                    .as_deref()
+                    .is_some_and(|t| gespannt(t) != Span::Day),
             refund,
             erhalten: v.erhalten(),
             eingang: v
@@ -1607,6 +1661,132 @@ fn remembered_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     }
     if diff.is_empty() {
         Ok(Gedeckt::new())
+    } else {
+        Err(diff.join("; "))
+    }
+}
+
+fn gespannt(text: &str) -> Span {
+    let f = gedruckt(text);
+    decuma_buchhaltung::supply_date::span(
+        f.supply_from.map(|x| x.wert),
+        f.supply_to.map(|x| x.wert),
+        f.leistungsdatum.map(|x| x.wert),
+        f.supply_precision.map(|x| x.wert),
+        None,
+    )
+}
+
+/// What the payments of a Vorgang raise where the Beleg names only the month of the supply
+/// (supply_date::month_payment, as zahlung asks it per payment).
+fn month_payment(r: &Regeln, v: &Vorgang, quartal: bool) -> Result<MonthPayment, String> {
+    let key = schluessel(v)?.ok_or("no key")?;
+    let regel = r.regel(&key).ok_or("no rule")?;
+    let md = decuma_buchhaltung::regeln::meldedatum(
+        regel,
+        &decuma_buchhaltung::regeln::Tage {
+            leistung: v.leistung(),
+            rechnung: v.rechnungsdatum,
+            erhalten: v.rechnungsdatum,
+            eingang: v.rechnungsdatum,
+        },
+    )
+    .map_err(|e| e.message)?
+    .ok_or("no deciding day")?;
+    let text = v.leistungszeitpunkt_auf_dem_beleg.as_deref().unwrap_or_default();
+    let voll = v.vorsteuerabzug.as_deref() == Some("voll");
+    let each = v.zahlungen.iter().map(|z| {
+        let same = kennung(z.datum, quartal) == kennung(md, quartal);
+        decuma_buchhaltung::supply_date::month_payment(regel, gespannt(text), v.leistung(), z.datum, md, same, voll)
+    });
+    Ok(each.fold(MonthPayment::Same, |a, b| if b == MonthPayment::Same { a } else { b }))
+}
+
+/// ustva-rc-monat-002, -003: asked or not, the period proposed, and the Kennzahlen of every answer.
+fn month_asked_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
+    let mut diff = vec![];
+    let mut gedeckt = Gedeckt::new();
+    let g = abbilden(r, k)?;
+    // The Kennzahlen of one event alone, in the period `want` names.
+    let mut check = |nr: i64, b: &Buchung, want: &toml::Value| -> Result<Option<String>, String> {
+        let s = |f: &str| want.get(f).and_then(|x| x.as_str());
+        let mut one = g.clone();
+        one.buchung = vec![b.clone()];
+        let zeitraum = s("zeitraum").ok_or("zeitraum")?;
+        let l = melden(r, k, &one, zeitraum)?.ok_or("no Meldung due")?;
+        for kz in ["46", "47", "84", "85", "67"] {
+            let soll = s(&format!("kz_{kz}"))
+                .filter(|x| *x != "keine")
+                .map(betrag)
+                .unwrap_or_default();
+            let ist = l.ergebnis.wert(kz).map(|w| w.gemeldet).unwrap_or_default();
+            if ist != soll {
+                return Ok(Some(format!("{nr}: {zeitraum} Kz {kz} {ist}, expected {soll}")));
+            }
+        }
+        gedeckt.extend(ustva::gemeldet(r, &l.ergebnis, &l.werte));
+        Ok(None)
+    };
+    for e in k.erwartet["ergebnis"].as_array().ok_or("ergebnis")? {
+        let nr = e.get("nr").and_then(|x| x.as_integer()).ok_or("nr")?;
+        let i = k
+            .gegeben
+            .vorgaenge
+            .iter()
+            .position(|v| v.nr as i64 == nr)
+            .ok_or("no Vorgang")?;
+        let v = &k.gegeben.vorgaenge[i];
+        let asked = month_payment(r, v, quartal)? == MonthPayment::Ask;
+        if e.get("frage_nach_dem_tag").and_then(|x| x.as_bool()) != Some(asked) {
+            diff.push(format!("{nr}: asked {asked}"));
+            continue;
+        }
+        match e.get("vorschlag_zeitraum").and_then(|x| x.as_str()) {
+            Some(p) if p != kennung(v.zahlungen[0].datum, quartal) => diff.push(format!("{nr}: proposal")),
+            Some(_) => {}
+            None => diff.extend(check(nr, &g.buchung[i], e)?),
+        }
+    }
+    for a in k
+        .erwartet
+        .get("antworten")
+        .and_then(|x| x.as_array())
+        .into_iter()
+        .flatten()
+    {
+        let nr = a.get("nr").and_then(|x| x.as_integer()).ok_or("nr")?;
+        let i = k
+            .gegeben
+            .vorgaenge
+            .iter()
+            .position(|v| v.nr as i64 == nr)
+            .ok_or("no Vorgang")?;
+        if a.get("status").is_some() {
+            continue;
+        }
+        let f = gedruckt(
+            k.gegeben.vorgaenge[i]
+                .leistungszeitpunkt_auf_dem_beleg
+                .as_deref()
+                .unwrap_or_default(),
+        );
+        let (from, to) = (f.supply_from.map(|x| x.wert), f.supply_to.map(|x| x.wert));
+        let day = a.get("tag").and_then(|x| x.as_str()).map(tag);
+        let span = decuma_buchhaltung::supply_date::span(
+            from,
+            to,
+            day.or(to),
+            f.supply_precision.map(|x| x.wert),
+            Some(day.is_none()),
+        );
+        let mut b = g.buchung[i].clone();
+        (b.leistung, b.section) = (day.or(to), span != Span::Day);
+        diff.extend(check(nr, &b, a)?);
+    }
+    if diff.is_empty() {
+        gedeckt.extend(ustva::gebucht(&ustva::buchen(r, &g).map_err(|e| e.message)?));
+        Ok(gedeckt)
     } else {
         Err(diff.join("; "))
     }
@@ -2474,6 +2654,24 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             remembered_fall(r, k)
         };
     }
+    if k.id.starts_with("ustva-rc-monat-") && k.erwartet.contains_key("ergebnis") {
+        return month_asked_fall(r, k);
+    }
+    // The periods that are assumptions, and none asked (ustva-rc-monat-001).
+    if let Some(soll) = k.erwartet.get("als_annahme_gezeigt").and_then(|x| x.as_array()) {
+        let quartal = k.gegeben.mandant.zeitraumart == "Kalendervierteljahr";
+        let mut ist = vec![];
+        for v in &k.gegeben.vorgaenge {
+            match month_payment(r, v, quartal)? {
+                MonthPayment::Same => {}
+                MonthPayment::Assumed => ist.push(toml::Value::Integer(v.nr.into())),
+                MonthPayment::Ask => return Err(format!("{}: asked", v.nr)),
+            }
+        }
+        if &ist != soll {
+            return Err(format!("assumed {ist:?}, expected {soll:?}"));
+        }
+    }
     // A credit refunds a payment in these books, within it (refund::check); else it is asked.
     if !k.gegeben.kontoumsaetze.is_empty() {
         let amount = |v: &toml::Value, f: &str| v.get(f).and_then(|x| x.as_str()).map(betrag);
@@ -2845,6 +3043,9 @@ pub fn alle(r: &Regeln) -> Ergebnis {
             // A Rechnung naming only a month (§ 31 Abs. 4 UStDV, ustva-vst-024): the person enters a
             // day of that month as the Leistungsdatum; every day gives the same period.
             for v in &mut k.gegeben.vorgaenge {
+                if let (None, Some(t)) = (v.leistungsdatum, &v.leistungszeitpunkt_auf_dem_beleg) {
+                    v.leistungsdatum = gedruckt(t).leistungsdatum.map(|x| x.wert);
+                }
                 if let (None, Some(m)) = (v.leistungsdatum, &v.leistungszeitraum) {
                     v.leistungsdatum = NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d").ok();
                 }

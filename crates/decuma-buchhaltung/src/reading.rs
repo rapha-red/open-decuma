@@ -1493,6 +1493,45 @@ pub fn hints(outcome: Option<&ReadingOutcome>, f: Option<&Felder>, findings: &[F
             text: s.pick(SUPPLY_DATE_WARNING.0, SUPPLY_DATE_WARNING.1).into(),
         });
     }
+    // "As printed" is the month; its last day is computed (kb, "Tag der Leistung", Nummer 3a).
+    if let Some((f, t)) = f.and_then(|f| Some((f, crate::supply_date::supply_time(f)?)))
+        && t.printed_last_day().is_none()
+        && f.leistungsdatum.as_ref().is_some_and(|d| d.wert == t.to)
+    {
+        let text = f.supply_text.as_ref().map(|x| x.wert.clone());
+        let month = text.clone().unwrap_or_else(|| t.from.format("%Y-%m").to_string());
+        let month_de = text.unwrap_or_else(|| crate::DE.monat(t.from));
+        h.push(Hint {
+            code: "supply_month_printed".into(),
+            field: Some("leistungsdatum".into()),
+            text: s
+                .pick(
+                    &format!(
+                        "The Beleg names the month ({month}); {} is computed as its last day.",
+                        t.to
+                    ),
+                    &format!(
+                        "Der Beleg nennt den Monat ({month_de}); der {} ist als letzter Tag berechnet.",
+                        crate::DE.tag(t.to)
+                    ),
+                )
+                .into(),
+        });
+    }
+    if let Some(f) = f.filter(|f| crate::supply_date::planned(f))
+        && f.leistungsdatum.is_some()
+    {
+        h.push(Hint {
+            code: "supply_planned".into(),
+            field: Some("leistungsdatum".into()),
+            text: s
+                .pick(
+                    "The Beleg bills before the supply: the time of the supply is the planned one.",
+                    "Der Beleg rechnet vor der Leistung ab: Der Leistungszeitpunkt ist der vorgesehene.",
+                )
+                .into(),
+        });
+    }
     h.extend(findings.iter().filter(|f| f.code != FindingCode::KindByTotal).map(|f| {
         let (en, de) = f.code.text();
         Hint {
@@ -1748,6 +1787,30 @@ pub const SUPPLY_DATE_WARNING: (&str, &str) = (
 /// the warning that stays (Regel 5). None without a Belegdatum.
 pub fn supply_date_choices(f: &Felder, grenze: Betrag) -> Option<Choices> {
     let datum = f.belegdatum.as_ref()?.wert;
+    // The month without its year (Nummer 3a; catalog re-eingang-042): the month is asked, its year is
+    // never completed silently.
+    // ponytail: whether such a Beleg lacks a required detail is open, so no warning and no waiting.
+    if let Some((from, _)) = crate::supply_date::open_month(f) {
+        return Some(Choices {
+            question: (
+                "The Beleg names the month of the supply without its year. Which month was it?",
+                "Der Beleg nennt den Monat der Leistung ohne Jahr. Welcher Monat war es?",
+            ),
+            choices: vec![choice(
+                DEDUCT,
+                "Confirm the month of the supply",
+                "Monat der Leistung bestätigen",
+                vec![ChoiceInput {
+                    field: "supply_period".into(),
+                    input: ChoiceInputKind::Text,
+                    proposal: Some(from.format("%Y-%m").to_string()),
+                    options: vec![],
+                }],
+            )],
+            note: None,
+            warning: None,
+        });
+    }
     let q = crate::supply_date::question(datum, f.belegart.as_ref().map(|x| x.wert), f.brutto_gesamt(), grenze);
     let tag = ChoiceInput {
         field: "leistungsdatum".into(),
@@ -2132,6 +2195,10 @@ pub(crate) async fn apply_issuer_answer(ctx: &mut Ctx, f: &mut Felder) -> Result
     let Some(belegdatum) = f.belegdatum.clone() else {
         return Ok(Applied::Ask(None));
     };
+    // The Beleg names a month of its own, without its year: asked, no earlier answer stands for it.
+    if crate::supply_date::open_month(f).is_some() {
+        return Ok(Applied::Ask(None));
+    }
     // A Kategorie not read: the one a person always booked for the issuer, and the proposal.
     if f.zeilen.iter().all(|z| z.kategorie.is_none()) {
         let wert = |x: &Option<Feld<String>>| x.as_ref().map(|x| x.wert.clone());
@@ -2395,7 +2462,13 @@ pub(crate) async fn ask_recipient_owed_day(
     f: &Felder,
     proposed: Option<IssuerAnswer>,
 ) -> Result<(), Error> {
-    let c = recipient_owed_day_choices(f.belegdatum.as_ref().map(|d| d.wert));
+    let mut c = recipient_owed_day_choices(f.belegdatum.as_ref().map(|d| d.wert));
+    // A month without its year: its last day is the proposal of the section (Nummer 3a).
+    if let Some((_, to)) = crate::supply_date::open_month(f) {
+        for x in c.iter_mut().filter(|x| x.code == "section") {
+            x.inputs[0].proposal = Some(to.to_string());
+        }
+    }
     let codes: Vec<&str> = c.iter().map(|x| x.code.as_str()).collect();
     let mut bezug = choices_bezug(&c, None, None);
     bezug["frage_en"] = json!("No time of the supply was found on the pages. When was the service performed?");
@@ -2407,6 +2480,17 @@ pub(crate) async fn ask_recipient_owed_day(
     bezug["proposed"] = json!(proposed.map(IssuerAnswer::code));
     crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
     Ok(())
+}
+
+pub(crate) fn missing_supply_date() -> ReadingQuestion {
+    ReadingQuestion {
+        kind: QuestionKind::MissingSupplyDate,
+        field: None,
+        free_text: false,
+        options: vec![],
+        proposed: None,
+        flags: vec![],
+    }
 }
 
 /// Asks for the day of the supply of the case's Beleg when its data name none and Vorsteuer can
@@ -2435,14 +2519,7 @@ pub(crate) async fn ask_missing_day(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool
     {
         return Ok(false);
     }
-    let q = ReadingQuestion {
-        kind: QuestionKind::MissingSupplyDate,
-        field: None,
-        free_text: false,
-        options: vec![],
-        proposed: None,
-        flags: vec![],
-    };
+    let q = missing_supply_date();
     crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
     open_question(ctx, vorgang, beleg, &q, &f).await?;
     Ok(true)
@@ -2551,6 +2628,14 @@ pub(crate) async fn answer(
     };
     for (field, value) in inputs.iter().filter(|(f, _)| *f != CREDITED_ON) {
         felder = set_field(&felder, field, value.trim())?;
+        if field == "supply_period" {
+            if crate::supply_date::month_end(value.trim()).is_none() {
+                return Err(unfit(field)
+                    .next("Give the month as YYYY-MM.")
+                    .next_de("Gib den Monat mit Jahr an (JJJJ-MM)."));
+            }
+            crate::supply_date::from_reading(&mut felder, false);
+        }
     }
     let issuer_answer = IssuerAnswer::of(antwort).filter(|_| bezug[RECIPIENT_OWED] == json!(true));
     let credited: Option<NaiveDate> = inputs.get(CREDITED_ON).and_then(|d| d.trim().parse().ok());

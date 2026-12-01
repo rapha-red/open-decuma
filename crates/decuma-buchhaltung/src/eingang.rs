@@ -367,9 +367,26 @@ pub struct Felder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<Feld<NaiveDate>>,
     /// The time of the supply as the Beleg names it when it names only the calendar month
-    /// (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
+    /// (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the period to its first and last day, the
+    /// Leistungsdatum to the last one and `supply_precision` to `month`. `--MM` when the Beleg names
+    /// its year nowhere for this supply: then it is asked. Not the month a payment was received.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_period: Option<Feld<String>>,
+    /// Whether the Beleg prints the month or the days of the supply. Absent beside a period of exactly
+    /// one calendar month: not known which (an E-Rechnung, BT-73 and BT-74).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_precision: Option<Feld<crate::supply_date::SupplyPrecision>>,
+    /// The time of the supply in the words of the Beleg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_text: Option<Feld<String>>,
+    /// A person's answer where the Beleg names only the month: the supply covers the whole month (true),
+    /// or was made on one day, the Leistungsdatum (false). Never read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole_month: Option<Feld<bool>>,
+    /// The Beleg bills before the supply (Anzahlungsrechnung, Vorausrechnung): the period it names is
+    /// the planned one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advance_invoice: Option<Feld<bool>>,
     /// The Beleg states that the day of the supply is the invoice date ("Leistungsdatum entspricht
     /// Rechnungsdatum"); on an invoice that is no E-Rechnung the reading sets the Leistungsdatum to
     /// the Belegdatum.
@@ -1337,6 +1354,16 @@ pub(crate) async fn mit_port_lesen(
                 set_held(ctx, v, &[kept, vec!["reading_question".into()]].concat()).await?;
                 crate::reading::open_question(ctx, v, beleg, q, &felder).await?;
             }
+            // The month of the supply without its year: asked (kb, Nummer 3a), where the day decides.
+            _ if !ohne_vorsteuer
+                && !kein_vorschlag
+                && crate::supply_date::open_month(&felder).is_some()
+                && !keine_buchung(felder.belegart.as_ref().map(|b| b.wert)) =>
+            {
+                zustand_setzen(ctx, v, "gelesen").await?;
+                set_held(ctx, v, &[gesperrt, vec!["reading_question".into()]].concat()).await?;
+                crate::reading::open_question(ctx, v, beleg, &crate::reading::missing_supply_date(), &felder).await?;
+            }
             _ => {
                 abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &flags).await?;
                 if felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) {
@@ -1878,6 +1905,10 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert).filter(|_| !over_the_year(f)),
                 supply_from: f.supply_from.as_ref().map(|x| x.wert),
                 supply_to: f.supply_to.as_ref().map(|x| x.wert),
+                supply_precision: f.supply_precision.as_ref().map(|x| x.wert),
+                supply_text: f.supply_text.as_ref().map(|x| x.wert.clone()),
+                whole_month: f.whole_month.as_ref().map(|x| x.wert),
+                advance_invoice: f.advance_invoice.as_ref().map(|x| x.wert),
                 prepaid_credit: f.prepaid_credit.as_ref().map(|x| x.wert),
                 issuer_answer: f.issuer_answer.as_ref().map(|x| x.wert),
                 rechnungsnummer: f.rechnungsnummer.as_ref().map(|x| x.wert.clone()),
@@ -2554,12 +2585,25 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         Some(d) if gelesen => crate::reading::findings(ctx, &d.felder).await?,
         _ => vec![],
     };
-    let hints = crate::reading::hints(
+    let mut hints = crate::reading::hints(
         reading_outcome.as_ref(),
         verlauf.first().map(|d| &d.felder),
         &findings,
         ctx.sprache,
     );
+    if let Some(d) = verlauf.first()
+        && let Ok(f) = serde_json::to_value(&d.felder)
+        && crate::supply_date::stored_span(&f) == crate::supply_date::Span::Month
+    {
+        for paid in crate::zahlung::assumed_periods(ctx, &buchungen).await? {
+            let (en, de) = crate::supply_date::assumed_period_text(paid);
+            hints.push(crate::reading::Hint {
+                code: "supply_period_assumed".into(),
+                field: Some("leistungsdatum".into()),
+                text: ctx.sprache.pick(&en, &de).into(),
+            });
+        }
+    }
     let credit_note = match verlauf.first() {
         Some(d) if d.felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) => {
             Some(crate::gutschrift::info(ctx, beleg_id, vorgang_id, &d.felder).await?)
