@@ -227,7 +227,7 @@ pub struct WirtschaftsgutEingabe {
     #[serde(default)]
     pub gehoert_zu: Option<Uuid>,
     /// With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-    /// which the person confirms (R 7.4 Abs. 9 EStR).
+    /// which the person confirms.
     #[serde(default)]
     pub restnutzungsdauer: Option<u32>,
     /// The useful life in years the person chose, required for a kind without `years` (asset.kinds).
@@ -906,7 +906,7 @@ pub struct Erfassung {
     #[serde(default)]
     pub gift: Option<GiftCapture>,
     /// Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
-    /// that cannot be worn privately (H 4.7 EStH); without it the capture asks.
+    /// that cannot be worn privately; without it the capture asks.
     #[serde(default)]
     pub typical_work_clothing: Option<bool>,
     /// Personengesellschaft, privat ausgelegt: the Gesellschafter who paid, and the answer to "Wird

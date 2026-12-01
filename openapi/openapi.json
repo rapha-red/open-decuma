@@ -8025,7 +8025,7 @@
           },
           "rechnung_erhalten_am": {
             "default": null,
-            "description": "Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and\nEingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).",
+            "description": "Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and\nEingang in Decuma lie in different months.",
             "format": "date",
             "type": [
               "string",
@@ -15242,7 +15242,7 @@
         "properties": {
           "amendment_received_on": {
             "default": null,
-            "description": "Set by incoming_invoice.receive_amendment when the correction does not work back: the\nday it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).",
+            "description": "Set by incoming_invoice.receive_amendment when the correction does not work back: the\nday it arrived, from which the Vorsteuer counts.",
             "format": "date",
             "type": [
               "string",
@@ -15279,7 +15279,7 @@
               }
             ],
             "default": null,
-            "description": "Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2\nSatz 2 und 3 EStG); stored with the Buchung."
+            "description": "Occasion and participants of a Bewirtung (Kategorie `bewirtung`); stored with the Buchung."
           },
           "business_partner_id": {
             "default": null,
@@ -15350,7 +15350,7 @@
               }
             ],
             "default": null,
-            "description": "A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked\ntogether (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient."
+            "description": "A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked\ntogether; stored with the Buchung for the Freigrenze per recipient."
           },
           "input_tax_share": {
             "anyOf": [
@@ -15429,7 +15429,7 @@
           },
           "refunded_on": {
             "default": null,
-            "description": "With `erstattung`: the day the money went back, which decides the period of the change of\nthe base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.",
+            "description": "With `erstattung`: the day the money went back, which decides the period of the change of\nthe base; asked when absent.",
             "format": "date",
             "type": [
               "string",
@@ -32289,7 +32289,7 @@
         "oneOf": [
           {
             "const": "laufend",
-            "description": "A service or a consumable (telephone contract, electricity, fuel): only the business share\nis supplied for the business (Aufteilungsgebot, Abschnitt 15.2c Abs. 2 Satz 1 Nr. 1 UStAE).",
+            "description": "A service or a consumable (telephone contract, electricity, fuel): only the business share\nis supplied for the business.",
             "type": "string"
           },
           {
@@ -39223,7 +39223,7 @@
         "type": "object"
       },
       "SelfBillingTax": {
-        "description": "The person's choice on a self-billing credit note that shows more tax than the\nMandant owes (`buchung.record` `self_billing_tax`).",
+        "description": "The person's choice on a self-billing credit note that shows more tax than the\nMandant owes.",
         "oneOf": [
           {
             "const": "object",
@@ -48129,7 +48129,7 @@
           },
           "partly_deductible": {
             "default": false,
-            "description": "The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without\ndeduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.",
+            "description": "The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without\ndeduction): refused until the deductible amount is decided.",
             "type": "boolean"
           },
           "steuer": {

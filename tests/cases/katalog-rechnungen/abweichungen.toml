@@ -239,8 +239,3 @@ herleitung = "Built: an invoice to follow is refused for these categories, the B
 id = "re-lesen-023"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible without the database: three answers of a person, the gate reading::flag_hold, the waiting Buchung as not deductible and the corrected bill; proved by crates/decuma-server/tests/work1.rs a_typed_recipient_does_not_release_a_bill_over_the_limit_by_its_tip and the_answer_on_the_recipient_of_a_bill_holds_as_given."
-
-[[abweichung]]
-id = "re-eingang-035"
-urteil = "nicht_gebaut"
-herleitung = "Number 8 of the case (added after the last port) is not built: the recipient question is asked without a proposal there; nothing is booked before the answer either way."
