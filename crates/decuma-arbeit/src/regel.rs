@@ -906,6 +906,12 @@ impl Command for EntwurfAusVorgang {
     type Payload = VorgangId;
     type Output = Entwurf;
     async fn handle(p: VorgangId, ctx: &mut Ctx) -> Result<Entwurf, Error> {
+        if decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .contains_key(&p.vorgang_id)
+        {
+            return Err(Error::new(Code::NotFound, "no such case").de("Diesen Vorgang gibt es nicht."));
+        }
         let erfassung: Option<Value> = sqlx::query_scalar(
             "select b.erfassung from buchung b where b.vorgang_id = $1 and b.erfassung is not null
                and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)

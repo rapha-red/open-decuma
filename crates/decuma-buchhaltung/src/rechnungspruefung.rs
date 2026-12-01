@@ -1185,6 +1185,12 @@ impl Command for Lesen {
     type Payload = BelegPayload;
     type Output = Ergebnis;
     async fn handle(p: BelegPayload, ctx: &mut Ctx) -> Result<Ergebnis, Error> {
+        if decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .contains_key(&p.beleg_id)
+        {
+            return Err(crate::not_found("Beleg", "Diesen Beleg"));
+        }
         let f: Option<serde_json::Value> = sqlx::query_scalar(
             "select felder from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
         )
