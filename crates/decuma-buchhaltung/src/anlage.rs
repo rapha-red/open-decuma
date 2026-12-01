@@ -1,10 +1,13 @@
 //! Geringwertige Wirtschaftsgüter and Sammelposten (Books 4 block 3, verdict 5a; kb
 //! buchfuehrung/hardware-gwg-nutzungsdauer.md, § 6 Abs. 2 and 2a EStG): how an acquisition is
 //! treated by its net cost and the choice of the year, and the yearly dissolution of the pools.
-//! Pure rules; the limits are rule data (`grenze` `gwg`).
+//! The limits are rule data (`grenze` `gwg`). And the question before a line that may be such an
+//! acquisition is proposed as an expense (`asset_guard`).
 
-use decuma_core::Betrag;
+use decuma_commands::{Ctx, Error};
+use decuma_core::{Betrag, Uuid};
 use rust_decimal::RoundingStrategy;
+use serde_json::{Value, json};
 
 /// The limits of the year (rule data `grenze` `gwg`), each included.
 #[derive(Debug, Clone, Copy)]
@@ -198,6 +201,215 @@ pub fn gebaeude_satz(
     }
 }
 
+/// The Kategorien that can hold a movable asset (kb buchfuehrung/hardware-gwg-nutzungsdauer.md names
+/// Bürobedarf).
+// ponytail: one Kategorie; a mark of the rule data once the others are settled.
+const CAN_HOLD_ASSET: [&str; 1] = ["buerobedarf"];
+
+/// The Rückfrage whether a line above the expense limit is an asset, and its answers.
+pub const ASSET_QUESTION: &str = "asset_or_consumption";
+pub const ASSET: &str = "asset";
+pub const CONSUMPTION: &str = "consumption";
+
+/// Whether a proposed line may be a movable asset above the expense limit, so that the person says
+/// first what it is (§ 6 Abs. 2 and 2a EStG; kb, "Ergebnis"). Compared is the cost without deductible
+/// Vorsteuer (§ 9b Abs. 1 EStG): without a rate, or booked without Vorsteuer, the gross amount. The
+/// limit is per single asset: itemised positions of the line's rate that add up to it release it when
+/// none is above the limit; several articles in one position are not split. `rate`: the rate read on
+/// the line; `to_euro`: the rate into euro, none when not known (asked).
+pub fn may_be_asset(
+    z: &crate::erfassung::ZeileErfassung,
+    rate: Option<Betrag>,
+    positions: &[crate::eingang::PositionFelder],
+    to_euro: Option<Betrag>,
+    limit: Betrag,
+) -> bool {
+    if z.wirtschaftsgut.is_some() || !z.kategorie.as_deref().is_some_and(|k| CAN_HOLD_ASSET.contains(&k)) {
+        return false;
+    }
+    let Some(to_euro) = to_euro else {
+        return true;
+    };
+    let gross = z.brutto.or_else(|| Some(z.netto? + z.steuer?));
+    let net = z
+        .netto
+        .or_else(|| Some(z.brutto? - z.steuer?))
+        .or_else(|| Some(z.brutto? * Betrag::ONE_HUNDRED / (Betrag::ONE_HUNDRED + z.steuersatz?)));
+    let deducted = z.steuerschluessel.as_deref() != Some(crate::regeln::VST_KEINE)
+        && z.steuersatz.is_some_and(|s| s > Betrag::ZERO);
+    let Some(cost) = (if deducted { net } else { gross.or(net) }) else {
+        return true;
+    };
+    let cent = |b: Betrag| (b * to_euro).round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
+    if cent(cost) <= limit {
+        return false;
+    }
+    let of_rate: Vec<&crate::eingang::PositionFelder> = positions
+        .iter()
+        .filter(|p| p.steuersatz.as_ref().map(|s| s.wert) == rate)
+        .collect();
+    let amounts: Vec<Betrag> = of_rate
+        .iter()
+        .filter_map(|p| p.brutto.as_ref())
+        .filter(|b| b.zustand == crate::eingang::Zustand::Gelesen && b.wert > Betrag::ZERO)
+        .map(|b| b.wert)
+        .collect();
+    let sum: Betrag = amounts.iter().sum();
+    let split = !amounts.is_empty()
+        && amounts.len() == of_rate.len()
+        && (Some(sum) == gross || Some(sum) == z.netto)
+        && amounts.iter().all(|a| cent(*a * cost / sum) <= limit);
+    !split
+}
+
+/// Asks about the proposal of a case with such a line: the proposal waits in the question, the case
+/// has none until the answer (`answer_asset`). The same lines, answered before, are not asked again:
+/// consumption keeps the proposal, an asset has none. Some: the question it opened.
+pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Uuid>, Error> {
+    use crate::eingang;
+    let (waiting, betrieb): (Option<Value>, Uuid) =
+        sqlx::query_as("select vorschlag, betrieb_id from vorgang where id = $1")
+            .bind(vorgang)
+            .fetch_one(ctx.db())
+            .await?;
+    let Some(v) = waiting
+        .clone()
+        .and_then(|v| serde_json::from_value::<eingang::Vorschlag>(v).ok())
+    else {
+        return Ok(None);
+    };
+    let d = &v.erfassung.belegdaten;
+    let (Some(beleg), Some(day)) = (v.erfassung.beleg_id, d.leistungsdatum.or(d.belegdatum)) else {
+        return Ok(None);
+    };
+    let Some(data) = eingang::verlauf(ctx, beleg).await?.into_iter().next() else {
+        return Ok(None);
+    };
+    let f = data.felder;
+    let limit = match crate::erfassung::gwg_jahr(ctx, betrieb, day).await {
+        Ok((_, g, _)) => g.aufwand,
+        // No rule data for that day: the capture refuses the proposal as well.
+        Err(e) if e.code == decuma_commands::Code::Validation => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let to_euro = match (&f.waehrung, f.brutto_gesamt()) {
+        (Some(w), total) if w.wert.trim().to_uppercase() != "EUR" => crate::reading::total_in_euro(ctx, &f)
+            .await?
+            .zip(total.filter(|t| !t.is_zero()))
+            .map(|(euro, total)| euro / total),
+        _ => Some(Betrag::ONE),
+    };
+    let lines: Vec<Value> = d
+        .zeilen
+        .iter()
+        .enumerate()
+        .filter(|(n, z)| {
+            let rate = f.zeilen.get(*n).and_then(|x| x.steuersatz.as_ref()).map(|s| s.wert);
+            may_be_asset(z, rate, &f.positions, to_euro, limit)
+        })
+        .map(|(n, z)| json!({ "line": n + 1, "category": z.kategorie, "netto": z.netto, "brutto": z.brutto, "steuerschluessel": z.steuerschluessel }))
+        .collect();
+    let open: Option<Uuid> =
+        sqlx::query_scalar("select id from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'offen'")
+            .bind(vorgang)
+            .bind(ASSET_QUESTION)
+            .fetch_optional(ctx.db())
+            .await?;
+    if let Some(id) = open {
+        sqlx::query("update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2 where id = $1")
+            .bind(id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+    }
+    if lines.is_empty() {
+        return Ok(None);
+    }
+    let answered: Option<String> = sqlx::query_scalar(
+        "select antwort from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'beantwortet'
+           and bezug->'lines' = $3 order by beantwortet_am desc limit 1",
+    )
+    .bind(vorgang)
+    .bind(ASSET_QUESTION)
+    .bind(json!(lines))
+    .fetch_optional(ctx.db())
+    .await?;
+    if answered.as_deref() == Some(CONSUMPTION) {
+        return Ok(None);
+    }
+    sqlx::query("update vorgang set vorschlag = null where id = $1")
+        .bind(vorgang)
+        .execute(ctx.db())
+        .await?;
+    if answered.is_some() {
+        eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
+        return Ok(None);
+    }
+    let at: Vec<String> = lines.iter().map(|l| l["line"].to_string()).collect();
+    let (at, limit_de) = (at.join(", "), crate::DE.eur(limit));
+    let id = eingang::rueckfrage_anlegen(
+        ctx,
+        vorgang,
+        ASSET_QUESTION,
+        &[ASSET, CONSUMPTION],
+        json!({
+            "frage_de": format!("Zeile {at} des Belegs liegt über {limit_de} ohne abziehbare Vorsteuer. Ist es ein Gegenstand, den du länger nutzt (Wirtschaftsgut, zum Beispiel ein Möbelstück oder ein Gerät)?"),
+            "frage_en": format!("Line {at} of the Beleg is above {limit} euro without deductible Vorsteuer. Is it an object you keep using (an asset, for example furniture or a device)?"),
+            "antwort_texte_de": { ASSET: "Ja, ein Wirtschaftsgut über dieser Grenze", CONSUMPTION: "Nein, Verbrauchsmaterial oder einzelne Gegenstände bis zu dieser Grenze" },
+            "antwort_texte_en": { ASSET: "Yes, an asset above this limit", CONSUMPTION: "No, consumables or single objects up to this limit" },
+            "beleg_id": beleg,
+            "belegdaten_id": data.id,
+            "lines": lines,
+            "waiting": waiting,
+        }),
+    )
+    .await?;
+    Ok(Some(id))
+}
+
+/// Whether the proposal of the case stands after the guard.
+pub(crate) async fn asset_settled(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
+    asset_guard(ctx, vorgang).await?;
+    Ok(
+        sqlx::query_scalar("select vorschlag is not null from vorgang where id = $1")
+            .bind(vorgang)
+            .fetch_one(ctx.db())
+            .await?,
+    )
+}
+
+/// The answer of `asset_or_consumption`: consumption gives the case its proposal (from the corrected
+/// Belegdaten, when they changed meanwhile), unbooked; an asset is captured by the person.
+pub(crate) async fn answer_asset(ctx: &mut Ctx, vorgang: Uuid, answer: &str, bezug: &Value) -> Result<(), Error> {
+    if answer != CONSUMPTION {
+        ctx.warn(
+            "capture_as_asset",
+            "An asset is not proposed as an expense: capture the Beleg with wirtschaftsgut on its line (buchung.record); it is then booked by its cost and the choice of the year.",
+            "Ein Wirtschaftsgut wird nicht als Aufwand vorgeschlagen: Erfasse den Beleg und gib das Wirtschaftsgut bei der Zeile an; gebucht wird dann nach den Anschaffungskosten und der Wahl des Jahres.",
+        );
+        return Ok(());
+    }
+    let beleg: Uuid = bezug["beleg_id"]
+        .as_str()
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| crate::internal("asset question without beleg_id"))?;
+    let data = crate::eingang::verlauf(ctx, beleg).await?.into_iter().next();
+    match data {
+        Some(d) if json!(d.id) != bezug["belegdaten_id"] => {
+            crate::eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
+            crate::erfassung::vorschlag_nach_korrektur(ctx, beleg, &d.felder).await
+        }
+        _ => {
+            sqlx::query("update vorgang set vorschlag = $2 where id = $1")
+                .bind(vorgang)
+                .bind(&bezug["waiting"])
+                .execute(ctx.db())
+                .await?;
+            Ok(())
+        }
+    }
+}
+
 #[cfg(test)]
 mod arten_tests {
     use super::*;
@@ -238,13 +450,4 @@ mod arten_tests {
         assert_eq!(s(false, "1995-01-01", ""), Ok("3".into()));
         assert_eq!(s(false, "", ""), Err("bauantrag"));
     }
-}
-pub fn may_be_asset(
-    _: &crate::erfassung::ZeileErfassung,
-    _: Option<Betrag>,
-    _: &[crate::eingang::PositionFelder],
-    _: Option<Betrag>,
-    _: Betrag,
-) -> bool {
-    false
 }

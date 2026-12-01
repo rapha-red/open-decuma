@@ -954,7 +954,10 @@ impl Command for KategorieVorschlagen {
             }
         }
         if offen.is_empty() {
-            return Ok(match vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await? {
+            // Asked first when a line may be an asset.
+            let proposed = vorschlag_setzen(ctx, p.vorgang_id, &entschieden).await?
+                && crate::anlage::asset_settled(ctx, p.vorgang_id).await?;
+            return Ok(match proposed {
                 true => Entschieden {
                     ergebnis: Ergebnis::Vorgeschlagen,
                     rueckfrage_id: None,

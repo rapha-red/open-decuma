@@ -2409,8 +2409,20 @@ pub(crate) async fn ask_recipient_owed_day(
     Ok(())
 }
 
+/// The question for the day of the supply, as a reading asks it.
+pub(crate) fn missing_day() -> ReadingQuestion {
+    ReadingQuestion {
+        kind: QuestionKind::MissingSupplyDate,
+        field: None,
+        free_text: false,
+        options: vec![],
+        proposed: None,
+        flags: vec![],
+    }
+}
+
 /// Asks for the day of the supply of the case's Beleg when its data name none and Vorsteuer can
-/// arise from it; true when it asked.
+/// arise from it, or the recipient may owe its tax; true when it asked.
 pub(crate) async fn ask_missing_day(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
     let beleg: Option<Uuid> =
         sqlx::query_scalar("select id from beleg where vorgang_id = $1 and eigenbeleg is null order by nummer limit 1")
@@ -2430,21 +2442,19 @@ pub(crate) async fn ask_missing_day(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool
     let ku = crate::regeln::status(ctx, tag).await.is_ok_and(|s| s.kleinunternehmer);
     if f.leistungsdatum.is_some()
         || f.belegdatum.is_none()
-        || !crate::supply_date::vorsteuer_possible(&f, ku)
         || crate::rechnungsbesitz::supply_confirmed(ctx, beleg).await?.is_some()
     {
         return Ok(false);
     }
-    let q = ReadingQuestion {
-        kind: QuestionKind::MissingSupplyDate,
-        field: None,
-        free_text: false,
-        options: vec![],
-        proposed: None,
-        flags: vec![],
-    };
-    crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
-    open_question(ctx, vorgang, beleg, &q, &f).await?;
+    if crate::supply_date::vorsteuer_possible(&f, ku) {
+        crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
+        open_question(ctx, vorgang, beleg, &missing_day(), &f).await?;
+    } else if f.prepaid_credit.is_none() && recipient_may_owe(ctx, &f).await? {
+        crate::eingang::set_held(ctx, vorgang, &[QUESTION.into()]).await?;
+        ask_recipient_owed_day(ctx, vorgang, beleg, &f, None).await?;
+    } else {
+        return Ok(false);
+    }
     Ok(true)
 }
 
@@ -2612,14 +2622,50 @@ pub(crate) async fn answer(
             WAIT_FOR_AMENDMENT => {
                 crate::eingang::vorschlag_aendern(ctx, vorgang, |e| e.auf_berichtigung_warten = true).await?
             }
-            WITHOUT_VORSTEUER => crate::eingang::vorschlag_aendern(ctx, vorgang, without_vorsteuer).await?,
+            WITHOUT_VORSTEUER => {
+                crate::eingang::vorschlag_aendern(ctx, vorgang, without_vorsteuer).await?;
+                // The tax is part of the cost now.
+                crate::anlage::asset_guard(ctx, vorgang).await?;
+            }
             _ => {}
         }
     }
     Ok(())
 }
 
-pub(crate) fn net_proved_by_the_printed_amounts(_: &mut Felder) {}
+/// A net amount in doubt because the Beleg prints none per rate: read without doubt, the tax of its
+/// rate and the total of the Beleg settle it when the tax fits the rate and all lines add up to the
+/// total exactly (§ 14 Abs. 4 Satz 1 Nr. 7 and 8 UStG: net, rate and tax belong together). The gross
+/// of such a line follows. One amount that does not fit, or is in doubt itself, leaves every doubt.
+pub(crate) fn net_proved_by_the_printed_amounts(f: &mut Felder) {
+    let read = |x: &Option<Feld<Betrag>>| x.as_ref().filter(|x| x.zustand == Zustand::Gelesen).map(|x| x.wert);
+    let doubtful = |x: &Option<Feld<Betrag>>| x.as_ref().is_some_and(|x| x.zustand == Zustand::BittePruefen);
+    if !f.zeilen.iter().any(|z| doubtful(&z.netto)) {
+        return;
+    }
+    let Some(total) = read(&f.brutto) else { return };
+    let mut sum = Betrag::ZERO;
+    for z in &f.zeilen {
+        let (Some(net), Some(rate), Some(tax)) =
+            (z.netto.as_ref().map(|n| n.wert), read(&z.steuersatz), read(&z.steuer))
+        else {
+            return;
+        };
+        let proved = rate > Betrag::ZERO && crate::regeln::steuer_aus_netto(net, rate) == tax;
+        if (doubtful(&z.netto) && !proved) || z.brutto.as_ref().is_some_and(|b| b.wert != net + tax) {
+            return;
+        }
+        sum += net + tax;
+    }
+    if sum != total {
+        return;
+    }
+    for z in &mut f.zeilen {
+        for x in [&mut z.netto, &mut z.brutto].into_iter().flatten() {
+            x.zustand = Zustand::Gelesen;
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

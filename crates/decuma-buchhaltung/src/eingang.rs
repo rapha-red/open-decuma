@@ -768,13 +768,14 @@ pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(),
     sqlx::query(
         "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
          where vorgang_id = $1 and zustand = 'offen'
-           and (art in ('kategorie_waehlen', $3) or (art = $4 and bezug->>'question_kind' = any($5)))",
+           and (art in ('kategorie_waehlen', $3, $6) or (art = $4 and bezug->>'question_kind' = any($5)))",
     )
     .bind(vorgang)
     .bind(ctx.now)
     .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
     .bind(crate::reading::QUESTION)
     .bind(&answered)
+    .bind(crate::anlage::ASSET_QUESTION)
     .execute(ctx.db())
     .await?;
     let open: Vec<String> = sqlx::query_scalar(
@@ -1245,6 +1246,7 @@ pub(crate) async fn mit_port_lesen(
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
     crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     crate::supply_date::from_reading(&mut felder, false);
+    crate::reading::net_proved_by_the_printed_amounts(&mut felder);
     let grenze =
         crate::rechnungspruefung::kleinbetrag_grenze(ctx, crate::rechnungspruefung::pruef_tag(&felder, ctx.heute()))
             .await?;
@@ -1267,18 +1269,49 @@ pub(crate) async fn mit_port_lesen(
             .await
             .is_ok_and(|s| s.kleinunternehmer);
         let ohne_vorsteuer = !crate::supply_date::vorsteuer_possible(&felder, ku);
+        let name = felder.empfaenger.as_ref().map(|x| x.wert.clone());
+        let recipient = match &outcome {
+            O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
+                let mut abroad = crate::rechnungspruefung::ausland_moeglich(&felder);
+                abroad = abroad || flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis);
+                Some(crate::rechnungspruefung::recipient_ask(
+                    &felder,
+                    total,
+                    grenze,
+                    ku,
+                    abroad,
+                    name.as_deref(),
+                    &own,
+                ))
+            }
+            _ => None,
+        };
+        // The question of the reading falls away: the time of the supply it hid is asked instead (kb
+        // rechnungsanforderungen-vorsteuer.md, "Falscher oder ungenauer Rechnungsempfänger").
+        let recipient_falls_away = recipient == Some(crate::rechnungspruefung::RecipientAsk::Nothing);
+        let outcome = if recipient_falls_away
+            && !kein_vorschlag
+            && felder.leistungsdatum.is_none()
+            && felder.belegdatum.is_some()
+            && !ohne_vorsteuer
+        {
+            O::Question(crate::reading::missing_day())
+        } else {
+            outcome
+        };
         let recipient_owed_day = ohne_vorsteuer
             && !kein_vorschlag
-            && matches!(
-                &outcome,
-                O::Filled
-                    | O::Flagged { .. }
-                    | O::Question(crate::reading::ReadingQuestion {
-                        kind: crate::reading::QuestionKind::MissingSupplyDate
-                            | crate::reading::QuestionKind::SupplyDate,
-                        ..
-                    })
-            )
+            && (recipient_falls_away
+                || matches!(
+                    &outcome,
+                    O::Filled
+                        | O::Flagged { .. }
+                        | O::Question(crate::reading::ReadingQuestion {
+                            kind: crate::reading::QuestionKind::MissingSupplyDate
+                                | crate::reading::QuestionKind::SupplyDate,
+                            ..
+                        })
+                ))
             && felder.leistungsdatum.is_none()
             && felder.prepaid_credit.is_none()
             && crate::reading::recipient_may_owe(ctx, &felder).await?;
@@ -1303,15 +1336,10 @@ pub(crate) async fn mit_port_lesen(
         };
         match &outcome {
             O::Question(q) if q.kind == crate::reading::QuestionKind::OtherRecipient => {
-                let name = felder.empfaenger.as_ref().map(|x| x.wert.clone());
-                let mut abroad = crate::rechnungspruefung::ausland_moeglich(&felder);
-                abroad = abroad || flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis);
-                let ask =
-                    crate::rechnungspruefung::recipient_ask(&felder, total, grenze, ku, abroad, name.as_deref(), &own);
-                match ask {
+                match recipient {
                     // The Vorschlag waits in the Rückfrage of the capture (re-eingang-018); its answer
                     // books it the way the answer says.
-                    crate::rechnungspruefung::RecipientAsk::Ask(q) => {
+                    Some(crate::rechnungspruefung::RecipientAsk::Ask(q)) => {
                         let held = [gesperrt, vec!["other_recipient".into()]].concat();
                         abschliessen(ctx, beleg, v, &felder, held, kein_vorschlag, &flags).await?;
                         crate::rechnungspruefung::open_recipient_question(ctx, v, Some(beleg), name.as_deref(), q)
@@ -1519,6 +1547,29 @@ pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mu
         .bind(v)
         .fetch_one(ctx.db())
         .await?;
+    // A proposal that waits in the question about an asset is changed there.
+    let waiting: Option<(Uuid, Value)> =
+        match alt {
+            Some(_) => None,
+            None => sqlx::query_as(
+                "select id, bezug->'waiting' from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'offen'",
+            )
+            .bind(v)
+            .bind(crate::anlage::ASSET_QUESTION)
+            .fetch_optional(ctx.db())
+            .await?,
+        };
+    if let Some((q, w)) = waiting
+        && let Ok(mut vs) = serde_json::from_value::<Vorschlag>(w)
+    {
+        f(&mut vs.erfassung);
+        sqlx::query("update rueckfrage set bezug = bezug || jsonb_build_object('waiting', $2::jsonb) where id = $1")
+            .bind(q)
+            .bind(json(&vs)?)
+            .execute(ctx.db())
+            .await?;
+        return Ok(());
+    }
     if let Some(mut vs) = alt.and_then(|x| serde_json::from_value::<Vorschlag>(x).ok()) {
         f(&mut vs.erfassung);
         sqlx::query("update vorgang set vorschlag = $2 where id = $1")
@@ -1609,6 +1660,9 @@ pub(crate) async fn abschliessen(
     if kein_vorschlag && hat_vorschlag && crate::reading::open_own_supply_date_question(ctx, v, beleg, felder).await? {
         held.push(crate::reading::OWN_SUPPLY_DATE.into());
     }
+    if !kein_vorschlag && crate::anlage::asset_guard(ctx, v).await?.is_some() {
+        held.push(crate::anlage::ASSET_QUESTION.into());
+    }
     if !kein_vorschlag {
         crate::reading::open_defect_question(ctx, v, beleg, flags).await?;
     }
@@ -1632,7 +1686,7 @@ pub(crate) async fn abschliessen(
 /// open any more they release it (`case.get` `held`). The capture gates (reading::flag_hold) stay;
 /// a code without a question (a finding, image_part_differs, useful_life_choice, a credit note)
 /// holds on.
-const QUESTION_HELD: [&str; 9] = [
+const QUESTION_HELD: [&str; 10] = [
     crate::reading::QUESTION,
     crate::reading::NOT_A_BELEG,
     crate::reading::OWN_SUPPLY_DATE,
@@ -1642,6 +1696,7 @@ const QUESTION_HELD: [&str; 9] = [
     "invoice_to_request",
     "description_too_vague",
     crate::rechnungspruefung::E_INVOICE_REQUIRED,
+    crate::anlage::ASSET_QUESTION,
 ];
 
 fn released_by_answers(codes: Vec<String>, question_open: bool) -> Vec<String> {
@@ -1652,6 +1707,28 @@ fn released_by_answers(codes: Vec<String>, question_open: bool) -> Vec<String> {
         .into_iter()
         .filter(|c| !QUESTION_HELD.contains(&c.as_str()))
         .collect()
+}
+
+/// `case.ready` for a case whose last question was answered, when nothing else holds it.
+async fn ready_after_answer(ctx: &mut Ctx, v: Uuid) -> Result<(), Error> {
+    if offene_rueckfragen(ctx, v).await? > 0 {
+        return Ok(());
+    }
+    let held: Option<Value> = sqlx::query_scalar("select held from vorgang where id = $1")
+        .bind(v)
+        .fetch_one(ctx.db())
+        .await?;
+    let held = held.and_then(|h| serde_json::from_value(h).ok()).unwrap_or_default();
+    let held = released_by_answers(held, false);
+    set_held(ctx, v, &held).await?;
+    let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 order by nummer limit 1")
+        .bind(v)
+        .fetch_optional(ctx.db())
+        .await?;
+    if let (true, Some(beleg)) = (held.is_empty(), beleg) {
+        ctx.emit("case.ready", json!({ "vorgang_id": v, "beleg_id": beleg }));
+    }
+    Ok(())
 }
 
 /// Keeps the codes that hold a case for the person (`case.get` `held`); none releases it.
@@ -3970,15 +4047,23 @@ impl Command for RueckfrageBeantworten {
             ctx.warn("self_billing_not_agreed", en, de);
         } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::SEAT_CHANGE.0 {
             crate::kategorie_vorschlag::seat_forget(ctx, vorgang).await?;
+        } else if art == crate::anlage::ASSET_QUESTION {
+            crate::anlage::answer_asset(ctx, vorgang, &p.antwort, &bezug).await?;
+            if offene_rueckfragen(ctx, vorgang).await? == 0 {
+                let z = ruhezustand(ctx, vorgang).await?;
+                zustand_setzen(ctx, vorgang, z).await?;
+            }
         } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort) {
             crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &[]).await?;
             crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;
+            crate::anlage::asset_guard(ctx, vorgang).await?;
         } else if art == "kategorie_waehlen" {
             let mut gewaehlt: Vec<String> = p.inputs.values().cloned().collect();
             gewaehlt.push(p.antwort.clone());
             crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &gewaehlt).await?;
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
             crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang, &p.inputs).await?;
+            crate::anlage::asset_guard(ctx, vorgang).await?;
         } else {
             let z = ruhezustand(ctx, vorgang).await?;
             zustand_setzen(ctx, vorgang, z).await?;
@@ -3994,6 +4079,10 @@ impl Command for RueckfrageBeantworten {
             // The recipient's question does not hide that the day of the supply is missing (re-eingang-037
             // Nr. 9): it is asked next, and nothing is booked before.
             let day_asked = recipient_settled && crate::reading::ask_missing_day(ctx, vorgang).await?;
+            // Nothing proposed yet (no Kategorie read): the case goes on to the decision about it.
+            if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && vorschlag.is_none() && !day_asked {
+                ready_after_answer(ctx, vorgang).await?;
+            }
             if let Some(v) = vorschlag
                 .filter(|_| !day_asked)
                 .and_then(|v| serde_json::from_value::<Vorschlag>(v).ok())
