@@ -2,24 +2,26 @@
 //! Kategorie of the rule data against the treatment, Kennzahlen, Zusammenfassende Meldung, Konto
 //! and GuV position the catalog derives from the kb. The catalog's label is mapped to the
 //! Kategorie key here and only here; where the catalog proposes a new label, the rule data must
-//! carry it. A case the kb leaves open (`erwartet_status`) needs a Kategorie that asks.
+//! carry it. A case the kb leaves open (`erwartet_status`) needs a Kategorie that asks. A case the
+//! rule data disagree with is listed in the folder's `abweichungen.toml`.
 
 use decuma_buchhaltung::regeln::{KategorieRegel, KontoRegel};
 use decuma_regelwerk::Art;
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::regeln::Regeln;
 
 #[derive(Deserialize)]
 struct Datei {
-    fall: Vec<Fall>,
+    fall: Vec<toml::Value>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Fall {
-    id: String,
+    #[serde(rename = "id")]
+    _id: String,
     klasse: String,
     quelle_kb: String,
     norm: String,
@@ -447,33 +449,51 @@ fn buchung_pruefen(r: &Regeln, k: &KategorieRegel, f: &Fall, e: &Erwartet) -> Re
     Ok(())
 }
 
-/// (cases, passed, failures).
-pub fn alle(r: &Regeln) -> (usize, usize, Vec<String>) {
+/// (cases, passed, failures, known deviations).
+pub fn alle(r: &Regeln) -> (usize, usize, Vec<String>, Vec<String>) {
     let kats: Vec<KategorieRegel> = eintraege(Art::Kategorie);
     let konten: Vec<KontoRegel> = eintraege(Art::Kontenrahmen);
     let dir = crate::wurzel().join("tests/cases/katalog/kategorien");
+    let liste: crate::katalog::Abweichungen =
+        toml::from_str(&std::fs::read_to_string(dir.join("abweichungen.toml")).unwrap()).expect("abweichungen.toml");
+    let mut fehler = crate::urteile_pruefen(
+        liste
+            .abweichung
+            .iter()
+            .map(|a| (a.id.as_str(), a.urteil.as_str(), a.herleitung.as_str())),
+    );
+    let mut bekannt: BTreeSet<&str> = liste.abweichung.iter().map(|a| a.id.as_str()).collect();
     let mut dateien: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|x| x.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+        .filter(|p| p.extension().is_some_and(|e| e == "toml") && !p.ends_with("abweichungen.toml"))
         .collect();
     dateien.sort();
-    let (mut n, mut ok, mut fehler) = (0, 0, vec![]);
-    let mut ids = BTreeMap::new();
+    let (mut n, mut ok, mut abweichend) = (0, 0, vec![]);
+    let mut ids = BTreeSet::new();
     for p in dateien {
         let d: Datei = toml::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap_or_else(|e| panic!("{p:?}: {e}"));
-        for f in d.fall {
+        for v in d.fall {
             n += 1;
-            let r = if ids.insert(f.id.clone(), ()).is_some() {
-                Err("duplicate id".into())
-            } else {
-                pruefen(r, &kats, &konten, &f)
+            let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+            let neu = ids.insert(id.clone());
+            let res = match v.try_into::<Fall>() {
+                Ok(f) => pruefen(r, &kats, &konten, &f).map_err(|e| format!("[{} | {}]: {e}", f.quelle_kb, f.norm)),
+                Err(e) => Err(e.to_string()),
             };
-            match r {
-                Ok(()) => ok += 1,
-                Err(e) => fehler.push(format!("{} [{} | {}]: {e}", f.id, f.quelle_kb, f.norm)),
+            match (res, bekannt.remove(id.as_str())) {
+                _ if !neu => fehler.push(format!("{id}: duplicate id")),
+                (Ok(()), false) => ok += 1,
+                (Err(_), true) => abweichend.push(id),
+                (Ok(()), true) => fehler.push(format!("{id}: passes now; remove it from abweichungen.toml")),
+                (Err(e), false) => fehler.push(format!("{id} {e}")),
             }
         }
     }
-    (n, ok, fehler)
+    fehler.extend(
+        bekannt
+            .iter()
+            .map(|id| format!("abweichungen.toml names {id}, which is no case")),
+    );
+    (n, ok, fehler, abweichend)
 }
