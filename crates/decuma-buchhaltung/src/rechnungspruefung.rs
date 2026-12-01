@@ -1150,6 +1150,8 @@ impl Command for BerichtigungEingegangen {
             .bind(ctx.now)
             .execute(ctx.db())
             .await?;
+            let note = format!("Buchung {}", neu.nummer.unwrap_or_default());
+            crate::eingang::close_own_case(ctx, b, neu.vorgang_id, &note).await?;
         }
         sqlx::query(
             "update berichtigung_erwartet set zugang = $2, berichtigung_beleg_id = $3, rueckwirkend = $4, neue_buchung_id = $5

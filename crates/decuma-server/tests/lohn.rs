@@ -2993,6 +2993,21 @@ async fn payroll_bank_lines_in_search_and_logged_warnings() {
             assert!(s == 200 && (n > 0) == sieht, "{text}: {n} {r}");
         }
     }
+    // Wages that came back from that account: a credit is payroll as a debit is, as the export has it.
+    let zurueck: String = sqlx::query_scalar(
+        "insert into bankumsatz select (jsonb_populate_record(u, jsonb_build_object('id', gen_random_uuid(),
+             'kennung', '\\x' || repeat('ef', 32), 'position', 902, 'verwendungszweck', 'Lohn zurück Anna', 'betrag', 77.70))).*
+         from bankumsatz u where u.id = $1::uuid returning id::text",
+    )
+    .bind(&offen)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    for (wer, sieht) in [(&t, true), (&ohne, false), (&schluessel, false)] {
+        let (_, l) = i.q(wer, &m, "bank_transaction.list", json!({ "per_page": 500 })).await;
+        assert!(l.to_string().contains(&zurueck), "the line stays");
+        assert_eq!(l.to_string().contains("Lohn zurück Anna"), sieht);
+    }
     // An open Rückfrage on the case of a payroll line: named in the rows of who sees payroll, null on
     // the neutral row of who does not; its case is not found.
     let (umsatz, fall): (String, String) =

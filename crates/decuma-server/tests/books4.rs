@@ -2762,6 +2762,157 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
     i.ende().await;
 }
 
+/// A payment of 2026-06-18 booked as an expense of Beratung whose invoice follows; its case.
+async fn expense_to_follow(i: &I, t: &str, m: &str, amount: &str, name: &str) -> Value {
+    let k = i.bankkonto(t, m).await;
+    let u = i.liefern(t, m, &k, &[("2026-06-18", amount, name, "Beratung")]).await;
+    i.ok(t, m, "bank_transaction.clarify", json!({ "bank_transaction_id": u[0], "answer": "beleg_folgt", "category": "beratung", "supplier_seat": "inland",
+        "supply_to": "2026-06-18", "eigenbeleg": { "rationale": "Rechnung angefordert", "empfaenger": name, "zweck": "Beratung" } })).await;
+    i.q(t, m, "bank_transaction.get", json!({ "bank_transaction_id": u[0] }))
+        .await["case_id"]
+        .clone()
+}
+
+fn its_invoice(beleg: &Value, nr: &str, issuer: &str, extra: Value) -> Value {
+    let mut p = json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": issuer, "belegdatum": "2026-06-30",
+        "leistungsdatum": "2026-06-18", "rechnung_erhalten_am": "2026-06-30", "rechnungsnummer": nr,
+        "rows": [{ "category": "beratung", "netto": "200.00", "steuersatz": "19" }] } });
+    for (k, v) in extra.as_object().unwrap() {
+        p[k] = v.clone();
+    }
+    p
+}
+
+/// Paid more than the invoice asks (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Ausgabe bezahlt, Rechnung
+/// folgt", 3): asked in a case of its own, the booked case stays booked before and after the answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_question_of_an_over_payment_leaves_the_case_booked() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("ueberzahlt@example.org", "juristische_person", "soll", false)
+        .await;
+    let case = expense_to_follow(&i, &t, &m, "-300.00", "Planung Muster").await;
+    let bel = i.beleg(&t, &m, "UE-1").await;
+    let record = its_invoice(&bel, "UE-1", "Planung Muster", json!({ "case_id": case }));
+    i.ok(&t, &m, "buchung.record", record.clone()).await;
+    let state = async || i.q(&t, &m, "case.get", json!({ "case_id": case })).await["state"].clone();
+    assert_eq!(state().await, "gebucht");
+    let inbox = i.q(&t, &m, "inbox.list", json!({})).await;
+    let mut asked = None;
+    for c in inbox["rows"].as_array().unwrap() {
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": c["case_id"] })).await;
+        for q in v["questions"].as_array().unwrap() {
+            if q["question"]
+                .as_str()
+                .is_some_and(|q| q.contains("62,00") && q.contains("UE-1"))
+            {
+                asked = Some(q["question_id"].clone());
+            }
+        }
+    }
+    let asked = asked.unwrap_or_else(|| panic!("{inbox}"));
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": asked, "answer": "credit" }),
+    )
+    .await;
+    assert_eq!(state().await, "gebucht");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", record).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    i.ende().await;
+}
+
+/// The invoice captured into the case of its payment closes the case it arrived in: it is not booked a second time
+/// (kb, same section, 2); reversed, it is there again.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_invoice_captured_into_the_case_of_its_payment_leaves_no_open_case() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("eigener-vorgang@example.org", "juristische_person", "soll", false)
+        .await;
+    let case = expense_to_follow(&i, &t, &m, "-238.00", "Beratung Muster KG").await;
+    let bel = i.beleg(&t, &m, "EV-1").await;
+    let own = || its_invoice(&bel, "EV-1", "Beratung Muster KG", json!({}));
+    let (s, r) = i.cmd(&t, &m, "buchung.record", own()).await;
+    assert_eq!((s, &r["retry_payload"]["case_id"]), (422, &case), "{r}");
+    let e = i
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            its_invoice(&bel, "EV-1", "Beratung Muster KG", json!({ "case_id": case })),
+        )
+        .await;
+    let state = async || i.q(&t, &m, "case.get", json!({ "case_id": bel["case_id"] })).await["state"].clone();
+    assert_eq!(state().await, "erledigt_ohne_buchung");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", own()).await;
+    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-06", "66").await["exakt"]), b("38.00"));
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": e["buchung_id"] }))
+        .await;
+    assert_ne!(state().await, "erledigt_ohne_buchung");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            its_invoice(&bel, "EV-1", "Beratung Muster KG", json!({ "not_paid_before": true })),
+        )
+        .await;
+    assert_eq!(s, 200, "an expense of its own after all: {r}");
+    i.ende().await;
+}
+
+/// "Not that payment" says nothing on the own Anzahlungen to the supplier, and `prepayments: []` nothing on an
+/// expense whose invoice follows (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG: the Vorsteuer of an Anzahlung is deducted once).
+#[tokio::test(flavor = "multi_thread")]
+async fn no_to_an_expense_that_follows_still_asks_for_the_anzahlung() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("folgt-und-anzahlung@example.org", "juristische_person", "soll", false)
+        .await;
+    let case = expense_to_follow(&i, &t, &m, "-238.00", "Andere GmbH").await;
+    let bel = i.beleg(&t, &m, "FA-1").await;
+    let la = i
+        .ok(&t, &m, "buchung.record", json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "prepayment_for": "service", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Beratung Muster KG", "belegdatum": "2026-06-01", "leistungsdatum": "2026-06-18",
+            "rechnung_erhalten_am": "2026-06-01", "rechnungsnummer": "FA-1", "rows": [{ "category": "beratung", "netto": "100.00", "steuersatz": "19" }] } }))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": la["buchung_id"] }], "date": "2026-06-02", "weg": "bank" }),
+    )
+    .await;
+    let bel = i.beleg(&t, &m, "FA-2").await;
+    let record = |extra: Value| its_invoice(&bel, "FA-2", "Beratung Muster KG", extra);
+    for extra in [json!({}), json!({ "prepayments": [] })] {
+        let (s, r) = i.cmd(&t, &m, "buchung.record", record(extra)).await;
+        assert_eq!((s, &r["retry_payload"]["case_id"]), (422, &case), "{r}");
+        assert!(r["next_step"].as_str().unwrap().contains("not_paid_before"), "{r}");
+    }
+    let (s, r) = i
+        .cmd(&t, &m, "buchung.record", record(json!({ "not_paid_before": true })))
+        .await;
+    assert!(s == 200 && r["question_id"].is_string(), "the Anzahlung is asked: {r}");
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": r["question_id"], "answer": "anzahlung_gehoert_dazu" }),
+    )
+    .await;
+    assert_eq!(
+        dec(&i.kz(&t, &m, "ustva-2026-06", "66").await["exakt"]),
+        b("38.00"),
+        "the tax of both once"
+    );
+    i.ende().await;
+}
+
 /// A Beleg is booked into the case it belongs to: named under another case that holds a Beleg of
 /// its own (by a capture or a manual Buchung), it is refused with its own case as the next step, and
 /// nothing is booked. (A case without a Beleg takes the one that arrives:

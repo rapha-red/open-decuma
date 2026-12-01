@@ -209,7 +209,7 @@
 
   const buchen = () =>
     tun(async () => {
-      const r = await command('buchung.record', { case_id: rechnungZu ?? v!.case_id, prepayments: rechnungZu === null ? [] : undefined, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab, supply_kind: art, input_tax_share: anteil })
+      const r = await command('buchung.record', { case_id: rechnungZu ?? v!.case_id, not_paid_before: rechnungZu === null || undefined, beleg_id: beleg?.beleg_id, belegdaten: eingabeDaten(), paid: f.bezahlt, prepaid_period: vorab, supply_kind: art, input_tax_share: anteil })
       warnungen = r.warnings ?? []
       if (r.buchung_id) toast(t('toast.gebucht'), rueckgaengig(r.buchung_id))
       else toast(t('toast.rueckfrage'))

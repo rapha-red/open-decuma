@@ -3449,6 +3449,43 @@ pub async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<
     Ok(())
 }
 
+/// The own case of a Beleg booked into another case (the case of its payment) ends with that Buchung; its Storno
+/// opens it again ([`reopen_own_cases`]).
+pub(crate) async fn close_own_case(ctx: &mut Ctx, beleg: Uuid, booked: Uuid, note: &str) -> Result<(), Error> {
+    let own: Option<Uuid> = sqlx::query_scalar(
+        "update vorgang set vorher = zustand where id = (select vorgang_id from beleg where id = $1) and id <> $2
+            and zustand not in ('gebucht', 'erledigt_ohne_buchung') returning id",
+    )
+    .bind(beleg)
+    .bind(booked)
+    .fetch_optional(ctx.db())
+    .await?;
+    match own {
+        Some(v) => erledigen(ctx, v, FURTHER_BELEG, Some(note)).await,
+        None => Ok(()),
+    }
+}
+
+/// The cases [`close_own_case`] ended with a Buchung that is reversed now.
+pub(crate) async fn reopen_own_cases(ctx: &mut Ctx, buchung: Uuid, number: i64) -> Result<(), Error> {
+    sqlx::query(
+        "update vorgang set zustand = case when vorher <> 'rueckfrage' then vorher when vorschlag is null then 'gelesen' else 'vorgeschlagen' end,
+           vorher = null, erledigt_grund = null, erledigt_notiz = null, geaendert_am = $4
+          where id in (select b.vorgang_id from buchung_beleg bb join beleg b on b.id = bb.beleg_id where bb.buchung_id = $1)
+            and zustand = 'erledigt_ohne_buchung' and erledigt_grund = $2 and erledigt_notiz = $3 and vorher is not null",
+    )
+    .bind(buchung)
+    .bind(FURTHER_BELEG)
+    .bind(format!("Buchung {number}"))
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+/// The reason of a case closed because its Beleg belongs to a Buchung of another case.
+pub(crate) const FURTHER_BELEG: &str = "weiterer_beleg";
+
 /// "Ohne Buchung erledigen" and "Nicht relevant": closes a Vorgang with a reason; it counts nowhere.
 pub struct OhneBuchungErledigen;
 
@@ -3543,7 +3580,7 @@ impl Command for Zuordnen {
         .rows_affected()
             == 1;
         match vorgang {
-            Some(v) if neu => erledigen(ctx, v, "weiterer_beleg", Some(&format!("Buchung {nummer}"))).await?,
+            Some(v) if neu => erledigen(ctx, v, FURTHER_BELEG, Some(&format!("Buchung {nummer}"))).await?,
             Some(v) => {
                 let offen: bool = sqlx::query_scalar(
                     "select zustand not in ('gebucht', 'erledigt_ohne_buchung') from vorgang where id = $1",

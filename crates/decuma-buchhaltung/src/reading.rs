@@ -826,6 +826,18 @@ pub(crate) async fn apply_tip_recipient(
     Ok(answer.is_some())
 }
 
+fn not_in_the_future(ctx: &Ctx, received: NaiveDate) -> Result<(), Error> {
+    if received <= ctx.heute() {
+        return Ok(());
+    }
+    Err(crate::validation(
+        "the correction cannot have arrived after today",
+        "Die Berichtigung kann nicht nach heute eingegangen sein.",
+    )
+    .next("Give the day it arrived.")
+    .next_de("Gib den Tag an, an dem sie da war."))
+}
+
 /// The corrected bill arrived after "not on it" (incoming_invoice.receive_amendment): true when the Beleg carries
 /// that question. Only the corrected document itself settles it.
 pub(crate) async fn tip_recipient_corrected(
@@ -834,9 +846,13 @@ pub(crate) async fn tip_recipient_corrected(
     corrected: Option<Uuid>,
     received: NaiveDate,
 ) -> Result<bool, Error> {
-    if tip_recipient(ctx, beleg).await?.is_none() {
-        return Ok(false);
+    // Not asked, or the name is on it: another detail was waited for.
+    match tip_recipient(ctx, beleg).await? {
+        None => return Ok(false),
+        Some((Some(a), _)) if a == NAME_ON_INVOICE => return Ok(false),
+        Some(_) => {}
     }
+    not_in_the_future(ctx, received)?;
     if !by_person(ctx) {
         return Err(Error::new(
             decuma_commands::Code::NeedsHuman,
@@ -1419,10 +1435,11 @@ pub(crate) async fn flag_hold(
     korrigiert: Option<Uuid>,
 ) -> Result<Option<Error>, Error> {
     // Also for a correction: what is booked without the name is not corrected to a deduction by typing it.
-    if let Some((answer, _)) = tip_recipient(ctx, beleg).await? {
+    if let Some((answer, day)) = tip_recipient(ctx, beleg).await? {
         let p = booking.probe(ctx).await?;
         let vorsteuer = p.regeln.iter().flatten().any(|r| r.vorsteuer_aus_rechnung());
-        let received = matches!(&booking, Booking::Capture(e) if e.berichtigung_zugang.is_some());
+        let received =
+            matches!(&booking, Booking::Capture(e) if e.berichtigung_zugang.is_some() && e.berichtigung_zugang == day);
         match answer.as_deref() {
             Some(NAME_ON_INVOICE) => {}
             Some(NAME_NOT_ON_INVOICE) if p.waits => {}
@@ -2708,6 +2725,12 @@ pub(crate) async fn answer(
             )
             .next("File the corrected bill as a Beleg and give its id.")
             .next_de("Lege die berichtigte Rechnung als Beleg ab und gib ihn an."));
+        }
+        if let Some(d) = inputs.get(CORRECTED_RECEIVED).and_then(|d| d.trim().parse().ok()) {
+            not_in_the_future(ctx, d)?;
+        }
+        if let Some(c) = corrected {
+            crate::eingang::close_own_case(ctx, c, vorgang, "Berichtigte Rechnung").await?;
         }
         sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
             .bind(rueckfrage)

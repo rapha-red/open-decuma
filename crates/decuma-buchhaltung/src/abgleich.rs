@@ -1655,7 +1655,9 @@ async fn an_posten(
     )
     .await?;
     if !passend && art == Art::Verbindlichkeit {
-        crate::gutschrift::reduce_after_return(ctx, teile[0].0.posten_id, u.buchungstag).await?;
+        for (p, _) in &teile {
+            crate::gutschrift::reduce_after_return(ctx, p.posten_id, u.buchungstag).await?;
+        }
     }
     verknuepfen(ctx, u, g.buchung_id, true).await?;
     if let (Some(a), Some(f)) = (&anbieter, gebuehr_betrag) {

@@ -86,7 +86,7 @@
         business_partner_id: await partnerVon(),
         beleg_id: belegId,
         case_id: folgt ?? vorgangId,
-        prepayments: folgt === null ? [] : undefined,
+        not_paid_before: folgt === null || undefined,
         eigenbeleg: belegId ? undefined : { rationale: f.begruendung.trim(), empfaenger: f.empfaenger.trim(), zweck: f.zweck.trim() },
         belegdaten: {
           ...weitereAngaben(beleg?.belegdaten?.felder),

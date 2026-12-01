@@ -189,17 +189,22 @@ pub fn question(belegdatum: NaiveDate, belegart: Option<Belegart>, brutto: Optio
     }
 }
 
+/// Only the beginning of the supply is stated: asked without a proposal.
+pub fn only_beginning(n: usize, bezeichnung: &str) -> decuma_commands::Error {
+    crate::validation(
+        format!("line {n}: the Beleg names only the beginning of the supply; its end decides the period for {bezeichnung}"),
+        format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung, nur ihren Beginn; das Ende bestimmt den Zeitraum für „{bezeichnung}“."),
+    )
+    .next("Enter the last day of the supply as leistungsdatum.")
+    .next_de("Trag den letzten Tag der Leistung ein.")
+}
+
 impl Question {
     /// The refusal that asks; nothing of the Vorsteuer is booked until the person answers.
     pub fn error(&self, n: usize, bezeichnung: &str) -> decuma_commands::Error {
         let (p, p_de) = (self.proposal, crate::DE.tag(self.proposal));
         if self.open {
-            return crate::validation(
-                format!("line {n}: the Beleg names only the beginning of the supply; its end decides the period for {bezeichnung}"),
-                format!("Zeile {n}: Der Beleg nennt keinen Tag der Leistung, nur ihren Beginn; das Ende bestimmt den Zeitraum für „{bezeichnung}“."),
-            )
-            .next("Enter the last day of the supply as leistungsdatum.")
-            .next_de("Trag den letzten Tag der Leistung ein.");
+            return only_beginning(n, bezeichnung);
         }
         let (what, what_de) = if self.period_end {
             ("the end of the period stated", "das angegebene Ende des Zeitraums")

@@ -135,6 +135,9 @@ pub enum Event {
     Reduced(Vec<Betrag>),
     /// No payment and no line named: in proportion of what is open.
     ReducedAll(Betrag),
+    /// Money back no correction shares out, as the person said: of one line, or (None) of every line in proportion
+    /// of what was paid.
+    Back(Betrag, Option<usize>),
 }
 
 /// `amount` over `weights`, the last line with a weight takes the rest of the rounding.
@@ -197,6 +200,10 @@ pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
                     open[i] = (open[i] - *x).max(Betrag::ZERO);
                 }
             }
+            Event::Back(b, line) => match line {
+                Some(i) => now[*i] = -*b,
+                None => now = proportional(-*b, if paid.iter().all(Betrag::is_zero) { gross } else { &paid }),
+            },
             Event::ReducedAll(b) => {
                 let less = proportional(*b, &open);
                 for (o, x) in open.iter_mut().zip(less) {
@@ -230,31 +237,37 @@ pub fn settle(gross: &[Betrag], events: &[Event]) -> Vec<Vec<Betrag>> {
 }
 
 /// Money back that no correction shares out: the correction names no line, or less than came back (kb,
-/// "Rückzahlung des Lieferanten", 3 and 4), or no correction at all: asked. A returned payment (Rücklastschrift) is
-/// no money back; the caller leaves it out.
-pub fn return_open(events: &[Event]) -> bool {
-    let back: Betrag = events
-        .iter()
-        .filter_map(|e| match e {
-            Event::Paid(b) if *b < Betrag::ZERO => Some(-*b),
-            _ => None,
-        })
-        .sum();
+/// "Rückzahlung des Lieferanten", 3 and 4), or no correction at all: asked, per event with the amount that is open. A
+/// returned payment (Rücklastschrift) is no money back; the caller leaves it out.
+pub fn return_open(events: &[Event]) -> Vec<(usize, Betrag)> {
     let Some(first) = events
         .iter()
         .position(|e| matches!(e, Event::Paid(b) if *b < Betrag::ZERO))
     else {
-        return false;
+        return vec![];
     };
     let (mut lines, mut whole) = (Betrag::ZERO, false);
     for e in &events[first..] {
         match e {
             Event::Reduced(je) => lines += je.iter().copied().sum::<Betrag>(),
             Event::ReducedAll(_) => whole = true,
-            Event::Paid(_) => {}
+            Event::Paid(_) | Event::Back(..) => {}
         }
     }
-    whole || lines < back
+    let mut cover = if whole { Betrag::ZERO } else { lines };
+    let mut open = vec![];
+    for (i, e) in events.iter().enumerate() {
+        if let Event::Paid(b) = e
+            && *b < Betrag::ZERO
+        {
+            let covered = cover.min(-*b);
+            cover -= covered;
+            if -*b > covered {
+                open.push((i, -*b - covered));
+            }
+        }
+    }
+    open
 }
 
 /// The counter Konto of a taken-over settlement row (kb, "Aus einem übernommenen Journal").
@@ -679,15 +692,25 @@ fn money_back_is_of_the_corrected_lines() {
             ],
         );
         assert_eq!(paid[1], soll.map(x));
-        assert!(!return_open(&[
-            Event::Paid(-x(back)),
-            Event::Reduced(je.map(x).to_vec())
-        ]));
+        assert!(return_open(&[Event::Paid(-x(back)), Event::Reduced(je.map(x).to_vec())]).is_empty());
         assert!(paid[2].iter().copied().sum::<Betrag>().is_zero(), "{paid:?}");
     }
     // Without lines, or more than corrected: asked; sent back without a correction: not.
     let back = || Event::Paid(x("-224.00"));
-    assert!(return_open(&[back(), Event::ReducedAll(x("224.00"))]));
-    assert!(return_open(&[back(), Event::Reduced(vec![x("0.00"), x("214.00")])]));
-    assert!(return_open(&[back()]), "without a correction");
+    let all = vec![(0, x("224.00"))];
+    assert_eq!(return_open(&[back(), Event::ReducedAll(x("224.00"))]), all);
+    assert_eq!(
+        return_open(&[back(), Event::Reduced(vec![x("0.00"), x("214.00")])]),
+        vec![(0, x("10.00"))],
+        "only what exceeds the correction"
+    );
+    assert_eq!(return_open(&[back()]), all, "without a correction");
+    // As answered: of one line, or of the payment as a whole.
+    for (line, soll) in [(Some(1), ["0.00", "-214.00"]), (None, ["-112.68", "-101.32"])] {
+        let paid = settle(
+            &[x("1190.00"), x("1070.00")],
+            &[Event::Paid(x("2260.00")), Event::Back(x("214.00"), line)],
+        );
+        assert_eq!(paid[1], soll.map(x));
+    }
 }

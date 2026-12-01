@@ -544,6 +544,20 @@ mod tests {
         for t in ["LOHNSTEUER AUGUST 08/2026", "INDUSTRIE 04/2026", "LST UST 08/2026"] {
             assert_eq!(p(t), None, "{t}");
         }
+        // One amount of two taxes is read by a person; a tax is a word, not a part of a name.
+        for t in [
+            "LOHN- UND UMSATZSTEUER 08/2026",
+            "LOHN/UMSATZSTEUER 08/2026",
+            "L-ST/UST 08/2026",
+            "L.ST UST 08/2026",
+            "UST 08/2026 SOLZ KIST",
+            "VAT UST WAGE TAX 08/2026",
+            "UST GEWST 08/2026",
+            "UST KÖRPERSCHAFTSTEUER 08/2026",
+        ] {
+            assert_eq!(p(t), None, "{t}");
+        }
+        assert_eq!(p("UST 08/2026 FA SCHLESWIG-HOLSTEIN").as_deref(), Some("2026-08"));
     }
 }
 
@@ -554,14 +568,35 @@ mod tests {
 /// that names the Umsatzsteuer.
 pub fn umsatzsteuer_zeitraum(text: &str, quarterly: bool) -> Option<String> {
     let t = text.to_uppercase();
-    // As words: "AUGUST" names no Umsatzsteuer. A text that names the Lohnsteuer too is read by a person.
-    let named = |w: &str| {
-        let w = w.trim_matches(|c: char| !c.is_alphanumeric());
-        matches!(w, "UST" | "USTVA" | "UMS.ST" | "UMSST" | "U-ST") || w.starts_with("UMSATZST")
+    // As words: "AUGUST" names no Umsatzsteuer, "HOLSTEIN" no Lohnsteuer. A text that names another tax too is read
+    // by a person.
+    let named = |w: &str| matches!(w, "UST" | "USTVA" | "UMS.ST" | "UMSST" | "U-ST") || w.starts_with("UMSATZST");
+    let other = |w: &str| {
+        matches!(
+            w,
+            "LST" | "L-ST" | "L.ST" | "KST" | "K-ST" | "EST" | "E-ST" | "WAGE" | "PAYROLL" | "SOLI"
+        ) || [
+            "LOHN",
+            "SOLZ",
+            "SOLIDARIT",
+            "KIST",
+            "KIRCHENST",
+            "GEWST",
+            "GEWERBEST",
+            "KÖRPERSCHAFTST",
+            "KOERPERSCHAFTST",
+            "EINKOMMENST",
+            "KAPEST",
+            "KAPITALERTRAGST",
+        ]
+        .iter()
+        .any(|x| w.starts_with(x))
     };
-    if !t.split(|c: char| c.is_whitespace() || "/,;:".contains(c)).any(named)
-        || ["LOHNST", "LST", "LOHNSTEUER"].iter().any(|l| t.contains(l))
-    {
+    let tax: Vec<&str> = t
+        .split(|c: char| c.is_whitespace() || "/,;:+&".contains(c))
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .collect();
+    if !tax.iter().any(|w| named(w)) || tax.iter().any(|w| other(w)) {
         return None;
     }
     let words: Vec<&str> = t.split_whitespace().collect();

@@ -1679,6 +1679,185 @@ async fn a_typed_recipient_does_not_release_a_bill_over_the_limit_by_its_tip() {
     i.ende().await;
 }
 
+/// The same question, at its edges: "on it" while another detail is waited for is split 70 to 30 and its correction
+/// needs no other Beleg; the day a correction arrived is the one answered, never a later than today; the corrected
+/// Beleg leaves no case of its own.
+#[tokio::test]
+async fn the_answer_on_the_recipient_of_a_bill_holds_as_given() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("trinkgeld-rand@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let bill = async |n: &str| {
+        let z = |netto: &str, satz: &str, steuer: &str, brutto: &str| json!({ "kategorie": f("bewirtung"), "netto": f(netto), "steuersatz": f(satz), "steuer": f(steuer), "brutto": f(brutto) });
+        let felder = json!({ "belegart": f("bewirtung_beleg"), "aussteller": f(&format!("Gasthaus {n}")), "belegdatum": f("2026-03-12"), "leistungsdatum": f("2026-03-12"),
+            "rechnungsnummer": f(n), "brutto": f("260.00"), "leistung": f("Speisen und Getränke"), "tip": f("11.90"), "tip_evidence": f("printed"),
+            "occasion": f("Projektbesprechung"), "participants": f("Erika Muster, Max Beispiel"),
+            "zeilen": [z("209.63", "7", "14.67", "224.30"), z("20.00", "19", "3.80", "23.80")] });
+        i.beleg_mit(&t, &m, n, felder, json!({ "outcome": "filled" })).await
+    };
+    let daten = async |b: &Value| {
+        let mut e = i.vorgang(&t, &m, b).await["proposal"]["erfassung"].clone();
+        e["paid"] = json!("noch_offen");
+        e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-12");
+        e
+    };
+    let antwort = async |b: &Value, code: &str, inputs: Value| {
+        let v = i.vorgang(&t, &m, b).await;
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["choices"].to_string().contains("name_on_invoice"))
+            .unwrap_or_else(|| panic!("{v}"))["question_id"]
+            .clone();
+        i.cmd(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q, "answer": code, "inputs": inputs }),
+        )
+        .await
+    };
+    let saldo = async |konto: &str| i.konto_saldo(&t, &m, konto, "2026-12-31").await.normalize().to_string();
+    let b = bill("TR-1").await;
+    let (s, r) = antwort(&b, "name_on_invoice", json!([])).await;
+    assert_eq!(s, 200, "{r}");
+    let mut e = daten(&b).await;
+    e["wait_for_amendment"] = json!(true);
+    i.ok(&t, &m, "buchung.record", e).await;
+    assert_eq!(
+        (saldo("6640").await.as_str(), saldo("6644").await.as_str()),
+        ("182", "78"),
+        "70 to 30 of the gross"
+    );
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "incoming_invoice.receive_amendment",
+            json!({ "beleg_id": b["beleg_id"], "zugang": "2026-03-30" }),
+        )
+        .await;
+    assert_eq!(s, 200, "another defect needs no other Beleg: {r}");
+    let b = bill("TR-2").await;
+    let neu = i.beleg(&t, &m, "TR-2b", "248.10").await;
+    let tag = |d: &str| json!([{ "field": "corrected_beleg_id", "value": neu["beleg_id"] }, { "field": "amendment_received_on", "value": d }]);
+    let (s, r) = antwort(&b, "corrected_document", tag("2026-04-03")).await;
+    assert_eq!(s, 422, "tomorrow: {r}");
+    let (s, r) = antwort(&b, "corrected_document", tag("2026-03-30")).await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(i.vorgang(&t, &m, &neu).await["state"], "erledigt_ohne_buchung");
+    let e = daten(&b).await;
+    let mut frueher = e.clone();
+    frueher["amendment_received_on"] = json!("2026-03-12");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", frueher).await;
+    assert_eq!(s, 422, "another day than the one answered: {r}");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let b = bill("TR-3").await;
+    let (s, r) = antwort(&b, "name_not_on_invoice", json!([])).await;
+    assert_eq!(s, 200, "{r}");
+    i.ok(&t, &m, "buchung.record", daten(&b).await).await;
+    let neu = i.beleg(&t, &m, "TR-3b", "248.10").await;
+    i.ok(
+        &t,
+        &m,
+        "incoming_invoice.receive_amendment",
+        json!({ "beleg_id": b["beleg_id"], "zugang": "2026-03-30", "berichtigung_beleg_id": neu["beleg_id"] }),
+    )
+    .await;
+    assert_eq!(i.vorgang(&t, &m, &neu).await["state"], "erledigt_ohne_buchung");
+    i.ende().await;
+}
+
+/// A correction keeps what was read of the period, header and lines (kb buchfuehrung/belegfunktion-und-
+/// aufbewahrung.md, "Tag der Leistung", 1c; catalog re-lesen-021, -024): saved in the case screen with the last day as
+/// the Leistungsdatum, the same questions come as before; only the beginning is stated: no day is proposed.
+#[tokio::test]
+async fn a_correction_keeps_the_period_read() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("zeitraum-bleibt@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false, "exempt_turnover": true })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let read = |nr: &str, header: Value, line: Value| {
+        let mut x = json!({ "belegart": f("rechnung"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-30"), "rechnungsnummer": f(nr), "brutto": f("119.00"),
+            "leistung": f("Papier, 3 Stück"), "zeilen": [{ "netto": f("100.00"), "steuersatz": f("19"), "steuer": f("19.00"), "brutto": f("119.00") }] });
+        for (k, v) in header.as_object().unwrap() {
+            x[k] = v.clone();
+        }
+        for (k, v) in line.as_object().unwrap() {
+            x["zeilen"][0][k] = v.clone();
+        }
+        x
+    };
+    let span =
+        json!({ "supply_from": f("2026-03-15"), "supply_to": f("2026-04-14"), "leistungsdatum": f("2026-04-14") });
+    let turn =
+        json!({ "supply_from": f("2025-12-15"), "supply_to": f("2026-01-14"), "leistungsdatum": f("2026-01-14") });
+    for (nr, header, line, day, category, ask) in [
+        (
+            "ZB-1",
+            span.clone(),
+            json!({}),
+            json!("2026-04-14"),
+            "buerobedarf",
+            "Ware oder Dienstleistung?",
+        ),
+        (
+            "ZB-2",
+            json!({}),
+            span,
+            json!("2026-04-14"),
+            "buerobedarf",
+            "Ware oder Dienstleistung?",
+        ),
+        ("ZB-3", turn, json!({}), json!("2026-01-14"), "software_eu", "anteilig"),
+        (
+            "ZB-4",
+            json!({ "supply_to": f("2026-03-31") }),
+            json!({}),
+            Value::Null,
+            "software_inland",
+            "angegebene Ende des Zeitraums",
+        ),
+        (
+            "ZB-5",
+            json!({ "supply_from": f("2026-03-15") }),
+            json!({}),
+            Value::Null,
+            "software_eu",
+            "nur ihren Beginn",
+        ),
+    ] {
+        let b = i.beleg_gelesen(&t, &m, nr, read(nr, header, line)).await;
+        // As "Speichern" sends it: the corrected number, the day read as the Leistungsdatum.
+        let daten = |nr: &str, line_day: Value| {
+            json!({ "issuer": "Papier Muster KG", "belegdatum": "2026-03-30", "leistungsdatum": day, "rechnungsnummer": nr,
+            "rechnung_erhalten_am": "2026-03-30", "rows": [{ "category": category, "netto": "100.00", "steuersatz": "19", "leistungsdatum": line_day }] })
+        };
+        let line_day = if nr == "ZB-2" { day.clone() } else { Value::Null };
+        let neu = format!("{nr}b");
+        i.ok(
+            &t,
+            &m,
+            "beleg_data.correct",
+            json!({ "beleg_id": b["beleg_id"], "belegdaten": daten(&neu, line_day.clone()) }),
+        )
+        .await;
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "buchung.record",
+                json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": daten(&neu, Value::Null) }),
+            )
+            .await;
+        assert!(s == 422 && r.to_string().contains(ask), "{nr}: {r}");
+        assert_eq!(r["retry_payload"].is_null(), nr == "ZB-5" || nr == "ZB-3", "{nr}: {r}");
+    }
+    i.ende().await;
+}
+
 /// re-lesen-015 nr 1, re-lesen-016: a hybrid E-Rechnung over 1.190,00 (190,00 tax in its structured
 /// part) whose picture shows 1.309,00: a program's correction to the picture is saved, the hold
 /// stays; a capture with the 209,00 of the picture is refused, also by a person; after the person's
@@ -2913,6 +3092,31 @@ async fn a_received_anzahlung_without_german_tax_is_never_silently_line_16() {
         assert_eq!((zeile(19).await, zeile(23).await), ("250.00".into(), "650.00".into()));
         i.ok_grund(&t, &m, "buchung.storno", json!({ "buchung_id": eu })).await;
         assert_eq!(zeile(23).await, "250.00");
+        // Reversed before the answer: nothing to ask, of neither Buchung.
+        let advances = async || {
+            let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+            let q = e["questions"].as_array().unwrap();
+            q.iter()
+                .filter(|q| q["schluessel"].as_str().unwrap().starts_with("zeile.advance."))
+                .count()
+        };
+        let weg = post(Value::Null, "70.00").await;
+        assert_eq!(advances().await, 1);
+        i.ok_grund(&t, &m, "buchung.storno", json!({ "buchung_id": weg })).await;
+        assert_eq!(advances().await, 0);
+        // Balances carried forward were received before.
+        let vortrag = post(Value::Null, "90.00").await;
+        let mut db = i.admin().await;
+        for x in [
+            "set session_replication_role = replica".to_string(),
+            format!(
+                "update buchung set erfassung = '{{\"saldenvortrag\": 2025}}' where id = '{}'",
+                vortrag.as_str().unwrap()
+            ),
+        ] {
+            sqlx::query(sqlx::AssertSqlSafe(x)).execute(&mut db).await.unwrap();
+        }
+        assert_eq!((advances().await, zeile(23).await.as_str()), (0, "250.00"));
     }
     i.ende().await;
 }
@@ -8517,5 +8721,92 @@ async fn a_batch_confirms_proposals_of_one_regel_and_nothing_that_leaves_the_boo
         .await
         .unwrap();
     assert_eq!(n, 5);
+    i.ende().await;
+}
+
+/// Money back without a correction (kb jahresabschluss/euer-und-anlage-aveuer.md, "Rückzahlung des Lieferanten nach der
+/// Korrektur einer bezahlten Rechnung", 3; catalog ja-euer-035): asked which lines it is of, not counted until then; an
+/// invoice of one line has nothing to ask.
+#[tokio::test]
+async fn money_back_without_a_correction_is_asked() {
+    let i = start().await;
+    i.clock.set("2026-12-14T09:00:00Z".parse().unwrap());
+    let (t, m) = i.natuerlich("zurueck-ohne@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false, "gewinnermittlung": "einnahmenueberschuss" })).await;
+    i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE{}{:018}", "00", 1), "opening_balance": "10000.00", "opened_on": "2026-01-01" }))
+        .await;
+    i.ok(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": "zeile.6815", "wert": "52", "reason": "Angabe der Inhaberin" })).await;
+    let invoice = async |nr: &str, rows: Value, gross: &str| {
+        let b = i.beleg(&t, &m, nr, "0.00").await;
+        let o = i.ok(&t, &m, "buchung.record", json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": "Papier Muster KG",
+            "belegdatum": "2026-03-03", "leistungsdatum": "2026-03-03", "rechnung_erhalten_am": "2026-03-03", "rechnungsnummer": nr, "rows": rows } })).await["buchung_id"].clone();
+        i.ok(
+            &t,
+            &m,
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": o, "amount": gross }], "date": "2026-03-17", "weg": "bank" }),
+        )
+        .await;
+        o
+    };
+    let back = async |o: &Value, betrag: &str| {
+        let (u, _) = i
+            .umsatz_allein(&t, &m, "2026-05-10", betrag, "Papier Muster KG", "Rueckzahlung")
+            .await;
+        i.ok(
+            &t,
+            &m,
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u, "posten": [o] }),
+        )
+        .await;
+    };
+    let lines = async || {
+        let e = i.q(&t, &m, "euer.get", json!({ "year": 2026 })).await;
+        let z = |nr: u64| {
+            let mut r = e["rows"].as_array().unwrap().iter();
+            r.find(|z| z["nr"] == nr)
+                .map_or(String::new(), |z| z["wert"].as_str().unwrap().to_string())
+        };
+        let q: Vec<String> = e["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|q| {
+                q["schluessel"]
+                    .as_str()
+                    .filter(|s| s.starts_with("return."))
+                    .map(str::to_string)
+            })
+            .collect();
+        (z(52), z(58), q)
+    };
+    let einzeln = invoice(
+        "ZO-1",
+        json!([{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }]),
+        "119.00",
+    )
+    .await;
+    back(&einzeln, "119.00").await;
+    let (z52, z58, q) = lines().await;
+    assert_eq!((z52.as_str(), z58.as_str(), q.len()), ("0.00", "0.00", 0));
+    let zwei = invoice(
+        "ZO-2",
+        json!([{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }, { "category": "buerobedarf", "netto": "1000.00", "steuersatz": "7" }]),
+        "2260.00",
+    )
+    .await;
+    back(&zwei, "214.00").await;
+    let (z52, z58, q) = lines().await;
+    assert_eq!((z52.as_str(), z58.as_str(), q.len()), ("2000.00", "260.00", 1), "{q:?}");
+    let answer = async |wert: &str| {
+        i.cmd(&t, &m, "filing.set_input", json!({ "meldungsart": "einnahmenueberschussrechnung", "year": 2026, "zeile": q[0], "wert": wert, "reason": "Angabe der Inhaberin" })).await
+    };
+    let (s, r) = answer("VST_7").await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(lines().await, ("1800.00".into(), "246.00".into(), vec![]));
+    // The payment itself came back (failed, or paid twice): all lines in proportion.
+    answer("payment").await;
+    assert_eq!(lines().await, ("1810.62".into(), "235.38".into(), vec![]));
     i.ende().await;
 }

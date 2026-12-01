@@ -315,6 +315,8 @@ pub const WAIVER: &str = "waiver.";
 
 /// The Angabe `zeile.advance.<Buchung>`: the line of a received Anzahlung, as a person says it.
 const ADVANCE: &str = "advance.";
+/// The Angabe which lines money back on an invoice is of: `return.<Buchung of the money>`.
+pub(crate) const RETURN: &str = "return.";
 
 /// The treatment of a received Anzahlung by its key (the keys of anzahlung::pruefen and § 13b).
 fn treatment(plan: &decuma_buchhaltung::journal::Plan, key: &str) -> eu::Advance {
@@ -425,6 +427,15 @@ pub async fn rechnen_bis(
     let kontoart = |k: &str| plan.konten.get(k).map(|x| x.art.clone()).unwrap_or_default();
     let mut rueckfragen = vec![];
     let mut unsupported = None;
+    // The answers on money back, of any year: the invoice of an earlier year stays settled as answered.
+    let returns: BTreeMap<String, Value> = sqlx::query_as(
+        "select zeile, wert from meldung_angabe where meldungsart = $1 and zeile like 'return.%' order by erfasst_am",
+    )
+    .bind(crate::jahr_meldung::EUER)
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .collect();
     // What was paid on each Posten: (Posten, day, amount); a Buchung that reduces it without money.
     let skonto: Vec<String> = SKONTO.iter().filter_map(|k| plan.konto_der_regel(k).ok()).collect();
     let mut ereignisse: BTreeMap<Uuid, Vec<(Uuid, NaiveDate, eu::Event)>> = BTreeMap::new();
@@ -846,6 +857,12 @@ pub async fn rechnen_bis(
     .into_iter()
     .collect();
     // The Storno of a payment: the payment counts nothing, so neither does its reversal.
+    let storno_of: BTreeMap<Uuid, Uuid> =
+        sqlx::query_as("select id, storno_von from buchung where storno_von is not null")
+            .fetch_all(ctx.db())
+            .await?
+            .into_iter()
+            .collect();
     let reversed: BTreeSet<Uuid> = sqlx::query_scalar::<_, Uuid>(
         "select b.id from buchung b join zahlung z on z.buchung_id = b.storno_von and z.posten_id <> z.buchung_id",
     )
@@ -878,18 +895,61 @@ pub async fn rechnen_bis(
                         .any(|x| rolle(&x.0).as_deref() == Some("forderungen") && x.1 == "haben");
                 let (g, gross) = gruppen(l, brutto, schuld, personenkonto);
                 keys = g;
-                let back: Vec<eu::Event> = ev
-                    .iter()
-                    .filter(|e| schuld && !returned.contains(&e.0))
-                    .map(|e| e.2.clone())
+                let mut ev = ev;
+                // Money back of an invoice of several lines that no correction shares out (kb, "Rückzahlung des
+                // Lieferanten", 3): the person says which line; not counted until then.
+                let pool: Vec<usize> = (0..ev.len())
+                    .filter(|i| schuld && !returned.contains(&ev[*i].0))
                     .collect();
-                let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().map(|(_, t, e)| (t, e)).unzip();
-                if eu::return_open(&back) && tage.iter().any(|t| t.year() == jahr) {
-                    unsupported = Some(not_computed(
-                        "money came back after a correction that does not say which lines it is of, or more than was corrected",
-                        "Nach einer Rechnungskorrektur kam Geld zurück, und die Korrektur sagt nicht, zu welchen Zeilen es gehört, oder es ist mehr als korrigiert wurde.",
-                    ));
+                let several = l
+                    .iter()
+                    .filter(|x| x.1 == "soll" && x.4.as_deref() != Some("vorsteuer"))
+                    .count()
+                    > 1;
+                let back: Vec<eu::Event> = pool.iter().map(|i| ev[*i].2.clone()).collect();
+                for (n, open) in eu::return_open(&back).into_iter().filter(|_| several).rev() {
+                    let (id, tag, e) = &mut ev[pool[n]];
+                    let (id, tag) = (*id, *tag);
+                    let schluessel = format!("{RETURN}{id}");
+                    let line = match returns.get(&schluessel).and_then(Value::as_str) {
+                        Some("payment") => Some(None),
+                        Some("other") if tag.year() == jahr => {
+                            unsupported = Some(not_computed(
+                                "money came back for a part of the lines of an invoice that share a Steuerschlüssel",
+                                "Es kam Geld für einen Teil der Zeilen einer Rechnung zurück, die denselben Steuerschlüssel haben.",
+                            ));
+                            None
+                        }
+                        Some(key) => keys
+                            .iter()
+                            .position(|k| k.as_deref().unwrap_or("none") == key)
+                            .map(Some),
+                        None => None,
+                    };
+                    if line.is_none() && unsupported.is_none() && tag.year() == jahr {
+                        let list: Vec<&str> = keys.iter().map(|k| k.as_deref().unwrap_or("none")).collect();
+                        let list = list.join(", ");
+                        rueckfragen.push(Frage {
+                            schluessel,
+                            frage: tx(
+                                sp,
+                                format!("On {tag} {open} came back on a paid invoice and no correction says which lines it is of: did the payment itself come back, failed or paid twice (payment), the lines of one Steuerschlüssel ({list}), or only a part of them (other)? If a correction is still to be captured, capture it first."),
+                                format!(
+                                    "Am {} kamen {} zu einer bezahlten Rechnung zurück, und keine Rechnungskorrektur nennt die Zeilen: Kam die Zahlung selbst zurück, weil sie fehlschlug oder doppelt war (payment), betrifft es die Zeilen eines Steuerschlüssels ({list}), oder nur einen Teil davon (other)? Fehlt noch eine Rechnungskorrektur, erfasse sie zuerst.",
+                                    decuma_commands::Sprache::De.tag(tag),
+                                    decuma_commands::Sprache::De.eur(open)
+                                ),
+                            ),
+                            norm: "§ 11 Abs. 1 Satz 1, Abs. 2 Satz 1 EStG, § 17 Abs. 1 UStG".into(),
+                        });
+                    }
+                    let eu::Event::Paid(b) = e else { continue };
+                    *b += open;
+                    if let Some(line) = line {
+                        ev.insert(pool[n] + 1, (id, tag, eu::Event::Back(open, line)));
+                    }
                 }
+                let (tage, ev): (Vec<_>, Vec<_>) = ev.into_iter().map(|(_, t, e)| (t, e)).unzip();
                 eu::settle(&gross, &ev)
                     .into_iter()
                     .zip(tage)
@@ -960,7 +1020,14 @@ pub async fn rechnen_bis(
                 }
                 // An Anzahlung booked by hand, or its set-off in the Schlussrechnung.
                 if Some(k) == erhaltene.as_ref() {
-                    advances.push((*id, tag, st.clone(), if soll { -v } else { v }));
+                    // Balances carried forward or taken over were received before; a Storno is of its Buchung.
+                    let opening = erfassung
+                        .as_ref()
+                        .is_some_and(|e| !e["saldenvortrag"].is_null() || !e["umstieg"]["eroeffnung"].is_null());
+                    if !opening {
+                        let id = storno_of.get(id).unwrap_or(id);
+                        advances.push((*id, tag, st.clone(), if soll { -v } else { v }));
+                    }
                     continue;
                 }
                 // Not taxable revenue of a Kleinunternehmer stands in line 12 and, as a part of it, in 13.
@@ -1017,7 +1084,15 @@ pub async fn rechnen_bis(
             }
         }
     }
+    // A Buchung and its Storno of one year are nothing to ask.
+    let mut net: BTreeMap<(Uuid, i32, Option<String>), Betrag> = BTreeMap::new();
+    for (id, tag, key, v) in &advances {
+        *net.entry((*id, tag.year(), key.clone())).or_default() += *v;
+    }
     for (id, tag, key, v) in advances {
+        if net.get(&(id, tag.year(), key.clone())).is_some_and(Betrag::is_zero) {
+            continue;
+        }
         let schluessel = format!("{ADVANCE}{id}");
         // The answer comes first: the sale of an asset (line 19) is not told by the key.
         let line = match zeile_von(&schluessel, &None) {
