@@ -2889,6 +2889,13 @@ async fn two_versions_after_the_backup_are_recorded_one_by_one() {
     println!("R2-2 {l:?}");
     assert_eq!(l.len(), 4, "{l:?}");
     assert!(l.iter().all(|a| a["from_journal"] == true && a["outcome"] == "unknown"));
+    let g = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    let n = g["notices"].as_array().unwrap().iter();
+    assert_eq!(
+        n.filter(|n| n["code"] == "transmission_not_known_here").count(),
+        4,
+        "{g}"
+    );
     let resolve = |n: usize, arrived: bool, ticket: Option<&str>| {
         let p = json!({ "meldung": "ustva-2026-03", "attempt_id": l[n]["attempt_id"], "arrived": arrived, "transferticket": ticket });
         i.cmd(&t, &m, "filing.resolve_attempt", p)

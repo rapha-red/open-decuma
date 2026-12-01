@@ -653,6 +653,18 @@ pub async fn notices(ctx: &mut Ctx, art: &str, meldung: &str) -> Result<Vec<(&'s
             ));
         }
     }
+    for e in missing(ctx)
+        .await?
+        .into_iter()
+        .filter(|e| e.art == art && e.is(meldung))
+    {
+        let t = e.ticket.as_deref().unwrap_or("?");
+        out.push((
+            "transmission_not_known_here",
+            format!("A transmission of this Meldung (Transferticket {t}) is missing in this database: it was restored from an older state. Look in Mein ELSTER and record what you found."),
+            format!("Eine Übermittlung dieser Meldung (Transferticket {t}) fehlt in diesem Datenbestand: er wurde aus einer älteren Sicherung wiederhergestellt. Sieh in Mein ELSTER nach und trag das Ergebnis ein."),
+        ));
+    }
     Ok(out)
 }
 
