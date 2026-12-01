@@ -11,6 +11,7 @@ base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
 decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
 futures = "0.3"
 hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }

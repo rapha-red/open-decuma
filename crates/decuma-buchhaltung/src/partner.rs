@@ -1047,14 +1047,20 @@ impl Command for Lesen {
             .into_iter()
             .filter(|r| r.kunde_id == partner.geschaeftspartner_id)
             .collect();
+        let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .into_keys()
+            .collect();
         let rows: Vec<(Uuid, i64, chrono::NaiveDate, String, Betrag)> = sqlx::query_as(
             "select b.id, b.nummer, b.datum, b.text,
                coalesce((select sum(betrag) from buchungszeile z where z.buchung_id = b.id and z.seite = 'soll'), 0)
              from buchung b where b.id in (select buchung_id from buchung_partner where geschaeftspartner_id = $1
                union select buchung_id from rechnung where kunde_id = $1 and buchung_id is not null)
+               and not b.id = any($2)
              order by b.nummer",
         )
         .bind(partner.geschaeftspartner_id)
+        .bind(&verborgen)
         .fetch_all(ctx.db())
         .await?;
         let ids: Vec<Uuid> = rows.iter().map(|r| r.0).collect();

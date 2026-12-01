@@ -238,19 +238,9 @@ impl Command for Lesen {
         let Target::Mandant(mandant) = ctx.target else {
             return Err(internal("beleg.get acts on a Mandant"));
         };
-        // A payroll document (Entgeltbescheinigung, Lohnkonto) is read under the right of the
-        // payroll queries: absent for whoever may not see payroll.
-        let lohn: bool = sqlx::query_scalar("select exists(select 1 from lohn_dokument where hash = $1)")
-            .bind(&hash[..])
-            .fetch_one(ctx.db())
-            .await?;
-        let registry = ctx.registry.clone();
-        if lohn && let Some(entry) = registry.get("payroll_document.list") {
-            let (policy, actor, target) = (ctx.policy.clone(), ctx.actor.clone(), ctx.target);
-            if policy.abfrage_erlaubt(ctx.db(), &actor, target, entry).await.is_err() {
-                return Err(Error::new(Code::NotFound, "no such file").de("Diese Datei gibt es nicht."));
-            }
-        }
+        // Kept from whoever may not see payroll: a payroll document, the Beleg of a payroll
+        // Buchung, and a bank statement once the Mandant has payroll.
+        decuma_mandant::richtlinie::datei_pruefen(ctx, &hash).await?;
         let ablage = ctx.services.get::<Ablage>()?;
         let (beleg, bytes) = ablage.lesen(ctx.db(), mandant, &hash).await?;
         Ok(BelegMitInhalt {

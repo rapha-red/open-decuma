@@ -464,12 +464,14 @@ impl Command for Holen {
         let mehr = rows.len() as i64 > anzahl;
         let rows = &rows[..rows.len().min(anzahl as usize)];
         let cursor = rows.last().map_or(p.nach, |r| r.0);
-        // An Event naming a payroll row only with "Sieht Lohn" (the filter of every read).
+        // An Event naming a payroll row, or telling what was read from a bank statement, only with
+        // "Sieht Lohn" (the filter of every read).
         let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let auszuege = decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?;
         let ereignisse = rows
             .iter()
             .filter(|r| oeffentlich.contains(&r.2.as_str()))
-            .filter(|r| !decuma_mandant::richtlinie::nennt(&r.4, &verborgen))
+            .filter(|r| !decuma_mandant::richtlinie::ereignis_verborgen(&r.4, &verborgen, &auszuege))
             .filter(|r| p.typen.is_empty() || p.typen.contains(&r.2))
             .map(|(_, id, typ, at, payload)| Ereignis {
                 id: *id,

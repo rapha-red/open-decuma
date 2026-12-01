@@ -2501,35 +2501,51 @@ fn rang(zustand: &str) -> u8 {
 }
 
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
+    // Of a payroll Beleg or Buchung in a case, and of a bank statement (`auszuege`: what was read from
+    // it), nothing shows without "Sieht Lohn".
+    let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+        .await?
+        .into_keys()
+        .collect();
+    let auszuege: Vec<Uuid> = decuma_mandant::richtlinie::auszuege_verborgen(ctx)
+        .await?
+        .into_iter()
+        .collect();
     // The Belege of a Vorgang as case.get reads them: delivered to it, or cited by its Buchung.
     let rows: Vec<VorgangRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "with vorgang_beleg as (select vorgang_id as vorgang, id from beleg where vorgang_id is not null
-           union select b.vorgang_id, bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id is not null)
+        "with alle_belege as (select vorgang_id as vorgang, id from beleg where vorgang_id is not null
+           union select b.vorgang_id, bb.beleg_id from buchung_beleg bb join buchung b on b.id = bb.buchung_id where b.vorgang_id is not null),
+         vorgang_beleg as (select vorgang, id from alle_belege where not id = any($1))
          select v.id, v.zustand, v.erstellt_am, v.erstellt_von,
            (select array_agg(b.id order by b.nummer) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            (select d.felder from beleg b join belegdaten d on d.beleg_id = b.id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)
-             order by d.erfasst_am desc, d.nr desc limit 1),
+             and not b.id = any($2) order by d.erfasst_am desc, d.nr desc limit 1),
            (select min(b.eingang_am) from beleg b where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id)),
            exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'),
-           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null order by r.erstellt_am limit 1),
-           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null order by b.nummer limit 1),
+           (select r.bezug from rueckfrage r where r.vorgang_id = v.id and r.bezug is not null and not r.id = any($1 || $2) order by r.erstellt_am limit 1),
+           (select b.text from buchung b where b.vorgang_id = v.id and b.storno_von is null and not b.id = any($1) order by b.nummer limit 1),
            case when exists(select 1 from bankumsatz_vorgang u where u.vorgang_id = v.id) then 'bank' else
              (select case when e.id is null then 'created' when e.kanal = 'app' then 'upload' when e.kanal = 'email' then 'email'
                 when e.kanal = 'datei_import' then 'bank' else 'api' end
               from beleg b left join einlieferung e on e.id = b.einlieferung_id where b.id in (select vb.id from vorgang_beleg vb where vb.vorgang = v.id) order by b.nummer limit 1) end,
-           coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie'),
+           case when v.vorschlag is not null and cardinality($1 || $2) > 0
+               and coalesce((v.vorschlag->'erfassung'->>'beleg_id')::uuid = any($1 || $2),
+                 exists(select 1 from alle_belege a where a.vorgang = v.id and a.id = any($1 || $2))) then null
+             else coalesce(v.vorschlag->'erfassung'->'belegdaten'->'rows'->0->>'category', v.vorschlag->'erfassung'->'belegdaten'->'zeilen'->0->>'kategorie') end,
            -- The gross amount where the Belegdaten carry none (lines typed net): the lines of the first
            -- standing Buchung without a tax role are the Gegenkonto, the amount owed or paid (also under
            -- reverse charge); a Buchung without roles counts its Soll side.
            (select case when bool_or(z.rolle is not null) then sum(z.betrag) filter (where z.rolle is null)
       else sum(z.betrag) filter (where z.seite = 'soll') end
-    from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null
+    from buchungszeile z where z.buchung_id = (select b.id from buchung b where b.vorgang_id = v.id and b.storno_von is null and not b.id = any($1)
       and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1)),
            {}, {}
          from vorgang v order by v.erstellt_am desc, v.id",
         open_question_sql("v.id"),
         crate::batch::SEEN
     )))
+    .bind(&verborgen)
+    .bind(&auszuege)
     .fetch_all(ctx.db())
     .await?;
     let s = ctx.sprache;
@@ -2586,7 +2602,8 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,
-                    question: open_question(frage),
+                    question: open_question(frage)
+                        .filter(|q| !auszuege.contains(&q.question_id) && !verborgen.contains(&q.question_id)),
                     beleg_ids: belege.unwrap_or_default(),
                     erstellt_von,
                     kategorie: f
@@ -2601,9 +2618,10 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
             },
         )
         .collect();
-    // The case of a Bankumsatz paying payroll only with "Sieht Lohn" (the filter of every read).
-    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
-    zeilen.retain(|z| !verborgen.contains_key(&z.vorgang_id));
+    // A case of nothing but payroll, and that of a Bankumsatz paying it, only with "Sieht Lohn" (the
+    // filter of every read).
+    let hidden = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    zeilen.retain(|z| !hidden.contains_key(&z.vorgang_id));
     // Stable: within a state the newest Vorgang stays first.
     zeilen.sort_by_key(|z| rang(&z.zustand));
     Ok(zeilen)
@@ -2643,10 +2661,16 @@ impl Command for Zaehler {
     type Payload = Leer;
     type Output = Zahlen;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Zahlen, Error> {
+        // The cases inbox.list shows.
+        let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)
+            .await?
+            .into_keys()
+            .collect();
         let (offen, rueckfragen): (i64, i64) = sqlx::query_as(
             "select count(*), count(*) filter (where exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand = 'offen'))
-             from vorgang v where zustand not in ('gebucht', 'erledigt_ohne_buchung')",
+             from vorgang v where zustand not in ('gebucht', 'erledigt_ohne_buchung') and not v.id = any($1)",
         )
+        .bind(verborgen)
         .fetch_one(ctx.db())
         .await?;
         Ok(Zahlen { offen, rueckfragen })
@@ -2828,6 +2852,28 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         &findings,
         ctx.sprache,
     );
+    // What was read from a bank statement may hold its payroll lines (as its file does): the Beleg says
+    // that it is withheld.
+    let auszug = decuma_mandant::richtlinie::auszuege_verborgen(ctx)
+        .await?
+        .contains(&beleg_id);
+    let (verlauf, reading_outcome, hints) = if auszug {
+        info.clear();
+        let hint = crate::reading::Hint {
+            code: "payroll_withheld".into(),
+            field: None,
+            text: ctx
+                .sprache
+                .pick(
+                    "This bank statement may hold payroll; its pages and data need the right \"Sees payroll\". Its lines are the Bankumsätze.",
+                    "Dieser Kontoauszug kann Lohn enthalten; seine Seiten und Daten brauchen das Recht „Sieht Lohn“. Seine Zeilen stehen bei den Bankumsätzen.",
+                )
+                .into(),
+        };
+        (vec![], None, vec![hint])
+    } else {
+        (verlauf, reading_outcome, hints)
+    };
     let credit_note = match verlauf.first() {
         Some(d) if d.felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) => {
             Some(crate::gutschrift::info(ctx, beleg_id, vorgang_id, &d.felder).await?)
@@ -3146,10 +3192,9 @@ impl Command for VorgangLesen {
     type Output = Vorgang;
     async fn handle(p: VorgangId, ctx: &mut Ctx) -> Result<Vorgang, Error> {
         betrieb(ctx, None).await?;
-        if decuma_mandant::richtlinie::lohn_verborgen(ctx)
-            .await?
-            .contains_key(&p.vorgang_id)
-        {
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let auszuege = decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?;
+        if verborgen.contains_key(&p.vorgang_id) {
             return Err(not_found("Vorgang", "Diesen Vorgang"));
         }
         let row: Option<VorgangVoll> = sqlx::query_as(
@@ -3178,9 +3223,10 @@ impl Command for VorgangLesen {
         .bind(p.vorgang_id)
         .fetch_all(ctx.db())
         .await?;
+        // Of what the case holds beside payroll, the payroll part does not show.
         let mut belege = vec![];
-        for id in ids {
-            belege.push(beleg_lesen(ctx, id).await?);
+        for id in ids.iter().filter(|id| !verborgen.contains_key(id)) {
+            belege.push(beleg_lesen(ctx, *id).await?);
         }
         belege.sort_by_key(|b| b.nummer);
         let rf: Vec<RueckfrageRow> = sqlx::query_as(
@@ -3188,7 +3234,10 @@ impl Command for VorgangLesen {
         )
         .bind(p.vorgang_id)
         .fetch_all(ctx.db())
-        .await?;
+        .await?
+        .into_iter()
+        .filter(|r: &RueckfrageRow| !auszuege.contains(&r.0) && !verborgen.contains_key(&r.0))
+        .collect::<Vec<_>>();
         let s = ctx.sprache;
         let bezug0 = rf.iter().find_map(|r| r.6.clone()).unwrap_or(Value::Null);
         let um = umsatz_bezug(&bezug0);
@@ -3235,7 +3284,7 @@ impl Command for VorgangLesen {
                         .collect(),
                     zustand,
                     antwort,
-                    andere_beleg_id: andere,
+                    andere_beleg_id: andere.filter(|b| !verborgen.contains_key(b)),
                     zeilen: bezug
                         .as_ref()
                         .and_then(|b| {
@@ -3296,7 +3345,10 @@ impl Command for VorgangLesen {
         )
         .bind(p.vorgang_id)
         .fetch_all(ctx.db())
-        .await?;
+        .await?
+        .into_iter()
+        .filter(|b: &(Uuid, i64, Option<Uuid>)| !verborgen.contains_key(&b.0))
+        .collect();
         let umsatz_id: Option<Uuid> =
             sqlx::query_scalar("select umsatz_id from bankumsatz_vorgang where vorgang_id = $1")
                 .bind(p.vorgang_id)
@@ -3309,9 +3361,10 @@ impl Command for VorgangLesen {
         };
         let kopf = belege.iter().find_map(|b| b.belegdaten.as_ref()).map(|d| &d.felder);
         let buchungstext: Option<String> = sqlx::query_scalar(
-            "select text from buchung where vorgang_id = $1 and storno_von is null order by nummer limit 1",
+            "select text from buchung where vorgang_id = $1 and storno_von is null and not id = any($2) order by nummer limit 1",
         )
         .bind(p.vorgang_id)
+        .bind(verborgen.keys().copied().collect::<Vec<_>>())
         .fetch_optional(ctx.db())
         .await?;
         let titel = kopf
@@ -3327,6 +3380,7 @@ impl Command for VorgangLesen {
                 hints.push(h.clone());
             }
         }
+        let versteckt = |b: &Uuid| verborgen.contains_key(b) || auszuege.contains(b);
         Ok(Vorgang {
             hints,
             held,
@@ -3342,6 +3396,11 @@ impl Command for VorgangLesen {
             belege,
             vorschlag: vorschlag
                 .and_then(|v| serde_json::from_value::<Vorschlag>(v).ok())
+                .filter(|v| {
+                    v.erfassung
+                        .beleg_id
+                        .map_or(!ids.iter().any(versteckt), |b| !versteckt(&b))
+                })
                 .map(|mut v| {
                     if !v.herkunft.is_empty() {
                         v.grund = crate::kategorie_vorschlag::vorschlag_grund(&v, s);
@@ -3447,6 +3506,7 @@ impl Command for BelegeListe {
             .await?
             .into_keys()
             .collect();
+        let auszuege = decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?;
         // A Beleg counts as gebucht while a Buchung cites it that is neither a Storno nor reversed.
         let rows: Vec<BelegListeRow> = sqlx::query_as(
             "select b.id, b.nummer, b.eingang_am, b.vorgang_id, b.eigenbeleg,
@@ -3478,7 +3538,14 @@ impl Command for BelegeListe {
             .into_iter()
             .map(
                 |(id, nummer, eingang_am, vorgang_id, eigen, felder, zustand, buchungen, betrieb_id)| {
-                    let f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                    let mut f: Felder = felder.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                    if auszuege.contains(&id) {
+                        f = Felder {
+                            belegart: f.belegart,
+                            belegdatum: f.belegdatum,
+                            ..Default::default()
+                        };
+                    }
                     let art = if eigen.is_some() {
                         Some(Belegart::Eigenbeleg)
                     } else {
