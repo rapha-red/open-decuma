@@ -121,6 +121,7 @@
         {/if}
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(letzte?.weg === 'eric' ? 'meldung.weg.eric' : 'fr.weg.von_hand')}</dd></div>
       </dl>
+      {#if flag('eric')}<Warnungen warnungen={(z.warnings ?? []).filter((w) => w.code === 'accepted_twice')} />{/if}
       <Naechster text={z.next_step.text} action={t('zm.zurueck')} href={zurueck} />
     {:else if z && z.state === 'freigegeben' && blatt && !wieder}
       <h1>{t('hand.titel')}</h1>

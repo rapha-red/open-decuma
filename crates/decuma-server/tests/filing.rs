@@ -2757,7 +2757,10 @@ async fn a_restored_database_files_nothing_twice() {
         .await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
     let (s, r) = i.eric(&t, &m).await;
-    assert!(s == 409 && r["detail"].as_str().unwrap().contains("journal"), "{r}");
+    assert!(
+        s == 409 && r["detail"].as_str().unwrap().contains("Übermittlungsverzeichnis"),
+        "{r}"
+    );
     let dir = fake.journal_dir();
     std::fs::write(dir.join("compared"), "2026-04-01T00:00:00Z\n").unwrap();
     let (_, r) = i.eric(&t, &m).await;
@@ -2811,7 +2814,9 @@ async fn the_result_is_written_again_after_a_failure() {
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
     let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
     sqlx::raw_sql(
-        "create function kaputt() returns trigger language plpgsql as $$ begin raise exception 'kaputt'; end $$;
+        "create table kaputt as select 1; grant select on kaputt to public;
+         create function kaputt() returns trigger language plpgsql as
+           $$ begin if exists(select from kaputt) then raise exception 'kaputt'; end if; return new; end $$;
          create trigger kaputt before insert on eric_attempt_result for each row execute function kaputt()",
     )
     .execute(&mut db)
@@ -2819,10 +2824,7 @@ async fn the_result_is_written_again_after_a_failure() {
     .unwrap();
     let repair = async {
         tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
-        sqlx::raw_sql("drop trigger kaputt on eric_attempt_result")
-            .execute(&mut db)
-            .await
-            .unwrap();
+        sqlx::raw_sql("delete from kaputt").execute(&mut db).await.unwrap();
     };
     let ((_, r), ()) = tokio::join!(i.eric(&t, &m), repair);
     assert_eq!(r["state"], "angenommen", "{r}");
@@ -3094,6 +3096,7 @@ async fn nothing_is_sent_beside_an_attempt_or_inside_another_command() {
         .as_str()
         .unwrap()
         .split_whitespace()
+        .map(|w| w.trim_end_matches('.'))
         .find(|w| w.len() == 36)
         .unwrap();
     let (s, r) = i

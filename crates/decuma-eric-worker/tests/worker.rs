@@ -74,7 +74,7 @@ impl Stub {
             .env("TMPDIR", self.dir.join("tmp"))
             .env("STUB_LOG", self.dir.join("log"))
             .env("STUB_SENT", self.dir.join("sent"))
-            .env("STUB_END", "991231235959Z")
+            .env("STUB_END", VALID)
             .current_dir(self.dir.join("cwd"))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());

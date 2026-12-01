@@ -84,8 +84,8 @@
       await laden()
     } catch (e) {
       error = e
-      // a changed Meldungsstand: show the values as they are now
-      m = await meldungLesen(id).catch(() => m)
+      // a changed Meldungsstand: show the values as they are now; released but not sent: the next step
+      await laden()
     } finally {
       busy = false
     }
@@ -143,6 +143,7 @@
         <div class="fact"><dt>{t('fertig.weg')}</dt><dd>{t(`meldung.weg.${letzte.weg}` as Key)}</dd></div>
         <div class="fact"><dt>{t(Number(m.result.gemeldet) < 0 ? 'meldung.erstattung' : 'meldung.zahllast')}</dt><dd><strong>{geld(String(m.result.gemeldet).replace('-', ''))}</strong>{#if m.frist && Number(m.result.gemeldet) > 0}&nbsp;· {t('frist.zahlbar', { datum: datum(m.frist.payment_until) })}{/if}</dd></div>
       </dl>
+      {#each elster as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
       <Naechster text={m.next_step.text} action={t('fertig.zurueck')} href="#/steuern/fristen" />
       <p class="note">{t('fertig.nachher')}</p>
     </main>

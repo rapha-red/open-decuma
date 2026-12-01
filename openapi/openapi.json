@@ -4856,6 +4856,10 @@
           "dataset_sha256": {
             "type": "string"
           },
+          "extra": {
+            "description": "Accepted, but another transmission is recorded for its version: filed twice.",
+            "type": "boolean"
+          },
           "mode": {
             "description": "test or live.",
             "type": "string"
@@ -4870,11 +4874,17 @@
               "null"
             ]
           },
+          "release_id": {
+            "description": "The Freigabe it carried out.",
+            "format": "uuid",
+            "type": "string"
+          },
           "started_at": {
             "format": "date-time",
             "type": "string"
           },
           "transferticket": {
+            "description": "Of an unknown one: what the official library named before it failed; compare it in Mein ELSTER.",
             "type": [
               "string",
               "null"
@@ -4883,8 +4893,10 @@
         },
         "required": [
           "attempt_id",
+          "release_id",
           "mode",
           "outcome",
+          "extra",
           "started_at",
           "dataset_sha256"
         ],
@@ -10945,12 +10957,18 @@
           "uses": {
             "format": "int64",
             "type": "integer"
+          },
+          "valid_until": {
+            "description": "The end of its validity; after it nothing is transmitted with it.",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
           "certificate_id",
           "fingerprint",
           "stored_at",
+          "valid_until",
           "uses"
         ],
         "type": "object"
@@ -12494,7 +12512,7 @@
       "Duty": {
         "properties": {
           "code": {
-            "description": "privacy_notice, privacy_notice_acknowledged, minimum_release or log_information.",
+            "description": "privacy_notice, privacy_notice_acknowledged, certificate_valid, minimum_release or log_information.",
             "type": "string"
           },
           "met": {
@@ -30891,8 +30909,22 @@
       },
       "MeldungWeg": {
         "properties": {
+          "mode": {
+            "description": "Of a way that sends itself: test (nothing is filed) or live.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "refusal": {
+            "description": "Why this way is not possible now (no certificate, an expired one).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "weg": {
             "type": "string"
@@ -42654,7 +42686,15 @@
       "Uebermittelt": {
         "properties": {
           "eingabeblatt": {
-            "$ref": "#/components/schemas/EingabeblattAusgabe"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EingabeblattAusgabe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when only an earlier transmission was recorded."
           },
           "reason": {
             "type": [
@@ -42679,8 +42719,7 @@
         },
         "required": [
           "uebermittlung_id",
-          "state",
-          "eingabeblatt"
+          "state"
         ],
         "type": "object"
       },
@@ -48028,7 +48067,15 @@
       "ZmBegonnen": {
         "properties": {
           "eingabeblatt": {
-            "$ref": "#/components/schemas/ZmEingabeblatt"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZmEingabeblatt"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when only an earlier transmission was recorded."
           },
           "reason": {
             "type": [
@@ -48053,8 +48100,7 @@
         },
         "required": [
           "uebermittlung_id",
-          "state",
-          "eingabeblatt"
+          "state"
         ],
         "type": "object"
       },
@@ -48984,6 +49030,10 @@
             },
             "type": "array"
           },
+          "begun_by_hand": {
+            "description": "The input sheet was opened for a transmission by hand and nothing is recorded yet.",
+            "type": "boolean"
+          },
           "berichtigung_bis": {
             "format": "date",
             "type": [
@@ -49099,6 +49149,12 @@
           "von": {
             "format": "date",
             "type": "string"
+          },
+          "wege": {
+            "items": {
+              "$ref": "#/components/schemas/MeldungWeg"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -49117,6 +49173,8 @@
           "stand",
           "stand_hash",
           "transmitted",
+          "wege",
+          "begun_by_hand",
           "next_step"
         ],
         "type": "object"

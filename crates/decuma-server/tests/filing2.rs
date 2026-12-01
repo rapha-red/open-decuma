@@ -471,6 +471,18 @@ async fn zm_on_the_way_eric() {
         )
         .await;
         let z = "zm-2026-Q4";
+        let l = i.zm(&t, &m, z).await;
+        let ways: Vec<_> = l["wege"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|w| (&w["weg"], &w["mode"]))
+            .collect();
+        assert_eq!(
+            ways,
+            [(&json!("von_hand"), &Value::Null), (&json!("eric"), &json!("live"))]
+        );
+        assert_eq!(l["stand"]["declarant"]["recipient"]["number"], "BF", "{l}");
         let eric = json!({ "meldung": z, "weg": "eric" });
         if !settled {
             assert_eq!(i.zm_freigeben(&t, &m, z).await.0, 200);
