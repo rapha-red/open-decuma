@@ -909,6 +909,19 @@ async fn takt_route(State(app): State<App>) -> Json<serde_json::Value> {
     Json(takt(&app).await)
 }
 
+/// A step of the clock that is not due again by itself (issue, send after the run): a busy Mandant is
+/// waited for.
+// ponytail: the other Mandanten wait too, ten minutes at most (a transmission takes five).
+async fn patient(app: &App, c: Call) -> Result<serde_json::Value, decuma_commands::Error> {
+    for _ in 0..20 {
+        match app.exec.execute(c.clone()).await {
+            Err(e) if e.code == decuma_commands::Code::Busy => continue,
+            r => return r,
+        }
+    }
+    app.exec.execute(c).await
+}
+
 /// Runs the instance clock's work once for every Mandant it visits (ADR 0029): each due run of a
 /// series as `recurring_invoice.execute` by the System named after the series, then issuing and sending
 /// as the series' Regel where the series asks for it (the Freigaberichtlinie decides); each due date
@@ -936,18 +949,6 @@ pub async fn takt(app: &App) -> serde_json::Value {
         origin: None,
     };
     let system = |name: &str| Actor::System { name: name.into() };
-    // What is due is due again at the next visit; the steps after it (issue, send) are not, so a busy
-    // Mandant is waited for.
-    // ponytail: the other Mandanten wait too, ten minutes at most (a transmission takes five).
-    let patient = async |c: Call| {
-        for _ in 0..20 {
-            match app.exec.execute(c.clone()).await {
-                Err(e) if e.code == decuma_commands::Code::Busy => continue,
-                r => return r,
-            }
-        }
-        app.exec.execute(c).await
-    };
     for m in ids {
         let Ok(f) = app
             .exec
@@ -978,7 +979,7 @@ pub async fn takt(app: &App) -> serde_json::Value {
             if l["ausstellen"] == true {
                 let step = |name| {
                     let p = serde_json::json!({ "invoice_id": rechnung });
-                    patient(call(Actor::Regel { id: regel }, m, name, p))
+                    patient(app, call(Actor::Regel { id: regel }, m, name, p))
                 };
                 if step("invoice.issue").await.is_ok() && l["senden"] == true {
                     let _ = step("invoice.send").await;
@@ -1024,7 +1025,7 @@ pub async fn takt(app: &App) -> serde_json::Value {
                 && let Some(id) = neu["mahnung_id"].as_str().and_then(|x| x.parse::<Uuid>().ok())
             {
                 let p = serde_json::json!({ "mahnung_id": neu["mahnung_id"] });
-                let _ = patient(call(Actor::Regel { id }, m, "dunning_notice.send", p)).await;
+                let _ = patient(app, call(Actor::Regel { id }, m, "dunning_notice.send", p)).await;
             }
         }
     }

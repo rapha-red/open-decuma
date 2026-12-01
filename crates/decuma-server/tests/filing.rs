@@ -2928,10 +2928,7 @@ async fn two_versions_after_the_backup_are_recorded_one_by_one() {
     .await
     .unwrap();
     let day = "2026-04-02".parse().unwrap();
-    assert_eq!(
-        v,
-        [(1, t1, day), (2, t2, day), (3, "et-drei".into(), day)].map(|(n, t, d)| (n, t, d))
-    );
+    assert_eq!(v, [(1, t1, day), (2, t2, day), (3, "et-drei".into(), day)]);
     // The guard is open again: a Berichtigung is sent.
     i.rechnung(&t, &m, "AR-3", "2026-03-13", "erloes_inland_19", "700.00")
         .await;
