@@ -19,6 +19,8 @@
   import Refusal from '../lib/Refusal.svelte'
   import Organkreis from '../lib/Organkreis.svelte'
   import Blatt from '../lib/Blatt.svelte'
+  import Absender from '../lib/Absender.svelte'
+  import ElsterWeg from '../lib/ElsterWeg.svelte'
 
   const id = seg()[1]
   let m = $state<Meldung | null>(null)
@@ -30,36 +32,18 @@
       // both at once, so the screen never shows the release form of a Meldung already released
       const x = await meldungLesen(id)
       blatt = x.state === 'freigegeben' ? await lesen<Eingabeblatt>('filing.input_sheet', { meldung: id }) : null
-      unklar = flag('eric') && x.state === 'freigegeben' ? ((await lesen<{ attempts: { attempt_id: string; mode: string; outcome: string }[] }>('filing.attempts', { meldung: id })).attempts.find((a) => a.outcome === 'unknown' && a.mode === 'live') ?? null) : null
       m = x
     } catch (e) {
       error = e
     }
   }
-  // Directly to ELSTER (flag eric): its way, the answer, and an attempt nobody knows the end of.
+  // Directly to ELSTER (flag eric): its way; the rest is ElsterWeg. `wieder`: released once more after
+  // the Freigabe was used (a test transmission).
   let weg = $state('von_hand')
-  let nichtVonHand = $state(false)
-  const absender = $derived((m?.stand as { declarant?: { name: string | null; street: string | null; postal_code: string | null; city: string | null; steuernummer: string | null; recipient: { number: string; name: string | null } | null } } | undefined)?.declarant)
-  let antwort = $state<string | null>(null)
-  let unklar = $state<{ attempt_id: string } | null>(null)
-  const direkt = $derived(m?.wege.some((w) => w.weg === 'eric') ?? false)
-  async function uebermitteln() {
-    const r = await ausfuehren('filing.transmit', { meldung: id, weg, not_filed_by_hand: nichtVonHand })
-    antwort = r.state === 'abgelehnt' ? t('fr.eric.abgelehnt', { grund: r.reason ?? '' }) : r.state === 'test_accepted' ? t('fr.eric.test', { ticket: r.transferticket ?? '' }) : null
-  }
-  async function tun(fn: () => Promise<unknown>) {
-    busy = true
-    error = null
-    try {
-      await fn()
-    } catch (e) {
-      error = e
-    } finally {
-      busy = false
-    }
-    await laden()
-  }
-  const klaeren = (arrived: boolean) => tun(() => ausfuehren('filing.resolve_attempt', { meldung: id, attempt_id: unklar!.attempt_id, arrived, ...(arrived ? { transferticket: ticket.trim() } : {}) }))
+  let wieder = $state(false)
+  const probe = $derived(m?.wege.some((w) => w.weg === weg && w.mode === 'test') ?? false)
+  const ELSTER_HINWEISE = ['accepted_twice', 'transmission_unknown', 'transmission_not_recorded']
+  const elster = $derived(m?.notices.filter((h) => ELSTER_HINWEISE.includes(h.code)) ?? [])
   laden()
 
   let geprueft = $state(false)
@@ -94,7 +78,8 @@
     try {
       const r = await ausfuehren('filing.release', { meldung: id, hash: m.stand_hash, werte: m.stand.werte, checked: true, ...(offen.length ? { without_cases: offen.map((v) => v.case_id) } : {}), ...(bank.length ? { without_bank_transactions: bank.flatMap((b) => (b.bank_transaction_id ? [{ bank_transaction_id: b.bank_transaction_id, reason: gruende[b.bank_transaction_id] }] : [])) } : {}) })
       warnungen = r.warnings ?? []
-      await uebermitteln()
+      wieder = false
+      await ausfuehren('filing.transmit', { meldung: id, weg })
       geprueft = false
       await laden()
     } catch (e) {
@@ -161,7 +146,7 @@
       <Naechster text={m.next_step.text} action={t('fertig.zurueck')} href="#/steuern/fristen" />
       <p class="note">{t('fertig.nachher')}</p>
     </main>
-  {:else if m.state === 'freigegeben' && blatt}
+  {:else if m.state === 'freigegeben' && blatt && !wieder}
     <main class="col">
       <div class="head">
         <h1>{t('hand.titel')}</h1>
@@ -170,20 +155,8 @@
       {#each warnungen as w}<p class="note attn">{ohneBefehle(w.text)}</p>{/each}
       <Naechster text={t('hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
-      {#if antwort}<p class="note attn" role="status" data-testid="eric-antwort">{antwort}</p>{/if}
-      {#if unklar}
-        <section class="note attn" data-testid="eric-unklar">
-          <p>{t('fr.eric.unklar')}</p>
-          <label class="field ticket"><span>{t('hand.ticket')}</span><input class="mono" bind:value={ticket} autocomplete="off" /></label>
-          <div class="actions left">
-            <button type="button" class="btn primary" disabled={busy || !ticket.trim()} onclick={() => klaeren(true)}>{t('fr.eric.angekommen')}</button>
-            <button type="button" class="btn" disabled={busy || !!ticket.trim()} onclick={() => klaeren(false)}>{t('fr.eric.nicht')}</button>
-          </div>
-        </section>
-      {:else if direkt && !blatt.outdated}
-        {#if m.release?.uebermittlung?.state === 'begonnen'}<label class="check"><input type="checkbox" bind:checked={nichtVonHand} /> <span>{t('fr.eric.nicht_von_hand')}</span></label>{/if}
-        <div class="actions left"><button type="button" class="btn primary large" disabled={busy || (m.release?.uebermittlung?.state === 'begonnen' && !nichtVonHand)} onclick={() => ((weg = 'eric'), tun(uebermitteln))}>{t('fr.eric.senden')}</button></div>
-      {/if}
+      {#each elster.filter((h) => h.code !== 'transmission_unknown') as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
+      {#if flag('eric')}<ElsterWeg meldung={id} befehl="filing.transmit" wege={m.wege} release={m.release} begonnen={m.release?.uebermittlung?.state === 'begonnen'} veraltet={blatt.outdated} {laden} erneut={() => (wieder = true)} />{/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('hand.blatt.tip')}>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         <Blatt {blatt} />
@@ -205,6 +178,7 @@
       </div>
       <Organkreis {m} neu={laden} />
       {#if m.release?.state === 'verfallen'}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#each elster as h (h.code)}<p class="note attn" data-hinweis={h.code}>{h.text}</p>{/each}
       {#if m.frist?.folge}<p class="note attn">{(Number(m.result.gemeldet) <= 0 && m.frist.folge_ohne_zahllast) || m.frist.folge}</p>{/if}
 
       <section>
@@ -226,17 +200,7 @@
         </ul>
       </section>
 
-      {#if absender}
-        <section data-testid="absender">
-          <h2 class="label"><span>{t('fr.absender')}</span></h2>
-          <dl class="facts">
-            <div class="fact"><dt>{t('fr.absender.name')}</dt><dd>{absender.name ?? t('fr.absender.fehlt')}</dd></div>
-            <div class="fact"><dt>{t('fr.absender.adresse')}</dt><dd>{[absender.street, [absender.postal_code, absender.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || t('fr.absender.fehlt')}</dd></div>
-            <div class="fact"><dt>{t('fr.absender.nummer')}</dt><dd class="mono">{absender.steuernummer ?? t('fr.absender.fehlt')}</dd></div>
-            <div class="fact"><dt>{t('fr.absender.amt')}</dt><dd>{absender.recipient ? [absender.recipient.name, absender.recipient.number].filter(Boolean).join(', ') : t('fr.absender.fehlt')}</dd></div>
-          </dl>
-        </section>
-      {/if}
+      <Absender stand={m.stand} />
 
       <Pruefvermerk meldung={id} />
 
@@ -292,10 +256,10 @@
           <legend class="label">{t('fr.weg')}</legend>
           {#each m.wege as w (w.weg)}
             <label class="opt" class:on={weg === w.weg}>
-              <input type="radio" name="weg" value={w.weg} bind:group={weg} />
+              <input type="radio" name="weg" value={w.weg} bind:group={weg} disabled={!!w.refusal} />
               {#if w.weg === 'eric'}
                 <strong>{t('fr.weg.eric')}</strong>
-                <span class="quiet weg-zeile">{t('fr.weg.eric.side')}</span>
+                <span class="quiet weg-zeile">{w.refusal ?? t(w.mode === 'test' ? 'fr.eric.probe' : 'fr.weg.eric.side')}</span>
               {:else}
                 <strong><span class="term" use:tip={t('fr.weg.von_hand.tip')}>{t('fr.weg.von_hand')}</span></strong>
                 <span class="quiet weg-zeile">{t('fr.weg.von_hand.side')}</span>
@@ -321,9 +285,9 @@
           <Refusal {error} />
           <label class="check big"><input type="checkbox" bind:checked={geprueft} /> <span>{t('fr.geprueft')}</span></label>
           <div class="knopf">
-            <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t(weg === 'eric' ? 'fr.eric.knopf' : 'fr.knopf')}</button>
+            <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t(probe ? 'fr.eric.knopf.probe' : weg === 'eric' ? 'fr.eric.knopf' : 'fr.knopf')}</button>
             <p class="quiet" aria-live="polite" data-testid="fehlt">
-              {#if fehlt}{fehlt.text}{#if fehlt.href} <a href={fehlt.href}>{t('schritt.steuernummer_fehlt')}</a>{/if}{:else}{t(weg === 'eric' ? 'fr.eric.danach' : 'fr.danach')}{/if}
+              {#if fehlt}{fehlt.text}{#if fehlt.href} <a href={fehlt.href}>{t('schritt.steuernummer_fehlt')}</a>{/if}{:else}{t(probe ? 'fr.eric.danach.probe' : weg === 'eric' ? 'fr.eric.danach' : 'fr.danach')}{/if}
             </p>
           </div>
         </section>

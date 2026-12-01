@@ -989,6 +989,8 @@ pub struct Zusammenfassende {
     #[serde(rename = "transmitted")]
     pub uebermittelt: Vec<Gesendet>,
     pub wege: Vec<crate::befehle::Weg>,
+    /// The input sheet was opened for a transmission by hand and nothing is recorded yet.
+    pub begun_by_hand: bool,
     #[serde(rename = "next_step")]
     pub naechster_schritt: Schritt,
 }
@@ -1006,9 +1008,10 @@ fn meldezeilen_liste(m: &BTreeMap<String, String>) -> Vec<Meldezeile> {
         .collect()
 }
 
-fn ausgeben(s: Stand, wege: Vec<crate::befehle::Weg>, sp: Sprache) -> Zusammenfassende {
+fn ausgeben(s: Stand, wege: Vec<crate::befehle::Weg>, begun_by_hand: bool, sp: Sprache) -> Zusammenfassende {
     Zusammenfassende {
         wege,
+        begun_by_hand,
         bezeichnung: s.p.bezeichnung(sp),
         zeitraum: s.p.kennung(),
         von: s.p.von,
@@ -1065,7 +1068,8 @@ impl Command for Lesen {
         }
         let mut wege = vec![crate::eric::way(ctx, &decuma_ports::VonHand).await?];
         wege.extend(crate::befehle::wege_der(ctx, MELDUNGSART).await?);
-        Ok(ausgeben(s, wege, ctx.sprache))
+        let begun = crate::eric::begun_by_hand(ctx, &s.meldung, s.f.version).await?;
+        Ok(ausgeben(s, wege, begun, ctx.sprache))
     }
 }
 

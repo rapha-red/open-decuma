@@ -881,6 +881,19 @@ fn received(answer: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(t.get(..8)?, "%Y%m%d").ok()
 }
 
+/// Its input sheet was opened by a transmission by hand and nothing is recorded: it may be filed. (A
+/// sheet only looked at, filing.input_sheet, leaves no trace.)
+pub async fn begun_by_hand(ctx: &mut Ctx, meldung: &str, version: i32) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from uebermittlung u left join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
+          where u.meldung = $1 and u.version = $2 and u.weg = 'von_hand' and e.uebermittlung_id is null)",
+    )
+    .bind(meldung)
+    .bind(version)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
 /// A way that sends itself; call [`settle`] and [`nothing_open`] first. The intent is committed here, on
 /// a connection of its own that holds the lock of the attempt until its result is written, while the
 /// lock of the Mandant is held and before anything that outlives this Command starts; the result is
@@ -925,14 +938,7 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
             "erneut freigeben",
         ));
     }
-    let by_hand: bool = sqlx::query_scalar(
-        "select exists(select 1 from uebermittlung u left join uebermittlung_ergebnis e on e.uebermittlung_id = u.id
-          where u.meldung = $1 and u.version = $2 and u.weg = 'von_hand' and e.uebermittlung_id is null)",
-    )
-    .bind(&job.meldung)
-    .bind(job.version)
-    .fetch_one(ctx.db())
-    .await?;
+    let by_hand = begun_by_hand(ctx, &job.meldung, job.version).await?;
     if by_hand && !(job.not_filed_by_hand && person) {
         return Err(conflict(
             "the input sheet of this Meldung was opened and may have been filed by hand",
@@ -1380,6 +1386,8 @@ pub struct AttemptsPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Attempt {
     pub attempt_id: Uuid,
+    /// The Freigabe it carried out.
+    pub release_id: Uuid,
     /// test or live.
     pub mode: String,
     /// accepted, rejected, unknown, arrived or not_arrived.
@@ -1419,6 +1427,7 @@ impl Command for Attempts {
                 .map(|a| Attempt {
                     extra: a.extra(),
                     attempt_id: a.id,
+                    release_id: a.freigabe_id,
                     mode: a.mode,
                     outcome: a.outcome,
                     transferticket: a.transferticket,

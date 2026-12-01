@@ -48,7 +48,7 @@
   <Refusal {error} />
   {#if s}
     {#if s.mode === 'test'}<p class="note attn">{t('elster.test')}</p>{/if}
-    <p data-testid="elster-stand">{s.certificate ? t('elster.hinterlegt', { datum: datum(s.certificate.stored_at), n: s.certificate.uses, f: s.certificate.fingerprint }) : t('elster.keins')}</p>
+    <p data-testid="elster-stand">{s.certificate ? t('elster.hinterlegt', { datum: datum(s.certificate.stored_at), n: s.certificate.uses, bis: datum(s.certificate.valid_until), f: s.certificate.fingerprint }) : t('elster.keins')}</p>
     {#if offen.length}
       <h3>{t('elster.offen')}</h3>
       <ul>{#each offen as d (d.code)}<li>{d.text}</li>{/each}</ul>
