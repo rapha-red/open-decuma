@@ -3355,7 +3355,7 @@ async fn gwg_limit_of_a_purchase_posted_by_hand() {
             &m,
             "buchung.post",
             json!({ "date": "2026-05-12", "text": "Schreibtisch", "belege": [bel["beleg_id"]], "rows": [
-                { "konto": "0650", "side": "debit", "amount": "952.00" },
+                { "konto": "0690", "side": "debit", "amount": "952.00" },
                 { "konto": "3300", "side": "credit", "amount": "952.00" }] }),
         )
         .await;
