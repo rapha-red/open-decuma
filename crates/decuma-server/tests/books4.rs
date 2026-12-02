@@ -7063,3 +7063,116 @@ async fn a_provider_marked_before_is_asked_about_payments_before_the_supply() {
     assert!(asked.iter().any(|(_, b)| b["payment_provider_id"] == p.id), "{asked:?}");
     i.ende().await;
 }
+
+/// A correction of an invoice of the open year whose bank payment lies in a locked year (kb jahresabschluss/
+/// jahreswechsel-eroeffnung-und-festschreibung.md: nothing is posted into it): the payment stays where it is, and the
+/// warning says to record it again on its own day (kb umsatzsteuer/storno-und-14c.md: the original period).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_correction_leaves_a_payment_of_a_locked_year_where_it_is() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("rev-gesperrt@example.org", "juristische_person", "soll", false)
+        .await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let bel = i.beleg(&t, &m, "UE-30").await;
+    let mut record = its_invoice(&bel, "UE-30", "Andere GmbH", json!({}));
+    record["belegdaten"]["belegdatum"] = json!("2026-01-05");
+    record["belegdaten"]["leistungsdatum"] = json!("2026-01-05");
+    record["belegdaten"]["rechnung_erhalten_am"] = json!("2026-01-05");
+    let id = i.ok(&t, &m, "buchung.record", record.clone()).await["buchung_id"].clone();
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": id }], "date": "2025-12-28", "weg": "bank" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    sqlx::query(
+        "insert into jahressperre (mandant_id, id, betrieb_id, jahr, letzte_nummer, meldungen, actor, gesperrt_am)
+        select mandant_id, gen_random_uuid(), betrieb_id, 2025, 0, '[]', '{}', now() from buchung where id = $1::uuid",
+    )
+    .bind(id.as_str().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
+    let mut r2 = record.clone();
+    r2["belegdaten"]["rows"][0]["netto"] = json!("210.00");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.correct",
+            json!({ "buchung_id": id, "neu": { "erfassung": r2 } }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let w = r["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["code"] == "payment_record_again")
+        .cloned();
+    assert!(w.is_some_and(|w| w["text"].to_string().contains("28.12.2025")), "{r}");
+    i.ende().await;
+}
+
+/// The answer to the difference of one invoice is no answer for another invoice of the issuer with the same
+/// difference (kb, "Ausgabe bezahlt, Rechnung folgt", 3; invoices without Rechnungsnummer).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answered_difference_is_asked_again_for_another_invoice() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("rev-antwort@example.org", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-06-18", "-300.00", "Planung Muster", "Juni"),
+                ("2026-06-19", "-300.00", "Planung Muster", "Juli"),
+            ],
+        )
+        .await;
+    let mut cases = vec![];
+    for x in &u {
+        i.ok(&t, &m, "bank_transaction.clarify", json!({ "bank_transaction_id": x, "answer": "beleg_folgt", "category": "beratung", "supplier_seat": "inland",
+            "supply_to": "2026-06-18", "eigenbeleg": { "rationale": "Rechnung angefordert", "empfaenger": "Planung Muster", "zweck": "Beratung" } })).await;
+        cases.push(
+            i.q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": x }))
+                .await["case_id"]
+                .clone(),
+        );
+    }
+    let record = |bel: &Value, case: &Value| {
+        let mut r = its_invoice(bel, "", "Planung Muster", json!({ "case_id": case }));
+        r["belegdaten"].as_object_mut().unwrap().remove("rechnungsnummer");
+        r
+    };
+    let bel = i.beleg(&t, &m, "UE-40").await;
+    i.ok(&t, &m, "buchung.record", record(&bel, &cases[0])).await;
+    let asked = difference_asked(&i, &t, &m, "Planung Muster", "62,00")
+        .await
+        .expect("first asked");
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": asked, "answer": "credit" }),
+    )
+    .await;
+    let bel = i.beleg(&t, &m, "UE-41").await;
+    i.ok(&t, &m, "buchung.record", record(&bel, &cases[1])).await;
+    assert!(
+        difference_asked(&i, &t, &m, "Planung Muster", "62,00").await.is_some(),
+        "second invoice's over-payment not asked"
+    );
+    i.ende().await;
+}
