@@ -866,7 +866,7 @@ fn kennung(tag: NaiveDate, betrag: Betrag, text: &str, rang: u32) -> Vec<u8> {
 
 /// The identity of each line: booking day, amount, normalised reference text and its rank among
 /// the identical lines of that day in the file (the "position" of the ticket, counted per day so
-/// that overlapping statements match; ADR 0027, 0059).
+/// that overlapping statements match; ADR 0027, 0060).
 pub fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
     let mut gesehen: std::collections::HashMap<(NaiveDate, Betrag, String), u32> = Default::default();
     zeilen

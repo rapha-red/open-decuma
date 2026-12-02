@@ -2443,6 +2443,37 @@ pub(crate) async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
     Ok(())
 }
 
+/// Before a Mandant goes, every Bankzugang is revoked and its session ended at the provider
+/// (ADR 0058). A provider that fails does not hold the deletion: the session id goes with the
+/// Mandant, nobody can read with it, and the consent ends at the bank when it expires.
+async fn bank_connections_revoke(ctx: &mut Ctx, mandant: MandantId) -> Result<(), Error> {
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "update bank_connection set state = 'revoked', end_reason = 'mandant_deleted', ended_at = $1,
+           state_token_hash = null where state in ('pending', 'active') returning id",
+    )
+    .bind(ctx.now)
+    .fetch_all(ctx.db())
+    .await?;
+    let (Ok(consent), Ok(t)) = (
+        ctx.services.get::<decuma_ports::bank::Consent>(),
+        ctx.services.get::<decuma_commands::tresor::Tresor>(),
+    ) else {
+        return Ok(());
+    };
+    if ctx.dry_run {
+        return Ok(());
+    }
+    for id in ids {
+        let s = decuma_commands::tresor::lesen(&t, ctx.db(), mandant.0, "bank_session", id).await?;
+        if let Some(s) = s
+            && let Err(e) = consent.0.revoke(&s).await
+        {
+            tracing::warn!(bank_connection = %id, code = %e.code, "bank session not revoked before the Mandant was deleted");
+        }
+    }
+    Ok(())
+}
+
 /// Deletes one Mandant of `account`: its objects, then every row through the deletion
 /// procedure (tombstone), then the Account's reference to it.
 /// ponytail: objects go before the commit; a failed commit leaves a Mandant without Belege
@@ -2458,6 +2489,7 @@ pub async fn loeschen(ctx: &mut Ctx, mandant: MandantId, account: AccountId) -> 
     none_transmitting(ctx).await?;
     // A question claimed meanwhile would refuse the deletion after the objects are gone.
     decuma_commands::ask::lock_questions(ctx.db(), mandant.0).await?;
+    bank_connections_revoke(ctx, mandant).await?;
     if !ctx.dry_run {
         let objekte = ctx.services.get::<ObjekteLoeschen>()?;
         (objekte.0)(mandant).await?;

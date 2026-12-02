@@ -1931,6 +1931,70 @@
         ],
         "type": "object"
       },
+      "AccountSync": {
+        "description": "One account of a session after a sync.",
+        "properties": {
+          "bank_account_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "iban": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "description": "`loaded`, `not_eligible` (not EUR, no IBAN, card or loan), `iban_mismatch`,\n`bound_elsewhere` (another active Bankzugang holds the Bankkonto) or `refused` (the\ndelivery was refused, `message` says why).",
+            "type": "string"
+          },
+          "rows_before_start": {
+            "description": "Lines before the bookkeeping start: stored for reference, no Vorgang.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows_known": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows_new": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows_paired": {
+            "description": "Of `rows_known`: fetched lines paired with a line held from a file.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "outcome",
+          "rows_new",
+          "rows_known",
+          "rows_paired",
+          "rows_before_start"
+        ],
+        "type": "object"
+      },
       "Activity": {
         "description": "What the person says the activity is; the product does not classify it.",
         "enum": [
@@ -6341,6 +6405,123 @@
         ],
         "type": "object"
       },
+      "BankConnection": {
+        "properties": {
+          "aspsp_country": {
+            "type": "string"
+          },
+          "aspsp_name": {
+            "type": "string"
+          },
+          "bank_accounts": {
+            "items": {
+              "$ref": "#/components/schemas/BoundAccount"
+            },
+            "type": "array"
+          },
+          "bank_connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "completed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "end_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "last_attempt_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "description": "The provider's error code of the last failed read.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_success_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_attempt_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "psu_type": {
+            "type": "string"
+          },
+          "renews": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`pending`, `active`, `expired`, `revoked`, `superseded` or `failed`.",
+            "type": "string"
+          },
+          "status": {
+            "description": "The state as shown: `expiring` for an active one within 14 days of `valid_until`,\n`expired` once it has passed; else `state`.",
+            "type": "string"
+          },
+          "valid_until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bank_connection_id",
+          "provider",
+          "aspsp_name",
+          "aspsp_country",
+          "psu_type",
+          "state",
+          "status",
+          "created_at",
+          "failure_count",
+          "bank_accounts"
+        ],
+        "type": "object"
+      },
       "BankConnectionAccount": {
         "description": "One account of the bank connection.",
         "properties": {
@@ -6360,6 +6541,19 @@
         "required": [
           "iban",
           "currency"
+        ],
+        "type": "object"
+      },
+      "BankConnectionId": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -10614,6 +10808,34 @@
         ],
         "type": "object"
       },
+      "BoundAccount": {
+        "description": "A Bankkonto read through a Bankzugang.",
+        "properties": {
+          "bank_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "iban": {
+            "type": "string"
+          },
+          "last_delivered_day": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_account_id",
+          "name",
+          "iban"
+        ],
+        "type": "object"
+      },
       "Brands": {
         "properties": {
           "brands": {
@@ -11616,6 +11838,83 @@
             "description": "An active Regel of the Mandant that issues exactly this Command with this payload for a\nstored Event of its trigger, its condition holding for that Event's values."
           }
         },
+        "type": "object"
+      },
+      "Complete": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "default": null,
+            "description": "The code the bank sent back. Not written to the Command-Log (its SHA-256 is).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "default": null,
+            "description": "The error the bank sent back instead of a code (such as the account holder cancelling).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "The state the bank sent back. Not written to the Command-Log.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "Completed": {
+        "properties": {
+          "bank_connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "code_sha256": {
+            "description": "SHA-256 of the code, hex: what the Command-Log keeps of it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`active`, or `failed` with `end_reason`.",
+            "type": "string"
+          },
+          "sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first sync."
+          },
+          "valid_until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bank_connection_id",
+          "state"
+        ],
         "type": "object"
       },
       "ConfirmPaymentsPayload": {
@@ -36699,6 +36998,14 @@
         ],
         "type": "object"
       },
+      "PsuType": {
+        "description": "Whether the account holder is a business or a person, as the provider asks.",
+        "enum": [
+          "business",
+          "personal"
+        ],
+        "type": "string"
+      },
       "Punkt": {
         "properties": {
           "link": {
@@ -39545,6 +39852,22 @@
         ],
         "type": "object"
       },
+      "Revoked": {
+        "properties": {
+          "bank_connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_connection_id",
+          "state"
+        ],
+        "type": "object"
+      },
       "RichtlinieSetzenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -41836,6 +42159,37 @@
         },
         "type": "object"
       },
+      "Start": {
+        "additionalProperties": false,
+        "properties": {
+          "aspsp_country": {
+            "description": "ISO 3166-1 alpha-2, such as DE.",
+            "type": "string"
+          },
+          "aspsp_name": {
+            "description": "The bank as the provider names it.",
+            "type": "string"
+          },
+          "psu_type": {
+            "$ref": "#/components/schemas/PsuType"
+          },
+          "renews": {
+            "default": null,
+            "description": "The Bankzugang this one renews (in any state); it is superseded when this one completes.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "aspsp_name",
+          "aspsp_country",
+          "psu_type"
+        ],
+        "type": "object"
+      },
       "StartKind": {
         "description": "How the activity of a new company began.",
         "oneOf": [
@@ -41865,6 +42219,28 @@
             "type": "string"
           }
         ]
+      },
+      "Started": {
+        "properties": {
+          "bank_connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state_expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "Open it to confirm at the bank; the bank sends you back to complete it. Not written to the\nCommand-Log (it carries the state).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_connection_id",
+          "url",
+          "state_expires_at"
+        ],
+        "type": "object"
       },
       "StatusPayload": {
         "additionalProperties": false,
@@ -43392,6 +43768,40 @@
           "angemeldet_am",
           "abzug_in",
           "recorded_at"
+        ],
+        "type": "object"
+      },
+      "SyncResult": {
+        "description": "The result of a sync.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSync"
+            },
+            "type": "array"
+          },
+          "bank_connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "description": "The state after the sync (a sync that finds the consent ended ends the Bankzugang).",
+            "type": "string"
+          },
+          "unbound": {
+            "description": "Bankkonten the session no longer offers: unbound, their history stays.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bank_connection_id",
+          "state",
+          "accounts",
+          "unbound"
         ],
         "type": "object"
       },
@@ -54551,6 +54961,394 @@
         "summary": "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.",
         "tags": [
           "bank_account"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_connection.complete": {
+      "post": {
+        "operationId": "bank_connection.complete",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Complete"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Completed"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes.",
+        "tags": [
+          "bank_connection"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_connection.revoke": {
+      "post": {
+        "operationId": "bank_connection.revoke",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BankConnectionId"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revoked"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "End a Bankzugang: nothing is read any more, then the consent is withdrawn at the provider. Bankkonten and their lines stay.",
+        "tags": [
+          "bank_connection"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_connection.start": {
+      "post": {
+        "operationId": "bank_connection.start",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Start"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Start a Bankzugang: read-only access to the accounts at a bank, which the account holder confirms at the bank within 30 minutes by opening the returned url. With renews: a new consent for an earlier Bankzugang. Then bank_connection.list.",
+        "tags": [
+          "bank_connection"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_connection.sync": {
+      "post": {
+        "operationId": "bank_connection.sync",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BankConnectionId"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Read the accounts of an active Bankzugang now: new lines from 7 days before the last delivered day, all history the first time; delivered like bank_transaction.deliver (known lines skipped). Fetched lines notify nobody.",
+        "tags": [
+          "bank_connection"
         ],
         "x-decuma": {
           "approvalClass": "administration",
@@ -85827,6 +86625,92 @@
           }
         ],
         "summary": "List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch.",
+        "tags": [
+          "bank_connection"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/bank_connection.list": {
+      "post": {
+        "operationId": "bank_connection.list",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BankConnection"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten.",
         "tags": [
           "bank_connection"
         ],

@@ -127,6 +127,26 @@ Field names as above; dates `YYYY-MM-DD`, amounts as decimal strings (`"-19.50"`
 
 Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{account: BankAccountInfo, statement?: BankStatement}` set; in tests `App::mit_bank_fake()`.
 
+## The consent port
+
+`decuma_ports::bank::BankConsent` (ADR 0058), next to `BankData` and registered as `Consent(Arc<dyn BankConsent>)`: live, read-only access per Mandant through a consent the account holder gives at the bank, valid for a limited time. Each consent is a Bankzugang (`bank_connection.*`, docs/app-contract.md). No method calls a payment endpoint.
+
+| Method | Answer |
+|---|---|
+| `provider()` | the provider key stored with each Bankzugang |
+| `start(aspsp, psu_type, redirect_url, valid_until, state)` | the URL the account holder opens; the bank sends them back to `redirect_url` (`{installation}/bank/callback`) with `state` and `code`, or `error`. `aspsp` = `{name, country}`, `psu_type` `business` or `personal`; `valid_until` the longest validity asked for (180 days), the provider grants at most what the bank allows |
+| `complete(code)` | `ConsentSession {session_id, accounts, valid_until}` |
+| `accounts(session_id)` | `Vec<ConsentAccount>`: `{identification_hash, uid, iban?, currency, name?, cash_account_type?}`; `identification_hash` is the account's identity across sessions (the binding key), `uid` its id in this session |
+| `statement(session_id, account_uid, range, psu?)` | `BankStatement` as for `BankData`; `range` `Longest` (all history) or `Days {from, to}`; `psu` the headers of the person in front of the screen, given only on a read a person started |
+| `status(session_id)` | `Active`, `Expired`, `Closed` or `Revoked` (at the bank), read after a failed read |
+| `revoke(session_id)` | ends the session at the provider |
+
+Errors are `ConsentError {code, http_status?, rate_limited}`: the provider's code and status only, never a response body, a session id, a code or a token, since the code reaches `last_error`, logs and refusals. The session id goes to the secret store (kind `bank_session`, with the Mandant, the kind and the Bankzugang as associated data; left out of the Mandant export, so `DECUMA_SECRET_KEY` is needed); callback code, state and session id never enter a payload that is logged, an Event, a log line or an error text; the Command-Log keeps `sha256(code)`.
+
+**Wrapping a provider.** A provider is extended by another implementation of the trait that holds it and delegates: steps before `start` (such as registering the account with the provider first) or after `revoke`. Register the wrapper as the `Consent` service; nothing else changes.
+
+Under `decuma dev`, `DECUMA_BANK_CONSENT=fake` offers the fake (`ConsentFake`): `start` answers the redirect URL itself with `state` and a fake `code`, so the whole flow runs without a bank; `PUT /dev/bank_consent` with `{account: ConsentAccount, opening_balance: BankBalance, transactions?: [BankTransaction]}` sets an account every session offers. In tests `App::mit_consent_fake()`.
+
 ## The agent-runtime port
 
 `decuma_ports::runtime::AgentRuntime` (ADR 0051) is for a runtime that runs in the same process. The installation calls `on_event(event, toolbox)` for each Event of a Mandant (`RuntimeEvent {mandant_id, id, type, data, at}`, the body a webhook receives), at least once and in order. The `Toolbox` is bound to the runtime's Agent on that Mandant and is its only way in:
