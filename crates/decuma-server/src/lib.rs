@@ -575,15 +575,23 @@ impl App {
             }
         };
         // The consent port (ADR 0058): live bank access per Mandant through a provider; `decuma dev`
-        // offers the fake with DECUMA_BANK_CONSENT=fake (PUT /dev/bank_consent).
+        // offers the fake with DECUMA_BANK_CONSENT=fake (PUT /dev/bank_consent); `enable_banking` is the open
+        // provider (DECUMA_BANK_EB_APP_ID, DECUMA_BANK_EB_KEY_FILE).
         let services = match (std::env::var("DECUMA_BANK_CONSENT").unwrap_or_default().as_str(), dev) {
             ("", _) => services,
+            // Enable Banking with the operator's own application (ADR 0059).
+            ("enable_banking", _) => {
+                let clock = clock.clone();
+                let eb = decuma_ports::enable_banking::EnableBanking::from_vars(env, Arc::new(move || clock.now()))
+                    .map_err(anyhow::Error::msg)?;
+                services.with(decuma_ports::bank::Consent(Arc::new(eb)))
+            }
             ("fake", true) => {
                 let fake = Arc::new(decuma_ports::bank::ConsentFake::default());
                 services.with(decuma_ports::bank::Consent(fake.clone())).with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_BANK_CONSENT={other:?}: this build has no such provider of the consent port (fake under decuma dev)"
+                "DECUMA_BANK_CONSENT={other:?}: this build has no such provider of the consent port (enable_banking, or fake under decuma dev)"
             ),
         };
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
