@@ -58,6 +58,10 @@
   const weicht = $derived(feld('brutto') && cent(werte.brutto) !== null && cent(werte.brutto) !== cent(String(feld('brutto')!.wert)))
   const katText = (k: string) => liste.find((x) => x.schluessel === k)?.satz ?? k
 
+  // A rate 0 read answers no question on who owes the tax (a platform fee): the instance asks it.
+  const satz = (kategorie: string, s: string | undefined) =>
+    s != null && Number(s) === 0 && Object.values(liste.find((k) => k.schluessel === kategorie)?.steuerschluessel ?? {}).some((k) => k.startsWith('RC_')) ? undefined : s
+
   async function buchen() {
     busy = true
     error = null
@@ -66,8 +70,8 @@
       const brutto = dezimal(cent(werte.brutto)!)
       // One line: the gross amount as typed decides; several lines stay as read.
       const zeilen = z.length > 1
-        ? z.map((l: (typeof z)[number]) => ({ category: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: l.steuersatz?.wert, steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
-        : [{ category: werte.kategorie, steuersatz: z[0]?.steuersatz?.wert, brutto }]
+        ? z.map((l: (typeof z)[number]) => ({ category: (l.kategorie?.wert as string) ?? werte.kategorie, netto: l.netto?.wert, steuersatz: satz((l.kategorie?.wert as string) ?? werte.kategorie, l.steuersatz?.wert as string | undefined), steuer: l.steuer?.wert, brutto: l.brutto?.wert }))
+        : [{ category: werte.kategorie, steuersatz: satz(werte.kategorie, z[0]?.steuersatz?.wert as string | undefined), brutto }]
       const r = await command('buchung.record', {
         beleg_id: e!.beleg_id,
         case_id: e!.case_id ?? undefined,

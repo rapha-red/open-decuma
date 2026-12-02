@@ -12185,6 +12185,8 @@ export interface components {
             empfaenger?: string | null;
             /** @default null */
             issuer?: string | null;
+            /** @description State of the issuer's address, ISO alpha-2. */
+            issuer_country?: string | null;
             /**
              * @description Full address of the issuer.
              * @default null
@@ -12211,8 +12213,8 @@ export interface components {
              */
             leistungsdatum?: string | null;
             /**
-             * @description The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
-             *     those of the record before; a correction states them, e.g. that a position is a drink.
+             * @description The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps
+             *     those of the record before.
              */
             positions?: components["schemas"]["BelegPositionInput"][] | null;
             /** @description Credit taxed with its purchase; leistungsdatum: the day credited, if known. */
@@ -14156,6 +14158,11 @@ export interface components {
         };
         /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
         EingangVorschlag: {
+            /**
+             * Format: uuid
+             * @description The Belegdaten record the decided Kategorien rest on.
+             */
+            belegdaten_id?: string | null;
             erfassung: components["schemas"]["Erfassung"];
             /**
              * @description Where the Kategorie of each line came from (decision port); `grund` is written from it in
@@ -14825,8 +14832,8 @@ export interface components {
              */
             deducted_on_invoice?: string | number | null;
             /**
-             * @description An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
-             *     rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+             * @description An invoice that should have been an e-invoice: the way the Vorsteuer rests on (BMF vom
+             *     15.10.2024, Rn. 58 or 59); without it a capture with Vorsteuer is refused.
              * @default null
              */
             e_rechnung_weg?: components["schemas"]["FormWeg"] | null;
@@ -14901,8 +14908,8 @@ export interface components {
              */
             typical_work_clothing?: boolean | null;
             /**
-             * @description The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
-             *     as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
+             * @description Waiting for the corrected invoice (a mandatory detail lacks): booked gross, without Vorsteuer,
+             *     in no Voranmeldung, until incoming_invoice.receive_amendment.
              * @default false
              */
             wait_for_amendment?: boolean;
@@ -15739,6 +15746,11 @@ export interface components {
              *     (issuer_answer.list), not from the Beleg.
              */
             issuer_answer?: components["schemas"]["BelegfeldUuid"] | null;
+            /**
+             * @description The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when
+             *     the Beleg prints none. Never taken from the language, the currency or the number.
+             */
+            issuer_country?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the issuer's USt-IdNr. (§ 27a UStG), normalised. */
             issuer_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
             /** @description quantity and kind of the goods, or extent and kind of the service. */
@@ -15770,6 +15782,11 @@ export interface components {
              *     block) or its Steuernummer; never the issuer's.
              */
             recipient_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description The Beleg prints the note that the recipient owes the tax ("Steuerschuldnerschaft des
+             *     Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
+             */
+            reverse_charge_note?: components["schemas"]["Belegfeldboolean"] | null;
             /** @description A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too). */
             service_charge?: components["schemas"]["ZeileFelder"][];
             /** @description The agreed cash discount. */
@@ -17274,6 +17291,9 @@ export interface components {
         } | {
             /** @constant */
             quelle: "gewaehlt";
+        } | {
+            /** @constant */
+            quelle: "as_booked";
         };
         /** @description A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks. */
         Hint: {

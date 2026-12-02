@@ -106,6 +106,8 @@ impl Open {
             )
         };
         let own: &[&str] = match self.kind.as_str() {
+            // The seat decides the answer: a look at the Beleg.
+            CATEGORY if self.about["seat_unknown"] == true => return Err(single()),
             CATEGORY if !self.answers.iter().any(|a| steuerschuld_antwort(a)) => &[],
             QUESTION
                 if self.about["question_kind"] == json!(QuestionKind::Category)

@@ -410,6 +410,7 @@ fn ubl(k: &K) -> Felder {
             a(sp, "Country/IdentificationCode"),
         ])
         .and_then(feld),
+        issuer_country: a(sp, "Country/IdentificationCode").and_then(feld),
         aussteller_steuernummer: k.erst(&format!("{sp}PartyTaxScheme/CompanyID")).and_then(feld),
         recipient_ust_idnr: k
             .erst(&format!("{bp}PartyTaxScheme/CompanyID"))
@@ -491,6 +492,7 @@ fn cii(k: &K) -> Felder {
             a("SellerTradeParty", "CountryID"),
         ])
         .and_then(feld),
+        issuer_country: a("SellerTradeParty", "CountryID").and_then(feld),
         aussteller_steuernummer: k
             .erst(&format!("{ag}SellerTradeParty/SpecifiedTaxRegistration/ID"))
             .and_then(feld),

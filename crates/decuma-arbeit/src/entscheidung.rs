@@ -1,6 +1,7 @@
 //! The decision port (ADR 0045): a consumer of the outbox that runs after the Regeln. On
 //! `case.ready`, and once more on `beleg_data.corrected` (a person corrected the Belegdaten
-//! and a line has no Kategorie), it asks `case.propose_category` unless a Kontierungsregel
+//! and a line has no Kategorie), and on `question.opened` beside a question on the day of the supply, the
+//! recipient or an invoice defect (the Kategorie is proposed while the case waits), it asks `case.propose_category` unless a Kontierungsregel
 //! acted on the Event (it booked, asked for a confirmation, or was refused); on `bank_transaction.received` it
 //! asks `bank_transaction.propose_category` for each Bankumsatz whose Rückfrage
 //! `bankumsatz_ohne_beleg` is still open and was not asked about (a Regel that matched the line
@@ -23,6 +24,26 @@ impl Entscheider {
         };
         match event.event_type.as_str() {
             "case.ready" | "beleg_data.corrected" => self.beleg(event).await,
+            // Beside a question on the day, the recipient or an invoice defect.
+            "question.opened"
+                if [
+                    decuma_buchhaltung::reading::QUESTION,
+                    decuma_buchhaltung::rechnungspruefung::EMPFAENGER_RUECKFRAGE,
+                ]
+                .contains(&event.payload["art"].as_str().unwrap_or_default()) =>
+            {
+                let q = event.payload["rueckfrage_id"]
+                    .as_str()
+                    .and_then(|s| s.parse::<Uuid>().ok());
+                let mut tx = decuma_commands::begin(&self.exec.pool, event.target).await?;
+                let open: bool =
+                    sqlx::query_scalar("select exists(select 1 from rueckfrage where id = $1 and zustand = 'offen')")
+                        .bind(q)
+                        .fetch_one(&mut *tx)
+                        .await?;
+                tx.rollback().await?;
+                if open { self.beleg(event).await } else { Ok(()) }
+            }
             "bank_transaction.received" => self.bankumsaetze(event).await,
             _ => Ok(()),
         }

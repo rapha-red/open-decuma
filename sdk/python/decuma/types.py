@@ -1565,6 +1565,7 @@ class BelegdatenEingabe(TypedDict):
     currency: NotRequired[str | None]
     empfaenger: NotRequired[str | None]
     issuer: NotRequired[str | None]
+    issuer_country: NotRequired[str | None]
     issuer_postal_address: NotRequired[str | None]
     issuer_steuernummer: NotRequired[str | None]
     issuer_ust_idnr: NotRequired[str | None]
@@ -2708,6 +2709,7 @@ class EingangVorgangId(TypedDict):
 
 class EingangVorschlag(TypedDict):
     "A Vorschlag: the sentence, and the capture that \"Passt\" books."
+    belegdaten_id: NotRequired[str | None]
     erfassung: Erfassung
     origin: NotRequired[list[Herkunft]]
     reason: NotRequired[str | None]
@@ -3673,6 +3675,7 @@ class Felder(TypedDict):
     empfaenger_anschrift: NotRequired[Belegfeldstring | None]
     invoice_type_code: NotRequired[Belegfeldstring | None]
     issuer_answer: NotRequired[BelegfeldUuid | None]
+    issuer_country: NotRequired[Belegfeldstring | None]
     issuer_ust_idnr: NotRequired[Belegfeldstring | None]
     leistung: NotRequired[Belegfeldstring | None]
     leistungsdatum: NotRequired[BelegfeldNaiveDate | None]
@@ -3684,6 +3687,7 @@ class Felder(TypedDict):
     prepaid_credit: NotRequired[Belegfeldboolean | None]
     rechnungsnummer: NotRequired[Belegfeldstring | None]
     recipient_ust_idnr: NotRequired[Belegfeldstring | None]
+    reverse_charge_note: NotRequired[Belegfeldboolean | None]
     service_charge: NotRequired[list[ZeileFelder]]
     skonto: NotRequired[BelegfeldSkonto | None]
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
@@ -4503,6 +4507,11 @@ class HerkunftEntscheidung(TypedDict):
 class HerkunftGewaehlt(TypedDict):
     "Chosen by the person in the Rückfrage `kategorie_waehlen`."
     quelle: Literal["gewaehlt"]
+
+
+class HerkunftAsBooked(TypedDict):
+    "The one Kategorie persons booked for this issuer before."
+    quelle: Literal["as_booked"]
 
 
 class Hint(TypedDict):
@@ -10125,7 +10134,7 @@ Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
 GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
 Grundlage = GrundlageVorjahr | GrundlageNeu
 Haftung = Literal["vollhafter", "kommanditist"]
-Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt
+Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt | HerkunftAsBooked
 InputKind = Literal["forecast", "questionnaire", "business", "wages", "other_income", "capital_income", "vorsorge", "church", "prepayments"]
 InputTaxShare = Literal["full", "partial", "none"]
 Intervall = Literal["monat", "quartal", "jahr"]
