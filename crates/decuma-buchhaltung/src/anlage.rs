@@ -319,7 +319,7 @@ pub fn gebaeude_satz(
 /// The Kategorien that can hold an asset (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem
 /// Wirtschaftsgut bei laufenden Ausgaben").
 // ponytail: a list beside supply_kind's; a mark of the rule data once the table changes.
-const CAN_HOLD_ASSET: [&str; 10] = [
+const CAN_HOLD_ASSET: [&str; 9] = [
     "buerobedarf",
     "ohne_steuerausweis",
     "telefon_internet",
@@ -328,7 +328,6 @@ const CAN_HOLD_ASSET: [&str; 10] = [
     "software_drittland",
     "fachliteratur",
     "kleidung",
-    "werbung",
     "wareneinkauf_eu",
 ];
 
@@ -341,6 +340,10 @@ pub const ONGOING: &str = "ongoing_service";
 /// A Kategorie asked when the Beleg names a thing supplied or made, or describes nothing readable
 /// (same table; § 6 Abs. 2 Satz 1 EStG: "Anschaffungs- oder Herstellungskosten").
 const ASKED_FOR_A_THING: &str = "fremdleistung_inland";
+/// Advertising, asked when the Beleg names an object or a right acquired, or describes nothing
+/// readable (same table, row Werbung): designing and placing an advertisement is a service, printed
+/// matter for distribution is used up (R 6.1 Abs. 2 EStR).
+const ADVERTISING: &str = "werbung";
 
 /// The Kategorien of services and consumption, asked only when the Beleg names the supply of a thing
 /// or a Mietkauf (same table). The keys of advertising from abroad are those of a service (§ 13b
@@ -414,30 +417,92 @@ const MAKING: [&str; 19] = [
 /// Words for the supply of a thing ("geliefert" ends in "liefert").
 const SUPPLY: [&str; 4] = ["lieferung", "liefert", "liefern", "lieferschein"];
 const HIRE_PURCHASE: &str = "mietkauf";
+/// Objects and rights of advertising (AfA-Tabelle AV 3.8, 3.9, 6.3, 7.6; H 5.5, H 6.13 EStH).
+const ADVERTISING_ASSETS: [&str; 17] = [
+    "messestand",
+    "messestände",
+    "reklame",
+    "schild",
+    "schaukasten",
+    "schaukästen",
+    "vitrine",
+    "aufsteller",
+    "display",
+    "fahnenmast",
+    "werbeträger",
+    "ruhebank",
+    "ruhebänke",
+    "markenrecht",
+    "nutzungsrecht",
+    "urheberrecht",
+    "logo",
+];
+/// Words for renting: the rent of a stand or carrier is expense for a time (H 5.6 EStH).
+const RENT: [&str; 4] = ["miete", "gemietet", "anmietung", "leihe"];
+/// Words for buying software outright, asked whatever period the Beleg names.
+const PURCHASE: [&str; 3] = ["kauf", "vollversion", "unbefristet"];
+/// Words for using software for a time of at most one year (R 5.7 Abs. 7 EStR).
+const PERIOD: [&str; 12] = [
+    "abo",
+    "abonnement",
+    "subscription",
+    "saas",
+    "hosting",
+    "miete",
+    "monat",
+    "monatlich",
+    "jahr",
+    "jährlich",
+    "jahreslizenz",
+    "monatslizenz",
+];
 const ENDINGS: [&str; 8] = ["", "e", "en", "n", "s", "es", "er", "ern"];
+
+/// Whether one of the words is the head of this lowercase word, with an inflectional ending.
+fn headed_by(word: &str, heads: &[&str]) -> bool {
+    ENDINGS.iter().any(|e| {
+        word.strip_suffix(e)
+            .is_some_and(|h| heads.iter().any(|w| h.ends_with(w)))
+    })
+}
 
 /// Whether the description of a Beleg names what makes its line in this Kategorie a question.
 fn names_thing(category: &str, text: &str) -> bool {
     let text = text.to_lowercase();
-    let any = |words: &[&str]| {
-        text.split(|c: char| !c.is_alphanumeric()).any(|t| {
-            ENDINGS
-                .iter()
-                .any(|e| t.strip_suffix(e).is_some_and(|h| words.iter().any(|w| h.ends_with(w))))
-        })
-    };
-    let app = || {
-        text.split(|c: char| !c.is_alphanumeric())
-            .any(|w| w == "app" || w == "apps")
-    };
+    let any = |words: &[&str]| text.split(|c: char| !c.is_alphanumeric()).any(|t| headed_by(t, words));
+    let word = |words: &[&str]| text.split(|c: char| !c.is_alphanumeric()).any(|t| words.contains(&t));
+    let advertising = category.starts_with(ADVERTISING);
     // To rent or insure a thing is no supply of it; to carry or serve is what the Kategorie is for.
-    let things = !matches!(category, "miete_ohne_ust" | "miete_mit_ust" | "versicherung");
+    let rent = advertising && any(&RENT);
+    let things = !matches!(category, "miete_ohne_ust" | "miete_mit_ust" | "versicherung") && !rent;
     let supply = !matches!(category, "porto" | "bewirtung");
     // A Mietkaufvertrag names a Mietkauf too.
     text.contains(HIRE_PURCHASE)
         || (things && any(&THINGS))
         || (supply && any(&SUPPLY))
-        || (category == ASKED_FOR_A_THING && (any(&MAKING) || app()))
+        || (category == ASKED_FOR_A_THING && (any(&MAKING) || word(&["app", "apps"])))
+        // A Briefmarke is no Marke.
+        || (advertising && things && (any(&ADVERTISING_ASSETS) || word(&["marke", "marken"])))
+}
+
+/// Whether a software line is only used for a time of at most one year: a period read from the
+/// Beleg (`read`), or a subscription, hosting, rent, a licence per month or year or a month in its
+/// description; never with a purchase or a term of more than a year paid at once (kb row Software,
+/// its StB-Frage: asked).
+fn used_for_a_year_at_most(text: &str, read: bool) -> bool {
+    let text = text.to_lowercase();
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let longer = words.windows(2).any(|p| match p[0].parse::<u32>() {
+        Ok(n) => p[1].starts_with("monat") && n > 12 || p[1].starts_with("jahr") && n > 1,
+        Err(_) => false,
+    });
+    let purchase = words
+        .iter()
+        .any(|w| headed_by(w, &PURCHASE) || w.starts_with("mehrjährig"));
+    !longer && !purchase && (read || words.iter().any(|w| headed_by(w, &PERIOD) || MONTHS.contains(w)))
 }
 
 /// The Kategorien of shipping, assembly and other incidental costs of a delivery on the same Beleg:
@@ -450,8 +515,7 @@ pub enum MayBeAsset {
     No,
     /// Asked, with the answer proposed if any, which a person confirms: `consumption` when the
     /// itemised positions show no single price above the limit (they may still be parts of one
-    /// asset), `ongoing_service` for software with a period on the Beleg (which may be one of use or
-    /// of a service beside a purchase).
+    /// asset).
     Ask {
         proposed: Option<&'static str>,
     },
@@ -464,7 +528,7 @@ pub struct AssetLine<'a> {
     pub positions: &'a [PositionFelder],
     /// The net incidental costs of the delivery in other lines.
     pub incidental: Betrag,
-    /// The Beleg names a period for the line.
+    /// The Beleg names a period of at most one year for the line.
     pub period: bool,
     /// What the Beleg is for, as read.
     pub description: Option<&'a str>,
@@ -524,8 +588,9 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
         texts.collect::<Vec<_>>().join(" ")
     };
     let held = match category {
+        c if c.starts_with("software_") => !used_for_a_year_at_most(&described(), l.period),
         c if CAN_HOLD_ASSET.contains(&c) => true,
-        ASKED_FOR_A_THING => {
+        ASKED_FOR_A_THING | ADVERTISING => {
             let text = described();
             !text.chars().any(char::is_alphabetic) || names_thing(category, &text)
         }
@@ -547,41 +612,36 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
         amounts.iter().all(|a| euro(*a * net / sum) <= limit)
     });
     MayBeAsset::Ask {
-        proposed: if single && l.incidental.is_zero() {
-            Some(CONSUMPTION)
-        } else if l.period && category.starts_with("software_") {
-            Some(ONGOING)
-        } else {
-            None
-        },
+        proposed: (single && l.incidental.is_zero()).then_some(CONSUMPTION),
     }
 }
 
+const MONTHS: [&str; 21] = [
+    "januar",
+    "februar",
+    "märz",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "dezember",
+    "january",
+    "february",
+    "march",
+    "may",
+    "june",
+    "july",
+    "october",
+    "december",
+    "maerz",
+];
+
 /// The description of a line's Beleg without numbers and months, to compare it with an earlier one.
 fn description(text: &str) -> String {
-    const MONTHS: [&str; 21] = [
-        "januar",
-        "februar",
-        "märz",
-        "april",
-        "mai",
-        "juni",
-        "juli",
-        "august",
-        "september",
-        "oktober",
-        "november",
-        "dezember",
-        "january",
-        "february",
-        "march",
-        "may",
-        "june",
-        "july",
-        "october",
-        "december",
-        "maerz",
-    ];
     text.to_lowercase()
         .split(|c: char| !c.is_alphabetic())
         .filter(|w| !w.is_empty() && !MONTHS.contains(w))
@@ -714,7 +774,12 @@ async fn find(
                 line: z,
                 positions: &f.positions,
                 incidental,
-                period: z.supply_from.is_some() || f.supply_from.is_some(),
+                period: [(&z.supply_from, &z.supply_to), (&f.supply_from, &f.supply_to)]
+                    .into_iter()
+                    .find_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
+                    .is_some_and(|(a, b)| {
+                        a < b && a.checked_add_months(chrono::Months::new(12)).is_some_and(|y| b < y)
+                    }),
                 description: description_read,
                 to_euro,
             },
