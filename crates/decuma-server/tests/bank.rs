@@ -1455,7 +1455,7 @@ mod bankzugang {
     use decuma_commands::{Actor, Call, Code, Target};
     use decuma_core::{AccountId, MandantId};
     use decuma_ports::bank::{
-        BankBalance, BankTransaction, ConsentAccount, FakeAccount, SessionStatus, StatementRange,
+        BankBalance, BankConsent, BankTransaction, ConsentAccount, FakeAccount, SessionStatus, StatementRange,
     };
     use sqlx::{Connection, PgConnection};
 
@@ -1487,6 +1487,8 @@ mod bankzugang {
                 amount: opening.parse().unwrap(),
             },
             transactions: lines,
+            without_balance: false,
+            rows_refused: 0,
         }
     }
     /// The state and code of the URL the fake answers (the bank's redirect back).
@@ -1704,6 +1706,36 @@ mod bankzugang {
             (c["failure_count"].as_i64(), c["last_error"].as_str()),
             (Some(1), Some("ASPSP_ERROR (HTTP 503)"))
         );
+        // A bank that states no balance: the lines go without a balance check, and lines the
+        // provider could not read are counted.
+        let mut a = account(
+            1,
+            Some("CACC"),
+            "9000.00",
+            vec![
+                line("2026-02-02", "-100.00", "Miete", "A3"),
+                line("2026-02-03", "-20.00", "Gebühr", "A4"),
+            ],
+        );
+        (a.without_balance, a.rows_refused) = (true, 2);
+        i.consent.set(a);
+        let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        let a1 = r["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["iban"] == iban(1))
+            .unwrap();
+        assert_eq!(
+            (
+                a1["without_balance"].as_bool(),
+                a1["rows_refused"].as_u64(),
+                a1["rows_new"].as_u64(),
+                a1["rows_known"].as_u64()
+            ),
+            (Some(true), Some(2), Some(1), Some(1)),
+            "{r}"
+        );
 
         // The Agent may start and read; revoking stays a person's (default policy).
         assert!(i.agent(&m, "bank_connection.sync", json!({ "id": id })).await.is_ok());
@@ -1787,6 +1819,11 @@ mod bankzugang {
         assert!(
             all.contains(&hex::encode(<sha2::Sha256 as sha2::Digest>::digest(code.as_bytes()))),
             "sha256(code) is logged"
+        );
+        let session = i.consent.complete("fake-code-99").await.unwrap();
+        assert!(
+            !format!("{session:?}").contains(&session.session_id),
+            "a session prints without its id"
         );
         i.ende().await;
     }

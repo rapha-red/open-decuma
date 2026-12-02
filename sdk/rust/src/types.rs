@@ -663,6 +663,12 @@ pub struct AccountSync {
     pub rows_new: u64,
     /// Of `rows_known`: fetched lines paired with a line held from a file.
     pub rows_paired: u64,
+    /// Lines the provider could not read (no booking day, another currency, incomplete): not
+    /// delivered.
+    pub rows_refused: u64,
+    /// The bank stated no balance: the lines were delivered without a balance check (warning
+    /// `saldo_nicht_geprueft` on the Bankkonto).
+    pub without_balance: bool,
 }
 
 /// What the person says the activity is; the product does not classify it.
@@ -9695,8 +9701,12 @@ pub struct Lieferung {
     /// Lines booked before it are stored and deduplicated but open no Vorgang.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bookkeeping_start: Option<chrono::NaiveDate>,
-    pub closing_balance: Saldo,
-    pub opening_balance: Saldo,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closing_balance: Option<Saldo>,
+    /// Both balances, or neither: lines without balances are read without a balance check
+    /// (warning `saldo_nicht_geprueft`), as a file without balances.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening_balance: Option<Saldo>,
     /// `fetch`: read from the bank by a sync; a line without bank reference equal to
     /// held lines on booking day, amount and counterparty is paired silently, counted in
     /// `rows_paired`. Default `api`.

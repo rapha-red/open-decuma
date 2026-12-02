@@ -6,7 +6,7 @@
 use chrono::NaiveDate;
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::Uuid;
-use decuma_ports::bank::{Bank, BankStatement};
+use decuma_ports::bank::{Bank, BankBalance, BankStatement, BankTransaction};
 use serde::{Deserialize, Serialize};
 
 use crate::bank::{BankumsaetzeEinliefern, DeliverySource, Import, Lieferung, UmsatzEingabe, bankkonto};
@@ -109,23 +109,33 @@ impl Command for BankTransactionFetch {
             .next("Import the lines in EUR by file, or leave this account out.")
             .next_de("Lade die Umsätze in EUR als Datei hoch oder lass dieses Konto weg."));
         }
-        let l = lieferung(p.bank_account_id, s, None);
+        let l = lieferung(
+            p.bank_account_id,
+            Some((s.opening_balance, s.closing_balance)),
+            s.transactions,
+            None,
+        );
         BankumsaetzeEinliefern::handle(l, ctx).await
     }
 }
 
 /// A statement of a port as the delivery of `bank_transaction.deliver`.
-pub(crate) fn lieferung(bankkonto_id: Uuid, s: BankStatement, bookkeeping_start: Option<NaiveDate>) -> Lieferung {
-    let saldo = |b: &decuma_ports::bank::BankBalance| Saldo {
+pub(crate) fn lieferung(
+    bankkonto_id: Uuid,
+    balances: Option<(BankBalance, BankBalance)>,
+    transactions: Vec<BankTransaction>,
+    bookkeeping_start: Option<NaiveDate>,
+) -> Lieferung {
+    let saldo = |b: BankBalance| Saldo {
         betrag: b.amount,
         datum: b.date,
     };
+    let (anfangssaldo, endsaldo) = balances.map(|(o, c)| (saldo(o), saldo(c))).unzip();
     Lieferung {
         bankkonto_id,
-        anfangssaldo: saldo(&s.opening_balance),
-        endsaldo: saldo(&s.closing_balance),
-        umsaetze: s
-            .transactions
+        anfangssaldo,
+        endsaldo,
+        umsaetze: transactions
             .into_iter()
             .map(|u| UmsatzEingabe {
                 buchungstag: u.booking_date,

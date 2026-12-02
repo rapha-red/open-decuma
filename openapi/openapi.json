@@ -1984,6 +1984,16 @@
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "rows_refused": {
+            "description": "Lines the provider could not read (no booking day, another currency, incomplete): not\ndelivered.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "without_balance": {
+            "description": "The bank stated no balance: the lines were delivered without a balance check (warning\n`saldo_nicht_geprueft` on the Bankkonto).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1991,7 +2001,9 @@
           "rows_new",
           "rows_known",
           "rows_paired",
-          "rows_before_start"
+          "rows_before_start",
+          "rows_refused",
+          "without_balance"
         ],
         "type": "object"
       },
@@ -27668,10 +27680,27 @@
             ]
           },
           "closing_balance": {
-            "$ref": "#/components/schemas/Saldo"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Saldo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "opening_balance": {
-            "$ref": "#/components/schemas/Saldo"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Saldo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Both balances, or neither: lines without balances are read without a balance check\n(warning `saldo_nicht_geprueft`), as a file without balances."
           },
           "source": {
             "$ref": "#/components/schemas/DeliverySource",
@@ -27686,8 +27715,6 @@
         },
         "required": [
           "bank_account_id",
-          "opening_balance",
-          "closing_balance",
           "umsaetze"
         ],
         "type": "object"

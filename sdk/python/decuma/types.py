@@ -369,6 +369,8 @@ class AccountSync(TypedDict):
     rows_known: int
     rows_new: int
     rows_paired: int
+    rows_refused: int
+    without_balance: bool
 
 
 class ActivityAnswer(TypedDict):
@@ -5423,8 +5425,8 @@ class LesenPayload(TypedDict):
 class Lieferung(TypedDict):
     bank_account_id: str
     bookkeeping_start: NotRequired[str | None]
-    closing_balance: Saldo
-    opening_balance: Saldo
+    closing_balance: NotRequired[Saldo | None]
+    opening_balance: NotRequired[Saldo | None]
     source: NotRequired[DeliverySource]
     umsaetze: list[UmsatzEingabe]
 

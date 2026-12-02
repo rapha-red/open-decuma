@@ -10164,6 +10164,17 @@ export interface components {
              * @description Of `rows_known`: fetched lines paired with a line held from a file.
              */
             rows_paired: number;
+            /**
+             * Format: uint
+             * @description Lines the provider could not read (no booking day, another currency, incomplete): not
+             *     delivered.
+             */
+            rows_refused: number;
+            /**
+             * @description The bank stated no balance: the lines were delivered without a balance check (warning
+             *     `saldo_nicht_geprueft` on the Bankkonto).
+             */
+            without_balance: boolean;
         };
         /**
          * @description What the person says the activity is; the product does not classify it.
@@ -18843,8 +18854,14 @@ export interface components {
              * @description Lines booked before it are stored and deduplicated but open no Vorgang.
              */
             bookkeeping_start?: string | null;
-            closing_balance: components["schemas"]["Saldo"];
-            opening_balance: components["schemas"]["Saldo"];
+            /** @default null */
+            closing_balance?: components["schemas"]["Saldo"] | null;
+            /**
+             * @description Both balances, or neither: lines without balances are read without a balance check
+             *     (warning `saldo_nicht_geprueft`), as a file without balances.
+             * @default null
+             */
+            opening_balance?: components["schemas"]["Saldo"] | null;
             /**
              * @description `fetch`: read from the bank by a sync; a line without bank reference equal to
              *     held lines on booking day, amount and counterparty is paired silently, counted in

@@ -10,7 +10,7 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, tresor};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
-    Aspsp, BankConsent, BankStatement, Consent, ConsentAccount, ConsentError, PsuHeaders, PsuType, SessionStatus,
+    Aspsp, BankConsent, Consent, ConsentAccount, ConsentError, ConsentStatement, PsuHeaders, PsuType, SessionStatus,
     StatementRange,
 };
 use serde::{Deserialize, Serialize};
@@ -118,11 +118,13 @@ pub fn range(last_delivered: Option<NaiveDate>, today: NaiveDate) -> StatementRa
 
 /// A statement from the day a Bankkonto opens: lines before it are covered by its opening balance,
 /// so they are dropped and the opening balance is walked forward over them.
-pub fn from_opening(mut s: BankStatement, opened_on: NaiveDate) -> BankStatement {
+pub fn from_opening(mut s: ConsentStatement, opened_on: NaiveDate) -> ConsentStatement {
     let (before, keep): (Vec<_>, Vec<_>) = s.transactions.into_iter().partition(|t| t.booking_date < opened_on);
-    if !before.is_empty() || s.opening_balance.date < opened_on.pred_opt().unwrap_or(opened_on) {
-        s.opening_balance.amount += before.iter().map(|t| t.amount).sum::<Betrag>();
-        s.opening_balance.date = s.opening_balance.date.max(opened_on.pred_opt().unwrap_or(opened_on));
+    if let Some(o) = &mut s.opening_balance
+        && (!before.is_empty() || o.date < opened_on.pred_opt().unwrap_or(opened_on))
+    {
+        o.amount += before.iter().map(|t| t.amount).sum::<Betrag>();
+        o.date = o.date.max(opened_on.pred_opt().unwrap_or(opened_on));
     }
     s.transactions = keep;
     s
@@ -299,6 +301,12 @@ pub struct AccountSync {
     pub rows_paired: usize,
     /// Lines before the bookkeeping start: stored for reference, no Vorgang.
     pub rows_before_start: usize,
+    /// Lines the provider could not read (no booking day, another currency, incomplete): not
+    /// delivered.
+    pub rows_refused: usize,
+    /// The bank stated no balance: the lines were delivered without a balance check (warning
+    /// `saldo_nicht_geprueft` on the Bankkonto).
+    pub without_balance: bool,
     pub message: Option<String>,
 }
 
@@ -323,6 +331,8 @@ fn account_sync(a: &ConsentAccount, outcome: &str) -> AccountSync {
         rows_known: 0,
         rows_paired: 0,
         rows_before_start: 0,
+        rows_refused: 0,
+        without_balance: false,
         message: None,
     }
 }
@@ -576,14 +586,24 @@ async fn load(
                 let n = norm(&iban);
                 format!("Konto …{}", &n[n.len().saturating_sub(4)..])
             });
-            let opened_on = st.opening_balance.date.succ_opt().unwrap_or(st.opening_balance.date);
+            let Some(opening) = st.opening_balance.clone() else {
+                return Err(Failure::Refused(
+                    validation(
+                        "the bank states no balance, so no Bankkonto can be opened from it",
+                        "Die Bank nennt keinen Saldo; daraus lässt sich kein Bankkonto anlegen.",
+                    )
+                    .next("Create the Bankkonto with its IBAN and opening balance (bank_account.create), then sync again.")
+                    .next_de("Lege das Bankkonto mit IBAN und Anfangssaldo an und ruf danach erneut ab."),
+                ));
+            };
+            let opened_on = opening.date.succ_opt().unwrap_or(opening.date);
             BankkontoAnlegen::handle(
                 BankkontoNeu {
                     betrieb_id: None,
                     name,
                     iban,
                     konto: None,
-                    anfangssaldo: st.opening_balance.amount,
+                    anfangssaldo: opening.amount,
                     eroeffnet_am: opened_on,
                     waehrung: None,
                     anfangssaldo_eur: None,
@@ -606,11 +626,19 @@ async fn load(
     updated.map_err(Error::from)?;
     let konto = bankkonto(ctx, k).await?;
     let st = from_opening(st, konto.eroeffnet_am);
-    let closing = st.closing_balance.date;
+    // The sync position: the closing balance's day, else the last line read.
+    let closing = st
+        .closing_balance
+        .as_ref()
+        .map(|b| b.date)
+        .or(st.transactions.iter().map(|t| t.booking_date).max());
     // Lines before the bookkeeping start, or before the Bankkonto opened, are stored without a Vorgang.
     let start = start.max(konto.eroeffnet_am);
     r.rows_before_start = st.transactions.iter().filter(|t| t.booking_date < start).count();
-    let i = BankumsaetzeEinliefern::handle(lieferung(k, st, Some(start)), ctx).await?;
+    r.rows_refused = st.rows_refused;
+    r.without_balance = st.opening_balance.is_none() || st.closing_balance.is_none();
+    let balances = st.opening_balance.zip(st.closing_balance);
+    let i = BankumsaetzeEinliefern::handle(lieferung(k, balances, st.transactions, Some(start)), ctx).await?;
     sqlx::query("update bankkonto set last_delivered_day = greatest(last_delivered_day, $2) where id = $1")
         .bind(k)
         .bind(closing)
@@ -1246,24 +1274,23 @@ mod tests {
             amount: Betrag::new(amount, 0),
             ..Default::default()
         };
-        let s = BankStatement {
+        let s = ConsentStatement {
             currency: "EUR".into(),
-            opening_balance: BankBalance {
+            opening_balance: Some(BankBalance {
                 date: d("2025-12-31"),
                 amount: Betrag::new(100, 0),
-            },
-            closing_balance: BankBalance {
+            }),
+            closing_balance: Some(BankBalance {
                 date: d("2026-01-20"),
                 amount: Betrag::new(130, 0),
-            },
+            }),
             transactions: vec![t("2026-01-05", 10), t("2026-01-15", 20)],
+            rows_refused: 0,
         };
         let s = from_opening(s, d("2026-01-10"));
         assert_eq!(s.transactions.len(), 1);
-        assert_eq!(
-            (s.opening_balance.date, s.opening_balance.amount),
-            (d("2026-01-09"), Betrag::new(110, 0))
-        );
+        let o = s.opening_balance.unwrap();
+        assert_eq!((o.date, o.amount), (d("2026-01-09"), Betrag::new(110, 0)));
     }
 
     #[test]

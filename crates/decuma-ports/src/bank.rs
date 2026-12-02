@@ -237,13 +237,38 @@ pub struct ConsentAccount {
     pub cash_account_type: Option<String>,
 }
 
-/// A session opened by `complete`. `session_id` is a secret: it goes to the secret store only.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A session opened by `complete`. `session_id` is a secret: it goes to the secret store only, and
+/// `Debug` prints it as `***`.
+#[derive(Clone, PartialEq, Eq)]
 pub struct ConsentSession {
     pub session_id: String,
     pub accounts: Vec<ConsentAccount>,
     /// The end of the consent as granted.
     pub valid_until: DateTime<Utc>,
+}
+
+impl std::fmt::Debug for ConsentSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConsentSession")
+            .field("session_id", &"***")
+            .field("accounts", &self.accounts)
+            .field("valid_until", &self.valid_until)
+            .finish()
+    }
+}
+
+/// The booked lines of one account as the consent port reads them. A bank that states no
+/// balance gives none (the lines are then delivered without a balance check); lines the provider
+/// could not take over (no booking day, another currency, incomplete) are counted, not passed on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConsentStatement {
+    /// ISO 4217 of every amount.
+    pub currency: String,
+    pub opening_balance: Option<BankBalance>,
+    pub closing_balance: Option<BankBalance>,
+    pub transactions: Vec<BankTransaction>,
+    /// Lines the provider left out because it could not read them.
+    pub rows_refused: usize,
 }
 
 /// The days a statement covers.
@@ -327,7 +352,7 @@ pub trait BankConsent: Send + Sync {
         account_uid: &'a str,
         range: StatementRange,
         psu: Option<&'a PsuHeaders>,
-    ) -> BoxFuture<'a, Result<BankStatement, ConsentError>>;
+    ) -> BoxFuture<'a, Result<ConsentStatement, ConsentError>>;
     fn status<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<SessionStatus, ConsentError>>;
     /// Ends the session at the provider.
     fn revoke<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), ConsentError>>;
@@ -345,6 +370,12 @@ pub struct FakeAccount {
     pub opening_balance: BankBalance,
     #[serde(default)]
     pub transactions: Vec<BankTransaction>,
+    /// The bank states no balance: statements come without one.
+    #[serde(default)]
+    pub without_balance: bool,
+    /// Lines the provider could not read, counted on each statement.
+    #[serde(default)]
+    pub rows_refused: usize,
 }
 
 #[derive(Default)]
@@ -475,7 +506,7 @@ impl BankConsent for ConsentFake {
         account_uid: &'a str,
         range: StatementRange,
         _: Option<&'a PsuHeaders>,
-    ) -> BoxFuture<'a, Result<BankStatement, ConsentError>> {
+    ) -> BoxFuture<'a, Result<ConsentStatement, ConsentError>> {
         Box::pin(async move {
             self.session(session_id)?;
             self.failing()?;
@@ -514,17 +545,19 @@ impl BankConsent for ConsentFake {
                 .collect();
             let opening = a.opening_balance.amount + before;
             let closing = opening + lines.iter().map(|t| t.amount).sum::<Decimal>();
-            Ok(BankStatement {
+            let balance = |b| (!a.without_balance).then_some(b);
+            Ok(ConsentStatement {
                 currency: a.account.currency.clone(),
-                opening_balance: BankBalance {
+                opening_balance: balance(BankBalance {
                     date: from.pred_opt().unwrap_or(from),
                     amount: opening,
-                },
-                closing_balance: BankBalance {
+                }),
+                closing_balance: balance(BankBalance {
                     date: to,
                     amount: closing,
-                },
+                }),
                 transactions: lines,
+                rows_refused: a.rows_refused,
             })
         })
     }

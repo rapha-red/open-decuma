@@ -1150,9 +1150,13 @@ pub fn einordnen(
     let Some(s) = a.salden else {
         // Without balances nothing tells a repeated line from a second equal payment: a line equal
         // to a held one that the bank's reference does not identify is held back for the person.
+        // A fetched line is the bank's own: one equal to a held line (same identity and rank, or
+        // paired) is that line, re-read in the overlap (ADR 0058, 0060).
         let mut e = Einordnung::default();
         for (i, &per_ref) in referenz.iter().enumerate() {
-            if per_ref {
+            if per_ref || (a.abgerufen && kennung(i)) {
+            } else if gepaart[i] {
+                e.gepaart += 1;
             } else if kennung(i) {
                 e.vorgelegt.push(i);
             } else {
@@ -1975,10 +1979,12 @@ pub struct UmsatzEingabe {
 pub struct Lieferung {
     #[serde(rename = "bank_account_id")]
     pub bankkonto_id: Uuid,
-    #[serde(rename = "opening_balance", alias = "anfangssaldo")]
-    pub anfangssaldo: Saldo,
-    #[serde(rename = "closing_balance", alias = "endsaldo")]
-    pub endsaldo: Saldo,
+    /// Both balances, or neither: lines without balances are read without a balance check
+    /// (warning `saldo_nicht_geprueft`), as a file without balances.
+    #[serde(default, rename = "opening_balance", alias = "anfangssaldo")]
+    pub anfangssaldo: Option<Saldo>,
+    #[serde(default, rename = "closing_balance", alias = "endsaldo")]
+    pub endsaldo: Option<Saldo>,
     pub umsaetze: Vec<UmsatzEingabe>,
     /// `fetch`: read from the bank by a sync; a line without bank reference equal to
     /// held lines on booking day, amount and counterparty is paired silently, counted in
@@ -2020,6 +2026,16 @@ impl Command for BankumsaetzeEinliefern {
     async fn handle(p: Lieferung, ctx: &mut Ctx) -> Result<Import, Error> {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
+        let salden = match (p.anfangssaldo, p.endsaldo) {
+            (Some(anfang), Some(ende)) => Some(bankformat::Salden { anfang, ende }),
+            (None, None) => None,
+            _ => {
+                return Err(validation(
+                    "give both opening_balance and closing_balance, or neither",
+                    "Gib Anfangs- und Schlusssaldo an oder keinen von beiden.",
+                ));
+            }
+        };
         let mut zeilen = vec![];
         for u in &p.umsaetze {
             if u.betrag.round_dp(2) != u.betrag {
@@ -2050,10 +2066,7 @@ impl Command for BankumsaetzeEinliefern {
             iban: None,
             konto: None,
             nummer: None,
-            salden: Some(bankformat::Salden {
-                anfang: p.anfangssaldo,
-                ende: p.endsaldo,
-            }),
+            salden,
             anfangsdatum_fehlt: false,
             zeilen,
             abgerufen: p.source == DeliverySource::Fetch,
