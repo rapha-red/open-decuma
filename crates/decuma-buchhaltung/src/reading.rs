@@ -2231,7 +2231,13 @@ pub fn without_vorsteuer(e: &mut crate::erfassung::Erfassung) {
 
 /// Books one line without Vorsteuer: the gross amount is the expense.
 pub fn line_without_vorsteuer(z: &mut crate::erfassung::ZeileErfassung) {
-    z.brutto = z.brutto.or_else(|| Some(z.netto? + z.steuer?));
+    z.brutto = z.brutto.or_else(|| {
+        let net = z.netto?;
+        let tax = z
+            .steuer
+            .or_else(|| Some(crate::regeln::steuer_aus_netto(net, z.steuersatz?)))?;
+        Some(net + tax)
+    });
     (z.netto, z.steuer, z.steuersatz) = (None, None, None);
     z.steuerschluessel = Some(crate::regeln::VST_KEINE.into());
 }
@@ -3171,6 +3177,18 @@ mod tests {
 
     use super::*;
     use crate::eingang::ZeileFelder;
+
+    /// Net and rate only: the tax the issuer shows or owes is part of the expense.
+    #[test]
+    fn without_vorsteuer_the_tax_of_a_net_line_is_expense() {
+        let mut z = crate::erfassung::ZeileErfassung {
+            netto: Some(b("240.00")),
+            steuersatz: Some(b("19")),
+            ..Default::default()
+        };
+        super::line_without_vorsteuer(&mut z);
+        assert_eq!((z.brutto, z.netto, z.steuersatz), (Some(b("285.60")), None, None));
+    }
 
     fn b(s: &str) -> Betrag {
         s.parse().unwrap()

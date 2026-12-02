@@ -856,6 +856,41 @@ async fn bewirtung_and_the_invoice_check() {
         .q(&t, &m, "invoice_check.get", json!({ "beleg_id": alt["beleg_id"] }))
         .await;
     assert_eq!(p["kleinbetrag"], true, "{p}");
+    // Captured with net and rate only: the list shows the gross of the Posten, the Beleg is above
+    // the limit (240.00 at 19 Prozent is 285.60) and shows no tax amount; under § 13b UStG the net
+    // amount is the gross.
+    for (nr, issuer, rows) in [
+        (
+            "ER-10",
+            "Muster Netto GmbH",
+            json!({ "category": "buerobedarf", "netto": "240.00", "steuersatz": "19" }),
+        ),
+        (
+            "ER-11",
+            "Muster Cloud SARL",
+            json!({ "category": "software_eu", "netto": "240.00", "steuersatz": "19" }),
+        ),
+    ] {
+        let x = i.beleg(&t, &m, nr).await;
+        i.ok(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": x["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "issuer": issuer, "issuer_postal_address": "Musterweg 1, 12345 Musterstadt",
+            "leistung": "Ware", "rechnungsnummer": nr, "belegdatum": "2026-10-01", "leistungsdatum": "2026-10-01",
+            "rechnung_erhalten_am": "2026-10-01", "rows": [rows] } }),
+        )
+        .await;
+        let p = i
+            .q(&t, &m, "invoice_check.get", json!({ "beleg_id": x["beleg_id"] }))
+            .await;
+        // § 33 UStDV does not apply where the recipient owes the tax (§ 33 Satz 3 UStDV): only the
+        // gross of ER-11 is checked here (the list below).
+        if nr == "ER-10" {
+            assert_eq!(p["kleinbetrag"], false, "{p}");
+        }
+    }
     // The section Ausgaben lists both invoices with payment state and check.
     let l = i
         .q(&t, &m, "incoming_invoice.list", json!({ "sorting": "belegdatum" }))
@@ -868,6 +903,10 @@ async fn bewirtung_and_the_invoice_check() {
             .find(|z| z["supplier"].as_str().unwrap_or_default().contains(nr))
             .cloned()
     };
+    for (issuer, brutto) in [("Netto", "285.60"), ("Cloud", "240.00")] {
+        let z = zeile(issuer).expect("listed");
+        assert_eq!((dec(&z["brutto"]), dec(&z["remainder"])), (b(brutto), b(brutto)), "{z}");
+    }
     let er = zeile("Technik").expect("ER-9 listed");
     assert_eq!(
         (er["payment"].as_str(), er["check"].as_str()),

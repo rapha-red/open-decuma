@@ -7985,6 +7985,34 @@
         ],
         "type": "object"
       },
+      "BelegdatenClearField": {
+        "description": "A field of the Belegdaten that `beleg_data.correct` can remove, by its name in `belegdaten`.",
+        "enum": [
+          "belegart",
+          "issuer",
+          "belegdatum",
+          "leistungsdatum",
+          "supply_from",
+          "supply_to",
+          "prepaid_credit",
+          "rechnungsnummer",
+          "rechnung_erhalten_am",
+          "received_latest",
+          "brutto",
+          "currency",
+          "issuer_postal_address",
+          "issuer_steuernummer",
+          "issuer_ust_idnr",
+          "recipient_ust_idnr",
+          "empfaenger",
+          "recipient_postal_address",
+          "leistung",
+          "skonto",
+          "rows",
+          "positions"
+        ],
+        "type": "string"
+      },
       "BelegdatenEingabe": {
         "additionalProperties": false,
         "description": "The Belegdaten as a person or a caller types them.",
@@ -26069,7 +26097,16 @@
             "type": "string"
           },
           "belegdaten": {
-            "$ref": "#/components/schemas/BelegdatenEingabe"
+            "$ref": "#/components/schemas/BelegdatenEingabe",
+            "description": "The fields to correct: a field left out (or null) keeps its recorded value. `rows` replace\nthe recorded lines as a whole; a line that names no amount keeps the amounts of the recorded\none when the number of lines is the same."
+          },
+          "clear": {
+            "default": [],
+            "description": "The fields whose recorded value is removed (the Beleg does not state it).",
+            "items": {
+              "$ref": "#/components/schemas/BelegdatenClearField"
+            },
+            "type": "array"
           },
           "korrektur_buchen": {
             "default": false,
@@ -56075,7 +56112,7 @@
             "cookie": []
           }
         ],
-        "summary": "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.",
+        "summary": "Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): send only the fields to change, the others keep their recorded value (rows replace the lines as a whole; clear removes a field). A new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent.",
         "tags": [
           "beleg_data"
         ],
