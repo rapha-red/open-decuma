@@ -1862,6 +1862,46 @@ async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
     i.ende().await;
 }
 
+/// A Kontierungsregel a person created is her choice of Kategorie: the rent of 900.00 it names books alone, never
+/// asked; one a program created is no choice of hers: the Schreibtisch of 2,600.00 it books as rent asks (kb
+/// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben": "Eine
+/// Kategorie, die ein Programm gewählt hat, zählt nicht").
+#[tokio::test]
+async fn a_persons_regel_names_her_kategorie_a_programs_does_not() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("regel-wahl@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.ok(&t, &m, "approval_policy.set_cell", json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "darf_allein" })).await;
+    let key = i.ok(&t, &m, "api_key.create", json!({ "name": "Regeln", "approval_classes": ["ledger_write", "administration"] })).await;
+    let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+    let rule = |name: &str, net: &str| {
+        json!({ "rule": { "name": name, "kind": "kontierungsregel", "trigger": "case.ready",
+            "action": { "command": "buchung.record", "payload": { "beleg_id": "{{beleg_id}}", "paid": "noch_offen",
+                "belegdaten": { "rows": [{ "category": "miete_mit_ust", "netto": net, "steuersatz": "19" }] } } } } })
+    };
+    let capture = |n: &str, b: &Value, net: &str| {
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n,
+            "rows": [{ "category": "miete_mit_ust", "netto": net, "steuersatz": "19" }] } })
+    };
+    let hers = i.ok(&t, &m, "rule.create", rule("Miete", "900.00")).await;
+    let hers: Uuid = hers["rule_id"].as_str().unwrap().parse().unwrap();
+    let b = i.beleg_gelesen(&t, &m, "RW-1", complete_invoice("RW-1", "Miete April", "900.00", None)).await;
+    let r = i.exec_als(Actor::Regel { id: hers }, &m, "buchung.record", capture("RW-1", &b, "900.00")).await;
+    assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
+    let its = i.exec_als(Actor::ApiSchluessel { id: key }, &m, "rule.create", rule("Miete", "2600.00")).await.unwrap();
+    let its: Uuid = its["rule_id"].as_str().unwrap().parse().unwrap();
+    let b = i.beleg_gelesen(&t, &m, "RW-2", complete_invoice("RW-2", "Schreibtisch", "2600.00", None)).await;
+    let e = i
+        .exec_als(Actor::Regel { id: its }, &m, "buchung.record", capture("RW-2", &b, "2600.00"))
+        .await
+        .unwrap_err();
+    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    i.ende().await;
+}
+
 /// Whether a line is an asset only a person states: a program neither answers nor withdraws the question
 /// nor books past it on any way, also where no question is open yet (a Beleg read without Kategorie)
 /// and after the person answered that it is one; after her other answer it records the proposal
