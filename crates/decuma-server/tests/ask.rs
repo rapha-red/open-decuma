@@ -721,8 +721,87 @@ async fn the_dispatcher_holds_no_transaction_while_a_decision_is_asked() {
     });
     i.o.clock.set("2026-04-02T09:10:00Z".parse().unwrap());
     dispatcher.run_once().await.unwrap();
-    let seen = seen.lock().unwrap().clone();
-    assert!(!seen.is_empty() && seen.iter().all(|n| *n == 0), "{seen:?}");
+    let all = seen.lock().unwrap().drain(..).collect::<Vec<_>>();
+    assert!(!all.is_empty() && all.iter().all(|n| *n == 0), "{all:?}");
+
+    // The same for a reading question opened beside a case: its decision waits for the chain lock of
+    // the Mandant, held here, and meanwhile no transaction of the dispatcher is open.
+    let xml = include_str!("../../../tests/fixtures/e-rechnung/rechnung-ubl.xml");
+    let h = i.file("application/xml", xml).await;
+    let r = i
+        .exec
+        .execute(i.call("beleg.deliver", json!({ "pages": [h] }), None))
+        .await
+        .unwrap();
+    let case = r["case_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{r}"))
+        .parse::<Uuid>()
+        .unwrap();
+    let q = Uuid::new_v4();
+    sqlx::query(
+        "with s as (select max(seq) as seq from event where mandant_id = $1)
+         update consumer_cursor set delivered_seq = s.seq, failures = 0, next_attempt_at = null
+           from s where mandant_id = $1 and consumer = 'entscheidung'",
+    )
+    .bind(i.target.id())
+    .execute(&mut c)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am)
+         values ($1, $2, $3, $4, '[]', 'offen', now())",
+    )
+    .bind(i.target.id())
+    .bind(q)
+    .bind(case)
+    .bind(decuma_buchhaltung::reading::QUESTION)
+    .execute(&mut c)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into event (mandant_id, seq, id, type, payload, at, log_seq)
+         select $1, max(seq) + 1, gen_random_uuid(), 'question.opened', $2, now(),
+                (select max(seq) from command_log where mandant_id = $1)
+           from event where mandant_id = $1",
+    )
+    .bind(i.target.id())
+    .bind(json!({ "art": decuma_buchhaltung::reading::QUESTION, "rueckfrage_id": q, "vorgang_id": case }))
+    .execute(&mut c)
+    .await
+    .unwrap();
+    sqlx::query(
+        "insert into pending_event (scope, id) values ('mandant', $1)
+         on conflict (scope, id) do update set version = pending_event.version + 1",
+    )
+    .bind(i.target.id())
+    .execute(&mut c)
+    .await
+    .unwrap();
+    let chain = format!("mandant:{}", i.target.id());
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(&chain)
+        .execute(&mut c)
+        .await
+        .unwrap();
+    let d = tokio::spawn(async move { dispatcher.run_once().await });
+    i.waiting(1).await;
+    let open: i64 = sqlx::query_scalar(
+        "select count(*) from pg_stat_activity where datname = current_database() and state like 'idle in transaction%'",
+    )
+    .fetch_one(&mut c)
+    .await
+    .unwrap();
+    sqlx::query("select pg_advisory_unlock(hashtextextended($1, 0))")
+        .bind(&chain)
+        .execute(&mut c)
+        .await
+        .unwrap();
+    d.await.unwrap().unwrap();
+    assert_eq!(
+        open, 0,
+        "the decision of a question.opened waits with no transaction open"
+    );
     i.ende().await;
 }
 

@@ -19,7 +19,13 @@ pub struct Entscheider {
 
 /// The Events a question to the decision port may follow.
 fn asks(event_type: &str) -> bool {
-    ["case.ready", "beleg_data.corrected", "bank_transaction.received"].contains(&event_type)
+    [
+        "case.ready",
+        "beleg_data.corrected",
+        "question.opened",
+        "bank_transaction.received",
+    ]
+    .contains(&event_type)
 }
 
 impl Entscheider {
