@@ -5298,8 +5298,8 @@ async fn a_payout_long_after_the_change_and_a_wrong_provider() {
 
 /// Istversteuerung until the year-end, Soll after, a payout of early January for a payment of December
 /// (kb Nr. 9, Nr. 7): the day is asked whether the December return is filed before the link or not; unfiled
-/// it is held, filed it is corrected. A Posten of the Soll time needs no day; a link on the credit is named
-/// for review.
+/// it is held, filed it is corrected. A Posten of the Soll time needs no day once customers are stated never to
+/// pay before the supply; a link on the credit is named for review.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_payout_of_january_for_a_payment_of_december() {
     let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
@@ -5432,10 +5432,1396 @@ async fn a_payout_of_january_for_a_payment_of_december() {
                 json!({ "bank_transaction_id": u[2], "posten": [posten[2]] }),
             )
             .await;
+        // Supplied under Soll on 04.01.: it may have been paid in December, until a person says never before
+        // the supply (catalog ustva-ist-017, ustva-soll-anzahlung-004).
+        if s != 422 {
+            wrong.push(format!(
+                "filed {filed}: a Posten of the Soll time linked without a day: {e}"
+            ));
+        }
+        i.ok(
+            &t,
+            &m,
+            "payment_provider.set_facts",
+            json!({ "payment_provider_id": provider, "never_before_supply": true }),
+        )
+        .await;
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "bank_transaction.assign",
+                json!({ "bank_transaction_id": u[2], "posten": [posten[2]] }),
+            )
+            .await;
         if s != 200 {
             wrong.push(format!("filed {filed}: a Posten of the Soll time asked: {e}"));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// One Mandant with a payment provider whose payouts are linked.
+struct Provider<'a> {
+    i: &'a I,
+    t: String,
+    m: String,
+    konto: String,
+    id: Value,
+}
+
+impl<'a> Provider<'a> {
+    async fn new(i: &'a I, email: &str, art: &str, soll_from: Option<&str>) -> Self {
+        let (t, m) = i
+            .mandant(&format!("{email}@example.org"), "juristische_person", art, false)
+            .await;
+        if let Some(d) = soll_from {
+            i.ok(
+                &t,
+                &m,
+                "master_data.set_from",
+                json!({ "valid_from": d, "besteuerungsart": "soll" }),
+            )
+            .await;
+        }
+        let konto = i.bankkonto(&t, &m).await;
+        let p = i
+            .ok(
+                &t,
+                &m,
+                "payment_provider.create",
+                json!({ "name": "Muster Pay", "seat": "inland" }),
+            )
+            .await;
+        let id = p["payment_provider_id"].clone();
+        Provider { i, t, m, konto, id }
+    }
+    /// An invoice with one line per (category, net, own day).
+    async fn invoice(&self, nr: &str, day: &str, rows: &[(&str, &str, Option<&str>)]) -> Value {
+        let bel = self.i.beleg(&self.t, &self.m, nr).await;
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|(k, n, d)| json!({ "category": k, "netto": n, "leistungsdatum": d }))
+            .collect();
+        let r = self
+            .cmd(
+                "buchung.record",
+                json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": nr, "belegdatum": day,
+                    "leistungsdatum": day, "rechnungsnummer": nr, "rechnung_erhalten_am": day, "rows": rows } }),
+            )
+            .await;
+        assert_eq!(r.0, 200, "{}", r.1);
+        r.1["buchung_id"].clone()
+    }
+    async fn cmd(&self, name: &str, p: Value) -> (u16, Value) {
+        self.i.cmd(&self.t, &self.m, name, p).await
+    }
+    /// A credit marked as a payout.
+    async fn payout(&self, day: &str, amount: &str) -> (Value, Value) {
+        let u = self
+            .i
+            .liefern(
+                &self.t,
+                &self.m,
+                &self.konto,
+                &[(day, amount, "Muster Pay", &format!("Auszahlung {day}"))],
+            )
+            .await;
+        let r = self
+            .cmd(
+                "bank_transaction.mark_payout",
+                json!({ "bank_transaction_id": u[0], "payment_provider_id": self.id }),
+            )
+            .await;
+        assert_eq!(r.0, 200, "{}", r.1);
+        (json!(u[0]), r.1)
+    }
+    async fn assign(&self, u: &Value, posten: &Value, paid: Option<&str>) -> (u16, Value) {
+        let mut p = json!({ "bank_transaction_id": u, "posten": [posten] });
+        if let Some(d) = paid {
+            p["customer_paid_on"] = json!(d);
+        }
+        self.cmd("bank_transaction.assign", p).await
+    }
+    async fn facts(&self, p: Value) -> (u16, Value) {
+        let mut x = json!({ "payment_provider_id": self.id });
+        x.as_object_mut().unwrap().extend(p.as_object().unwrap().clone());
+        self.cmd("payment_provider.set_facts", x).await
+    }
+    async fn contract(&self, c: &str) -> Value {
+        self.i
+            .ok(
+                &self.t,
+                &self.m,
+                "payment_provider.set_contract",
+                json!({ "payment_provider_id": self.id, "contract": c }),
+            )
+            .await
+    }
+    async fn kz81(&self, month: &str) -> Betrag {
+        dec(&self.i.kz(&self.t, &self.m, &format!("ustva-2026-{month}"), "81").await["exakt"])
+    }
+    /// The codes of the failed checks of a month that name the provider.
+    async fn held(&self, month: &str) -> Vec<String> {
+        let f = self
+            .i
+            .q(
+                &self.t,
+                &self.m,
+                "filing.get",
+                json!({ "meldung": format!("ustva-2026-{month}") }),
+            )
+            .await;
+        f["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|c| c["ok"] == false && c["payment_provider"].is_object())
+            .map(|c| c["code"].as_str().unwrap().to_string())
+            .collect()
+    }
+    async fn record_filed(&self, month: &str, on: &str) {
+        self.i
+            .ok(
+                &self.t,
+                &self.m,
+                "filing.record_external",
+                json!({ "meldung": format!("ustva-2026-{month}"), "transmitted_on": on, "transferticket": format!("et-{month}"), "werte": { "83": "0.00" } }),
+            )
+            .await;
+    }
+}
+
+/// Sollversteuerung, payments through a provider (catalogs ustva-soll-anzahlung-003, -004; kb
+/// soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister", Regel 11; § 13 Abs. 1 Nr. 1
+/// Buchst. a Satz 4 UStG): a payment before the supply and an overpayment count on the day of the
+/// customer's payment; the day is asked when the possible days lead to different periods, for every line's
+/// own day; a person's statement that customers never pay before the supply settles the rest, not a payout
+/// credited before the supply.
+#[tokio::test(flavor = "multi_thread")]
+async fn advances_through_a_provider_under_soll() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let p = Provider::new(&i, "soll", "soll", None).await;
+    let key = i
+        .ok(
+            &p.t,
+            &p.m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let mut wrong: Vec<String> = vec![];
+    let mut check = |ok: bool, what: &str| {
+        if !ok {
+            wrong.push(what.into());
+        }
+    };
+    let eur = "erloes_inland_19";
+    // Asked once per provider, at the mark; the periods wait.
+    let (u, r) = p.payout("2026-07-02", "119.00").await;
+    let question = r["question_id"].clone();
+    check(question.is_string(), "4: no question at the mark");
+    let q = rueckfragen(&i, "payment_before_supply").await;
+    check(q.len() == 1, "4: the question about payments before the supply");
+    for m in ["06", "07"] {
+        check(
+            p.held(m).await == ["payment_before_supply"],
+            &format!("4: {m} is not held by an unlinked payout"),
+        );
+    }
+    check(p.held("08").await.is_empty(), "4: a later period is held");
+    // -003: supplied on 31.07., paid on 30.06., credited on 02.07.
+    let a = p.invoice("RE-901", "2026-07-31", &[(eur, "100.00", None)]).await;
+    check(
+        p.assign(&u, &a, None).await.0 == 422,
+        "1: an advance linked without a day",
+    );
+    check(
+        p.assign(&u, &a, Some("2026-06-30")).await.0 == 422,
+        "1: an advance linked with the contract open",
+    );
+    p.contract("collects").await;
+    check(
+        p.assign(&u, &a, Some("2026-06-30")).await.0 == 200,
+        "1: an advance with its day",
+    );
+    check(
+        (p.kz81("06").await, p.kz81("07").await) == (b("100.00"), b("0.00")),
+        "1: the advance counts in June",
+    );
+    // Tax-free turnover: the day is not asked (-004 number 10).
+    let (u, _) = p.payout("2026-07-03", "50.00").await;
+    let x = p
+        .invoice("RE-902", "2026-07-31", &[("erloes_steuerfrei", "50.00", None)])
+        .await;
+    check(p.assign(&u, &x, None).await.0 == 200, "1: tax-free turnover asked");
+    // Performed and paid after: asked while nothing bounds the days (-004 numbers 13, 14).
+    let (u, r) = p.payout("2026-07-06", "119.00").await;
+    check(r["question_id"] == question, "4: one question per provider");
+    let x = p.invoice("RE-903", "2026-06-10", &[(eur, "100.00", None)]).await;
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "1: supply of June without a bound not asked",
+    );
+    // The statement: by a person only, also as the answer to the question.
+    let (_, e) = i
+        .cmd(
+            &key,
+            &p.m,
+            "payment_provider.set_facts",
+            json!({ "payment_provider_id": p.id, "never_before_supply": true }),
+        )
+        .await;
+    check(e["code"] == "needs_human", "3: a key states it");
+    if question.is_string() {
+        let (_, e) = i
+            .cmd(
+                &key,
+                &p.m,
+                "question.answer",
+                json!({ "question_id": question, "answer": "never" }),
+            )
+            .await;
+        check(e["code"] == "needs_human", "3: a key answers the question");
+        let (s, _) = p
+            .cmd("question.answer", json!({ "question_id": question, "answer": "never" }))
+            .await;
+        check(s == 200, "3: a person answers the question");
+    }
+    check(
+        p.held("06").await.is_empty() && p.held("07").await.is_empty(),
+        "3: held after the statement",
+    );
+    check(p.assign(&u, &x, None).await.0 == 200, "3: supply of June, stated");
+    check(p.kz81("06").await == b("200.00"), "3: the supply counts in June");
+    let in_june = u.clone();
+    // Credited before the supply: the statement does not settle it (-004 number 16).
+    let (u, _) = p.payout("2026-07-07", "119.00").await;
+    let x = p.invoice("RE-904", "2026-07-31", &[(eur, "100.00", None)]).await;
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "3: credited before the supply, not asked",
+    );
+    check(
+        p.assign(&u, &x, Some("2026-07-01")).await.0 == 200 && p.kz81("07").await == b("100.00"),
+        "3: credited before the supply, with the day",
+    );
+    // Overpaid: the excess counts on the day of the customer's payment.
+    let (u, _) = p.payout("2026-07-08", "129.00").await;
+    let x = p.invoice("RE-905", "2026-06-10", &[(eur, "100.00", None)]).await;
+    check(p.assign(&u, &x, None).await.0 == 422, "1: an overpayment without a day");
+    check(
+        p.assign(&u, &x, Some("2026-06-30")).await.0 == 200 && p.kz81("06").await == b("308.40"),
+        "1: the excess counts in June",
+    );
+    // 27: a line of its own day, after the credit; the other lines performed.
+    let (u, _) = p.payout("2026-07-09", "238.00").await;
+    let x = p
+        .invoice(
+            "RE-906",
+            "2026-06-10",
+            &[(eur, "100.00", None), (eur, "100.00", Some("2026-07-31"))],
+        )
+        .await;
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "27: a line of July paid before it, not asked",
+    );
+    check(
+        p.assign(&u, &x, Some("2026-06-30")).await.0 == 200 && p.kz81("06").await == b("508.40"),
+        &format!("27: both lines in June, {}", p.kz81("06").await),
+    );
+    // 27: the header after the credit, the line performed in June: nothing to ask.
+    let (u, _) = p.payout("2026-07-10", "119.00").await;
+    let x = p
+        .invoice("RE-907", "2026-07-31", &[(eur, "100.00", Some("2026-06-12"))])
+        .await;
+    let (s, e) = p.assign(&u, &x, None).await;
+    check(s == 200, &format!("27: a line performed in June asked: {e}"));
+    check(
+        p.kz81("06").await == b("608.40"),
+        &format!("27: the line in June, {}", p.kz81("06").await),
+    );
+    // 26: an advance taken back with the mark.
+    let (u, _) = p.payout("2026-07-13", "70.00").await;
+    let mark = json!({ "bank_transaction_id": u, "payment_provider_id": p.id });
+    let mut advance = mark.clone();
+    advance["advance"] = json!({});
+    p.cmd("bank_transaction.mark_payout", advance).await;
+    check(
+        !p.held("07").await.is_empty(),
+        "26: an advance holds, whatever was stated",
+    );
+    p.cmd("bank_transaction.unmark_payout", json!({ "bank_transaction_id": u }))
+        .await;
+    p.cmd("bank_transaction.mark_payout", mark).await;
+    check(
+        p.held("07").await.is_empty(),
+        "26: the advance survives the mark taken back",
+    );
+    // Taken back: the linked payout is named for review, the periods wait again (Regel 7).
+    let (s, r) = p.facts(json!({ "never_before_supply": false })).await;
+    check(
+        s == 200
+            && r["payouts_to_review"]
+                .as_array()
+                .is_some_and(|l| l.iter().any(|x| x["bank_transaction_id"] == in_june)),
+        &format!("3: taken back, nothing named: {r}"),
+    );
+    check(!p.held("06").await.is_empty(), "3: taken back, June not held");
+    // The start of the connection bounds the days (-004 number 13): July not before it.
+    let (s, _) = p
+        .facts(json!({ "never_before_supply": true, "connected_since": "2026-07-01" }))
+        .await;
+    check(s == 200, "the connection");
+    let (s, _) = p.facts(json!({ "never_before_supply": false })).await;
+    check(
+        s == 200 && p.held("06").await.is_empty() && !p.held("07").await.is_empty(),
+        "the connection bounds the periods that wait",
+    );
+    // 29, the normal user under Soll: twelve payouts of performed supplies, one question, then none.
+    let n = Provider::new(&i, "normal", "soll", None).await;
+    let (mut questions, mut asked) = (std::collections::BTreeSet::new(), 0);
+    for k in 1..=12 {
+        let x = n
+            .invoice(&format!("RN-{k}"), "2026-06-10", &[(eur, "100.00", None)])
+            .await;
+        let (u, r) = n.payout(&format!("2026-07-{k:02}"), "119.00").await;
+        if r["question_id"].is_string() {
+            questions.insert(r["question_id"].to_string());
+        }
+        if k == 1 {
+            n.facts(json!({ "never_before_supply": true })).await;
+        }
+        asked += (n.assign(&u, &x, None).await.0 != 200) as u32;
+    }
+    check(
+        (questions.len(), asked) == (1, 0),
+        &format!("4: a normal user is asked {questions:?}, links refused {asked}"),
+    );
+    check(
+        n.held("06").await.is_empty() && n.held("07").await.is_empty(),
+        "4: a normal user is held",
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// The change of the Besteuerungsart (catalog ustva-ist-017; kb Regel 12; Abschnitt 13.6 Abs. 1 Satz 2 and
+/// Abs. 3 UStAE): an advance stays in the period of the customer's payment, else the method on the day of
+/// the supply decides; the statement never releases an unlinked payout that may pay a supply under
+/// Istversteuerung, and is only a lower bound for one that is linked.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_advance_across_the_change_of_the_besteuerungsart() {
+    let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut wrong: Vec<String> = vec![];
+    let mut check = |ok: bool, what: &str| {
+        if !ok {
+            wrong.push(what.into());
+        }
+    };
+    let eur = "erloes_inland_19";
+    // Number 1 and 5: Ist until June, supplied under Soll in July, paid in June, credited in July.
+    for filed in [false, true] {
+        let p = Provider::new(&i, &format!("w1{filed}"), "ist", Some("2026-07-01")).await;
+        p.contract("collects").await;
+        if filed {
+            p.record_filed("06", "2026-07-20").await;
+        }
+        let x = p.invoice("RE-911", "2026-07-31", &[(eur, "100.00", None)]).await;
+        let (u, _) = p.payout("2026-07-02", "119.00").await;
+        check(
+            p.held("06").await.is_empty() == filed && !p.held("07").await.is_empty(),
+            &format!("28: filed {filed}: the unlinked payout"),
+        );
+        check(
+            p.assign(&u, &x, None).await.0 == 422,
+            &format!("28: filed {filed}: an advance across the change linked without a day"),
+        );
+        check(
+            p.assign(&u, &x, Some("2026-06-28")).await.0 == 200
+                && (p.kz81("06").await, p.kz81("07").await) == (b("100.00"), b("0.00")),
+            &format!("28: filed {filed}: counted in June"),
+        );
+    }
+    // Number 11: supplied under Ist in June, the statement bounds the days by the supply.
+    let p = Provider::new(&i, "w11", "ist", Some("2026-07-01")).await;
+    p.contract("collects").await;
+    p.facts(json!({ "never_before_supply": true })).await;
+    let x = p.invoice("RE-912", "2026-06-10", &[(eur, "100.00", None)]).await;
+    let (u, _) = p.payout("2026-07-02", "119.00").await;
+    check(
+        p.assign(&u, &x, None).await.0 == 422,
+        "11: supplied under Ist, not asked",
+    );
+    // Number 12: not linked, an open supply under Ist: held in spite of the statement.
+    check(
+        !p.held("06").await.is_empty() && !p.held("07").await.is_empty(),
+        "12: released although it may pay a supply under Ist",
+    );
+    // 29: the last period under Ist is filed; only the open Posten of that time keeps the hold and the question.
+    for month in ["06"] {
+        p.record_filed(month, "2026-07-20").await;
+    }
+    check(
+        p.held("06").await.is_empty() && !p.held("07").await.is_empty(),
+        "29: June is filed, the open Posten of it keeps July",
+    );
+    let o = Provider::new(&i, "w29", "ist", Some("2026-07-01")).await;
+    o.facts(json!({ "never_before_supply": true, "ist_supplies_recorded": true }))
+        .await;
+    o.record_filed("06", "2026-07-20").await;
+    let (u, r) = o.payout("2026-08-03", "119.00").await;
+    check(
+        r["question_id"].is_null() && o.held("07").await.is_empty(),
+        "29: no Posten of the Ist time, still asked",
+    );
+    let x = o.invoice("RE-913", "2026-06-10", &[(eur, "100.00", None)]).await;
+    let (_, r) = o.payout("2026-08-04", "119.00").await;
+    check(
+        r["question_id"].is_string() && o.held("07").await == ["payment_provider_contract"; 2],
+        "29: an open Posten of the Ist time, not asked",
+    );
+    o.contract("collects").await;
+    check(
+        o.assign(&u, &x, Some("2026-07-31")).await.0 == 200 && o.kz81("07").await == b("100.00"),
+        "4 of 017: supplied under Ist, paid in July",
+    );
+    check(o.held("07").await.is_empty(), "29: the Posten is paid, July still held");
+    // Number 8: the other direction, supplied under Soll, paid and credited under Ist: the supply decides.
+    let p = Provider::new(&i, "w8", "soll", None).await;
+    i.ok(
+        &p.t,
+        &p.m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-07-01", "besteuerungsart": "ist" }),
+    )
+    .await;
+    p.contract("collects").await;
+    p.facts(json!({ "never_before_supply": true })).await;
+    let x = p.invoice("RE-914", "2026-06-10", &[(eur, "100.00", None)]).await;
+    let y = p.invoice("RE-915", "2026-07-20", &[(eur, "100.00", None)]).await;
+    let (u, _) = p.payout("2026-07-08", "119.00").await;
+    let (s, e) = p.assign(&u, &x, None).await;
+    check(s == 200, &format!("8: supplied under Soll, asked: {e}"));
+    // Number 9: an advance of June for a supply under Ist in July.
+    let (u, _) = p.payout("2026-07-09", "119.00").await;
+    check(
+        p.assign(&u, &y, None).await.0 == 422 && p.assign(&u, &y, Some("2026-06-30")).await.0 == 200,
+        "9: an advance of June",
+    );
+    check(
+        (p.kz81("06").await, p.kz81("07").await) == (b("200.00"), b("0.00")),
+        &format!("8, 9: June {} July {}", p.kz81("06").await, p.kz81("07").await),
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// The change of the Besteuerungsart recorded AFTER the booking (kb soll-und-istversteuerung.md, Regel 12): an
+/// advance stays in the period of its receipt, in both directions, by bank and through a provider, filed and not;
+/// what is left follows the method on the day of the supply. `unstamped`: booked while the advance line did not
+/// keep the day of its supply.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_advance_stays_when_the_change_is_recorded_after_it() {
+    let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let mut wrong: Vec<String> = vec![];
+    for (from, to) in [("soll", "ist"), ("ist", "soll")] {
+        for (bank, filed, unstamped) in [
+            (true, false, false),
+            (true, true, false),
+            (false, false, false),
+            (false, true, false),
+            (true, false, true),
+        ] {
+            let name = format!("nach-{from}-{bank}-{filed}-{unstamped}");
+            let p = Provider::new(&i, &name, from, None).await;
+            let x = p
+                .invoice("RE-921", "2026-07-31", &[("erloes_inland_19", "100.00", None)])
+                .await;
+            if bank {
+                let r = p
+                    .cmd(
+                        "payment.record",
+                        json!({ "posten": [{ "open_item_id": x, "amount": "59.50" }], "date": "2026-06-30", "weg": "bank" }),
+                    )
+                    .await;
+                assert_eq!(r.0, 200, "{}", r.1);
+            } else {
+                p.contract("collects").await;
+                let (u, _) = p.payout("2026-07-02", "59.50").await;
+                let r = p.assign(&u, &x, Some("2026-06-30")).await;
+                assert_eq!(r.0, 200, "{}", r.1);
+            }
+            if unstamped {
+                sqlx::raw_sql("set session_replication_role = replica; update buchungszeile set leistung_meldedatum = null where not bei_zahlung and meldedatum is not null; set session_replication_role = default")
+                    .execute(&mut admin)
+                    .await
+                    .unwrap();
+            }
+            if filed {
+                i.ok(
+                    &p.t,
+                    &p.m,
+                    "filing.record_external",
+                    json!({ "meldung": "ustva-2026-06", "transmitted_on": "2026-07-10", "transferticket": "et-06", "werte": { "81": "50", "83": "9.50" } }),
+                )
+                .await;
+            }
+            let before = p.kz81("06").await;
+            i.ok(
+                &p.t,
+                &p.m,
+                "master_data.set_from",
+                json!({ "valid_from": "2026-07-01", "besteuerungsart": to }),
+            )
+            .await;
+            let got = (before, p.kz81("06").await, p.kz81("07").await);
+            let july = if to == "soll" { "50.00" } else { "0.00" };
+            if got != (b("50.00"), b("50.00"), b(july)) {
+                wrong.push(format!("{name}: before, June, July {got:?}"));
+            }
+            // The rest, paid in August: under Ist in August, under Soll already in July.
+            let r = p
+                .cmd(
+                    "payment.record",
+                    json!({ "posten": [{ "open_item_id": x }], "date": "2026-08-12", "weg": "bank" }),
+                )
+                .await;
+            assert_eq!(r.0, 200, "{}", r.1);
+            let got = (p.kz81("06").await, p.kz81("07").await, p.kz81("08").await);
+            let august = if to == "soll" { "0.00" } else { "50.00" };
+            if got != (b("50.00"), b(july), b(august)) {
+                wrong.push(format!("{name}: rest, June, July, August {got:?}"));
+            }
+            // Nothing that only the change left without a period blocks the return.
+            for m in ["06", "07", "08"] {
+                let f =
+                    p.i.q(
+                        &p.t,
+                        &p.m,
+                        "filing.get",
+                        json!({ "meldung": format!("ustva-2026-{m}") }),
+                    )
+                    .await;
+                if f["checks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["code"] == "zeitraum_offen" && c["ok"] == false)
+                {
+                    wrong.push(format!("{name}: {m} zeitraum_offen"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// A payment recorded under Sollversteuerung before a change to Istversteuerung recorded later (kb
+/// soll-und-istversteuerung.md, Regel 12: a supply under Istversteuerung counts in the period of the receipt; § 13
+/// Abs. 1 Nr. 1 Buchst. b UStG, Abschnitt 13.6 Abs. 3 UStAE) carries no line of its receipt: its period waits until
+/// the payment is booked again, per invoice and per tax line. One payment for two invoices (one of them an advance);
+/// one invoice with lines on both sides of the change.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_payment_booked_before_the_change_to_ist_holds_per_invoice_and_line() {
+    let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut wrong: Vec<String> = vec![];
+    let held = async |p: &Provider<'_>, m: &str| -> bool {
+        let f = i
+            .q(
+                &p.t,
+                &p.m,
+                "filing.get",
+                json!({ "meldung": format!("ustva-2026-{m}") }),
+            )
+            .await;
+        f["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["code"] == "paid_before_change" && c["ok"] == false)
+    };
+    // Collective: X supplied 10.06., Y supplied 31.07., both paid in full on 05.07. by one payment; Ist from 01.06.
+    let p = Provider::new(&i, "sammel", "soll", None).await;
+    let x = p
+        .invoice("RE-981", "2026-06-10", &[("erloes_inland_19", "100.00", None)])
+        .await;
+    let y = p
+        .invoice("RE-982", "2026-07-31", &[("erloes_inland_19", "100.00", None)])
+        .await;
+    let r = p
+        .cmd(
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": x }, { "open_item_id": y }], "date": "2026-07-05", "weg": "bank" }),
+        )
+        .await;
+    assert_eq!(r.0, 200, "{}", r.1);
+    i.ok(
+        &p.t,
+        &p.m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-06-01", "besteuerungsart": "ist" }),
+    )
+    .await;
+    if !held(&p, "07").await {
+        wrong.push(format!(
+            "collective: July not held, Kz 81 June/July {} {}",
+            p.kz81("06").await,
+            p.kz81("07").await
+        ));
+    }
+    // Two days: lines of 20.05. (Soll) and 10.06. (Ist after the change), 238.00 paid 05.07.
+    let q = Provider::new(&i, "zwei-tage", "soll", None).await;
+    let z = q
+        .invoice(
+            "RE-983",
+            "2026-06-10",
+            &[
+                ("erloes_inland_19", "100.00", Some("2026-05-20")),
+                ("erloes_inland_19", "100.00", Some("2026-06-10")),
+            ],
+        )
+        .await;
+    let r = q
+        .cmd(
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": z }], "date": "2026-07-05", "weg": "bank" }),
+        )
+        .await;
+    assert_eq!(r.0, 200, "{}", r.1);
+    i.ok(
+        &q.t,
+        &q.m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-06-01", "besteuerungsart": "ist" }),
+    )
+    .await;
+    if q.kz81("05").await != b("100.00") || !held(&q, "07").await {
+        wrong.push(format!(
+            "two days: May {}, July held {}",
+            q.kz81("05").await,
+            held(&q, "07").await
+        ));
+    }
+    // Booked again under Istversteuerung: nothing held, July 100.
+    i.ok(&q.t, &q.m, "buchung.storno", json!({ "buchung_id": r.1["buchung_id"] }))
+        .await;
+    let r = q
+        .cmd(
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": z }], "date": "2026-07-05", "weg": "bank" }),
+        )
+        .await;
+    assert_eq!(r.0, 200, "{}", r.1);
+    if held(&q, "07").await || q.kz81("07").await != b("100.00") || q.kz81("05").await != b("100.00") {
+        wrong.push(format!(
+            "booked again: July {} held {}",
+            q.kz81("07").await,
+            held(&q, "07").await
+        ));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// A payout captured with its invoice, or without a Beleg, whose supply turns out to come after the credit is
+/// refused after the booking and leaves nothing booked (Regel 11; nothing stated, Sollversteuerung).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_captured_advance_of_a_payout_is_refused_and_not_booked() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let p = Provider::new(&i, "gate", "soll", None).await;
+    let mut wrong: Vec<String> = vec![];
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let mut count = async || -> i64 {
+        sqlx::query_scalar("select count(*) from buchung")
+            .fetch_one(&mut admin)
+            .await
+            .unwrap()
+    };
+    let before = count().await;
+    let (u, _) = p.payout("2026-07-02", "119.00").await;
+    let bel = i.beleg(&p.t, &p.m, "RE-931").await;
+    let (s, e) = p
+        .cmd(
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u, "erfassung": { "beleg_id": bel["beleg_id"], "belegdaten": { "belegart": "rechnung", "issuer": "RE-931",
+                "belegdatum": "2026-07-01", "leistungsdatum": "2026-07-31", "rechnungsnummer": "RE-931", "rechnung_erhalten_am": "2026-07-01",
+                "rows": [{ "category": "erloes_inland_19", "netto": "100.00" }] } } }),
+        )
+        .await;
+    if s != 422 || !e.to_string().contains("Auszahlung von Muster Pay") {
+        wrong.push(format!("the capture of an advance: {s} {e}"));
+    }
+    let (s, e) = p
+        .cmd(
+            "bank_transaction.clarify",
+            json!({ "bank_transaction_id": u, "answer": "kein_beleg", "category": "erloes_inland_19", "steuersatz": "19",
+                "eigenbeleg": { "rationale": "x", "empfaenger": "y", "zweck": "z" } }),
+        )
+        .await;
+    if s != 422 || !e.to_string().contains("Auszahlung von Muster Pay") {
+        wrong.push(format!("no Beleg for an advance: {s} {e}"));
+    }
+    if count().await != before || p.kz81("06").await != b("0.00") || p.kz81("07").await != b("0.00") {
+        wrong.push("something is booked".into());
+    }
+    // A supply performed before the credit passes once a person stated that nobody pays before it.
+    p.facts(json!({ "never_before_supply": true })).await;
+    let bel = i.beleg(&p.t, &p.m, "RE-932").await;
+    let (s, e) = p
+        .cmd(
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u, "erfassung": { "beleg_id": bel["beleg_id"], "belegdaten": { "belegart": "rechnung", "issuer": "RE-932",
+                "belegdatum": "2026-06-12", "leistungsdatum": "2026-06-10", "rechnungsnummer": "RE-932", "rechnung_erhalten_am": "2026-06-12",
+                "rows": [{ "category": "erloes_inland_19", "netto": "100.00" }] } } }),
+        )
+        .await;
+    if s != 200 || p.kz81("06").await != b("100.00") {
+        wrong.push(format!("a supply of June: {s} {e}"));
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// What releases the payouts not linked after Istversteuerung (kb Regel 11, catalog ustva-ist-019): the last
+/// period of it filed (or before these books begin), no open Posten of it, and a person's confirmation that every
+/// supply of it is recorded; and the facts that bound a sold claim (Regel 3, catalog ustva-ist-018).
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_person_states_releases_the_payouts() {
+    let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut wrong: Vec<String> = vec![];
+    let mut check = |ok: bool, what: String| {
+        if !ok {
+            wrong.push(what);
+        }
+    };
+    // -019 numbers 5 and 7.
+    let p = Provider::new(&i, "ist019", "ist", Some("2026-07-01")).await;
+    p.contract("collects").await;
+    p.facts(json!({ "never_before_supply": true })).await;
+    p.record_filed("06", "2026-07-20").await;
+    p.payout("2026-07-06", "119.00").await;
+    check(
+        !p.held("07").await.is_empty(),
+        "7: released without the confirmation".into(),
+    );
+    let key = i
+        .ok(
+            &p.t,
+            &p.m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (_, e) = i
+        .cmd(
+            &key,
+            &p.m,
+            "payment_provider.set_facts",
+            json!({ "payment_provider_id": p.id, "ist_supplies_recorded": true }),
+        )
+        .await;
+    check(e["code"] == "needs_human", format!("a key confirms it: {e}"));
+    let (s, r) = p.facts(json!({ "ist_supplies_recorded": true })).await;
+    check(
+        s == 200 && r["ist_supplies_recorded_until"] == "2026-06-30" && p.held("07").await.is_empty(),
+        format!("5: held after the confirmation: {r}"),
+    );
+    // An open Posten of that time holds again; taken back it holds.
+    let (s, _) = p.facts(json!({ "clear": ["ist_supplies_recorded"] })).await;
+    check(
+        s == 200 && !p.held("07").await.is_empty(),
+        "taken back, not held".into(),
+    );
+    // Under Istversteuerung there is nothing to confirm.
+    let q = Provider::new(&i, "ist019b", "ist", None).await;
+    check(
+        q.facts(json!({ "ist_supplies_recorded": true })).await.0 == 422,
+        "confirmed while Istversteuerung applies".into(),
+    );
+    // The last period under Istversteuerung lies before these books: never filed here, released all the same.
+    let o = Provider::new(&i, "vorher", "soll", None).await;
+    i.ok(
+        &o.t,
+        &o.m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "besteuerungsart": "ist", "voranmeldungszeitraum": "monat" }),
+    )
+    .await;
+    o.invoice("RE-941", "2026-06-10", &[("erloes_inland_19", "100.00", None)])
+        .await;
+    o.contract("collects").await;
+    o.facts(json!({ "never_before_supply": true })).await;
+    o.payout("2026-07-06", "50.00").await;
+    check(
+        o.held("07").await == ["ist_supplies_unconfirmed"],
+        format!("4: the check does not name the confirmation: {:?}", o.held("07").await),
+    );
+    o.facts(json!({ "ist_supplies_recorded": true })).await;
+    check(
+        o.held("06").await.is_empty() && o.held("07").await.is_empty(),
+        "4: books that begin after Istversteuerung hold for good".into(),
+    );
+    // A fact given by mistake is taken back.
+    let (s, r) = o
+        .facts(json!({ "connected_since": "2026-07-01", "buyer_bears_risk": true }))
+        .await;
+    check(s == 200 && r["connected_since"] == "2026-07-01", format!("7: {r}"));
+    let (s, r) = o
+        .facts(json!({ "clear": ["connected_since", "buyer_bears_risk"] }))
+        .await;
+    check(
+        s == 200 && r["connected_since"].is_null() && r["buyer_bears_risk"].is_null(),
+        format!("7: not taken back: {r}"),
+    );
+    // -018: a sold claim, the buyer bears the risk. Number 3: performed in June, price in July, the customer pays the
+    // buyer in August: August, without a question.
+    let f = Provider::new(&i, "ist018", "ist", None).await;
+    f.contract("buys_claim").await;
+    f.facts(json!({ "buyer_bears_risk": true })).await;
+    let x = f
+        .invoice("RE-951", "2026-06-10", &[("erloes_inland_19", "100.00", None)])
+        .await;
+    let (early, _) = f.payout("2026-06-02", "119.00").await;
+    let (u, _) = f.payout("2026-07-02", "119.00").await;
+    let (s, e) = f.assign(&u, &x, Some("2026-08-05")).await;
+    check(
+        s == 200 && (f.kz81("07").await, f.kz81("08").await) == (b("0.00"), b("100.00")),
+        format!("018 no. 3: {e}"),
+    );
+    // Numbers 4 and 8: the day unknown waits from the earliest day on; "not paid until" releases up to it.
+    f.facts(json!({ "connected_since": "2026-06-01" })).await;
+    let u = early;
+    for m in ["06", "07"] {
+        check(!f.held(m).await.is_empty(), format!("018 no. 4: {m} not held"));
+    }
+    let until = json!({ "bank_transaction_id": u, "until": "2026-06-30" });
+    let (_, e) = i
+        .cmd(&key, &p.m, "bank_transaction.set_not_paid_until", until.clone())
+        .await;
+    check(e["code"] == "needs_human", format!("a key states it: {e}"));
+    let (s, e) = f.cmd("bank_transaction.set_not_paid_until", until).await;
+    let code = |l: Vec<String>| l.iter().any(|c| c == "payout_receipt_day");
+    check(
+        s == 200 && !code(f.held("06").await) && code(f.held("07").await),
+        format!("018 no. 8: {e}"),
+    );
+    let (s, _) = f
+        .cmd(
+            "bank_transaction.set_not_paid_until",
+            json!({ "bank_transaction_id": u, "until": null }),
+        )
+        .await;
+    check(
+        s == 200 && code(f.held("06").await),
+        "018 no. 8: taken back, not held".into(),
+    );
+    // Never the customer's day for a supply already made under Sollversteuerung.
+    let g = Provider::new(&i, "soll018", "soll", None).await;
+    g.contract("buys_claim").await;
+    g.facts(json!({ "buyer_bears_risk": true })).await;
+    let x = g
+        .invoice("RE-952", "2026-06-10", &[("erloes_inland_19", "100.00", None)])
+        .await;
+    let (u, _) = g.payout("2026-07-02", "119.00").await;
+    let (s, e) = g.assign(&u, &x, Some("2026-08-05")).await;
+    check(
+        s == 200 && (g.kz81("06").await, g.kz81("08").await) == (b("100.00"), b("0.00")),
+        format!("Soll, already made: {e}"),
+    );
+    // Number 6: the customer pays the buyer a part.
+    let h = Provider::new(&i, "ist018b", "ist", None).await;
+    h.contract("buys_claim").await;
+    h.facts(json!({ "buyer_bears_risk": true })).await;
+    let x = h
+        .invoice("RE-953", "2026-06-10", &[("erloes_inland_19", "100.00", None)])
+        .await;
+    let (s, e) = h
+        .cmd(
+            "payment.record",
+            json!({ "posten": [{ "open_item_id": x, "amount": "59.50" }], "date": "2026-08-05", "weg": "payment_provider", "payment_provider_id": h.id }),
+        )
+        .await;
+    check(s == 200 && h.kz81("08").await == b("50.00"), format!("018 no. 6: {e}"));
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// An advance received as a Kleinunternehmer for a turnover under regular taxation (kb kleinunternehmer-19-ustg.md,
+/// "Anzahlung vor dem Übergang zur Regelbesteuerung"; catalog ustva-ku-025): Kennzahl 65 for one of an earlier
+/// calendar year, whatever the Besteuerungsart becomes; else asked of a person, the periods wait; a period under
+/// § 19 is declared by hand.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_advance_received_as_a_kleinunternehmer() {
+    // Payments of the year before need the limits of that year.
+    let mut rules = decuma_regelwerk::eingebaut();
+    for d in rules.iter_mut().filter(|d| d.name.starts_with("grenze-kleindifferenz")) {
+        d.text = d.text.replace("gueltig_ab = 2026-01-01", "gueltig_ab = 2025-01-01");
+    }
+    let i = start("2026-10-25T10:00:00Z", rules).await;
+    let mut wrong: Vec<String> = vec![];
+    let mut check = |ok: bool, what: String| {
+        if !ok {
+            wrong.push(what);
+        }
+    };
+    let eur = "erloes_inland_19";
+    struct Ku<'a> {
+        i: &'a I,
+        t: String,
+        m: String,
+    }
+    impl Ku<'_> {
+        async fn cmd(&self, name: &str, p: Value) -> (u16, Value) {
+            self.i.cmd(&self.t, &self.m, name, p).await
+        }
+        async fn status(&self, from: &str, p: Value) {
+            let mut x = json!({ "valid_from": from });
+            x.as_object_mut().unwrap().extend(p.as_object().unwrap().clone());
+            self.i.ok(&self.t, &self.m, "master_data.set_from", x).await;
+        }
+        async fn invoice(&self, nr: &str, day: &str, supply: &str, kat: &str, net: &str) -> Value {
+            let bel = self.i.beleg(&self.t, &self.m, nr).await;
+            let r = self
+                .cmd(
+                    "buchung.record",
+                    json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": nr, "belegdatum": day,
+                        "leistungsdatum": supply, "rechnungsnummer": nr, "rechnung_erhalten_am": day, "rows": [{ "category": kat, "netto": net }] } }),
+                )
+                .await;
+            assert_eq!(r.0, 200, "{}", r.1);
+            r.1["buchung_id"].clone()
+        }
+        async fn pay(&self, posten: &Value, day: &str, amount: &str) -> Value {
+            self.i
+                .ok(
+                    &self.t,
+                    &self.m,
+                    "payment.record",
+                    json!({ "posten": [{ "open_item_id": posten, "amount": amount }], "date": day, "weg": "bank" }),
+                )
+                .await
+        }
+        async fn kz(&self, month: &str, k: &str) -> Betrag {
+            dec(&self.i.kz(&self.t, &self.m, &format!("ustva-2026-{month}"), k).await["gemeldet"])
+        }
+        async fn held(&self, month: &str) -> Vec<Value> {
+            let f = self
+                .i
+                .q(
+                    &self.t,
+                    &self.m,
+                    "filing.get",
+                    json!({ "meldung": format!("ustva-2026-{month}") }),
+                )
+                .await;
+            let checks = f["checks"].as_array().unwrap().iter();
+            checks
+                .filter(|c| c["code"] == "ku_advance" && c["ok"] == false)
+                .cloned()
+                .collect()
+        }
+        async fn advances(&self) -> Value {
+            self.i.q(&self.t, &self.m, "kleinunternehmer.status", json!({})).await["advances"].clone()
+        }
+    }
+    let new = async |name: &str, art: &str| {
+        let (t, m) = i
+            .mandant(&format!("{name}@example.org"), "juristische_person", art, true)
+            .await;
+        Ku { i: &i, t, m }
+    };
+    // Numbers 2 and 3: of an earlier calendar year.
+    for (art, other) in [("soll", "ist"), ("ist", "soll")] {
+        let k = new(&format!("ku65-{art}"), art).await;
+        k.status(
+            "2025-01-01",
+            json!({ "kleinunternehmer": true, "besteuerungsart": art, "voranmeldungszeitraum": "monat" }),
+        )
+        .await;
+        k.status("2026-01-01", json!({ "kleinunternehmer": false })).await;
+        let x = k.invoice("RE-961", "2026-01-20", "2026-01-20", eur, "5000.00").await;
+        k.pay(&x, "2025-12-15", "2380.00").await;
+        let rest = k.pay(&x, "2026-01-25", "3570.00").await;
+        let got = (k.kz("01", "81").await, k.kz("01", "65").await, k.kz("01", "83").await);
+        check(
+            got == (b("3000"), b("380.00"), b("950.00")) && k.held("01").await.is_empty(),
+            format!("2 {art}: {got:?}"),
+        );
+        k.status("2026-01-01", json!({ "besteuerungsart": other })).await;
+        // The rest booked under Sollversteuerung carries no line of a payment under Istversteuerung: January waits
+        // until it is booked again, then counts it (Kennzahl 81 3000 under Soll and Ist).
+        if other == "ist" {
+            let f =
+                k.i.q(&k.t, &k.m, "filing.get", json!({ "meldung": "ustva-2026-01" }))
+                    .await;
+            let held = f["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["code"] == "paid_before_change" && c["ok"] == false);
+            check(
+                held,
+                format!(
+                    "2 soll, changed after: the rest booked before is not held: {}",
+                    f["checks"]
+                ),
+            );
+            k.i.ok(
+                &k.t,
+                &k.m,
+                "buchung.storno",
+                json!({ "buchung_id": rest["buchung_id"] }),
+            )
+            .await;
+            k.pay(&x, "2026-01-25", "3570.00").await;
+        }
+        let got = (k.kz("01", "81").await, k.kz("01", "65").await);
+        check(
+            got == (b("3000"), b("380.00")),
+            format!("2 {art}, changed after: {got:?}"),
+        );
+        // Number 13: supplied under § 19, the rest after the turn of the year: nothing.
+        let y = k
+            .invoice(
+                "RE-962",
+                "2025-12-15",
+                "2025-12-15",
+                "erloes_kleinunternehmer",
+                "5950.00",
+            )
+            .await;
+        k.pay(&y, "2025-11-11", "2380.00").await;
+        let r = k.pay(&y, "2026-01-20", "3570.00").await;
+        check(
+            !codes(&r).contains(&"kleinunternehmer_nachversteuerung".to_string()) && k.held("01").await.is_empty(),
+            format!("13 {art}: {r}"),
+        );
+        // A Verzicht that reaches back (kb Regel 5): the payment is booked anew.
+        k.status("2025-01-01", json!({ "kleinunternehmer": false })).await;
+        check(
+            k.held("01").await.len() == 1,
+            format!("5 {art}: a payment booked as Nachsteuer by other facts does not hold"),
+        );
+    }
+    // Number 8: the limit crossed on 03.08., everything received before: whether and when is asked.
+    let k = new("ku8", "soll").await;
+    k.status("2026-08-03", json!({ "kleinunternehmer": false })).await;
+    let key = i
+        .ok(
+            &k.t,
+            &k.m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let x = k.invoice("RE-963", "2026-09-10", "2026-09-10", eur, "5000.00").await;
+    k.pay(&x, "2026-05-11", "5950.00").await;
+    let held = k.held("09").await;
+    check(
+        held.len() == 1 && k.held("08").await.is_empty() && k.held("10").await.is_empty(),
+        format!("8: {held:?}"),
+    );
+    let a = held.first().map(|c| c["ku_advance"].clone()).unwrap_or_default();
+    check(
+        a["answers"] == json!(["receipt", "supply", "not_taxable"]) && a["counts"].is_null() && a["tax"] == "950.00",
+        format!("8: {a}"),
+    );
+    let answer =
+        |counts: &str, declared: bool| json!({ "payment_id": a["payment_id"], "counts": counts, "declared": declared });
+    let set = "kleinunternehmer.set_advance_period";
+    let (_, e) = i.cmd(&key, &k.m, set, answer("receipt", false)).await;
+    check(e["code"] == "needs_human", format!("8: a key answers: {e}"));
+    let (s, _) = k.cmd(set, answer("crossing", false)).await;
+    check(s != 200, "8: an answer that was not offered".into());
+    let (s, r) = k.cmd(set, answer("receipt", false)).await;
+    check(
+        s == 200 && r["by_hand"] == json!({ "day": "2026-05-11", "net": "5000.00", "tax": "950.00" }),
+        format!("9: {r}"),
+    );
+    check(
+        k.held("09").await.is_empty() && k.kz("09", "81").await == b("0") && k.kz("09", "83").await == b("0.00"),
+        format!("9: September {}", k.kz("09", "81").await),
+    );
+    check(
+        k.advances().await[0]["state"] == "by_hand",
+        "9: the point is closed".into(),
+    );
+    let (s, _) = k.cmd(set, answer("receipt", true)).await;
+    check(
+        s == 200 && k.advances().await == json!([]),
+        "9: declared, still open".into(),
+    );
+    let (s, r) = k.cmd(set, answer("supply", false)).await;
+    check(
+        s == 200 && k.kz("09", "81").await == b("5000") && k.held("09").await.is_empty(),
+        format!("8: changed to the supply: {r}"),
+    );
+    let (s, r) = k.cmd(set, answer("not_taxable", false)).await;
+    check(
+        s == 200 && k.kz("09", "81").await == b("0") && k.kz("09", "83").await == b("0.00"),
+        format!("8: not taxable: {r}"),
+    );
+    // Number 11: Soll, the rest before the supply: no question.
+    let x = k.invoice("RE-964", "2026-09-12", "2026-09-12", eur, "5000.00").await;
+    k.pay(&x, "2026-05-11", "2380.00").await;
+    k.pay(&x, "2026-08-20", "3570.00").await;
+    check(
+        k.held("09").await.is_empty() && (k.kz("08", "81").await, k.kz("09", "81").await) == (b("3000"), b("2000")),
+        format!(
+            "11: August {} September {}",
+            k.kz("08", "81").await,
+            k.kz("09", "81").await
+        ),
+    );
+    // Number 12: Istversteuerung, the rest in October: three periods wait.
+    let k = new("ku12", "ist").await;
+    k.status("2026-08-03", json!({ "kleinunternehmer": false })).await;
+    let x = k.invoice("RE-965", "2026-09-10", "2026-09-10", eur, "5000.00").await;
+    k.pay(&x, "2026-05-11", "2380.00").await;
+    k.pay(&x, "2026-10-20", "3570.00").await;
+    for m in ["08", "09", "10"] {
+        check(k.held(m).await.len() == 1, format!("12: {m} is not held"));
+    }
+    let a = k.advances().await[0].clone();
+    let (s, r) = k
+        .cmd(set, json!({ "payment_id": a["payment_id"], "counts": "crossing" }))
+        .await;
+    check(
+        s == 200
+            && (k.kz("08", "81").await, k.kz("09", "81").await, k.kz("10", "81").await)
+                == (b("2000"), b("0"), b("3000"))
+            && k.held("09").await.is_empty(),
+        format!(
+            "12: {r} {} {} {}",
+            k.kz("08", "81").await,
+            k.kz("09", "81").await,
+            k.kz("10", "81").await
+        ),
+    );
+    // Booked as turnover of a Kleinunternehmer before the change was known: the invoice is corrected first.
+    let k = new("ku-alt", "soll").await;
+    let x = k
+        .invoice(
+            "RE-966",
+            "2026-05-04",
+            "2026-09-10",
+            "erloes_kleinunternehmer",
+            "5950.00",
+        )
+        .await;
+    k.pay(&x, "2026-05-11", "2380.00").await;
+    k.status("2026-08-03", json!({ "kleinunternehmer": false })).await;
+    let held = k.held("09").await;
+    check(
+        held.len() == 1 && held[0]["ku_advance"]["state"] == "invoice_to_correct",
+        format!("an invoice as a Kleinunternehmer: {held:?}"),
+    );
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// A purchase of land (catalog ustva-rc-grestg-002; kb reverse-charge-eingangsleistungen.md, "Alle Fälle des § 13b
+/// UStG"): nothing is booked without the answer; opted: Kennzahl 73 and 74, never 84 and 85; else no Kennzahl.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_purchase_of_land_is_asked() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i.mandant("land@example.org", "juristische_person", "soll", false).await;
+    let mut wrong: Vec<String> = vec![];
+    for (nr, answer, kz73) in [
+        ("RE-971", None, "0"),
+        ("RE-972", Some("no_option"), "0"),
+        ("RE-973", Some("whole_business"), "0"),
+        ("RE-974", Some("taxed_by_option"), "100000"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let mut w = json!({ "selbstaendig_nutzbar": true, "kind": "grundstueck_unbebaut" });
+        if let Some(a) = answer {
+            w["land_purchase"] = json!(a);
+        }
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "buchung.record",
+                json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": format!("Verkäufer {nr}"),
+                    "belegdatum": "2026-06-20", "leistungsdatum": "2026-06-15", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-06-20",
+                    "rows": [{ "category": "buerobedarf", "netto": "100000.00", "steuersatz": "19", "wirtschaftsgut": w }] } }),
+            )
+            .await;
+        let booked = s == 200;
+        if booked != answer.is_some() {
+            wrong.push(format!("{nr}: {s} {e}"));
+        }
+        for (k, want) in [
+            ("73", kz73),
+            ("74", if kz73 == "0" { "0" } else { "19000.00" }),
+            ("84", "0"),
+            ("85", "0"),
+            ("66", "0"),
+        ] {
+            let got = dec(&i.kz(&t, &m, "ustva-2026-06", k).await["gemeldet"]);
+            if got != b(want) {
+                wrong.push(format!("{nr}: Kennzahl {k} {got}"));
+            }
+        }
+    }
+    // A building bought with its land (kinds geschaeftsbau, wohnbau): asked the same, protective until the domain
+    // question is settled; opted: 73 and 74 of July.
+    for (nr, kind, answer, kz73) in [
+        ("RE-975", "geschaeftsbau", None, "0"),
+        ("RE-976", "wohnbau", None, "0"),
+        ("RE-977", "geschaeftsbau", Some("taxed_by_option"), "50000"),
+    ] {
+        let bel = i.beleg(&t, &m, nr).await;
+        let mut w = json!({ "selbstaendig_nutzbar": true, "kind": kind });
+        if let Some(a) = answer {
+            w["land_purchase"] = json!(a);
+        }
+        let (s, e) = i
+            .cmd(
+                &t,
+                &m,
+                "buchung.record",
+                json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung", "issuer": format!("Verkäufer {nr}"),
+                    "belegdatum": "2026-07-20", "leistungsdatum": "2026-07-15", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-07-20",
+                    "rows": [{ "category": "buerobedarf", "netto": "50000.00", "steuersatz": "19", "wirtschaftsgut": w }] } }),
+            )
+            .await;
+        if (s == 200) != answer.is_some() {
+            wrong.push(format!("{nr} {kind}: {s} {e}"));
+        }
+        let got = dec(&i.kz(&t, &m, "ustva-2026-07", "73").await["gemeldet"]);
+        if got != b(kz73) {
+            wrong.push(format!("{nr} {kind}: Kennzahl 73 {got}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    i.ende().await;
+}
+
+/// Migration 0157 asks once per provider with a marked payout under Sollversteuerung whether customers pay
+/// there before the supply, per Mandant as the owner under forced row-level security; a Mandant under
+/// Istversteuerung, a Kleinunternehmer and an answered provider are not asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_marked_before_is_asked_about_payments_before_the_supply() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let ku = i.mandant("m-ku@example.org", "juristische_person", "soll", true).await;
+    let mut providers = vec![];
+    for (email, art) in [("m-soll", "soll"), ("m-ist", "ist"), ("m-gesagt", "soll")] {
+        let p = Provider::new(&i, email, art, None).await;
+        p.payout("2026-07-02", "119.00").await;
+        providers.push(p);
+    }
+    providers[2].facts(json!({ "never_before_supply": true })).await;
+    let konto = i.bankkonto(&ku.0, &ku.1).await;
+    let id = i
+        .ok(
+            &ku.0,
+            &ku.1,
+            "payment_provider.create",
+            json!({ "name": "Muster Pay", "seat": "inland" }),
+        )
+        .await["payment_provider_id"]
+        .clone();
+    let p = Provider {
+        i: &i,
+        t: ku.0,
+        m: ku.1,
+        konto,
+        id,
+    };
+    p.payout("2026-07-02", "119.00").await;
+    // As before the migration: nobody was asked.
+    sqlx::query(
+        "update rueckfrage set zustand = 'zurueckgezogen' where art = 'payment_before_supply' and zustand = 'offen'",
+    )
+    .execute(&mut admin)
+    .await
+    .unwrap();
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../decuma-store/migrations/0157_provider_facts.sql"
+    );
+    let sql = std::fs::read_to_string(file).unwrap();
+    let backfill = format!("do $${}", sql.split_once("do $$").unwrap().1);
+    let without_mandant = backfill.replace("perform set_config('decuma.mandant_id', m::text, true);", "");
+    assert_ne!(backfill, without_mandant);
+    let mut owner = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.owner)
+        .await
+        .unwrap();
+    let bypasses: bool =
+        sqlx::query_scalar("select rolsuper or rolbypassrls from pg_roles where rolname = current_user")
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+    assert!(!bypasses, "the owner role must not bypass row-level security");
+    let read = "select r.mandant_id::text || ' ' || (r.bezug->>'zeile') from rueckfrage r
+         where r.art = 'payment_before_supply' and r.zustand = 'offen'";
+    // Without the Mandant set the owner reads no row; with it one question, and none again.
+    let expected = vec![format!("{} Zahlungen vor der Leistung über Muster Pay", providers[0].m)];
+    for (run, rows) in [
+        (&without_mandant, &vec![]),
+        (&backfill, &expected),
+        (&backfill, &expected),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(run.clone()))
+            .execute(&mut owner)
+            .await
+            .unwrap();
+        let open: Vec<String> = sqlx::query_scalar(read).fetch_all(&mut admin).await.unwrap();
+        assert_eq!(&open, rows);
+    }
+    // 0161 and 0162 as the same owner.
+    for (table, file) in [
+        ("payout_not_paid", "0161_payout_not_paid"),
+        ("ku_advance", "0162_ku_advance"),
+    ] {
+        let file = format!("{}/../decuma-store/migrations/{file}.sql", env!("CARGO_MANIFEST_DIR"));
+        let sql = format!("drop table {table}; {}", std::fs::read_to_string(file).unwrap());
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&mut owner)
+            .await
+            .unwrap();
+        let forced: bool = sqlx::query_scalar("select relforcerowsecurity from pg_class where relname = $1")
+            .bind(table)
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+        assert!(forced, "{table}");
+    }
+    // Answerable: a person says it happens, the contract is asked then.
+    let p = &providers[0];
+    let q = rueckfragen(&i, "payment_before_supply").await;
+    let (s, e) = p
+        .cmd(
+            "question.answer",
+            json!({ "question_id": q[0].0, "answer": "possible" }),
+        )
+        .await;
+    assert_eq!(s, 200, "{e}");
+    assert_eq!(p.held("07").await, ["payment_provider_contract"]);
+    let asked = rueckfragen(&i, "payment_provider_contract").await;
+    assert!(asked.iter().any(|(_, b)| b["payment_provider_id"] == p.id), "{asked:?}");
     i.ende().await;
 }

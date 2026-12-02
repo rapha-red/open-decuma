@@ -353,6 +353,9 @@ pub struct Pruefung {
     /// The payment provider the check is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub payment_provider: Option<CheckProvider>,
+    /// The advance received as a Kleinunternehmer the check is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ku_advance: Option<decuma_buchhaltung::ku_advance::KuAdvance>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -380,7 +383,8 @@ pub(crate) fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
         && (!a.uneinbringlich || z.uneinbringlich)
         // Own output tax whose Soll deciding day lies under Ist counts by the lines Books 2 posts at
         // payment, under Soll by the Rechnung (ADR 0028); every other key never by a payment line.
-        && if z.ist_bei_zahlung { z.bei_zahlung == z.ist } else { !z.bei_zahlung }
+        // Nachsteuer is due on the day of the supply under both.
+        && if z.ist_bei_zahlung && z.rolle.as_deref() != Some("nachsteuer") { z.bei_zahlung == z.ist } else { !z.bei_zahlung }
 }
 
 pub(crate) fn vorzeichen(z: &Zeile, a: &Auswahl) -> Betrag {
@@ -678,6 +682,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
         if n > 0 {
             pruefungen.push(Pruefung {
                 payment_provider: None,
+                ku_advance: None,
                 code: "rueckfrage".into(),
                 kennzahl: None,
                 ok: false,
@@ -700,6 +705,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
             let ok = p.code != "vorzeichen" || w.gemeldet >= Betrag::ZERO;
             pruefungen.push(Pruefung {
                 payment_provider: None,
+                ku_advance: None,
                 code: p.code.clone(),
                 kennzahl: w.feld.kennzahl.clone(),
                 ok,
@@ -735,6 +741,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
         if offen > 0 {
             pruefungen.push(Pruefung {
                 payment_provider: None,
+                ku_advance: None,
                 code: "zeitraum_offen".into(),
                 kennzahl: f.kennzahl.clone(),
                 ok: false,
@@ -772,6 +779,7 @@ pub fn kz70_datum_offen(sp: Sprache, leistung: NaiveDate, erhalten: NaiveDate) -
     let (l, e) = (leistung.format("%d.%m.%Y"), erhalten.format("%d.%m.%Y"));
     Pruefung {
         payment_provider: None,
+        ku_advance: None,
         code: "kz70_datum".into(),
         kennzahl: Some("70".into()),
         ok: false,
@@ -794,6 +802,7 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
     let d = datum.format("%d.%m.%Y");
     Pruefung {
         payment_provider: None,
+        ku_advance: None,
         code: "ueberzahlung".into(),
         kennzahl: None,
         ok: false,
@@ -809,7 +818,7 @@ pub fn ueberzahlung_offen(sp: Sprache, datum: NaiveDate, mehr: Betrag) -> Pruefu
     }
 }
 
-/// A payout of a payment provider under Istversteuerung whose payments may belong to the period: the
+/// A payout of a payment provider whose payments may belong to the period: the
 /// contract is open, or the day each payment arrived at the provider is missing (kb
 /// umsatzsteuer/soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister und
 /// Marktplätze", Regel 4; catalog ustva-ist-013).
@@ -820,10 +829,10 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool, id: Uui
             "payout_receipt_day",
             match sp {
                 Sprache::De => format!(
-                    "Bei der Auszahlung von {name} vom {d} fehlt der Tag, an dem die Zahlungen dort eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich."
+                    "Bei der Auszahlung von {name} vom {d} fehlt der Tag, an dem die Zahlungen dort eingegangen sind. Ordne sie mit diesem Tag zu; bis dahin ist keine Freigabe möglich. Die Frist läuft weiter: Lässt sich der Tag nicht klären, gib ihn vor dem Fristtag nach bestem Wissen an."
                 ),
                 Sprache::En => format!(
-                    "The payout of {name} of {d} lacks the day its payments arrived there. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible."
+                    "The payout of {name} of {d} lacks the day its payments arrived there. Link it with that day (bank_transaction.assign, customer_paid_on); until then no Freigabe is possible. The Frist keeps running: if the day cannot be found out, give it before then to the best of your knowledge."
                 ),
             },
         )
@@ -845,10 +854,143 @@ pub fn payout_open(sp: Sprache, credit: NaiveDate, contract_known: bool, id: Uui
             payment_provider_id: id,
             name: name.into(),
         }),
+        ku_advance: None,
         code: code.into(),
         kennzahl: None,
         ok: false,
         text,
+    }
+}
+
+/// Payouts of a payment provider under Sollversteuerung that may hold payments before the supply, while nobody
+/// said whether customers pay there before it (Regel 11): one check per provider.
+pub fn before_supply_open(sp: Sprache, id: Uuid, name: &str) -> Pruefung {
+    Pruefung {
+        payment_provider: Some(CheckProvider {
+            payment_provider_id: id,
+            name: name.into(),
+        }),
+        ku_advance: None,
+        code: "payment_before_supply".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Zahlen Kunden über {name} manchmal, bevor du geleistet hast? Solche Zahlungen zählen an dem Tag, an dem sie dort eingehen, und können in diesen Zeitraum gehören. Antworte vor dem Fristtag; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "Do customers sometimes pay through {name} before you have supplied? Such payments count on the day they arrive there and may belong to this period. A person answers before the Frist (payment_provider.set_facts, never_before_supply); until then no Freigabe is possible."
+            ),
+        },
+    }
+}
+
+/// Payouts not linked that may pay a supply under Istversteuerung nobody recorded (Regel 11, catalog ustva-ist-019):
+/// one check per provider, released by a person's confirmation.
+pub fn ist_supplies_unconfirmed(sp: Sprache, id: Uuid, name: &str, last: NaiveDate) -> Pruefung {
+    let d = last.format("%d.%m.%Y");
+    Pruefung {
+        payment_provider: Some(CheckProvider {
+            payment_provider_id: id,
+            name: name.into(),
+        }),
+        ku_advance: None,
+        code: "ist_supplies_unconfirmed".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Eine nicht zugeordnete Auszahlung von {name} kann eine Leistung aus der Zeit der Istversteuerung (bis {d}) bezahlen, die noch nicht erfasst ist. Ordne sie zu, oder bestätige, dass alle Leistungen bis dahin erfasst sind; bis dahin ist keine Freigabe möglich."
+            ),
+            Sprache::En => format!(
+                "A payout of {name} that is not linked may pay a supply of the time under Istversteuerung (until {last}) that is not recorded. Link it, or a person confirms that every supply until then is recorded (payment_provider.set_facts, ist_supplies_recorded); until then no Freigabe is possible."
+            ),
+        },
+    }
+}
+
+/// An advance received as a Kleinunternehmer that a person has to act on before this period (kb
+/// kleinunternehmer-19-ustg.md, "Anzahlung vor dem Übergang zur Regelbesteuerung"; catalog ustva-ku-025).
+pub fn ku_advance_open(sp: Sprache, a: &decuma_buchhaltung::ku_advance::KuAdvance) -> Pruefung {
+    use decuma_buchhaltung::ku_advance::{AdvanceState, Counts};
+    let taxable = a.answers.contains(&Counts::NotTaxable);
+    let what = match sp {
+        Sprache::De => format!(
+            "Anzahlung vom {} über {}, erhalten als Kleinunternehmer:",
+            sp.tag(a.paid_on),
+            sp.eur(a.amount)
+        ),
+        Sprache::En => format!(
+            "Advance of {} over {}, received as a Kleinunternehmer:",
+            a.paid_on, a.amount
+        ),
+    };
+    let (de, en) = match a.state {
+        AdvanceState::InvoiceToCorrect => (
+            "Die Leistung ist steuerpflichtig, die Rechnung steht noch als Kleinunternehmer-Umsatz. Berichtige sie und erfasse die Zahlung zur neuen Rechnung.",
+            "The supply is taxed, the invoice still stands as turnover of a Kleinunternehmer. Correct it and record the payment for the new invoice.",
+        ),
+        AdvanceState::PaymentToRebook => (
+            "Die Zahlung wurde nach einem anderen Stand gebucht. Storniere ihre Buchung und erfasse sie mit ihrem Tag neu.",
+            "The payment was booked by other facts. Reverse its Buchung (buchung.storno) and record it again with its day.",
+        ),
+        _ if taxable => (
+            "Ob und in welchem Zeitraum sie zu versteuern ist, ist offen. Frag deine steuerliche Beratung oder das Finanzamt und gib die Antwort an.",
+            "Whether and in which period it is taxed is open. Ask your tax adviser or the Finanzamt, then a person answers (kleinunternehmer.set_advance_period).",
+        ),
+        _ => (
+            "In welchem Zeitraum sie zu versteuern ist, ist offen. Frag deine steuerliche Beratung oder das Finanzamt und gib die Antwort an.",
+            "In which period it is taxed is open. Ask your tax adviser or the Finanzamt, then a person answers (kleinunternehmer.set_advance_period).",
+        ),
+    };
+    Pruefung {
+        payment_provider: None,
+        ku_advance: Some(a.clone()),
+        code: "ku_advance".into(),
+        kennzahl: None,
+        ok: false,
+        text: match sp {
+            Sprache::De => format!("{what} {de} Bis dahin ist keine Freigabe möglich."),
+            Sprache::En => format!("{what} {en} Until then no Freigabe is possible."),
+        },
+    }
+}
+
+/// Nachsteuer in a period whose form carries no Kennzahl for it here.
+/// A payment booked under Sollversteuerung for a supply under Istversteuerung since a later recorded change: its tax
+/// is in no line until it is booked again.
+pub fn paid_before_change(sp: Sprache, tag: NaiveDate) -> Pruefung {
+    let d = tag.format("%d.%m.%Y");
+    Pruefung {
+        payment_provider: None,
+        ku_advance: None,
+        code: "paid_before_change".into(),
+        kennzahl: Some("81".into()),
+        ok: false,
+        text: match sp {
+            Sprache::De => format!(
+                "Die Zahlung vom {d} wurde vor der Umstellung auf Istversteuerung erfasst und zählt jetzt am Tag der Zahlung. Storniere die Zahlung oder löse ihre Zuordnung und erfasse sie erneut."
+            ),
+            Sprache::En => format!(
+                "The payment of {d} was recorded before the change to Istversteuerung and now counts on the day of payment. Take it back and record it again (buchung.storno or bank_transaction.unassign, then payment.record or bank_transaction.assign)."
+            ),
+        },
+    }
+}
+
+pub fn nachsteuer_not_supported(sp: Sprache) -> Pruefung {
+    Pruefung {
+        payment_provider: None,
+        ku_advance: None,
+        code: "nachsteuer".into(),
+        kennzahl: None,
+        ok: false,
+        text: sp
+            .pick(
+                "Nachsteuer for an advance received as a Kleinunternehmer is not computed for this year. File this Meldung by hand in Mein ELSTER and record it here as filed elsewhere.",
+                "Nachsteuer für eine Anzahlung aus der Zeit als Kleinunternehmer wird für dieses Jahr nicht berechnet. Gib diese Meldung von Hand in Mein ELSTER ab und erfasse sie hier als extern abgegeben.",
+            )
+            .into(),
     }
 }
 
@@ -860,6 +1002,7 @@ pub fn provider_payments_unconfirmed(sp: Sprache, id: Uuid, name: &str) -> Pruef
             payment_provider_id: id,
             name: name.into(),
         }),
+        ku_advance: None,
         code: "provider_payments_unconfirmed".into(),
         kennzahl: None,
         ok: false,
@@ -886,6 +1029,7 @@ pub fn gebuehr_offen(sp: Sprache, datum: NaiveDate, betrag: Betrag) -> Vec<Pruef
         .into_iter()
         .map(|kz| Pruefung {
             payment_provider: None,
+            ku_advance: None,
             code: "provider_fee".into(),
             kennzahl: Some(kz.into()),
             ok: false,

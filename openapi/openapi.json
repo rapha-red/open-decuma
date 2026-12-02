@@ -2144,6 +2144,30 @@
         },
         "type": "object"
       },
+      "AdvancePeriodPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/KuAdvanceCounts",
+            "description": "One of its answers."
+          },
+          "declared": {
+            "default": false,
+            "description": "The amount of a period under § 19 was declared by hand.",
+            "type": "boolean"
+          },
+          "payment_id": {
+            "description": "payment_id of kleinunternehmer.status, advances.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_id",
+          "counts"
+        ],
+        "type": "object"
+      },
       "Aenderung": {
         "properties": {
           "alt": true,
@@ -15694,7 +15718,7 @@
               }
             ],
             "default": null,
-            "description": "Paid before a supply in a later month: the period of the Vorsteuer the person chose (the\npayment's or the supply's); asked when absent."
+            "description": "Paid before a supply in a later month: the Vorsteuer's period (payment's or supply's); asked when absent."
           },
           "prepayment_for": {
             "anyOf": [
@@ -18161,6 +18185,60 @@
         ],
         "type": "object"
       },
+      "FactsPayload": {
+        "additionalProperties": false,
+        "description": "What a person says about a provider; fields left out stay as they were.",
+        "properties": {
+          "buyer_bears_risk": {
+            "default": null,
+            "description": "buys_claim: the contract says that the buyer bears the risk of default.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "clear": {
+            "description": "Facts given by mistake, taken back.",
+            "items": {
+              "$ref": "#/components/schemas/ProviderFact"
+            },
+            "type": "array"
+          },
+          "connected_since": {
+            "default": null,
+            "description": "The first day of the connection: no customer paid through it before.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ist_supplies_recorded": {
+            "default": null,
+            "description": "true, after the change to Sollversteuerung: every supply performed under Istversteuerung is recorded.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "never_before_supply": {
+            "default": null,
+            "description": "true: customers never pay through it before the supply. false takes that back.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "payment_provider_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_provider_id"
+        ],
+        "type": "object"
+      },
       "FaelligerLauf": {
         "properties": {
           "ausstellen": {
@@ -20032,6 +20110,17 @@
               "string",
               "null"
             ]
+          },
+          "ku_advance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KuAdvance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The advance received as a Kleinunternehmer the check is about."
           },
           "ok": {
             "type": "boolean"
@@ -25555,6 +25644,13 @@
       },
       "KleinunternehmerStatus": {
         "properties": {
+          "advances": {
+            "description": "Advances received as a Kleinunternehmer for a turnover under regular taxation that a person has to act on.",
+            "items": {
+              "$ref": "#/components/schemas/KuAdvance"
+            },
+            "type": "array"
+          },
           "folgen": {
             "items": {
               "$ref": "#/components/schemas/Folge"
@@ -25625,7 +25721,8 @@
           "gesamtumsatz",
           "prior_year",
           "grenzen",
-          "folgen"
+          "folgen",
+          "advances"
         ],
         "type": "object"
       },
@@ -26587,6 +26684,205 @@
         ],
         "type": "string"
       },
+      "KuAdvance": {
+        "description": "An advance of [`open`], as a person sees it.",
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "answers": {
+            "description": "The answers possible, while it is asked or answered.",
+            "items": {
+              "$ref": "#/components/schemas/KuAdvanceCounts"
+            },
+            "type": "array"
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KuAdvanceCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "invoice_number": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "net": {
+            "description": "What the amount contains.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "open_item_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paid_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "payment_id": {
+            "description": "The payment (its buchung_id).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/KuAdvanceState"
+          },
+          "supplied_on": {
+            "format": "date",
+            "type": "string"
+          },
+          "tax": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "payment_id",
+          "open_item_id",
+          "paid_on",
+          "supplied_on",
+          "amount",
+          "net",
+          "tax",
+          "state",
+          "answers"
+        ],
+        "type": "object"
+      },
+      "KuAdvanceByHand": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "type": "string"
+          },
+          "net": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "tax": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "day",
+          "net",
+          "tax"
+        ],
+        "type": "object"
+      },
+      "KuAdvanceCounts": {
+        "description": "Where a person says the advance counts.",
+        "oneOf": [
+          {
+            "const": "receipt",
+            "description": "The period of its receipt.",
+            "type": "string"
+          },
+          {
+            "const": "crossing",
+            "description": "The period in which the limit was crossed.",
+            "type": "string"
+          },
+          {
+            "const": "supply",
+            "description": "The period of the supply.",
+            "type": "string"
+          },
+          {
+            "const": "rest",
+            "description": "The period of the rest payment.",
+            "type": "string"
+          },
+          {
+            "const": "not_taxable",
+            "description": "The turnover is not taxed (everything was received before the crossing).",
+            "type": "string"
+          }
+        ]
+      },
+      "KuAdvancePeriod": {
+        "properties": {
+          "buchung_id": {
+            "description": "The Buchung that moves the advance; null: it counts there already.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "by_hand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KuAdvanceByHand"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is left to declare by hand."
+          },
+          "counts": {
+            "$ref": "#/components/schemas/KuAdvanceCounts"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_id",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "KuAdvanceState": {
+        "oneOf": [
+          {
+            "const": "asked",
+            "description": "The period is asked (kleinunternehmer.set_advance_period).",
+            "type": "string"
+          },
+          {
+            "const": "by_hand",
+            "description": "Answered with a period under § 19: declared by hand, not confirmed yet.",
+            "type": "string"
+          },
+          {
+            "const": "invoice_to_correct",
+            "description": "The invoice still stands as that of a Kleinunternehmer and needs its correction.",
+            "type": "string"
+          },
+          {
+            "const": "payment_to_rebook",
+            "description": "The payment was booked before the change was known and is booked anew.",
+            "type": "string"
+          }
+        ]
+      },
       "KuenstlerArt": {
         "description": "The legal form of a partner marked as Künstler or Publizist: payments to a juristische Person,\nan OHG, a KG or a Verwertungsgesellschaft do not count (§ 25 Abs. 2 Satz 2 KSVG; Künstlersozialkasse,\nBemessungsgrundlage); to a natural person or a GbR they do.",
         "enum": [
@@ -26876,6 +27172,15 @@
           "ST",
           "SH",
           "TH"
+        ],
+        "type": "string"
+      },
+      "LandPurchase": {
+        "enum": [
+          "taxed_by_option",
+          "no_option",
+          "whole_business",
+          "incidental_cost"
         ],
         "type": "string"
       },
@@ -32005,7 +32310,7 @@
           },
           "months": {
             "default": null,
-            "description": "Wholly assigned: the months the cost is spread over, the person's confirmation of the\nproposal (the Berichtigungszeitraum, at most 60, shorter for a shorter useful life).",
+            "description": "Wholly assigned: the months the cost is spread over, as confirmed (Berichtigungszeitraum, at most 60).",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -32569,6 +32874,46 @@
             "type": "string"
           }
         ]
+      },
+      "NotPaid": {
+        "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "until": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bank_transaction_id"
+        ],
+        "type": "object"
+      },
+      "NotPaidPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "until": {
+            "description": "The last day up to which the customers have not paid; null takes an earlier statement back.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bank_transaction_id"
+        ],
+        "type": "object"
       },
       "NurImBescheid": {
         "properties": {
@@ -34145,6 +34490,21 @@
       },
       "PaymentProvider": {
         "properties": {
+          "buyer_bears_risk": {
+            "description": "buys_claim: the buyer bears the risk of default.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "connected_since": {
+            "description": "The first day of the connection: no customer paid through it before.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "contract": {
             "anyOf": [
               {
@@ -34174,8 +34534,23 @@
             },
             "type": "array"
           },
+          "ist_supplies_recorded_until": {
+            "description": "Every supply performed under Istversteuerung up to this day is recorded, as a person confirmed.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "type": "string"
+          },
+          "never_before_supply": {
+            "description": "Customers never pay through it before the supply; null: not answered.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "payment_provider_id": {
             "format": "uuid",
@@ -34245,7 +34620,7 @@
             "type": "string"
           },
           "question_id": {
-            "description": "The Rückfrage about the contract (Istversteuerung, not answered yet).",
+            "description": "The Rückfrage that decides its day, not answered yet: about the contract, or under Sollversteuerung\nwhether customers pay through the provider before the supply.",
             "format": "uuid",
             "type": [
               "string",
@@ -34261,6 +34636,13 @@
       },
       "PayoutOf": {
         "properties": {
+          "buyer_bears_risk": {
+            "description": "buys_claim: the buyer bears the risk of default; null: not stated.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "contract": {
             "anyOf": [
               {
@@ -34273,11 +34655,26 @@
             "description": "What the contract with the provider says; null: not answered."
           },
           "day_needed": {
-            "description": "Under Istversteuerung the day of receipt is needed with the link.",
+            "description": "The day of receipt may be needed with the link (customer_paid_on); false: only for a payment before\nthe supply or beyond the invoice.",
             "type": "boolean"
           },
           "name": {
             "type": "string"
+          },
+          "never_before_supply": {
+            "description": "Customers never pay through the provider before the supply; null: not answered.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "not_paid_until": {
+            "description": "A person stated that the customers of the sold claims have not paid up to this day.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "payment_provider_id": {
             "format": "uuid",
@@ -36009,6 +36406,15 @@
             "type": "string"
           }
         ]
+      },
+      "ProviderFact": {
+        "description": "A fact of [`FactsPayload`] that is taken back; a payment before the supply is taken back with false.",
+        "enum": [
+          "connected_since",
+          "buyer_bears_risk",
+          "ist_supplies_recorded"
+        ],
+        "type": "string"
       },
       "ProviderList": {
         "properties": {
@@ -39036,13 +39442,22 @@
       },
       "Rolle": {
         "description": "What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax\nthat is owed but not deductible and therefore a cost.",
-        "enum": [
-          "basis",
-          "steuer",
-          "vorsteuer",
-          "nicht_abziehbar"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "basis",
+              "steuer",
+              "vorsteuer",
+              "nicht_abziehbar"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "nachsteuer",
+            "description": "Tax of an advance received as a Kleinunternehmer in an earlier calendar year (Kennzahl 65).",
+            "type": "string"
+          }
+        ]
       },
       "RueckfrageId": {
         "additionalProperties": false,
@@ -47746,15 +48161,26 @@
           },
           "kind": {
             "default": null,
-            "description": "The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;\nasked when the asset is activated.",
+            "description": "The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.",
             "type": [
               "string",
               "null"
             ]
           },
+          "land_purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LandPurchase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Land: what the notarised contract says."
+          },
           "restnutzungsdauer": {
             "default": null,
-            "description": "With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,\nwhich the person confirms.",
+            "description": "With `gehoert_zu`: that Anlage's remaining useful life at the start of the year (R 7.4 Abs. 9 EStR).",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -47763,12 +48189,12 @@
             ]
           },
           "selbstaendig_nutzbar": {
-            "description": "Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to.",
+            "description": "Usable on its own (§ 6 Abs. 2 Satz 2 EStG); else part of the Anlage in `gehoert_zu`.",
             "type": "boolean"
           },
           "useful_life_years": {
             "default": null,
-            "description": "The useful life in years the person chose, required for a kind without `years` (asset.kinds).",
+            "description": "Useful life in years, required for a kind without `years` (§ 7 Abs. 1 EStG).",
             "format": "uint32",
             "minimum": 0,
             "type": [
@@ -55142,7 +55568,7 @@
             "cookie": []
           }
         ],
-        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
+        "summary": "Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed.",
         "tags": [
           "bank_transaction"
         ],
@@ -55240,6 +55666,103 @@
           }
         ],
         "summary": "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln).",
+        "tags": [
+          "bank_transaction"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_transaction.set_not_paid_until": {
+      "post": {
+        "operationId": "bank_transaction.set_not_paid_until",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/NotPaidPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotPaid"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only.",
         "tags": [
           "bank_transaction"
         ],
@@ -69188,6 +69711,103 @@
         }
       }
     },
+    "/v1/commands/kleinunternehmer.set_advance_period": {
+      "post": {
+        "operationId": "kleinunternehmer.set_advance_period",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/AdvancePeriodPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KuAdvancePeriod"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only.",
+        "tags": [
+          "kleinunternehmer"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/koerperschaftsteuererklaerung.mark_as_transmitted": {
       "post": {
         "operationId": "koerperschaftsteuererklaerung.mark_as_transmitted",
@@ -74488,7 +75108,104 @@
             "cookie": []
           }
         ],
-        "summary": "Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.",
+        "summary": "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.",
+        "tags": [
+          "payment_provider"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/payment_provider.set_facts": {
+      "post": {
+        "operationId": "payment_provider.set_facts",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/FactsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentProvider"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.",
         "tags": [
           "payment_provider"
         ],

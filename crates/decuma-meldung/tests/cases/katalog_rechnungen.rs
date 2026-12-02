@@ -2300,6 +2300,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 tag(z, "datum")?,
                 false,
                 false,
+                None,
                 betrag(s(z, "brutto").unwrap_or_default()),
             );
             let period = match paid {
