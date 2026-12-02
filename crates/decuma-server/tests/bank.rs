@@ -1395,8 +1395,18 @@ async fn rehash_then_redeliver(texte: [&str; 2], collate_c: bool) -> (u16, Value
             .await
             .unwrap();
     }
+    sqlx::raw_sql(
+        "alter table bankumsatz disable trigger insert_only;
+         update bankumsatz set kennung = sha256(convert_to(buchungstag::text || '|' || betrag::text || '|' || verwendungszweck || '|1', 'UTF8'));
+         alter table bankumsatz enable trigger insert_only;",
+    )
+    .execute(&mut o)
+    .await
+    .unwrap();
     drop(o);
-    kennungen_erneuern(&i).await;
+    if std::env::var("REV_SKIP_REHASH").is_err() {
+        kennungen_erneuern(&i).await;
+    }
     let r = i.cmd(&t, &m, "bank_transaction.deliver", lieferung).await;
     i.ende().await;
     r

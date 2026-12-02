@@ -885,9 +885,9 @@ pub fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
 /// [`kennungen`]' rule, one transaction per Mandant as the owner (forced row-level security), the
 /// rank counted anew per Bankkonto, day, amount and normalised text in the order the lines came in.
 /// Idempotent: a line whose identity holds is not written. A collision fails the transaction at the
-/// unique key (bankkonto_id, kennung), loudly. Lines that only differ by wrapping and came by
+/// unique key (bankkonto_id, kennung), loudly. Lines that only differ in case, spacing or wrapping and came by
 /// different deliveries were probably read twice before this rule: each such pair gets one Rückfrage
-/// `bankumsatz_doppelt` (once) for a person to check. Returns the number of Rückfragen opened.
+/// `bankumsatz_doppelt` (once, never for a line kept by decide_held_back) for a person to check. Returns the number of Rückfragen opened.
 // ponytail: reads every line of a Mandant on each migrate; a done-marker when tables grow large.
 pub async fn kennungen_erneuern(owner: &sqlx::PgPool) -> Result<usize, String> {
     let mandanten: Vec<Uuid> = sqlx::query_scalar("select id from mandant_verzeichnis order by id")
@@ -978,7 +978,13 @@ async fn kennungen_erneuern_fuer(owner: &sqlx::PgPool, m: Uuid) -> Result<usize,
         for (a, b) in doppelt {
             let (a, b) = (&zeilen[a], &zeilen[b]);
             let gefragt: bool = sqlx::query_scalar(
-                "select exists(select 1 from rueckfrage where art = 'bankumsatz_doppelt' and bezug->>'umsatz_id' = $1)",
+                // Asked once; never for a line the person kept as a payment of its own (decide_held_back).
+                "select exists(select 1 from rueckfrage where art = 'bankumsatz_doppelt' and bezug->>'umsatz_id' = $1)
+                     or exists(select 1 from bankumsatz u join rueckfrage r on r.art = 'bankumsaetze_vorgelegt'
+                                 and r.bezug->>'einlieferung_id' = u.einlieferung_id::text
+                               cross join jsonb_array_elements(r.bezug->'zeilen') z
+                               where u.id::text = $1 and (z->>'position')::int = u.position
+                                 and (z->>'uebernommen')::boolean)",
             )
             .bind(b.0.to_string())
             .fetch_one(&mut *tx)
@@ -1009,8 +1015,8 @@ async fn kennungen_erneuern_fuer(owner: &sqlx::PgPool, m: Uuid) -> Result<usize,
                 "umsatz_id": b.0.to_string(),
                 "erster_umsatz_id": a.0.to_string(),
                 "zeile": format!("{wer}, {betrag} vom {tag}, zweimal eingelesen?"),
-                "frage_de": format!("Zwei Bankumsätze vom {tag} über {betrag} unterscheiden sich nur im Umbruch des Verwendungszwecks und kamen aus verschiedenen Einlieferungen: „{}“ und „{}“. Wurde dieselbe Zahlung zweimal eingelesen? Dann storniere die Buchung des zweiten Umsatzes und gleiche den Kontostand mit dem Kontoauszug ab; beantworte danach diese Rückfrage.", a.4, b.4),
-                "frage_en": format!("Two Bankumsätze of {} for {} differ only in how their reference text is wrapped and came by different deliveries: \"{}\" and \"{}\". Was the same payment read twice? Then reverse the Buchung of the second line and check the balance against the bank statement; then answer this question.", b.2, zwei(b.3), a.4, b.4),
+                "frage_de": format!("Zwei Bankumsätze vom {tag} über {betrag} unterscheiden sich nur in Schreibweise oder Umbruch des Verwendungszwecks und kamen aus verschiedenen Einlieferungen: „{}“ und „{}“. Wurde dieselbe Zahlung zweimal eingelesen? Dann storniere die Buchung des zweiten Umsatzes und gleiche den Kontostand mit dem Kontoauszug ab; beantworte danach diese Rückfrage.", a.4, b.4),
+                "frage_en": format!("Two Bankumsätze of {} for {} differ only in the case, spacing or wrapping of their reference text and came by different deliveries: \"{}\" and \"{}\". Was the same payment read twice? Then reverse the Buchung of the second line and check the balance against the bank statement; then answer this question.", b.2, zwei(b.3), a.4, b.4),
             }))
             .execute(&mut *tx)
             .await?;
