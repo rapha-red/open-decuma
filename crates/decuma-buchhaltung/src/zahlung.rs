@@ -1465,7 +1465,7 @@ pub(crate) async fn nach_korrektur(ctx: &mut Ctx, alt: Uuid, neu: Uuid) -> Resul
     let mut skipped = vec![];
     let betrieb = betrieb(ctx, None).await?;
     for (id, nummer, datum, text, taxed) in rows {
-        if taxed || !crate::sperre::offen_am(ctx, betrieb, datum).await? {
+        if taxed || !crate::sperre::offen_am(ctx, betrieb, datum, alt).await? {
             skipped.push((nummer, datum));
             continue;
         }

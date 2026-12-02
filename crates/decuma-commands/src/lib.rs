@@ -128,8 +128,13 @@ pub enum Actor {
     Regel {
         id: Uuid,
     },
+    /// A program of the installation's agent runtime (ADR 0051). It acts for the Account
+    /// `on_behalf_of` and holds exactly that Account's rights on the Mandant, "Sieht Lohn" included;
+    /// without one it holds a team member's standard rights without "Sieht Lohn" (fails closed).
     Agent {
         id: Uuid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on_behalf_of: Option<AccountId>,
     },
     /// A caller without credentials; admitted only to Commands and queries marked public.
     Anonymous,

@@ -13,6 +13,8 @@ use decuma_server::{App, Build, Open};
 struct MyBuild {
     runtime: Arc<dyn AgentRuntime>,
     agent: decuma_core::Uuid,
+    /// The Account the Agent acts for: its rights, "Sieht Lohn" included, on every Mandant.
+    on_behalf_of: Option<decuma_core::AccountId>,
 }
 
 impl Build for MyBuild {
@@ -22,6 +24,7 @@ impl Build for MyBuild {
             exec: app.exec.clone(),
             runtime: self.runtime.clone(),
             agent: self.agent,
+            on_behalf_of: self.on_behalf_of,
         })]
     }
     // Everything else as the open build has it.
@@ -91,6 +94,7 @@ async fn a_consumer_of_the_build_receives_the_events_of_a_command() {
     let build = MyBuild {
         runtime: seen.clone(),
         agent: Uuid::from_u128(0xa6),
+        on_behalf_of: None,
     };
     let listen: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
     let c = build.consumers(&o.app).remove(0);

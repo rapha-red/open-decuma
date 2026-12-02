@@ -2937,7 +2937,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed. */
+        /** Register an Account through an invitation link (the invited address, fixed); the invitation is accepted when the address is confirmed with the mailed link. Works while general registration is closed. */
         post: operations["invitation.register"];
         delete?: never;
         options?: never;
@@ -22614,11 +22614,18 @@ export interface components {
         };
         RegelwerkArt: ("kontenrahmen" | "steuerschluessel" | "kategorie" | "formulardefinition" | "frist" | "grenze" | "gliederung" | "bwa" | "einkommensteuer") | "lohn" | "zins" | "e_rechnung" | "ustid" | "kurs" | "storno" | "abschluss" | "verwaltung" | "datev";
         Registriert: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The Zugriff the invitation becomes when the address is confirmed with the link mailed to it
+             *     (at once on an installation that mails nothing).
+             */
             access_id: string;
             /** Format: uuid */
             account_id: string;
-            /** @description Always false: the address is confirmed with the link mailed to it. */
+            /**
+             * @description False: the address is confirmed with the link mailed to it, and only then can the Account
+             *     sign in. True on an installation that mails nothing (the address counts as confirmed).
+             */
             email_bestaetigt: boolean;
             /** Format: uuid */
             mandant_id: string;

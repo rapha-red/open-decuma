@@ -1480,6 +1480,24 @@ async fn search_keeps_payroll_to_who_sees_it() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
+    let post = i.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+    let link = post
+        .iter()
+        .rev()
+        .find(|n| n.an == "ohnelohn@example.com")
+        .unwrap()
+        .link
+        .clone()
+        .unwrap();
+    let (s, b) = i
+        .post(
+            "/v1/commands/account.confirm_email",
+            None,
+            None,
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+    assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
     let ohne = i.anmelden("ohnelohn@example.com", PASSWORT).await;
 
     let seiten = |r: &Value| -> Vec<String> {

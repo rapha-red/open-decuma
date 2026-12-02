@@ -392,7 +392,7 @@ async fn current_buchung(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<Uuid>, Err
     Ok(sqlx::query_scalar(
         "select b.id from buchung_beleg bb join buchung b on b.id = bb.buchung_id
           where bb.beleg_id = $1 and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
-            and not exists (select 1 from zahlung z where z.buchung_id = b.id)
+            and not exists (select 1 from zahlung z where z.buchung_id = b.id and z.buchung_id <> z.posten_id)
           order by b.nummer desc limit 1",
     )
     .bind(beleg)

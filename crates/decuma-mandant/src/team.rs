@@ -1187,8 +1187,16 @@ async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
     // The token, or the whole link of the invitation.
     let t = t.trim().rsplit("token=").next().unwrap_or_default();
     let (mandant, id, secret) = parse_token(t, "de").ok_or_else(unbekannt)?;
+    match laden(ctx, MandantId(mandant), id).await? {
+        Some((g, hash)) if hash == sha256(secret.as_bytes()) => Ok(g),
+        _ => Err(unbekannt()),
+    }
+}
+
+/// The invitation `id` of `mandant` (the setting is switched to it) and its token hash.
+async fn laden(ctx: &mut Ctx, mandant: MandantId, id: Uuid) -> Result<Option<(Gefunden, Vec<u8>)>, Error> {
     sqlx::query("select set_config('decuma.mandant_id', $1, true)")
-        .bind(mandant.to_string())
+        .bind(mandant.0.to_string())
         .execute(ctx.db())
         .await?;
     type R = (
@@ -1209,18 +1217,17 @@ async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
     .bind(id)
     .fetch_optional(ctx.db())
     .await?;
-    let (email, rechte, hash, von, bis, angenommen, zurueck, art, beruf) = row.ok_or_else(unbekannt)?;
-    if hash != sha256(secret.as_bytes()) {
-        return Err(unbekannt());
-    }
+    let Some((email, rechte, hash, von, bis, angenommen, zurueck, art, beruf)) = row else {
+        return Ok(None);
+    };
     let zustand = match (angenommen, zurueck) {
         (Some(_), _) => "angenommen",
         (_, Some(_)) => "zurueckgezogen",
         _ if bis <= ctx.now => "abgelaufen",
         _ => "offen",
     };
-    Ok(Gefunden {
-        mandant: MandantId(mandant),
+    let g = Gefunden {
+        mandant,
         id,
         email,
         rechte: serde_json::from_value(rechte).map_err(internal)?,
@@ -1229,7 +1236,8 @@ async fn finden(ctx: &mut Ctx, t: &str) -> Result<Gefunden, Error> {
         zustand,
         art,
         beruf,
-    })
+    };
+    Ok(Some((g, hash)))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1305,7 +1313,7 @@ impl Command for Annehmen {
                 .fetch_one(ctx.db())
                 .await?;
         let g = finden(ctx, &p.token).await?;
-        annehmen(ctx, account, &email, name, g, p.beruf).await
+        annehmen(ctx, account, &email, name, g, p.beruf, Uuid::new_v4()).await
     }
 }
 
@@ -1340,6 +1348,24 @@ fn offen_pruefen(g: &Gefunden) -> Result<(), Error> {
 
 /// The Zugriff from an open invitation for an Account with the invited address; logged in the
 /// Mandant's chain, and the Mandant added to the Account's list.
+/// A Berater states the Beruf; the Inhaber's choice is only the prefill.
+fn stated_beruf(g: &Gefunden, beruf: Option<Beruf>) -> Result<Option<&'static str>, Error> {
+    match (g.art.as_str(), beruf) {
+        ("berater", Some(b)) => Ok(Some(b.as_str())),
+        ("berater", None) => Err(
+            Error::new(Code::Validation, "a Berater confirms the Beruf when accepting")
+                .de("Als Berater bestätigst du beim Annehmen deinen Beruf.")
+                .next("Add beruf: the prefill of invitation.get or your own.")
+                .next_de("Wähle deinen Beruf und bestätige ihn."),
+        ),
+        (_, Some(_)) => Err(Error::new(Code::Validation, "only a Berater states a Beruf")
+            .de("Nur ein Berater gibt einen Beruf an.")
+            .next("Leave beruf out.")
+            .next_de("Lass den Beruf weg.")),
+        _ => Ok(None),
+    }
+}
+
 async fn annehmen(
     ctx: &mut Ctx,
     account: AccountId,
@@ -1347,27 +1373,10 @@ async fn annehmen(
     name: Option<String>,
     g: Gefunden,
     beruf: Option<Beruf>,
+    zugriff_id: Uuid,
 ) -> Result<Angenommen, Error> {
     offen_pruefen(&g)?;
-    // A Berater states the Beruf; the Inhaber's choice is only the prefill.
-    let beruf = match (g.art.as_str(), beruf) {
-        ("berater", Some(b)) => Some(b.as_str()),
-        ("berater", None) => {
-            return Err(
-                Error::new(Code::Validation, "a Berater confirms the Beruf when accepting")
-                    .de("Als Berater bestätigst du beim Annehmen deinen Beruf.")
-                    .next("Add beruf: the prefill of invitation.get or your own.")
-                    .next_de("Wähle deinen Beruf und bestätige ihn."),
-            );
-        }
-        (_, Some(_)) => {
-            return Err(Error::new(Code::Validation, "only a Berater states a Beruf")
-                .de("Nur ein Berater gibt einen Beruf an.")
-                .next("Leave beruf out.")
-                .next_de("Lass den Beruf weg."));
-        }
-        _ => None,
-    };
+    let beruf = stated_beruf(&g, beruf)?;
     if normalise_email(email) != g.email {
         return Err(Error::new(Code::NotAllowed, "the invitation is for another e-mail address")
                 .de("Die Einladung gilt für eine andere E-Mail-Adresse.")
@@ -1387,7 +1396,6 @@ async fn annehmen(
             .next("Choose the Mandant in your list.")
             .next_de("Wähle den Mandanten in deiner Liste."));
     }
-    let zugriff_id = Uuid::new_v4();
     sqlx::query(
         "insert into zugriff (mandant_id, id, mitglied, name, email, rechte, zustand, erteilt_am, art, beruf)
              values ($1, $2, $3, $4, $5, $6, 'erteilt', $7, $8, $9)",
@@ -1453,19 +1461,22 @@ pub struct RegistrierenPayload {
 pub struct Registriert {
     pub account_id: AccountId,
     pub mandant_id: MandantId,
+    /// The Zugriff the invitation becomes when the address is confirmed with the link mailed to it
+    /// (at once on an installation that mails nothing).
     #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
-    /// Always false: the address is confirmed with the link mailed to it.
+    /// False: the address is confirmed with the link mailed to it, and only then can the Account
+    /// sign in. True on an installation that mails nothing (the address counts as confirmed).
     pub email_bestaetigt: bool,
 }
 
 /// Registration through an invitation link, also while general registration is closed: the
-/// Account gets the invited address and the Zugriff at once.
+/// Account gets the invited address; the Zugriff follows when the address is confirmed.
 pub struct EinladungRegistrieren;
 
 impl Command for EinladungRegistrieren {
     const NAME: &'static str = "invitation.register";
-    const DESCRIPTION: &'static str = "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.";
+    const DESCRIPTION: &'static str = "Register an Account through an invitation link (the invited address, fixed); the invitation is accepted when the address is confirmed with the mailed link. Works while general registration is closed.";
     const SCOPE: Scope = Scope::Account;
     const PUBLIC: bool = true;
     const SECRET: &'static [&'static str] = &["token", "password"];
@@ -1475,16 +1486,31 @@ impl Command for EinladungRegistrieren {
         let g = finden(ctx, &p.token).await?;
         offen_pruefen(&g)?;
         crate::account::passwort_regel(&p.passwort)?;
+        stated_beruf(&g, p.beruf)?;
+        crate::rechtstexte::check_acceptance(ctx, p.rechtstexte_angenommen)?;
+        let hash = crate::passwort_hash(&p.passwort)?;
         let email = g.email.clone();
         let taken: bool = sqlx::query_scalar("select exists(select 1 from login_email where email = $1)")
             .bind(&email)
             .fetch_one(ctx.db())
             .await?;
+        let zugriff_id = Uuid::new_v4();
+        let mailt = crate::einrichtung::mail_delivered(ctx);
         if taken {
-            return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists")
-                .de("Mit dieser E-Mail-Adresse gibt es schon einen Account.")
-                .next("Sign in with it and accept the invitation (invitation.accept).")
-                .next_de("Melde dich damit an und nimm die Einladung an."));
+            // The same checks, cost and answer as for a new Account, and the invitation stays open
+            // in both cases until the address is confirmed, so the link holder (the inviter too)
+            // cannot tell from this Command whether the address has an Account. The address's owner
+            // gets a reset link; they accept with invitation.accept after signing in.
+            if mailt {
+                crate::email::reset_link_senden(ctx, &email).await?;
+            }
+            ctx.log = false;
+            return Ok(Registriert {
+                account_id: AccountId::new(),
+                mandant_id: g.mandant,
+                zugriff_id,
+                email_bestaetigt: !mailt,
+            });
         }
         let account = AccountId::new();
         ctx.set_target(Target::Account(account)).await?;
@@ -1494,7 +1520,7 @@ impl Command for EinladungRegistrieren {
         .bind(account.0)
         .bind(&email)
         .bind(&p.anzeigename)
-        .bind(crate::passwort_hash(&p.passwort)?)
+        .bind(hash)
         .bind(ctx.now)
         .execute(ctx.db())
         .await?;
@@ -1504,19 +1530,69 @@ impl Command for EinladungRegistrieren {
             .execute(ctx.db())
             .await?;
         crate::rechtstexte::bei_registrierung(ctx, account, p.rechtstexte_angenommen).await?;
-        // The inviter holds the invitation link as well, so it proves nothing about the address:
-        // the Account confirms it with a link of its own, as after account.register.
-        let sprache = ctx.sprache;
-        crate::email::senden(ctx, account, &email, crate::email::Art::Bestaetigung, sprache).await?;
         ctx.emit("account.registered", json!({ "account_id": account }));
-        // The Mandant's log entry names the new person.
-        ctx.actor = Actor::Human { account_id: account };
-        let a = annehmen(ctx, account, &email, p.anzeigename, g, p.beruf).await?;
+        let (mandant_id, beruf) = (g.mandant, p.beruf);
+        if mailt {
+            // The inviter holds the invitation link as well, so it proves nothing about the address:
+            // the Zugriff comes when the address is confirmed with a link of its own
+            // (`bei_bestaetigung`), never before.
+            let sprache = ctx.sprache;
+            crate::email::senden(ctx, account, &email, crate::email::Art::Bestaetigung, sprache).await?;
+            let einladung = json!({ "mandant": g.mandant, "id": g.id, "access_id": zugriff_id, "beruf": beruf });
+            sqlx::query(
+                "update email_link set invitation = $2 where account_id = $1 and art = 'bestaetigung' and eingeloest_am is null",
+            )
+            .bind(account.0)
+            .bind(einladung)
+            .execute(ctx.db())
+            .await?;
+        } else {
+            // No mail reaches the address on this installation, so nobody could ever confirm it:
+            // the address counts as confirmed and the Zugriff comes at once, as for an Account the
+            // operator's open registration counts.
+            crate::email::bestaetigt_setzen(ctx, account).await?;
+            ctx.actor = Actor::Human { account_id: account };
+            annehmen(ctx, account, &email, p.anzeigename, g, beruf, zugriff_id).await?;
+        }
         Ok(Registriert {
             account_id: account,
-            mandant_id: a.mandant_id,
-            zugriff_id: a.zugriff_id,
-            email_bestaetigt: false,
+            mandant_id,
+            zugriff_id,
+            email_bestaetigt: !mailt,
         })
     }
+}
+
+/// At the confirmation of an address registered through an invitation: accepts that invitation
+/// for the Account, unless it was withdrawn, expired or accepted meanwhile (then the confirmation
+/// stands alone). The transaction acts for the Account.
+pub(crate) async fn bei_bestaetigung(ctx: &mut Ctx, account: AccountId) -> Result<(), Error> {
+    let einladung: Option<Value> = sqlx::query_scalar(
+        "select invitation from email_link where account_id = $1 and art = 'bestaetigung' and invitation is not null
+         order by angefordert_am desc limit 1",
+    )
+    .bind(account.0)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some(e) = einladung else { return Ok(()) };
+    let feld = |k: &str| e.get(k).cloned().and_then(|v| serde_json::from_value::<Uuid>(v).ok());
+    let (Some(mandant), Some(id), Some(zugriff_id)) = (feld("mandant"), feld("id"), feld("access_id")) else {
+        return Ok(());
+    };
+    let beruf: Option<Beruf> = e.get("beruf").cloned().and_then(|v| serde_json::from_value(v).ok());
+    let (email, name): (String, Option<String>) =
+        sqlx::query_as("select email, anzeigename from account where account_id = $1")
+            .bind(account.0)
+            .fetch_one(ctx.db())
+            .await?;
+    let Some((g, _)) = laden(ctx, MandantId(mandant), id).await? else {
+        return Ok(());
+    };
+    if g.zustand != "offen" {
+        return Ok(());
+    }
+    let zurueck = std::mem::replace(&mut ctx.actor, Actor::Human { account_id: account });
+    annehmen(ctx, account, &email, name, g, beruf, zugriff_id).await?;
+    ctx.actor = zurueck;
+    Ok(())
 }

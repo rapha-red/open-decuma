@@ -95,6 +95,7 @@ fn listen(path: &std::path::Path) -> ! {
                 .env(SERVICE, "1")
                 .stdin(i)
                 .stdout(o)
+                .stderr(std::process::Stdio::null())
                 .spawn();
             let running = running.clone();
             std::thread::spawn(move || {

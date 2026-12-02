@@ -415,7 +415,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             return gwg_fall(r, f);
         }
         // Asked before a line is proposed as an expense (anlage::may_be_asset).
-        "ja-anlage-060" => {
+        "ja-anlage-060" | "ja-anlage-063" => {
             use decuma_buchhaltung::eingang::{Feld, ZeileFelder, Zustand};
             let e = e.ok_or("erwartet")?;
             let feld = |wert: Option<Betrag>| {

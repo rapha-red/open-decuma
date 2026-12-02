@@ -1239,7 +1239,7 @@ pub(crate) async fn erfassen(
         .fetch_all(ctx.db())
         .await?;
         for (n, tag) in set_off {
-            if !crate::sperre::offen_am(ctx, betrieb, tag).await? {
+            if !crate::sperre::offen_am(ctx, betrieb, tag, alt).await? {
                 set_off_kept.push((n, tag));
             }
         }
@@ -3575,10 +3575,11 @@ impl Command for BelegdatenKorrigieren {
         if !da {
             return Err(not_found("Beleg", "Diesen Beleg"));
         }
+        // The captured Buchung first: a payment cites the Beleg of its invoice too (zahlung::buchen).
         let aktiv: Option<(Uuid, Option<Value>, Option<Uuid>)> = sqlx::query_as(
             "select x.id, x.erfassung, x.vorgang_id from buchung_beleg bb join buchung x on x.id = bb.buchung_id
              where bb.beleg_id = $1 and x.storno_von is null and not exists(select 1 from buchung s where s.storno_von = x.id)
-             order by x.nummer desc limit 1",
+             order by x.erfassung is null, x.nummer desc limit 1",
         )
         .bind(p.beleg_id)
         .fetch_optional(ctx.db())

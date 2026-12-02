@@ -63,6 +63,13 @@ test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Te
   await b.p.getByLabel(/^Beruf/).selectOption('wirtschaftspruefer')
   await b.p.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
   await b.p.getByRole('button', { name: 'Konto erstellen und annehmen' }).click()
+  // The Zugriff comes with the confirmed address (the link of the newest mail to it).
+  await expect(b.p).toHaveURL(/#\/registrieren\/bestaetigen$/)
+  await b.p.goto('/' + new URL(await link(page.request, email)).hash)
+  await expect(b.p).toHaveURL(/#\/anmelden\?/)
+  await b.p.getByLabel('E-Mail-Adresse').fill(email)
+  await b.p.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
+  await b.p.getByRole('button', { name: 'Anmelden', exact: true }).click()
   await expect(b.p).toHaveURL(/#\/startseite$/)
   await expect(b.p.locator('.als-team')).toContainText('Du arbeitest als Berater in Kanzlei Muster GmbH')
 

@@ -2937,6 +2937,29 @@ async fn a_corrected_invoice_is_cleared_against_its_payments_again() {
         )
         .await;
     assert_eq!(i.posten(&t, &m, &c["buchung_id"]).await["remainder"], "0.00");
+    // Paid by bank, then corrected from the Belegdaten: the invoice is corrected, not the payment citing its Beleg.
+    let bel = i.beleg(&t, &m, "UE-11").await;
+    let record = its_invoice(&bel, "UE-11", "Andere GmbH", json!({}));
+    let id = i.ok(&t, &m, "buchung.record", record.clone()).await["buchung_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": id }], "date": "2026-06-30", "weg": "bank" }),
+    )
+    .await;
+    let mut d = record["belegdaten"].clone();
+    d["rows"][0]["netto"] = json!("210.00");
+    let c = i
+        .ok(
+            &t,
+            &m,
+            "beleg_data.correct",
+            json!({ "beleg_id": bel["beleg_id"], "belegdaten": d, "korrektur_buchen": true }),
+        )
+        .await;
+    assert!(c["buchung_id"].is_string(), "{c}");
+    assert_eq!(i.posten(&t, &m, &c["buchung_id"]).await["remainder"], "11.90");
     i.ende().await;
 }
 
@@ -3456,6 +3479,61 @@ async fn gwg_one_entry_per_purchase_line() {
             .ok(&t, &m, "asset.create", anlage_neu(&r["buchung_id"], Some(line), None))
             .await;
         assert_eq!(gwg(&x), (Some("gwg".into()), b("952.00")), "{x}");
+    }
+    i.ende().await;
+}
+
+/// A GWG or a Sammelposten captured with its kind is booked on 0670 or 0675, not on the Konto of the kind (kb
+/// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Konten und Buchung in SKR04 und SKR03"; § 6 Abs. 2, 2a EStG): its
+/// entry is created there with the kind.
+#[tokio::test(flavor = "multi_thread")]
+async fn gwg_with_its_kind_is_entered_on_the_gwg_konto() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    for (wahl, konto) in [("sofortabzug", "0670"), ("sammelposten", "0675")] {
+        let (t, m) = i
+            .mandant(
+                &format!("gwg-art-{wahl}@example.org"),
+                "juristische_person",
+                "soll",
+                false,
+            )
+            .await;
+        let bel = i.beleg(&t, &m, "G-4").await;
+        let row = json!({ "category": "buerobedarf", "netto": "600.00", "steuersatz": "19",
+            "wirtschaftsgut": { "selbstaendig_nutzbar": true, "kind": "computerhardware" } });
+        let r = i.ok(&t, &m, "buchung.record", kauf("G-4", &bel, json!([row]))).await;
+        let a = i
+            .ok(
+                &t,
+                &m,
+                "question.answer",
+                json!({ "question_id": r["question_id"], "answer": wahl }),
+            )
+            .await;
+        let bu = i
+            .q(&t, &m, "buchung.get", json!({ "buchung_id": a["buchung_id"] }))
+            .await;
+        assert_eq!(zeile_auf(&bu, konto), Some(b("600.00")), "{bu}");
+        let mut p = anlage_neu(&a["buchung_id"], None, None);
+        p["wahl_des_jahres"] = json!(wahl);
+        let x = i.ok(&t, &m, "asset.create", p).await;
+        let treatment = if wahl == "sofortabzug" { "gwg" } else { wahl };
+        assert_eq!(gwg(&x), (Some(treatment.into()), b("600.00")), "{x}");
+        // Written off on the GWG or Sammelposten expense Konto, not on the kind's: the year-end check agrees.
+        let schluessel = if wahl == "sofortabzug" { "gwg" } else { wahl };
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": schluessel }),
+        )
+        .await;
+        let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
+        assert!(
+            w.to_string()
+                .contains("Das Anlagenverzeichnis stimmt mit dem Journal überein."),
+            "{wahl}: {w}"
+        );
     }
     i.ende().await;
 }
@@ -7118,6 +7196,56 @@ async fn a_correction_leaves_a_payment_of_a_locked_year_where_it_is() {
         .find(|w| w["code"] == "payment_record_again")
         .cloned();
     assert!(w.is_some_and(|w| w["text"].to_string().contains("28.12.2025")), "{r}");
+    i.ende().await;
+}
+
+/// A correction inside the year under its Berichtigung moves the payments of that year with it (kb jahresabschluss/
+/// jahreswechsel-eroeffnung-und-festschreibung.md: the Berichtigung reopens the year): the paid invoice stays paid.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_correction_in_the_amended_year_moves_its_payments() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("berichtigung-zahlung@example.org", "juristische_person", "soll", false)
+        .await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let bel = i.beleg(&t, &m, "UE-31").await;
+    let mut record = its_invoice(&bel, "UE-31", "Andere GmbH", json!({}));
+    for f in ["belegdatum", "leistungsdatum", "rechnung_erhalten_am"] {
+        record["belegdaten"][f] = json!("2025-11-05");
+    }
+    let id = i.ok(&t, &m, "buchung.record", record.clone()).await["buchung_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": id }], "date": "2025-11-20", "weg": "bank" }),
+    )
+    .await;
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    for sql in [
+        "insert into jahressperre (mandant_id, id, betrieb_id, jahr, letzte_nummer, meldungen, actor, gesperrt_am)
+        select mandant_id, gen_random_uuid(), betrieb_id, 2025, 0, '[]', '{}', now() from buchung where id = $1::uuid",
+        "insert into berichtigung (mandant_id, id, betrieb_id, jahr, grund, actor, begonnen_am)
+        select mandant_id, gen_random_uuid(), betrieb_id, 2025, 'Pruefung', '{}', now() from buchung where id = $1::uuid",
+    ] {
+        sqlx::query(sql)
+            .bind(id.as_str().unwrap())
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.correct",
+            json!({ "buchung_id": id, "neu": { "erfassung": record } }),
+        )
+        .await;
+    assert!(!r.to_string().contains("payment_record_again"), "{r}");
+    assert_eq!(i.posten(&t, &m, &r["buchung_id"]).await["remainder"], "0.00");
     i.ende().await;
 }
 

@@ -240,7 +240,7 @@ pub(crate) fn actor_text(a: &Actor) -> String {
         Actor::Human { account_id } => format!("Person (Account {account_id})"),
         Actor::ApiSchluessel { id } => format!("API-Schlüssel {id}"),
         Actor::Regel { id } => format!("Regel {id}"),
-        Actor::Agent { id } => format!("Agent {id}"),
+        Actor::Agent { id, .. } => format!("Agent {id}"),
         Actor::Anonymous => "anonym".into(),
         Actor::System { name } => format!("System ({name})"),
     }

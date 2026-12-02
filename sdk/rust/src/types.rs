@@ -13618,9 +13618,12 @@ pub enum RegelwerkArt {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Registriert {
+    /// The Zugriff the invitation becomes when the address is confirmed with the link mailed to it
+    /// (at once on an installation that mails nothing).
     pub access_id: uuid::Uuid,
     pub account_id: uuid::Uuid,
-    /// Always false: the address is confirmed with the link mailed to it.
+    /// False: the address is confirmed with the link mailed to it, and only then can the Account
+    /// sign in. True on an installation that mails nothing (the address counts as confirmed).
     pub email_bestaetigt: bool,
     pub mandant_id: uuid::Uuid,
 }
@@ -20118,7 +20121,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Link>, crate::Error> {
         self.command("invitation.link", payload, opts).await
     }
-    /// Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
+    /// Register an Account through an invitation link (the invited address, fixed); the invitation is accepted when the address is confirmed with the mailed link. Works while general registration is closed.
     pub async fn invitation_register(
         &self,
         payload: &TeamRegistrierenPayload,

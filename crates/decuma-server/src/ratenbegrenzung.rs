@@ -300,8 +300,18 @@ fn verweigert(sekunden: i64, sprache: Sprache) -> Response {
 async fn pruefen(State(b): State<Arc<Begrenzer>>, mut req: Request, next: Next) -> Response {
     // Every later reader (the limiter, the sign-in throttle of auth) sees only the resolved address.
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
-    let xff = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok());
-    let a = adresse(peer, xff, &b.limits.1);
+    // Every line of the header, in order, as one list (RFC 9110 section 5.3): a proxy that adds a
+    // line of its own instead of appending puts the hop it saw last.
+    let xff = {
+        let lines: Vec<&str> = req
+            .headers()
+            .get_all("x-forwarded-for")
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .collect();
+        (!lines.is_empty()).then(|| lines.join(", "))
+    };
+    let a = adresse(peer, xff.as_deref(), &b.limits.1);
     req.headers_mut().remove("x-forwarded-for");
     if let Some(v) = a.and_then(|a| HeaderValue::from_str(&a.to_string()).ok()) {
         req.headers_mut().insert("x-forwarded-for", v);

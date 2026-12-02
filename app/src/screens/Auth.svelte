@@ -1,7 +1,7 @@
 <script lang="ts" module>
   // Kept in memory only, between the password step and the code step, and for the address on
   // "Schau in dein Postfach". Never in the URL.
-  const merk = { email: '', passwort: '' }
+  export const merk = { email: '', passwort: '' }
 </script>
 
 <script lang="ts">
@@ -158,13 +158,9 @@
   function bestaetigen(token: string) {
     return run(async () => {
       await command('account.confirm_email', { token })
-      // Signed in already (same browser): on to the onboarding; otherwise sign in first.
-      try {
-        await laden()
-        go(app.mandanten.length ? '/startseite' : '/start')
-      } catch {
-        go('/anmelden', { zurueck: '/start', bestaetigt: '1' })
-      }
+      // An Account signs in only once its address is confirmed: now. After the sign-in, the
+      // onboarding, or the Mandant an invitation gave.
+      go('/anmelden', { bestaetigt: '1' })
     })
   }
 

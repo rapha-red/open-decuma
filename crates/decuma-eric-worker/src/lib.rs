@@ -207,6 +207,195 @@ pub fn masked(text: &str, id: &str) -> String {
     out + rest
 }
 
+/// How often a protocol PDF shows the sender's number: per stream, the digits of everything its
+/// text-showing operators show (Tj, TJ, ', ", in order, whatever the string form or the characters around
+/// them) are one digit stream, and the number is counted in it, also across operators. None when a
+/// stream has a filter other than FlateDecode alone, or does not unpack: it is then withheld.
+// ponytail: digits of neighbouring fields can meet by chance and withhold a clean protocol; the notice and
+// the Transferticket stand in for it, never the reverse.
+pub fn id_count(pdf: &[u8], id: &str) -> Option<usize> {
+    let mut count = 0;
+    let mut at = 0;
+    while let Some(i) = find(&pdf[at..], b"stream") {
+        let start = at + i;
+        at = start + 6;
+        let rest = &pdf[at..];
+        let Some(body) = rest.strip_prefix(b"\r\n").or(rest.strip_prefix(b"\n")) else {
+            continue;
+        };
+        if pdf[..start].ends_with(b"end") {
+            continue;
+        }
+        let end = find(body, b"endstream")?;
+        let head = &pdf[pdf[..start].windows(3).rposition(|w| w == b"obj").unwrap_or(0)..start];
+        let content = match filters(head).as_slice() {
+            [] => body[..end].to_vec(),
+            [f] if f == "FlateDecode" => {
+                let mut z = flate2::Decompress::new(true);
+                let mut out = Vec::with_capacity(end * 4);
+                loop {
+                    let before = z.total_in() as usize;
+                    match z.decompress_vec(&body[before..end], &mut out, flate2::FlushDecompress::Finish) {
+                        Ok(flate2::Status::StreamEnd) => break,
+                        Ok(_) if out.len() == out.capacity() => out.reserve(out.capacity().max(4096)),
+                        _ => return None,
+                    }
+                }
+                out
+            }
+            _ => return None,
+        };
+        count += overlapping(&shown_digits(&content), id);
+        at = pdf.len() - body.len() + end + 9;
+    }
+    Some(count)
+}
+
+/// How often the data set's values hold the number, on the same basis: the digits of its text, tags left
+/// out (so often the print may show it as the Mandant's own data: a PLZ, a Steuernummer).
+pub fn allowed_count(xml: &str, id: &str) -> usize {
+    let mut digits = String::new();
+    let mut in_tag = false;
+    for c in xml.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            d if !in_tag && d.is_ascii_digit() => digits.push(d),
+            _ => {}
+        }
+    }
+    overlapping(&digits, id)
+}
+
+/// The protocol PDFs to keep, base64, and how many were withheld: one that shows the sender's number more
+/// often than the data set holds it, or cannot be read.
+pub fn kept_protocols(pdfs: Vec<Vec<u8>>, id: &str, allowed: usize) -> (Vec<String>, usize) {
+    use base64::Engine as _;
+    let n = pdfs.len();
+    let kept: Vec<String> = pdfs
+        .iter()
+        .filter(|p| id_count(p, id).is_some_and(|c| c <= allowed))
+        .map(|p| base64::engine::general_purpose::STANDARD.encode(p))
+        .collect();
+    let withheld = n - kept.len();
+    (kept, withheld)
+}
+
+fn overlapping(digits: &str, id: &str) -> usize {
+    (0..digits.len().saturating_sub(id.len() - 1))
+        .filter(|&k| digits[k..].starts_with(id))
+        .count()
+}
+
+/// The names of the filters in a stream's dictionary (`/Filter /X` or `/Filter [ /X /Y ]`).
+fn filters(head: &[u8]) -> Vec<String> {
+    let Some(i) = find(head, b"/Filter") else { return vec![] };
+    let t = String::from_utf8_lossy(&head[i + 7..]).into_owned();
+    let t = t.trim_start();
+    let list = match t.strip_prefix('[') {
+        Some(r) => r.split(']').next().unwrap_or_default().to_string(),
+        None => t.split_whitespace().next().unwrap_or_default().to_string(),
+    };
+    list.split('/')
+        .map(|n| n.trim().trim_end_matches(['>', '\n', '\r']).to_string())
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
+/// The digits a content stream shows: the strings of each text-showing operator in order, joined.
+fn shown_digits(c: &[u8]) -> String {
+    let regular = |b: u8| !b.is_ascii_whitespace() && !b"()<>[]{}/%".contains(&b);
+    let (mut out, mut pending, mut i) = (Vec::<u8>::new(), Vec::<u8>::new(), 0);
+    while i < c.len() {
+        match c[i] {
+            b if b.is_ascii_whitespace() => i += 1,
+            b'%' => i = c[i..].iter().position(|&b| b == b'\n').map_or(c.len(), |e| i + e),
+            b'(' => {
+                let (next, s) = literal(c, i + 1);
+                pending.extend(s);
+                i = next;
+            }
+            b'<' if c.get(i + 1) == Some(&b'<') => i += 2,
+            b'<' => {
+                let end = c[i..].iter().position(|&b| b == b'>').map_or(c.len(), |e| i + e);
+                let mut h: Vec<u8> = c[i + 1..end].iter().copied().filter(u8::is_ascii_hexdigit).collect();
+                if !h.len().is_multiple_of(2) {
+                    h.push(b'0');
+                }
+                pending.extend(
+                    h.chunks(2)
+                        .filter_map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok()),
+                );
+                i = end + 1;
+            }
+            b'/' => {
+                i += 1;
+                while i < c.len() && regular(c[i]) {
+                    i += 1;
+                }
+            }
+            b if regular(b) => {
+                let from = i;
+                while i < c.len() && regular(c[i]) {
+                    i += 1;
+                }
+                let token = &c[from..i];
+                if token.iter().all(|b| b.is_ascii_digit() || b"+-.".contains(b)) {
+                    continue;
+                }
+                if [&b"Tj"[..], b"TJ", b"'", b"\""].contains(&token) {
+                    out.append(&mut pending);
+                }
+                pending.clear();
+            }
+            _ => i += 1,
+        }
+    }
+    out.iter().filter(|b| b.is_ascii_digit()).map(|&b| b as char).collect()
+}
+
+/// A literal string from after its `(` to its `)`: its bytes and where it ends.
+fn literal(c: &[u8], mut i: usize) -> (usize, Vec<u8>) {
+    let (mut out, mut level) = (Vec::new(), 1);
+    while i < c.len() {
+        match c[i] {
+            b'\\' if i + 1 < c.len() => {
+                let n = c[i + 1..]
+                    .iter()
+                    .take(3)
+                    .take_while(|b| (b'0'..=b'7').contains(b))
+                    .count();
+                if n == 0 {
+                    out.push(c[i + 1]);
+                    i += 2;
+                } else {
+                    let v = c[i + 1..i + 1 + n]
+                        .iter()
+                        .fold(0u32, |v, d| v * 8 + u32::from(d - b'0'));
+                    out.push(v as u8);
+                    i += 1 + n;
+                }
+                continue;
+            }
+            b'(' => level += 1,
+            b')' => {
+                level -= 1;
+                if level == 0 {
+                    return (i + 1, out);
+                }
+            }
+            _ => {}
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    (i, out)
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
 /// A certificate's time (`YYMMDDhhmmssZ` or `YYYYMMDDhhmmssZ`, UTC) as Unix seconds.
 fn unix(t: &str) -> Option<i64> {
     let d = t.trim().strip_suffix('Z')?;
@@ -447,6 +636,96 @@ mod tests {
             "Hersteller-ID 00000 (00000), 00000, el12345x 912345 00000.00"
         );
         assert_eq!(masked("1234512345 12345", "12345"), "1234512345 00000");
+    }
+
+    /// The Mandant's protocol never shows the sender's number (owner): the digits of everything a page
+    /// shows (each text-showing operator in order, whatever the string form or the characters around
+    /// them) are one stream, searched also across operators. A filter that cannot be read withholds.
+    #[test]
+    fn the_senders_number_is_found_wherever_the_protocol_writes_it() {
+        let hex = |t: &str| t.encode_utf16().map(|u| format!("{u:04X}")).collect::<String>();
+        let first = packed(&format!("BT <{}> Tj ET", hex("Seite 1 von 2")));
+        let id_later = pdf(&[first.clone(), packed(&format!("BT <{}> Tj ET", hex("Kz09 12345")))]);
+        assert_eq!(id_count(&id_later, "12345"), Some(1), "in the second stream");
+        for (case, content) in [
+            ("utf-16 hex", format!("BT <{}> Tj ET", hex("12345").to_lowercase())),
+            ("utf-16 with the euro sign", format!("BT <{}> Tj ET", hex("€ 12345"))),
+            ("utf-16 with an en dash", format!("BT <{}> Tj ET", hex("Nr. 123–45"))),
+            ("single-byte hex", "BT <3132333435> Tj ET".into()),
+            ("octal literal", r"BT (\061\062\063\064\065) Tj ET".into()),
+            ("kerned TJ", "BT [(12) -20 (3) 15 <00340035>] TJ ET".into()),
+            ("separate Tj", "BT (Nr 12) Tj 10 0 Td (345) Tj ET".into()),
+            ("next-line operator", "BT (123) Tj (45) ' ET".into()),
+        ] {
+            assert_eq!(id_count(&pdf(&[packed(&content)]), "12345"), Some(1), "{case}");
+        }
+        let operands = "BT 12345 0 Td (Seite) Tj 1 0 0 1 12345 0 Tm ET";
+        assert_eq!(
+            id_count(&pdf(&[packed(operands)]), "12345"),
+            Some(0),
+            "positions are no text"
+        );
+        let mut broken = pdf(std::slice::from_ref(&first));
+        broken.extend(b"6 0 obj\n<< /Filter /FlateDecode >>\nstream\nnot zlib at all\nendstream\nendobj\n");
+        assert_eq!(id_count(&broken, "12345"), None, "unreadable: fail closed");
+        for filter in ["/ASCII85Decode", "/LZWDecode", "[ /ASCII85Decode /FlateDecode ]"] {
+            let mut p = pdf(std::slice::from_ref(&first));
+            p.extend(format!("6 0 obj\n<< /Filter {filter} >>\nstream\nabc\nendstream\nendobj\n").as_bytes());
+            assert_eq!(id_count(&p, "12345"), None, "{filter}: fail closed");
+        }
+    }
+
+    /// Withheld only when the protocol shows the number more often than the released data set holds it
+    /// (a PLZ or a group of the Steuernummer equal to it is the Mandant's own data).
+    #[test]
+    fn a_protocol_is_withheld_only_for_an_unexplained_number() {
+        use base64::Engine as _;
+        let hex = |t: &str| t.encode_utf16().map(|u| format!("{u:04X}")).collect::<String>();
+        let plz = pdf(&[packed(&format!(
+            "BT <{}> Tj <{}> Tj ET",
+            hex("12345 Musterstadt"),
+            hex("12345 Musterstadt")
+        ))]);
+        let xml = "<PLZ>12345</PLZ><Unternehmer><PLZ>12345</PLZ></Unternehmer><HerstellerID>00000</HerstellerID>";
+        assert_eq!(allowed_count(xml, "12345"), 2);
+        assert_eq!(
+            allowed_count("<Kz12>3</Kz12><Betrag>45</Betrag>", "12345"),
+            0,
+            "digits of values only, never of tags"
+        );
+        let (kept, withheld) = kept_protocols(vec![plz.clone()], "12345", allowed_count(xml, "12345"));
+        assert_eq!(
+            (kept, withheld),
+            (vec![base64::engine::general_purpose::STANDARD.encode(&plz)], 0)
+        );
+        let (kept, withheld) = kept_protocols(vec![plz], "12345", 1);
+        assert_eq!((kept.len(), withheld), (0, 1), "once more than the data set");
+    }
+
+    fn packed(content: &str) -> Vec<u8> {
+        use std::io::Write;
+        let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::default());
+        z.write_all(content.as_bytes()).unwrap();
+        z.finish().unwrap()
+    }
+
+    /// A PDF of these packed streams, each its own object, as the library's print library writes them.
+    fn pdf(streams: &[Vec<u8>]) -> Vec<u8> {
+        let mut p = b"%PDF-1.3\n".to_vec();
+        for (n, s) in streams.iter().enumerate() {
+            p.extend(
+                format!(
+                    "{} 0 obj\n<<\n/Length {}\n/Filter [ /FlateDecode ]\n>>\nstream\n",
+                    n + 5,
+                    s.len()
+                )
+                .as_bytes(),
+            );
+            p.extend(s);
+            p.extend(b"\nendstream\nendobj\n");
+        }
+        p.extend(b"%%EOF");
+        p
     }
 
     /// The end of a certificate file is the earlier of its two; one that cannot be read is none.

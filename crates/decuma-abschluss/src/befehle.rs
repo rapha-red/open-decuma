@@ -1053,11 +1053,16 @@ impl Command for AnlageAnlegen {
     }
 }
 
-/// The kind of an Anlage: the one named (its Konto must be the Konto of the purchase), else the only
+/// The kind of an Anlage: the one named (its Konto must be the Konto of the purchase, or for an
+/// abnutzbar beweglich kind the GWG or Sammelposten Konto the capture books it on), else the only
 /// kind whose Konto that is.
 async fn art_der_anlage(ctx: &mut Ctx, j: &Jahr, art: Option<&str>, konto: &str) -> Result<Option<Anlageart>, Error> {
     let arten = anlagearten(ctx).await?;
     let konto_der = |a: &Anlageart| j.k(&a.konto).ok();
+    let gwg_konto = [Behandlung::Gwg, Behandlung::Sammelposten]
+        .iter()
+        .filter_map(|b| b.konten())
+        .any(|(k, _)| j.k(k).ok().as_deref() == Some(konto));
     match art {
         Some(s) => {
             let a = arten.iter().find(|a| a.schluessel == s).cloned().ok_or_else(|| {
@@ -1070,7 +1075,8 @@ async fn art_der_anlage(ctx: &mut Ctx, j: &Jahr, art: Option<&str>, konto: &str)
                 .next(format!("Use one of: {}", liste.join(", ")))
                 .next_de(format!("Nimm eine von: {}", liste.join(", ")))
             })?;
-            if konto_der(&a).as_deref() != Some(konto) {
+            let gwg = gwg_konto && (a.beweglich || a.schluessel == "software");
+            if konto_der(&a).as_deref() != Some(konto) && !gwg {
                 let k = konto_der(&a).unwrap_or_else(|| a.konto.clone());
                 return Err(err(
                     Code::Validation,

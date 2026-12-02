@@ -140,6 +140,8 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 
 `ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows it as the subtitle of the Agent (docs/app-contract.md, Verlauf). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
 
+The Agent acts for an Account: `on_behalf_of` of `AgentToolbox` and `RuntimeConsumer` (in the Actor `Agent {id, on_behalf_of}`). Every call holds exactly that Account's rights on the Mandant, as a key it created would: the Inhaber's are unlimited; a team member's are those of their Zugriff, "Sieht Lohn" included (payroll queries refused, payroll rows hidden on every surface); on a Mandant the Account has no access to, every call is `not_found`. Set it to the person the run works for (the one who asked, or who set up a scheduled run). Without one (`None`) the Agent holds a team member's standard rights without "Sieht Lohn" and never reads payroll. A Regel or webhook the Agent creates acts within the same Account's rights.
+
 Register it as an outbox consumer of your build, as below.
 
 
@@ -152,7 +154,9 @@ Out of process a runtime needs no port: the same tools are reachable over the wi
 A build that compiles the open crates with its own implements `decuma_server::Build` and calls `decuma_server::run(&MyBuild { .. })` from its `main`; `serve` and `dev` then start it without a fork of `serve()`:
 
 - `consumers(&app)`: outbox consumers (`decuma_commands::outbox::Consumer`) run by the same dispatcher after the built-in ones (Regeln, decision, webhooks, notifications). Each receives every Event of every Mandant and Account at least once and in order per Mandant, with its own delivery state and dead letters under its `name()`, so a new consumer starts with the Events already held. Deduplicate by event id. Two consumers under one name stop the start.
+- A service `decuma_meldung::eric::EricGuard(Arc<dyn EricAllowed>)` in `open(..)`: asked at run time whether a Mandant may use the way `eric` now (a feature flag as it stands, a Tarif). Its refusal is shown on the way before a Freigabe and refuses every transmission on it before anything begins, also with a certificate stored earlier; without it the way is open wherever the flag `eric` is on and a certificate is stored.
 - `jobs(&app)`: background services that run while the server runs (the open build's: the instance clock, once a minute).
+  A job or worker that serves many Mandanten from one queue waits shortly for a busy one with `decuma_commands::turn::patient(at_most, future)`: a Command inside it waits for the turn of its Mandant (or Account) at most `at_most`, then answers `busy` (nothing was done, try again later), and never longer than the installation's `TurnWait` (30 seconds). Without it one Mandant with a long Command (a transmission takes minutes) holds each of your workers that reaches it for 30 seconds, and the other Mandanten wait behind them. The outbox consumers run inside it already (two seconds, longer after some busy passes).
 - `open(..)`: the App with the services of the build (ports such as `Lesung`, `Entscheidung`, `Bank`) and its extra routes.
 
 The open build registers no consumer of its own: without one, nothing changes. With the agent-runtime port above:
@@ -169,6 +173,8 @@ use decuma_server::{App, Build, Open};
 struct MyBuild {
     runtime: Arc<dyn AgentRuntime>,
     agent: decuma_core::Uuid,
+    /// The Account the Agent acts for: its rights, "Sieht Lohn" included, on every Mandant.
+    on_behalf_of: Option<decuma_core::AccountId>,
 }
 
 impl Build for MyBuild {
@@ -178,6 +184,7 @@ impl Build for MyBuild {
             exec: app.exec.clone(),
             runtime: self.runtime.clone(),
             agent: self.agent,
+            on_behalf_of: self.on_behalf_of,
         })]
     }
     // Everything else as the open build has it.

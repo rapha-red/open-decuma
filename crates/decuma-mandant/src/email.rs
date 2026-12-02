@@ -292,6 +292,15 @@ async fn account_zu(ctx: &mut Ctx, email: &str) -> Result<Option<(AccountId, Spr
     Ok(Some((id, sprache, bestaetigt)))
 }
 
+/// Mails a reset link to the address if it has an Account (quietly throttled), else nothing. Also
+/// what a registration with an address that has an Account does, so it answers as for a new one.
+pub(crate) async fn reset_link_senden(ctx: &mut Ctx, email: &str) -> Result<(), Error> {
+    if let Some((id, sprache, _)) = account_zu(ctx, email).await? {
+        senden(ctx, id, &normalise_email(email), Art::Passwort, sprache).await?;
+    }
+    Ok(())
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "EmailPayload")]
 #[serde(deny_unknown_fields)]
@@ -342,6 +351,7 @@ impl Command for Bestaetigen {
     async fn handle(p: TokenPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
         let account = einloesen(ctx, &p.token, Art::Bestaetigung).await?;
         bestaetigt_setzen(ctx, account).await?;
+        crate::team::bei_bestaetigung(ctx, account).await?;
         Ok(Ok_ { ok: true })
     }
 }
@@ -366,9 +376,7 @@ impl Command for PasswortVergessen {
     type Payload = EmailPayload;
     type Output = Ok_;
     async fn handle(p: EmailPayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
-        if let Some((id, sprache, _)) = account_zu(ctx, &p.email).await? {
-            senden(ctx, id, &normalise_email(&p.email), Art::Passwort, sprache).await?;
-        }
+        reset_link_senden(ctx, &p.email).await?;
         Ok(Ok_ { ok: true })
     }
 }
@@ -434,6 +442,8 @@ impl Command for BestaetigtMarkieren {
         }
         let account = AccountId(ctx.target.id());
         bestaetigt_setzen(ctx, account).await?;
+        // As the link would: an invitation the Account registered through is accepted.
+        crate::team::bei_bestaetigung(ctx, account).await?;
         Ok(Ok_ { ok: true })
     }
 }

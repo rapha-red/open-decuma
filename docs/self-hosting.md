@@ -201,7 +201,7 @@ DECUMA_OWNER_DATABASE_URL=postgres://decuma_owner:...@localhost/decuma decuma mi
 DECUMA_DATABASE_URL=postgres://decuma_app:...@localhost/decuma DECUMA_STORAGE=file:/var/lib/decuma/ablage decuma serve
 ```
 
-`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. Both connect to PostgreSQL directly or through a pooler that keeps a connection per session; one that hands them out per transaction or statement (PgBouncer `transaction`) is not supported: `migrate` holds a lock of its session, and statements are prepared per connection. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
+`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. `serve`, `setup-link` and `reset-access` refuse to start when their role can read past row-level security: a superuser, a role with BYPASSRLS (also one it is a member of), or the owner of a table (who can switch the policies off). The error names the reason; point `DECUMA_DATABASE_URL` at `decuma_app` and start again. There is no switch to override it: `decuma dev` and the tests already connect as `decuma_app`. Both connect to PostgreSQL directly or through a pooler that keeps a connection per session; one that hands them out per transaction or statement (PgBouncer `transaction`) is not supported: `migrate` holds a lock of its session, and statements are prepared per connection. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
 
 ## Configuration
 
@@ -211,7 +211,7 @@ Everything comes from the environment.
 |---|---|---|
 | `DECUMA_OWNER_DATABASE_URL` | `migrate` | Connection as `decuma_owner` |
 | `DECUMA_RULE_DATA_REPLACE` | `migrate` | `1` replaces built-in rule data versions changed since a pre-release installation loaded them (see Upgrade) |
-| `DECUMA_DATABASE_URL` | `serve` | Connection as `decuma_app` |
+| `DECUMA_DATABASE_URL` | `serve` | Connection as `decuma_app`; a superuser, a BYPASSRLS role or a table owner is refused at start |
 | `DECUMA_STORAGE` | `serve` | Belegablage: `file:/absolute/path` or `s3://bucket` (required) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST` | `serve` | S3 settings, only with `s3://` (path-style requests unless the last is `true`) |
 | `DECUMA_LISTEN` | `serve` | Address and port, default `127.0.0.1:8080` |
@@ -228,7 +228,7 @@ Everything comes from the environment.
 | `DECUMA_KNOWLEDGE_URL` | `serve`, `dev` | The address the documents of `DECUMA_KNOWLEDGE_DIR` are published under (`<url>/<path>#<anchor>` is the link of a hit); unset, a hit names the path and opens nothing |
 | `DECUMA_EDITION` | `serve` | `selbst` (default) or `gehostet`: the hosted edition names its operator as "uns" in refusals |
 | `DECUMA_CONFIRMATION_MINUTES`, `DECUMA_RESET_MINUTES` | `serve` | Validity of confirmation (default 1440) and reset links (default 60) |
-| `DECUMA_RATE_SIGN_IN`, `_REGISTRIERUNG`, `_RESET`, `_MAIL`, `_KONTAKT`, `_API`, `_OAUTH` | `serve`, `dev` | Rate limit per path class as `N/MINUTES` (like `10/15`) or `off`. Unset: no limit in this edition; with `DECUMA_EDITION=gehostet` the defaults are 10/15, 5/60, 5/60, 10/60, 5/60, 600/1, 20/15. `_API` also counts the remote MCP endpoint `/mcp`; `_OAUTH` counts `/oauth/authorize` and `/oauth/register` (not `/oauth/token`). Counters are per source address (first hop of `X-Forwarded-For`, else the peer), for `_MAIL`, `_KONTAKT` and `_API` per session, API-Schlüssel or app token. Refusal: `not_allowed`, HTTP 429, `Retry-After`. Counters live in the process |
+| `DECUMA_RATE_SIGN_IN`, `_REGISTRIERUNG`, `_RESET`, `_MAIL`, `_KONTAKT`, `_API`, `_OAUTH` | `serve`, `dev` | Rate limit per path class as `N/MINUTES` (like `10/15`) or `off`. Unset: no limit in this edition; with `DECUMA_EDITION=gehostet` the defaults are 10/15, 5/60, 5/60, 10/60, 5/60, 600/1, 20/15. `_API` also counts the remote MCP endpoint `/mcp`; `_OAUTH` counts `/oauth/authorize` and `/oauth/register` (not `/oauth/token`). Counters are per source address (the peer, or the last hop of `X-Forwarded-For` from loopback or a trusted proxy, see below), for `_MAIL`, `_KONTAKT` and `_API` per session, API-Schlüssel or app token. Refusal: `not_allowed`, HTTP 429, `Retry-After`. Counters live in the process |
 | `DECUMA_LINK_AGB`, `DECUMA_LINK_DATENSCHUTZ`, `DECUMA_LINK_IMPRESSUM` | `serve` | Links to the operator's terms, privacy notice and imprint, shown in the app |
 | `DECUMA_TIME_ZONE` | `serve` | IANA time zone of the days the law means, default `Europe/Berlin` |
 | `DECUMA_FORMULARNAME_TAGE` | `serve` | Days after which a form name of the catalogue (Anträge, Fragebogen) is shown with the warning `formularname_alt`, default `365` |
@@ -279,7 +279,7 @@ Off by default (ADR 0055). It needs a Linux x86_64 host and two things only you 
 
 Start with `test`, transmit once, then switch to `live` and restart. `elster.status` lists the duties of the licence and what is missing. The end of the certificate is read when it is stored; an expired one is refused before a Freigabe is asked. A transmission whose outcome is unknown is never repeated: look in Mein ELSTER and record what you found (`filing.resolve_attempt`, ten minutes after it started). `SIGTERM` lets a running transmission get to its answer (at most five minutes): give the service that long before it is killed.
 
-The number: it is masked in every text the library answers. The protocol PDF is kept byte for byte as evidence, belongs to the Mandant and may show it (its pages are packed, nobody can clean or search it without changing it); it is never logged.
+The number: it is masked in every text the library answers and never shown to a Mandant. The protocol PDF is kept byte for byte as evidence of the Mandant; the worker reads every stream of it before it hands it over: the digits of everything shown, in order (whatever the string form, the characters around them or the operators they are split over), and withholds it only when the number occurs there more often than in the digits of the released data set (a PLZ or a group of the Steuernummer equal to the number is the Mandant's own data); a stream with a filter other than FlateDecode, or one it cannot unpack, withholds it too. Then the Mandant gets a notice in place of the PDF, with the Transferticket as the evidence of the transmission (finding `protocol_withheld`). The preview print of release 45 shows none (`scripts/orakel/eric-protokoll-pruefen.py`, level 3). It is never logged.
 
 ### The worker under its own user
 
@@ -303,7 +303,7 @@ The worker needs an outgoing connection to `datenannahme.elster.de:443` in `send
   NoNewPrivileges=yes
   TasksMax=64
   CapabilityBoundingSet=
-  RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
   Restart=on-failure
 
   [Install]
@@ -341,7 +341,7 @@ decuma.example.com {
 }
 ```
 
-The server takes the caller's address (for the limits on sign-in and registration) from `X-Forwarded-For` only when the request comes from this machine (loopback) or from a proxy named in `DECUMA_TRUSTED_PROXIES` (comma-separated addresses or CIDRs), and then only the last entry, the one that proxy added. Under Docker the proxy on the host reaches the container from the Docker network's gateway: set `DECUMA_TRUSTED_PROXIES` to it (for example `172.16.0.0/12`), else every caller counts as that one address.
+The server takes the caller's address (for the limits on sign-in and registration) from `X-Forwarded-For` only when the request comes from this machine (loopback) or from a proxy named in `DECUMA_TRUSTED_PROXIES` (comma-separated addresses or CIDRs), and then only the last entry, the one that proxy added. Several `X-Forwarded-For` lines count as one list in their order. Under Docker the proxy on the host reaches the container from the Docker network's gateway: `DECUMA_TRUSTED_PROXIES` must name it, else every caller counts as that one address and one caller's failed sign-ins throttle everyone's. For the `domain` way in, `deploy/setup.sh` adds `deploy/compose.domain.yaml`, which gives the network the fixed subnet `172.30.80.0/24` (`DECUMA_SUBNET`, `DECUMA_GATEWAY` change it, for example for a second installation on the same machine), and sets `DECUMA_TRUSTED_PROXIES` to its gateway `172.30.80.1` only; keep `DECUMA_BIND` at 127.0.0.1 then, or callers from the network could name themselves. An installation set up before needs `docker compose down` once so the network is made anew. With another setup, set `DECUMA_TRUSTED_PROXIES` to the address your proxy connects from. A source is an IPv4 address or an IPv6 /64.
 
 ## Upgrade
 

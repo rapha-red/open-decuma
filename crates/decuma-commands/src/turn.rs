@@ -19,9 +19,24 @@ tokio::task_local! {
     static PATIENCE: Duration;
 }
 
-/// What `f` runs waits for a turn this long at most: whoever works through a queue, where the busy one
-/// comes again and the others wait behind it.
-pub(crate) async fn patient<F: Future>(at_most: Duration, f: F) -> F::Output {
+/// Every Command that `f` runs waits for the turn of its Mandant (or Account) `at_most` this long, then
+/// answers [`Code::Busy`] (nothing was done; the same call again later). For whoever works through a
+/// queue of many Mandanten (the outbox consumers, a job or worker of an embedding build): the busy one
+/// comes again, the others do not wait behind it. It only shortens: the installation's [`TurnWait`]
+/// stays the upper bound, and outside of it that wait holds. Task-local: a task that `f` spawns waits
+/// the [`TurnWait`].
+///
+/// ```no_run
+/// # async fn step() -> Result<(), decuma_commands::Error> { Ok(()) }
+/// # async fn x() {
+/// use std::time::Duration;
+/// match decuma_commands::turn::patient(Duration::from_secs(2), step()).await {
+///     Err(e) if e.code == decuma_commands::Code::Busy => { /* again later */ }
+///     other => { other.unwrap(); }
+/// }
+/// # }
+/// ```
+pub async fn patient<F: Future>(at_most: Duration, f: F) -> F::Output {
     PATIENCE.scope(at_most, f).await
 }
 

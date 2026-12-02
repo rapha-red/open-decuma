@@ -451,3 +451,68 @@ async fn a_panicking_handler_answers_a_neutral_500_and_the_server_keeps_serving(
         "ok"
     );
 }
+
+/// What `decuma serve` did within 60 s: started listening, or exited with this stderr.
+fn serve_as(url: &str) -> Result<(), String> {
+    let storage = std::env::temp_dir().join(format!("decuma-serve-{}", decuma_core::Uuid::new_v4().simple()));
+    let mut child = Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args(["serve", "--listen", "127.0.0.1:0"])
+        .env("DECUMA_DATABASE_URL", url)
+        .env("DECUMA_STORAGE", format!("file:{}", storage.display()))
+        .env_remove("DECUMA_PUBLIC_URL")
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            let _ = tx.send(line);
+        }
+    });
+    let mut out = String::new();
+    let started = loop {
+        match rx.recv_timeout(std::time::Duration::from_secs(60)) {
+            Ok(l) if l.contains("listening on") => break true,
+            Ok(l) => out.push_str(&format!("{l}\n")),
+            Err(_) => break false, // exited (stderr closed) or hung
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(storage);
+    if started { Ok(()) } else { Err(out) }
+}
+
+/// rev91a M1: `serve` refuses a database role that row-level security does not bind (superuser,
+/// BYPASSRLS, owner of a table it serves), with the next step; the application role starts.
+#[tokio::test]
+async fn serve_refuses_a_role_that_bypasses_row_level_security() {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let admin = admin_url();
+    let host = &admin[admin.find('@').unwrap() + 1..admin.rfind('/').unwrap()];
+    let url = |role: &str| format!("postgres://{role}:{role}@{host}/{}", db.name);
+    let mut conn = PgConnection::connect_with(&db.admin).await.unwrap();
+    conn.execute(
+        "do $$ begin if not exists (select 1 from pg_roles where rolname = 'decuma_test_bypassrls') then
+           create role decuma_test_bypassrls login nosuperuser bypassrls password 'decuma_test_bypassrls'; end if; end $$",
+    )
+    .await
+    .unwrap();
+    conn.close().await.unwrap();
+    let superuser = format!("{}/{}", &admin[..admin.rfind('/').unwrap()], db.name);
+    for (wer, u) in [
+        ("superuser", superuser),
+        ("bypassrls", url("decuma_test_bypassrls")),
+        ("owner", url(decuma_store::OWNER_ROLE)),
+    ] {
+        let e = serve_as(&u).expect_err(&format!("serve started as {wer}"));
+        assert!(
+            e.contains("row-level security") && e.contains("next: set DECUMA_DATABASE_URL"),
+            "{wer}: {e}"
+        );
+    }
+    serve_as(&url(decuma_store::APP_ROLE)).unwrap();
+    db.drop().await.unwrap();
+}

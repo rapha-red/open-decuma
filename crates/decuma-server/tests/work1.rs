@@ -259,6 +259,15 @@ impl I {
             )
             .await;
         assert_eq!(s, 200, "{r}");
+        let link = self.post_an(email).last().unwrap().link.clone().unwrap();
+        let (s, b) = self
+            .anon(
+                "commands",
+                "account.confirm_email",
+                json!({ "token": link.split("token=").nth(1).unwrap() }),
+            )
+            .await;
+        assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
         (self.anmelden(email).await, r["access_id"].as_str().unwrap().into())
     }
     async fn exec_als(&self, actor: Actor, m: &str, name: &str, p: Value) -> Result<Value, decuma_commands::Error> {
@@ -378,6 +387,15 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
+    let link = i.post_an("team@example.com").last().unwrap().link.clone().unwrap();
+    let (s, b) = i
+        .anon(
+            "commands",
+            "account.confirm_email",
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+    assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
     let (_, info) = i.anon("queries", "invitation.get", json!({ "token": token })).await;
     assert_eq!(info["state"], "angenommen");
     let z = r["access_id"].as_str().unwrap().to_string();
@@ -607,8 +625,14 @@ async fn invitation_register_leaves_the_address_unconfirmed() {
         )
         .await;
     assert_eq!((s, r["email_bestaetigt"].as_bool()), (200, Some(false)), "{r}");
-    let tm = i.anmelden("neu@example.com").await;
-    assert_eq!(i.q(&tm, "", "account.get", json!({})).await["email_bestaetigt"], false);
+    let (s, _) = i
+        .anon(
+            "commands",
+            "session.sign_in",
+            json!({ "email": "neu@example.com", "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 401, "no sign-in before the address is confirmed");
     let link = i.post_an("neu@example.com").last().unwrap().link.clone().unwrap();
     let token = link.split("token=").nth(1).unwrap();
     assert_eq!(
@@ -617,6 +641,7 @@ async fn invitation_register_leaves_the_address_unconfirmed() {
             .0,
         200
     );
+    let tm = i.anmelden("neu@example.com").await;
     assert_eq!(i.q(&tm, "", "account.get", json!({})).await["email_bestaetigt"], true);
     i.ende().await;
 }
@@ -667,7 +692,10 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
     for actor in [
         Actor::ApiSchluessel { id: key_id },
         Actor::Regel { id: freigabe },
-        Actor::Agent { id: freigabe },
+        Actor::Agent {
+            id: freigabe,
+            on_behalf_of: None,
+        },
     ] {
         let e = i
             .exec_als(actor.clone(), &m, "filing.release", payload.clone())
@@ -683,7 +711,15 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
         .await
         .unwrap();
     let e = i
-        .exec_als(Actor::Agent { id: freigabe }, &m, "filing.release", payload.clone())
+        .exec_als(
+            Actor::Agent {
+                id: freigabe,
+                on_behalf_of: None,
+            },
+            &m,
+            "filing.release",
+            payload.clone(),
+        )
         .await
         .unwrap_err();
     assert_ne!(
@@ -1198,7 +1234,8 @@ impl I {
 }
 
 /// Belegdaten of an invoice of an issuer with an Irish USt-IdNr. (synthetic) showing German tax on
-/// one line; `kategorie` as the reader put it on the line, `wo` the field the number was read into.
+/// one line, a licence with no period (asked whether an asset); `kategorie` as the reader put it on
+/// the line, `wo` the field the number was read into.
 fn irische_rechnung(n: &str, netto: &str, steuer: &str, kategorie: Option<&str>, wo: &str) -> Value {
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
     let netto_b: rust_decimal::Decimal = netto.parse().unwrap();
@@ -1210,7 +1247,7 @@ fn irische_rechnung(n: &str, netto: &str, steuer: &str, kategorie: Option<&str>,
     }
     let mut v = json!({ "belegart": f("rechnung"), "aussteller": f("Beispiel Software Ltd."),
         "belegdatum": f("2026-03-31"), "leistungsdatum": f("2026-03-31"), "rechnungsnummer": f(n),
-        "brutto": f(&brutto), "leistung": f("Software licence March 2026"), "zeilen": [z] });
+        "brutto": f(&brutto), "leistung": f("Software licence"), "zeilen": [z] });
     v[wo] = f("IE1234567AB"); // leakguard: allow
     v
 }
@@ -2155,7 +2192,10 @@ async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() 
     assert!(r.is_ok(), "{r:?}");
     let e = i
         .exec_als(
-            Actor::Agent { id: Uuid::new_v4() },
+            Actor::Agent {
+                id: Uuid::new_v4(),
+                on_behalf_of: None,
+            },
             &m,
             "buchung.post",
             post("BH-6815", "6815", "2600.00").await,
@@ -2605,7 +2645,10 @@ async fn agent_darf_buchen(i: &I, t: &str, m: &str) -> Actor {
         json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "darf_allein" }),
     )
     .await;
-    Actor::Agent { id: Uuid::new_v4() }
+    Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    }
 }
 
 #[tokio::test]
@@ -4459,6 +4502,53 @@ async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
     i.ende().await;
 }
 
+/// A correction of an invoice paid at its capture (its payment is in its own Buchung) is a refund of consideration
+/// already paid (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", rule 3; Abschnitt
+/// 17.1 Abs. 2 Satz 3 UStAE): no Vorschlag, the warning says it counts when the money comes back.
+#[tokio::test]
+async fn a_correction_of_an_invoice_paid_at_capture_counts_on_refund() {
+    let i = start().await;
+    let (t, m) = i.gmbh("gutschrift-bezahlt@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let o = i.beleg_gelesen(&t, &m, "GB-1", buerobedarf("GB-1")).await;
+    let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    e["paid"] = json!("bank");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let ohne = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
+        "rechnungsnummer": f("GS-9"), "brutto": f("23.80"), "zeilen": [{ "steuersatz": f("19"), "brutto": f("23.80") }] });
+    let b = i.beleg_gelesen(&t, &m, "GB-2", ohne).await;
+    let mut last = Value::Null;
+    for (art, antwort, inputs) in [
+        ("credit_note_kind", "corrects_received_invoice", json!({})),
+        (
+            "credit_note_original",
+            "original_given",
+            json!({ "corrects_invoice_number": "GB-1" }),
+        ),
+    ] {
+        let v = i.vorgang(&t, &m, &b).await;
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["kind"] == art && q["state"] == "offen")
+            .unwrap_or_else(|| panic!("{art}: {v}"))
+            .clone();
+        last = i
+            .ok(
+                &t,
+                &m,
+                "question.answer",
+                json!({ "question_id": q["question_id"], "answer": antwort, "inputs": inputs }),
+            )
+            .await;
+    }
+    assert!(last.to_string().contains("credit_note_on_refund"), "{last}");
+    i.ende().await;
+}
+
 /// The example of the kb (skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3;
 /// catalog ja-abschluss-052): a correction of 357.00 to an invoice of 1,190.00 paid with 952.00
 /// books 238.00 (38.00 less Vorsteuer in February), closes the open rest, and the check before the
@@ -5305,7 +5395,7 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         }
         json!({ "belegart": f("rechnung"), "aussteller": f("Beispiel Software Ltd."), "issuer_ust_idnr": f("IE1234567AB"), // leakguard: allow
             "belegdatum": f("2026-03-31"), "leistungsdatum": f("2026-03-31"), "rechnungsnummer": f(n),
-            "brutto": f("1190.00"), "leistung": f("Software licence March 2026"), "zeilen": [z] })
+            "brutto": f("1190.00"), "leistung": f("Software licence"), "zeilen": [z] })
     };
     let flagged: decuma_ports::ReadingOutcome =
         serde_json::from_value(json!({ "outcome": "flagged", "flags": [{ "code": "tax_shown_without_basis" }] }))
@@ -7113,6 +7203,15 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
         )
         .await;
     assert_eq!(s, 200);
+    let link = i.post_an("berater@example.com").last().unwrap().link.clone().unwrap();
+    let (s, b) = i
+        .anon(
+            "commands",
+            "account.confirm_email",
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+    assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
     let bt = i.anmelden("berater@example.com").await;
     let offen = i
         .ok(&t, &m, "access.invite", json!({ "email": "offen@example.com" }))
@@ -7566,7 +7665,10 @@ async fn an_amount_limit_binds_the_lines_of_a_capture() {
             ),
         ),
     ];
-    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let agent = Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    };
     for actor in [
         Actor::ApiSchluessel { id: key },
         Actor::Regel { id: regel },
@@ -8914,6 +9016,15 @@ impl I {
             )
             .await;
         assert_eq!(s, 200, "{r}");
+        let link = self.post_an(email).last().unwrap().link.clone().unwrap();
+        let (s, b) = self
+            .anon(
+                "commands",
+                "account.confirm_email",
+                json!({ "token": link.split("token=").nth(1).unwrap() }),
+            )
+            .await;
+        assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
         let bt = self.anmelden(email).await;
         self.faktor(email, &bt).await;
         (bt, e)
@@ -9997,7 +10108,10 @@ async fn a_batch_runs_each_item_with_the_senders_own_rights() {
             }
         }
     };
-    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let agent = Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    };
     let v = send(agent.clone(), false).await.unwrap();
     assert_eq!(
         first(&v),
@@ -10174,7 +10288,10 @@ async fn a_batch_confirms_proposals_of_one_regel_and_nothing_that_leaves_the_boo
     let call = json!({ "command": "confirmation.accept", "items": items });
     let target = Target::Mandant(MandantId(m.parse().unwrap()));
     let agent = als(
-        Actor::Agent { id: Uuid::new_v4() },
+        Actor::Agent {
+            id: Uuid::new_v4(),
+            on_behalf_of: None,
+        },
         target,
         "command.batch",
         call.clone(),

@@ -122,6 +122,40 @@ pub async fn connect(url: &str) -> Result<PgPool> {
     connect_with(PgConnectOptions::from_str(url)?).await
 }
 
+/// The pool of `serve` (and the operator's commands on the server): refused when its role can read
+/// past row-level security, since many reads rely on it alone to keep the Mandanten apart. A
+/// superuser, BYPASSRLS (also of a role it can become), or the owner of a table (who can switch its
+/// policies off) is refused with the reason and the next step; `migrate` connects as the owner with
+/// [`connect`].
+pub async fn connect_app(url: &str) -> Result<PgPool> {
+    let pool = connect(url).await?;
+    let (role, superuser, bypass, owns): (String, bool, bool, Option<String>) = sqlx::query_as(
+        "select current_user::text,
+           exists(select 1 from pg_roles r where r.rolsuper and pg_has_role(current_user, r.oid, 'MEMBER')),
+           exists(select 1 from pg_roles r where r.rolbypassrls and pg_has_role(current_user, r.oid, 'MEMBER')),
+           (select c.relname::text from pg_class c where c.relkind in ('r', 'p')
+              and c.relnamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+              and pg_has_role(current_user, c.relowner, 'MEMBER') order by 1 limit 1)",
+    )
+    .fetch_one(&pool)
+    .await?;
+    let why = if superuser {
+        "is a superuser".to_string()
+    } else if bypass {
+        "has BYPASSRLS".to_string()
+    } else if let Some(t) = owns {
+        format!("owns the table {t}")
+    } else {
+        return Ok(pool);
+    };
+    pool.close().await;
+    anyhow::bail!(
+        "refusing to start: the database role {role} {why}, so row-level security would not keep the Mandanten apart; \
+         next: set DECUMA_DATABASE_URL to the application role {APP_ROLE} (no superuser, no BYPASSRLS, owns no table; \
+         docs/self-hosting.md); migrate keeps running as the owner"
+    )
+}
+
 /// The pool of the installation. JIT compilation is off: the statements of the books (a few
 /// thousand rows each) took most of their time compiling (1.0 s of 1.1 s for the balances of
 /// 10,000 Buchungen, #226).
