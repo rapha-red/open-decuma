@@ -530,11 +530,13 @@ async fn find(
         judged = true;
         let stored = stored_categories(ctx, b).await?;
         let expense = expense_categories(ctx, betrieb, day).await?;
+        let regel = persons_regel_categories(ctx).await?;
         for (n, k, _) in rows.iter_mut() {
             let books_expense = k
                 .as_ref()
                 .is_none_or(|k| expense.as_ref().is_none_or(|e| e.contains(k)));
-            if books_expense && stored.get(*n - 1).cloned().flatten() != *k {
+            let hers = k.as_ref().is_some_and(|k| regel.contains(k));
+            if books_expense && !hers && stored.get(*n - 1).cloned().flatten() != *k {
                 *k = None;
             }
         }
@@ -642,6 +644,36 @@ async fn stored_categories(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Option<Stri
     .await?;
     let f: crate::eingang::Felder = f.and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
     Ok(f.zeilen.into_iter().map(|z| z.kategorie.map(|k| k.wert)).collect())
+}
+
+/// The Kategorien a Regel names that a person created or switched on: her choice (a Regel a program made names none
+/// that counts).
+async fn persons_regel_categories(ctx: &mut Ctx) -> Result<Vec<String>, Error> {
+    let decuma_commands::Actor::Regel { id } = ctx.actor.clone() else {
+        return Ok(vec![]);
+    };
+    let action: Option<Value> = sqlx::query_scalar(
+        "select r.aktion from regel r where r.id = $1 and exists (select 1 from command_log c where c.actor->>'kind' = 'human'
+           and ((c.command = 'rule.create' and c.result->>'rule_id' = $2)
+             or (c.command in ('rule.activate', 'rule.update') and c.payload->>'rule_id' = $2)))",
+    )
+    .bind(id)
+    .bind(id.to_string())
+    .fetch_optional(ctx.db())
+    .await?;
+    fn strings(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) => out.push(s.clone()),
+            Value::Array(a) => a.iter().for_each(|x| strings(x, out)),
+            Value::Object(o) => o.values().for_each(|x| strings(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    if let Some(a) = action {
+        strings(&a, &mut out);
+    }
+    Ok(out)
 }
 
 /// The Kategorien of expenses whose Konto is one of expenses by the Kontenrahmen (kb accounting/kontenrahmen-skr04.md);
