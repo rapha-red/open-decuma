@@ -371,7 +371,7 @@ const SERVICES: [&str; 15] = [
 // ending: "Bürostuhl" and "Laserdrucker" name a thing, "Lieferverträge", "Druckerei" and
 // "Monitoring" do not (the head of a German compound is its last part).
 /// Words of a description that name a movable thing.
-const THINGS: [&str; 19] = [
+const THINGS: [&str; 20] = [
     "gerät",
     "maschine",
     "möbel",
@@ -391,19 +391,17 @@ const THINGS: [&str; 19] = [
     "kamera",
     "smartphone",
     "mobiltelefon",
+    "terminal",
 ];
-/// Words for making or installing something, or for a program.
-const MAKING: [&str; 19] = [
-    "herstellung",
+/// Stems for making or installing something, or for a program, anywhere in a word: the modifier
+/// carries the meaning in "Entwicklungsleistungen" or "Montagearbeiten".
+const MAKING: [&str; 15] = [
+    "herstell",
     "hergestellt",
-    "fertigung",
-    "gefertigt",
+    "fertig",
     "programm",
-    "programmierung",
-    "programmiert",
     "software",
-    "entwicklung",
-    "entwickelt",
+    "entwick",
     "einrichtung",
     "website",
     "webseite",
@@ -412,10 +410,17 @@ const MAKING: [&str; 19] = [
     "einbau",
     "eingebaut",
     "montage",
-    "montiert",
+    "montier",
 ];
 /// Words for the supply of a thing ("geliefert" ends in "liefert").
-const SUPPLY: [&str; 4] = ["lieferung", "liefert", "liefern", "lieferschein"];
+const SUPPLY: [&str; 6] = [
+    "lieferung",
+    "liefert",
+    "liefern",
+    "lieferschein",
+    "delivery",
+    "delivered",
+];
 const HIRE_PURCHASE: &str = "mietkauf";
 /// Objects and rights of advertising (AfA-Tabelle AV 3.8, 3.9, 6.3, 7.6; H 5.5, H 6.13 EStH).
 const ADVERTISING_ASSETS: [&str; 17] = [
@@ -439,8 +444,30 @@ const ADVERTISING_ASSETS: [&str; 17] = [
 ];
 /// Words for renting: the rent of a stand or carrier is expense for a time (H 5.6 EStH).
 const RENT: [&str; 4] = ["miete", "gemietet", "anmietung", "leihe"];
-/// Words for buying software outright, asked whatever period the Beleg names.
-const PURCHASE: [&str; 3] = ["kauf", "vollversion", "unbefristet"];
+/// Stems for buying software outright, anywhere in the text, asked whatever period the Beleg names.
+const PURCHASE: [&str; 14] = [
+    "kauf",
+    "vollversion",
+    "unbefrist",
+    "lizenzschlüssel",
+    "erwerb",
+    "erworben",
+    "dauerlizenz",
+    "perpetual",
+    "purchase",
+    "lifetime",
+    "einmalig",
+    "einmalzahlung",
+    "one-time",
+    "one time",
+];
+/// Number words above one, for a term of years written out ("drei Jahre", "Dreijahreslizenz").
+const NUMBERS: [&str; 15] = [
+    "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "two", "three", "four", "five", "mehr",
+    "multi",
+];
+/// Words of a term of payment, which is no period of use.
+const PAYMENT_TERMS: [&str; 4] = ["zahlbar", "zahlungsziel", "payable", "due"];
 /// Words for using software for a time of at most one year (R 5.7 Abs. 7 EStR).
 const PERIOD: [&str; 12] = [
     "abo",
@@ -480,7 +507,7 @@ fn names_thing(category: &str, text: &str) -> bool {
     text.contains(HIRE_PURCHASE)
         || (things && any(&THINGS))
         || (supply && any(&SUPPLY))
-        || (category == ASKED_FOR_A_THING && (any(&MAKING) || word(&["app", "apps"])))
+        || (category == ASKED_FOR_A_THING && (MAKING.iter().any(|w| text.contains(w)) || word(&["app", "apps"])))
         // A Briefmarke is no Marke.
         || (advertising && things && (any(&ADVERTISING_ASSETS) || word(&["marke", "marken"])))
 }
@@ -495,14 +522,25 @@ fn used_for_a_year_at_most(text: &str, read: bool) -> bool {
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .collect();
+    let of_years = |w: &str| ["jahr", "jähr", "year"].iter().any(|y| w.starts_with(y));
     let longer = words.windows(2).any(|p| match p[0].parse::<u32>() {
-        Ok(n) => p[1].starts_with("monat") && n > 12 || p[1].starts_with("jahr") && n > 1,
-        Err(_) => false,
-    });
-    let purchase = words
+        Ok(n) => (p[1].starts_with("monat") || p[1].starts_with("month")) && n > 12 || of_years(p[1]) && n > 1,
+        Err(_) => NUMBERS.contains(&p[0]) && of_years(p[1]),
+    }) || words
         .iter()
-        .any(|w| headed_by(w, &PURCHASE) || w.starts_with("mehrjährig"));
-    !longer && !purchase && (read || words.iter().any(|w| headed_by(w, &PERIOD) || MONTHS.contains(w)))
+        .any(|w| NUMBERS.iter().any(|n| w.strip_prefix(n).is_some_and(of_years)));
+    let purchase = PURCHASE.iter().any(|w| text.contains(w));
+    // A clause with a term of payment names no period of use.
+    let named = text
+        .split([',', ';', '.', '\n'])
+        .filter(|c| {
+            !PAYMENT_TERMS
+                .iter()
+                .any(|t| c.split(|c: char| !c.is_alphanumeric()).any(|w| w == *t))
+        })
+        .flat_map(|c| c.split(|c: char| !c.is_alphanumeric()))
+        .any(|w| headed_by(w, &PERIOD) || MONTHS.contains(&w));
+    !longer && !purchase && (read || named)
 }
 
 /// The Kategorien of shipping, assembly and other incidental costs of a delivery on the same Beleg:
@@ -588,7 +626,11 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
         texts.collect::<Vec<_>>().join(" ")
     };
     let held = match category {
-        c if c.starts_with("software_") => !used_for_a_year_at_most(&described(), l.period),
+        // Only use for a time is not asked; a thing or a supply named beside it is.
+        c if c.starts_with("software_") => {
+            let text = described();
+            names_thing(c, &text) || !used_for_a_year_at_most(&text, l.period)
+        }
         c if CAN_HOLD_ASSET.contains(&c) => true,
         ASKED_FOR_A_THING | ADVERTISING => {
             let text = described();
