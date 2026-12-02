@@ -1058,20 +1058,24 @@ pub struct Einordnung {
     pub gepaart: usize,
 }
 
-/// The counterparty of a line: its IBAN, else its name (ADR 0060).
-fn gegenueber(iban: &Option<String>, name: &Option<String>) -> Option<String> {
-    match iban {
-        Some(i) => Some(i.replace(' ', "").to_uppercase()),
-        None => name.as_deref().map(normalisiert),
+/// Whether two lines name the same counterparty: by IBAN when both carry one, else by name
+/// (a file often gives the name only) (ADR 0060).
+fn dieselbe_gegenseite(a: (&Option<String>, &Option<String>), b: (&Option<String>, &Option<String>)) -> bool {
+    let iban = |i: &Option<String>| i.as_deref().map(|i| i.replace(' ', "").to_uppercase());
+    match (iban(a.0), iban(b.0)) {
+        (Some(x), Some(y)) => x == y,
+        _ => matches!((a.1, b.1), (Some(x), Some(y)) if normalisiert(x) == normalisiert(y)),
     }
 }
 
 /// Which lines of a fetched statement that neither the bank reference nor the identity knows are
-/// held already (ADR 0060): a line without bank reference with the booking day, amount and
-/// counterparty of held lines no other line of the statement matched, paired by rank (first with
-/// first, so two equal payments on one day stay two).
+/// held already (ADR 0060): a line with the booking day, amount and counterparty of a held line no
+/// other line of the statement matched, paired by rank (first with first, so two equal payments on
+/// one day stay two). A fetched line with a bank reference pairs only a held line without one (a
+/// line from a file); two different references are two payments.
+// ponytail: linear scan over the held lines of the statement's days; an index once a day holds hundreds.
 fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>], bekannt: &[bool]) -> Vec<bool> {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashSet;
     let mut out = vec![false; a.zeilen.len()];
     if !a.abgerufen {
         return out;
@@ -1081,25 +1085,27 @@ fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>], bekannt: &
         .map(|i| ids[i].as_slice())
         .collect();
     let referenzen: HashSet<&str> = a.zeilen.iter().filter_map(|z| z.bankreferenz.as_deref()).collect();
-    let mut frei: HashMap<(NaiveDate, Betrag, String), usize> = HashMap::new();
-    for g in gehalten {
-        if verbraucht.contains(g.kennung.as_slice())
-            || g.bankreferenz.as_deref().is_some_and(|r| referenzen.contains(r))
-        {
-            continue;
-        }
-        if let Some(p) = gegenueber(&g.iban, &g.name) {
-            *frei.entry((g.buchungstag, zwei(g.betrag), p)).or_default() += 1;
-        }
-    }
+    let tage: HashSet<NaiveDate> = a.zeilen.iter().map(|z| z.buchungstag).collect();
+    let mut frei: Vec<&Gehalten> = gehalten
+        .iter()
+        .filter(|g| {
+            tage.contains(&g.buchungstag)
+                && !verbraucht.contains(g.kennung.as_slice())
+                && !g.bankreferenz.as_deref().is_some_and(|r| referenzen.contains(r))
+        })
+        .collect();
     for (i, z) in a.zeilen.iter().enumerate() {
-        if bekannt[i] || z.bankreferenz.is_some() || z.buchungstag_offen {
+        if bekannt[i] || z.buchungstag_offen {
             continue;
         }
-        if let Some(n) = gegenueber(&z.iban, &z.name).and_then(|p| frei.get_mut(&(z.buchungstag, zwei(z.betrag), p)))
-            && *n > 0
-        {
-            *n -= 1;
+        let passt = |g: &&Gehalten| {
+            g.buchungstag == z.buchungstag
+                && zwei(g.betrag) == zwei(z.betrag)
+                && (z.bankreferenz.is_none() || g.bankreferenz.is_none())
+                && dieselbe_gegenseite((&g.iban, &g.name), (&z.iban, &z.name))
+        };
+        if let Some(j) = frei.iter().position(passt) {
+            frei.remove(j);
             out[i] = true;
         }
     }
@@ -2894,5 +2900,30 @@ mod tests {
         );
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &halten(&erst), &wieder).unwrap_err();
         assert_eq!(e.code, Code::Conflict, "{}", e.message);
+    }
+
+    /// ADR 0060 with ADR 0058 (review of #38): the same payment held from a CSV file (no bank
+    /// reference, counterparty by name only, the portal's text) and fetched live (a bank reference,
+    /// IBAN, the API's text) without balances is paired, not stored a second time.
+    #[test]
+    fn a_fetched_line_with_a_reference_pairs_a_csv_line_without_balances() {
+        let mut csv = zeile("2027-03-01", "-850.00", "Miete Maerz Objekt 12", None);
+        csv.iban = None;
+        let mut datei = auszug("1000.00", vec![csv], false);
+        datei.salden = None;
+        let gehalten = halten(&datei);
+        let mut abruf = auszug(
+            "1000.00",
+            vec![zeile(
+                "2027-03-01",
+                "-850.00",
+                "SVWZ+Miete Maerz Objekt 12 EREF+X1",
+                Some("E-77"),
+            )],
+            true,
+        );
+        abruf.salden = None;
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &gehalten, &abruf).unwrap();
+        assert_eq!((e.neu.len(), e.gepaart), (0, 1), "the payment is stored twice: {e:?}");
     }
 }

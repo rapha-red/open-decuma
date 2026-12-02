@@ -2447,13 +2447,17 @@ pub(crate) async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
 /// (ADR 0058). A provider that fails does not hold the deletion: the session id goes with the
 /// Mandant, nobody can read with it, and the consent ends at the bank when it expires.
 async fn bank_connections_revoke(ctx: &mut Ctx, mandant: MandantId) -> Result<(), Error> {
-    let ids: Vec<Uuid> = sqlx::query_scalar(
+    sqlx::query(
         "update bank_connection set state = 'revoked', end_reason = 'mandant_deleted', ended_at = $1,
-           state_token_hash = null where state in ('pending', 'active') returning id",
+           state_token_hash = null where state in ('pending', 'active')",
     )
     .bind(ctx.now)
-    .fetch_all(ctx.db())
+    .execute(ctx.db())
     .await?;
+    // Every session still kept, whatever the state: also one whose withdrawal failed earlier.
+    let ids: Vec<Uuid> = sqlx::query_scalar("select ref_id from geheimnis where art = 'bank_session'")
+        .fetch_all(ctx.db())
+        .await?;
     let (Ok(consent), Ok(t)) = (
         ctx.services.get::<decuma_ports::bank::Consent>(),
         ctx.services.get::<decuma_commands::tresor::Tresor>(),

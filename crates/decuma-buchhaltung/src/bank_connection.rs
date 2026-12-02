@@ -10,8 +10,8 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, tresor};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
-    Aspsp, BankConsent, Consent, ConsentAccount, ConsentError, ConsentStatement, PsuHeaders, PsuType, SessionStatus,
-    StatementRange,
+    Aspsp, BankConsent, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders, PsuType,
+    SessionStatus, StatementRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -240,8 +240,9 @@ async fn end(ctx: &mut Ctx, id: Uuid, state: &str, reason: &str) -> Result<(), E
     Ok(())
 }
 
-/// Ends the session at the provider and forgets it; a provider that fails keeps the secret for a
-/// later try and is named in a warning (the consent ends at the bank on its own).
+/// Ends the session at the provider and forgets it. The provider is tried up to three times; one
+/// that still fails keeps the secret, so that the deletion of the Mandant tries once more, and is
+/// named in a warning (the consent ends at the bank on its own).
 async fn close_session(ctx: &mut Ctx, consent: &dyn BankConsent, id: Uuid) -> Result<(), Error> {
     let Some(s) = tresor::lesen_ctx(ctx, SECRET_KIND, id).await? else {
         return Ok(());
@@ -249,7 +250,14 @@ async fn close_session(ctx: &mut Ctx, consent: &dyn BankConsent, id: Uuid) -> Re
     if ctx.dry_run {
         return Ok(());
     }
-    match consent.revoke(&s).await {
+    let mut result = consent.revoke(&s).await;
+    for _ in 0..2 {
+        match &result {
+            Err(e) if !e.rate_limited => result = consent.revoke(&s).await,
+            _ => break,
+        }
+    }
+    match result {
         Ok(()) => tresor::loeschen(ctx.db(), SECRET_KIND, id).await,
         Err(e) => {
             tracing::warn!(bank_connection = %id, code = %e.code, "bank session not revoked at the provider");
@@ -269,14 +277,12 @@ async fn close_session(ctx: &mut Ctx, consent: &dyn BankConsent, id: Uuid) -> Re
 }
 
 /// The first day whose Bankumsätze open a Vorgang: the first day of the Mandant's first period in
-/// the installation (the earliest of the start of the year it was created, the first master data
-/// and the first Buchung).
+/// the installation (the earlier of the start of the year it was created and its first Buchung);
+/// the loader raises it to the Bankkonto's opening day.
 /// ponytail: calendar year; the Wirtschaftsjahr once the Mandant's first one is recorded here.
 async fn bookkeeping_start(ctx: &mut Ctx) -> Result<NaiveDate, Error> {
     Ok(sqlx::query_scalar(
-        "select least(date_trunc('year', erstellt_am)::date,
-                      (select min(gueltig_ab) from stammdaten_verlauf),
-                      (select min(datum) from buchung))
+        "select least(date_trunc('year', erstellt_am)::date, (select min(datum) from buchung))
          from mandant",
     )
     .fetch_one(ctx.db())
@@ -349,6 +355,8 @@ async fn read_failed(
     let status = consent.status(s).await;
     match status {
         Ok(SessionStatus::Expired | SessionStatus::Closed) => {
+            // The session is dead at the bank: nothing to withdraw, only to forget.
+            tresor::loeschen(ctx.db(), SECRET_KIND, id).await?;
             end(ctx, id, "expired", "expired").await?;
             ctx.warn(
                 "bank_connection_expired",
@@ -358,6 +366,7 @@ async fn read_failed(
             Ok("expired".into())
         }
         Ok(SessionStatus::Revoked) => {
+            tresor::loeschen(ctx.db(), SECRET_KIND, id).await?;
             end(ctx, id, "revoked", "revoked_at_bank").await?;
             ctx.warn(
                 "bank_connection_revoked_at_bank",
@@ -448,6 +457,8 @@ async fn sync(
                 continue;
             }
             Bind::IbanMismatch(k) | Bind::BoundElsewhere(k) => {
+                // Still offered: not read, but not unbound either (only this Bankzugang's rows are).
+                bound.push(k);
                 let mismatch = matches!(b, Bind::IbanMismatch(_));
                 let mut r = account_sync(a, if mismatch { "iban_mismatch" } else { "bound_elsewhere" });
                 r.bank_account_id = Some(k);
@@ -497,6 +508,8 @@ async fn sync(
                     .execute(ctx.db())
                     .await?;
                 ctx.truncate_events(events);
+                // Still offered: it keeps its binding and is read again next time.
+                bound.extend(k);
                 r.outcome = "refused".into();
                 r.bank_account_id = k;
                 r.message = Some(e.detail(ctx.sprache).to_string());
@@ -859,6 +872,8 @@ impl Command for BankConnectionComplete {
             }
         };
         let consent = port(ctx)?;
+        // Before the exchange: a session is never opened that could not be kept.
+        tresor::pruefen(ctx)?;
         let session = match consent.complete(code).await {
             Ok(s) => s,
             Err(e) => {
@@ -866,64 +881,84 @@ impl Command for BankConnectionComplete {
                 return failed(ctx, id, format!("authorization_failed: {}", e.code), code_sha256).await;
             }
         };
-        tresor::speichern(ctx, SECRET_KIND, id, &session.session_id).await?;
-        let valid_until = session.valid_until.min(ctx.now + Duration::days(VALIDITY_DAYS));
-        sqlx::query(
-            "update bank_connection set state = 'active', valid_until = $2, completed_at = $3, state_token_hash = null,
-               state_expires_at = null where id = $1",
-        )
-        .bind(id)
-        .bind(valid_until)
-        .bind(ctx.now)
-        .execute(ctx.db())
-        .await?;
-        // A renewal supersedes the earlier Bankzugang and ends its session.
-        if let Some(old) = row.renews {
-            let o = locked(ctx, old).await?;
-            if o.state == "active" {
-                end(ctx, old, "superseded", "superseded").await?;
+        let session_id = session.session_id.clone();
+        let out = activate(ctx, &*consent, id, row.renews, session, code_sha256).await;
+        if out.is_err() {
+            // The transaction rolls back: no record of the session is left, so it is ended now.
+            if let Err(e) = consent.revoke(&session_id).await {
+                tracing::warn!(bank_connection = %id, code = %e.code, "bank session not revoked after a failed completion");
             }
-            close_session(ctx, &*consent, old).await?;
         }
-        ctx.emit(
-            "bank_connection.activated",
-            serde_json::json!({ "bank_connection_id": id, "valid_until": valid_until, "renews": row.renews }),
-        );
-        let headers = psu(ctx);
-        let s = sync(
-            ctx,
-            &*consent,
-            id,
-            &session.session_id,
-            Some(session.accounts),
-            headers.as_ref(),
-        )
-        .await?;
-        // A double start: every account is read through another Bankzugang already.
-        let mut state = s.state.clone();
-        if !s.accounts.is_empty()
-            && s.accounts
-                .iter()
-                .all(|a| matches!(a.outcome.as_str(), "bound_elsewhere" | "not_eligible"))
-            && s.accounts.iter().any(|a| a.outcome == "bound_elsewhere")
-        {
-            end(ctx, id, "failed", "already_connected").await?;
-            close_session(ctx, &*consent, id).await?;
-            state = "failed".into();
-        }
-        let end_reason: Option<String> = sqlx::query_scalar("select end_reason from bank_connection where id = $1")
-            .bind(id)
-            .fetch_one(ctx.db())
-            .await?;
-        Ok(Completed {
-            bank_connection_id: id,
-            state,
-            end_reason,
-            valid_until: Some(valid_until),
-            code_sha256,
-            sync: Some(s),
-        })
+        out
     }
+}
+
+/// Keeps the session, activates the Bankzugang and reads it.
+async fn activate(
+    ctx: &mut Ctx,
+    consent: &dyn BankConsent,
+    id: Uuid,
+    renews: Option<Uuid>,
+    session: ConsentSession,
+    code_sha256: Option<String>,
+) -> Result<Completed, Error> {
+    tresor::speichern(ctx, SECRET_KIND, id, &session.session_id).await?;
+    let valid_until = session.valid_until.min(ctx.now + Duration::days(VALIDITY_DAYS));
+    sqlx::query(
+        "update bank_connection set state = 'active', valid_until = $2, completed_at = $3, state_token_hash = null,
+               state_expires_at = null where id = $1",
+    )
+    .bind(id)
+    .bind(valid_until)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    // A renewal supersedes the earlier Bankzugang and ends its session.
+    if let Some(old) = renews {
+        let o = locked(ctx, old).await?;
+        if o.state == "active" {
+            end(ctx, old, "superseded", "superseded").await?;
+        }
+        close_session(ctx, consent, old).await?;
+    }
+    ctx.emit(
+        "bank_connection.activated",
+        serde_json::json!({ "bank_connection_id": id, "valid_until": valid_until, "renews": renews }),
+    );
+    let headers = psu(ctx);
+    let s = sync(
+        ctx,
+        consent,
+        id,
+        &session.session_id,
+        Some(session.accounts),
+        headers.as_ref(),
+    )
+    .await?;
+    // A double start: every account is read through another Bankzugang already.
+    let mut state = s.state.clone();
+    if !s.accounts.is_empty()
+        && s.accounts
+            .iter()
+            .all(|a| matches!(a.outcome.as_str(), "bound_elsewhere" | "not_eligible"))
+        && s.accounts.iter().any(|a| a.outcome == "bound_elsewhere")
+    {
+        end(ctx, id, "failed", "already_connected").await?;
+        close_session(ctx, consent, id).await?;
+        state = "failed".into();
+    }
+    let end_reason: Option<String> = sqlx::query_scalar("select end_reason from bank_connection where id = $1")
+        .bind(id)
+        .fetch_one(ctx.db())
+        .await?;
+    Ok(Completed {
+        bank_connection_id: id,
+        state,
+        end_reason,
+        valid_until: Some(valid_until),
+        code_sha256,
+        sync: Some(s),
+    })
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -954,6 +989,7 @@ impl Command for BankConnectionSync {
         }
         if row.valid_until.is_some_and(|v| ctx.now >= v) {
             end(ctx, row.id, "expired", "expired").await?;
+            close_session(ctx, &*consent, row.id).await?;
             ctx.warn(
                 "bank_connection_expired",
                 "The consent at the bank has ended. Renew it: bank_connection.start with renews.",

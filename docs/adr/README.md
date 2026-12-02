@@ -61,6 +61,6 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0055 | [Transmission through ERiC with the Mandant's own certificate](0055-eric-own-certificate.md) | accepted |
 | 0056 | [A batch is many Commands, not one; automatic approval as data](0056-batch-and-automatic-approval.md) | part 1 accepted; part 2 proposed |
 | 0057 | [Model ports are asked between two runs of a handler](0057-ports-are-asked-between-two-runs.md) | proposed |
-| 0058 | [Bankzugang lifecycle and the consent port](0058-bank-connection-lifecycle-and-consent-port.md) | accepted |
+| 0058 | [Bankzugang lifecycle and the consent port](0058-bank-connection-lifecycle-and-consent-port.md) | accepted, partly built |
 | 0059 | [Enable Banking as an open provider of the consent port](0059-enable-banking-provider.md) | accepted, not built |
 | 0060 | [Dedup hardening for fetched and imported Bankumsätze](0060-bank-dedup-hardening.md) | accepted |

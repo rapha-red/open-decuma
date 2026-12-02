@@ -1953,4 +1953,55 @@ mod bankzugang {
         );
         i.ende().await;
     }
+
+    /// ADR 0058 (review of #38): an account whose delivery is refused keeps its binding and is not
+    /// reported unbound; a Bankzugang that ends by expiry forgets its session.
+    #[tokio::test]
+    async fn a_refused_account_stays_bound_and_expiry_forgets_the_session() {
+        let i = start().await;
+        let (t, m) = i.gmbh("revbank@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let (id, state, code) = i.start_bank(&t, &m, None).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+        assert_eq!(r["state"], "active", "{r}");
+        // The bank now states another balance before the held line: the delivery is refused.
+        i.clock.set("2026-02-03T09:00:00Z".parse().unwrap());
+        i.consent.set(account(
+            1,
+            None,
+            "7.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        let (outcome, unbound) = (r["accounts"][0]["outcome"].clone(), r["unbound"].clone());
+        let mut db = i.admin().await;
+        i.clock.set("2026-09-01T09:00:00Z".parse().unwrap());
+        // The person's sign-in has lapsed by then; the Agent reads (allowed by the default policy).
+        let r2 = i.agent(&m, "bank_connection.sync", json!({ "id": id })).await.unwrap();
+        assert_eq!(r2["state"], "expired", "{r2}");
+        let left: i64 = sqlx::query_scalar("select count(*) from geheimnis where art = 'bank_session' and ref_id = $1")
+            .bind(Uuid::parse_str(&id).unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(outcome, "refused", "{r}");
+        assert_eq!(
+            left, 0,
+            "an expired Bankzugang keeps its session id in the secret store"
+        );
+        assert_eq!(unbound, json!([]), "a refused account is reported unbound: {r}");
+        i.ende().await;
+    }
 }
