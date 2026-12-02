@@ -9864,6 +9864,7 @@ async fn a_kleinunternehmer_owes_the_tax_of_an_invoice_without_german_tax() {
             without_german_tax("KO-1", "Beispiel Dienste", "Cloud", "1000.00", eu.clone()),
         )
         .await;
+    i.no_asset(&t, &m, &b, "ongoing_service").await;
     let v = i.vorgang(&t, &m, &b).await;
     let mut e = v["proposal"]["erfassung"].clone();
     assert_eq!(e["belegdaten"]["rows"][0]["steuerschluessel"], "RC_EU_19", "{v}");
@@ -10047,6 +10048,8 @@ async fn the_kategorie_is_proposed_beside_a_question_and_the_answer_keeps_it() {
         )
         .await;
         i.zustellen().await;
+        // Above 250.00 net: the proposal waits in the question about an asset, asked after the answer.
+        i.no_asset(&t, &m, &b, "consumption").await;
         let v = i.vorgang(&t, &m, &b).await;
         let row = &v["proposal"]["erfassung"]["belegdaten"]["rows"][0];
         assert_eq!(

@@ -795,7 +795,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case). privat: a Privateinlage of a natürliche Person. */
+        /** Book a bank payment or fee that has no Beleg (Kontoführung, bank charges), or say its Beleg follows or that it is private: the answer to the question (Rückfrage) of a Bankumsatz without candidate, by bank_transaction_id. kein_beleg: no document exists; the product writes the Eigenbeleg and books the Bankumsatz on the Kategorie given (category.list), no Vorsteuer; where the recipient owes the tax, with paid_in_advance or supply_to. refund_of_payment: a credit refunds an earlier payment without an invoice (refund_of); it reduces the same Kennzahlen in the period of the refund. beleg_folgt: the Beleg is linked later (with prepayment_for on a debit, an own Anzahlung paid before the supplier's Anzahlungsrechnung, booked gross on the Anzahlung Konto until that invoice is captured into the same case; or with category, supplier_seat, supply_to and eigenbeleg, the expense of a supplier at home, booked gross without Vorsteuer now; capturing the invoice into the same case moves its tax to the Vorsteuer in the period of the invoice). privat: a Privateinlage of a natürliche Person. */
         post: operations["bank_transaction.clarify"];
         delete?: never;
         options?: never;
@@ -2010,6 +2010,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/elster.certificate_remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes the stored ELSTER certificate and its PIN for good. A person only, with her password confirmed again. */
+        post: operations["elster.certificate_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/elster.certificate_set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stores the Mandant's own ELSTER certificate file and its PIN, encrypted, for transmission; it replaces an earlier one. Neither is ever returned. A person only, with her password confirmed again. */
+        post: operations["elster.certificate_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/email.receive": {
         parameters: {
             query?: never;
@@ -2463,6 +2497,23 @@ export interface paths {
         put?: never;
         /** Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check. */
         post: operations["filing.release"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/filing.resolve_attempt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Records what a person found out in Mein ELSTER about a transmission whose outcome is unknown: it arrived (with its Transferticket: the Meldung is transmitted), or it did not (it can be sent again). A person only. */
+        post: operations["filing.resolve_attempt"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3583,7 +3634,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. */
+        /** Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. An entry that is a mail domain (muster.example) is the own domain of orders: an invoice for an order of an address at it is the Mandant's too. */
         post: operations["mandant.set_brands"];
         delete?: never;
         options?: never;
@@ -5759,7 +5810,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Starts the Übermittlung of the Zusammenfassende Meldung by hand in Mein ELSTER: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket. */
+        /** Starts the Übermittlung of the Zusammenfassende Meldung, by hand in Mein ELSTER unless another way of the installation is chosen: returns the input sheet of the valid Freigabe; the Übermittlung waits for the Transferticket. */
         post: operations["zusammenfassende_meldung.transmit"];
         delete?: never;
         options?: never;
@@ -6770,6 +6821,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/elster.status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The transmission with the own ELSTER certificate: test or live, the release of the official library, whether a certificate is stored and when it was used, and the duties of the installation with what is missing. */
+        post: operations["elster.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/email_inbound.get": {
         parameters: {
             query?: never;
@@ -7053,6 +7121,23 @@ export interface paths {
         put?: never;
         /** The limits of the quality gate a picture must meet before it is read (sharpness, brightness, glare, resolution, frame fill), as configured by DECUMA_CAPTURE_LIMITS. */
         post: operations["file.quality_limits"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/filing.attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The transmissions of a Meldung with the own ELSTER certificate, oldest first: test or live, the outcome, the Transferticket and the hash of the data set. */
+        post: operations["filing.attempts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9259,6 +9344,11 @@ export interface components {
              */
             bundesfinanzamtsnummer?: string | null;
             /**
+             * @description What the company does in a few words ("Art des Unternehmens"), at most 25 characters; a person states it.
+             * @default null
+             */
+            business_kind?: string | null;
+            /**
              * @description Dauerfristverlängerung (§ 46 UStDV): only `false` (no change) is accepted here; its Antrag sets
              *     it (dauerfristverlaengerung.get, then dauerfristverlaengerung.release, or .record_external).
              * @default null
@@ -9272,6 +9362,12 @@ export interface components {
              * @default null
              */
             erwerbsschwelle?: components["schemas"]["Erwerbsschwelle"] | null;
+            /**
+             * @description Whether there are tax-free turnovers without the deduction of Vorsteuer (§ 15 Abs. 2 Satz 1
+             *     Nr. 1 UStG).
+             * @default null
+             */
+            exempt_turnover?: boolean | null;
             /**
              * @description A vortragsfähiger Fehlbetrag (§ 10a GewStG) was festgestellt at the end of the year before,
              *     valid from 1 January of the year it decides (§ 25 Abs. 1 Nr. 6 GewStDV).
@@ -9498,6 +9594,11 @@ export interface components {
             /** @default null */
             steuersatz?: string | number | null;
             /**
+             * @description With beleg_folgt and a category: where the supplier sits. Only a supplier at home can be waited for.
+             * @default null
+             */
+            supplier_seat?: components["schemas"]["Sitz"] | null;
+            /**
              * Format: date
              * @description With supply_to: the first day of the section; the same day says that the service was supplied
              *     on one day, not before the payment of that day.
@@ -9506,7 +9607,8 @@ export interface components {
             supply_from?: string | null;
             /**
              * Format: date
-             * @description The same: the last day of the service instead; paid by the end of it, the payment decides.
+             * @description The same: the last day of the service instead; paid by the end of it, the payment decides. With
+             *     beleg_folgt and a category: the day of the supply.
              * @default null
              */
             supply_to?: string | null;
@@ -10976,6 +11078,38 @@ export interface components {
             /** Format: int64 */
             employment: number;
         };
+        Attempt: {
+            /** Format: uuid */
+            attempt_id: string;
+            dataset_sha256: string;
+            /** @description Accepted, but another transmission is recorded for its version: filed twice. */
+            extra: boolean;
+            /**
+             * @description Only the journal of the installation knows it (the database was restored from before it):
+             *     unknown until a person records what Mein ELSTER shows (filing.resolve_attempt), the oldest first.
+             */
+            from_journal: boolean;
+            /** @description test or live. */
+            mode: string;
+            /** @description accepted, rejected, unknown, arrived or not_arrived. */
+            outcome: string;
+            reason?: string | null;
+            /**
+             * Format: uuid
+             * @description The Freigabe it carried out.
+             */
+            release_id: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @description Of an unknown one: what the official library named before it failed; compare it in Mein ELSTER. */
+            transferticket?: string | null;
+        };
+        AttemptList: {
+            attempts: components["schemas"]["Attempt"][];
+        };
+        AttemptsPayload: {
+            meldung: string;
+        };
         AttentionItem: {
             amount?: string | number | null;
             /**
@@ -11970,7 +12104,7 @@ export interface components {
             brutto?: string | number | null;
             /**
              * @description ISO 4217 code of every amount of the Beleg; absent is EUR. The capture converts each line
-             *     with the BMF monthly rate (§ 16 Abs. 6 UStG) before any sum.
+             *     with the BMF monthly rate before any sum.
              * @default null
              */
             currency?: string | null;
@@ -12020,7 +12154,7 @@ export interface components {
             /**
              * Format: date
              * @description Vorsteuer: the day the invoice reached the Unternehmer, needed where invoice date and
-             *     Eingang in Decuma lie in different months (§ 15 Abs. 1 Satz 1 Nr. 1 UStG).
+             *     Eingang in Decuma lie in different months.
              * @default null
              */
             rechnung_erhalten_am?: string | null;
@@ -12045,6 +12179,8 @@ export interface components {
              * @description The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
              */
             supply_from?: string | null;
+            /** @description Sections under one total. */
+            supply_sections?: components["schemas"]["SupplySection"][];
             /** Format: date */
             supply_to?: string | null;
         };
@@ -12056,6 +12192,10 @@ export interface components {
             wert: string | number;
             zustand: components["schemas"]["Zustand"];
         };
+        BelegfeldDispatch: {
+            wert: components["schemas"]["Dispatch"];
+            zustand: components["schemas"]["Zustand"];
+        };
         BelegfeldNaiveDate: {
             /** Format: date */
             wert: string;
@@ -12063,6 +12203,10 @@ export interface components {
         };
         BelegfeldSkonto: {
             wert: components["schemas"]["Skonto"];
+            zustand: components["schemas"]["Zustand"];
+        };
+        BelegfeldTipEvidence: {
+            wert: components["schemas"]["TipEvidence"];
             zustand: components["schemas"]["Zustand"];
         };
         BelegfeldUuid: {
@@ -13020,6 +13164,44 @@ export interface components {
          * @enum {string}
          */
         CaptureProblem: "unreadable" | "low_resolution" | "too_dark" | "glare" | "blurred" | "too_far" | "cut_off";
+        CertificateInfo: {
+            /** Format: uuid */
+            certificate_id: string;
+            /** @description The first 16 hex digits of the SHA-256 of the file, to recognise it. */
+            fingerprint: string;
+            /**
+             * Format: date-time
+             * @description The last transmission it was used for.
+             */
+            last_used_at?: string | null;
+            /** Format: date-time */
+            stored_at: string;
+            /** Format: int64 */
+            uses: number;
+            /**
+             * Format: date-time
+             * @description The end of its validity; after it nothing is transmitted with it.
+             */
+            valid_until: string;
+        };
+        CertificateRemovePayload: {
+            /** @description Your own password, confirmed again. */
+            password: string;
+        };
+        CertificateRemoved: {
+            /** Format: uuid */
+            certificate_id: string;
+        };
+        CertificateSetPayload: {
+            /** @description The certificate file (PKCS#12, `.pfx`), base64. */
+            content: string;
+            /** @description You have read the privacy notice of the tax administration (`elster.status`, notice_url). */
+            notice_acknowledged: boolean;
+            /** @description Your own password, confirmed again. */
+            password: string;
+            /** @description The PIN of the certificate file. */
+            pin: string;
+        };
         CheckProvider: {
             name: string;
             /** Format: uuid */
@@ -13576,6 +13758,8 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        /** @description What a printed dispatch day is about. */
+        Dispatch: "goods" | "planned" | "document" | "installation" | "delivery_note";
         DokumentePayload: {
             /**
              * Format: uuid
@@ -13590,6 +13774,12 @@ export interface components {
         Durchsucht: {
             felder: string[];
             kind: string;
+        };
+        Duty: {
+            /** @description privacy_notice, privacy_notice_acknowledged, certificate_valid, minimum_release or log_information. */
+            code: string;
+            met: boolean;
+            text: string;
         };
         /** @enum {string} */
         EFormat: "zugferd" | "xrechnung" | "pdf";
@@ -14311,6 +14501,16 @@ export interface components {
              */
             zur_bank?: boolean | null;
         };
+        ElsterStatus: {
+            certificate?: components["schemas"]["CertificateInfo"] | null;
+            /** @description What using the official library asks of this installation, and whether it is there. */
+            duties: components["schemas"]["Duty"][];
+            /** @description test (nothing is filed) or live. */
+            mode: string;
+            notice_url?: string | null;
+            /** @description The major release of the installed library; none when it does not answer. */
+            release?: string | null;
+        };
         EmailEinstellungen: {
             address?: string | null;
             /** @description For a self-hosted installation: what the domain entry needs. */
@@ -14516,7 +14716,7 @@ export interface components {
             /**
              * Format: date
              * @description Set by incoming_invoice.receive_amendment when the correction does not work back: the
-             *     day it arrived, from which the Vorsteuer counts (Abschnitt 15.2a Abs. 7 Satz 17 UStAE).
+             *     day it arrived, from which the Vorsteuer counts.
              * @default null
              */
             amendment_received_on?: string | null;
@@ -14533,8 +14733,7 @@ export interface components {
              */
             betrieb_id?: string | null;
             /**
-             * @description Occasion and participants of a Bewirtung (Kategorie `bewirtung`, § 4 Abs. 5 Satz 1 Nr. 2
-             *     Satz 2 und 3 EStG); stored with the Buchung.
+             * @description Occasion and participants of a Bewirtung (Kategorie `bewirtung`); stored with the Buchung.
              * @default null
              */
             bewirtung?: components["schemas"]["Bewirtung"] | null;
@@ -14555,8 +14754,8 @@ export interface components {
              */
             deducted_on_invoice?: string | number | null;
             /**
-             * @description An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
-             *     rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+             * @description An invoice that should have been an e-invoice: the way the Vorsteuer rests on (BMF vom
+             *     15.10.2024, Rn. 58 or 59); without it a capture with Vorsteuer is refused.
              * @default null
              */
             e_rechnung_weg?: components["schemas"]["FormWeg"] | null;
@@ -14571,10 +14770,14 @@ export interface components {
             gesellschafter_id?: string | null;
             /**
              * @description A gift (Kategorie `geschenk`): its recipient, or the mark of low-value give-aways booked
-             *     together (R 4.11 Abs. 2 EStR); stored with the Buchung for the Freigrenze per recipient.
+             *     together; stored with the Buchung for the Freigrenze per recipient.
              * @default null
              */
             gift?: components["schemas"]["GiftCapture"] | null;
+            /** @description How much of the tax you owe is deducted, when asked. */
+            input_tax_share?: components["schemas"]["InputTaxShare"] | null;
+            /** @description Not the invoice of an expense booked before it, when asked. */
+            not_paid_before?: boolean;
             /**
              * @description Without it the Buchung is booked as noch offen, with a warning.
              * @default null
@@ -14587,14 +14790,14 @@ export interface components {
              */
             prepaid_period?: components["schemas"]["PrepaidPeriod"] | null;
             /**
-             * @description A supplier's Anzahlungsrechnung: what was ordered; the amount stands on the Anzahlung Konto
-             *     of that kind, not on the expense Konto of the Kategorie.
+             * @description A supplier's Anzahlungsrechnung (before the supply): what was ordered; booked on the Anzahlung
+             *     Konto of that kind.
              * @default null
              */
             prepayment_for?: components["schemas"]["PrepaymentFor"] | null;
             /**
-             * @description A supplier's Endrechnung: the own Anzahlungen (Buchungen) it settles; empty: none. Absent while own
-             *     Anzahlungen to this supplier are open: asked.
+             * @description The own Anzahlungen (Buchungen of their Anzahlungsrechnungen) a supplier's Endrechnung settles;
+             *     empty: no payment made before belongs to it. Asked when absent.
              * @default null
              */
             prepayments?: string[] | null;
@@ -14609,13 +14812,13 @@ export interface components {
             /**
              * Format: date
              * @description With `erstattung`: the day the money went back, which decides the period of the change of
-             *     the base (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2 Satz 3 UStAE); asked when absent.
+             *     the base; asked when absent.
              * @default null
              */
             refunded_on?: string | null;
             /**
-             * @description A customer's self-billing credit note shows more tax than you owe: object, or declare the excess in
-             *     Kennzahl 69 (§ 14c Abs. 1 UStG); a Kleinunternehmer can only object.
+             * @description A self-billing credit note that shows more tax than you owe: object, or declare the excess in
+             *     Kennzahl 69 (a Kleinunternehmer can only object); asked when absent.
              * @default null
              */
             self_billing_tax?: components["schemas"]["SelfBillingTax"] | null;
@@ -14623,13 +14826,13 @@ export interface components {
             text?: string | null;
             /**
              * @description Clothing (Kategorie `kleidung`): the person's answer whether it is typical work clothing
-             *     that cannot be worn privately (H 4.7 EStH); without it the capture asks.
+             *     that cannot be worn privately; without it the capture asks.
              * @default null
              */
             typical_work_clothing?: boolean | null;
             /**
-             * @description The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
-             *     as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
+             * @description Waiting for the corrected invoice (a mandatory detail lacks): booked gross, without Vorsteuer,
+             *     in no Voranmeldung, until incoming_invoice.receive_amendment.
              * @default false
              */
             wait_for_amendment?: boolean;
@@ -15404,6 +15607,8 @@ export interface components {
         Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "bundesfeiertage" | "verschiebung_nicht_angewandt";
         /** @description The fields of one Belegdaten record; a field that is absent was not read. */
         Felder: {
+            /** @description The amount charged by the card slip. */
+            amount_charged?: components["schemas"]["BelegfeldDecimal"] | null;
             aussteller?: components["schemas"]["Belegfeldstring"] | null;
             /** @description full address of the issuer. */
             aussteller_anschrift?: components["schemas"]["Belegfeldstring"] | null;
@@ -15414,6 +15619,9 @@ export interface components {
             brutto?: components["schemas"]["BelegfeldDecimal"] | null;
             /** @description The number of the invoice a credit note or correction refers to (E-Rechnung BT-25). */
             corrects_invoice_number?: components["schemas"]["Belegfeldstring"] | null;
+            dispatch?: components["schemas"]["BelegfeldDispatch"] | null;
+            /** @description The day the goods were sent, as printed ("Versandt am"), and what that day means. */
+            dispatched_on?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /** @description the recipient's name. */
             empfaenger?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the recipient's address. */
@@ -15445,6 +15653,11 @@ export interface components {
             lohnsteuerbescheinigung?: {
                 [key: string]: components["schemas"]["BelegfeldDecimal"];
             };
+            /** @description Occasion and participants of a Bewirtung as written on the bill (participants by comma). */
+            occasion?: components["schemas"]["Belegfeldstring"] | null;
+            /** @description The mail address the order came from, as printed. */
+            order_email?: components["schemas"]["Belegfeldstring"] | null;
+            participants?: components["schemas"]["Belegfeldstring"] | null;
             /** @description The itemised positions as printed, when the reader gives them. */
             positions?: components["schemas"]["PositionFelder"][];
             /**
@@ -15464,6 +15677,8 @@ export interface components {
              *     Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
              */
             reverse_charge_note?: components["schemas"]["Belegfeldboolean"] | null;
+            /** @description A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too). */
+            service_charge?: components["schemas"]["ZeileFelder"][];
             /** @description The agreed cash discount. */
             skonto?: components["schemas"]["BelegfeldSkonto"] | null;
             /**
@@ -15483,9 +15698,18 @@ export interface components {
              *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
              */
             supply_period?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description Several sections on one Beleg that states one total for them (usage in arrears and the next
+             *     month's base fee): their periods, in order.
+             */
+            supply_sections?: components["schemas"]["SupplySection"][];
             supply_to?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /** @description The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR). */
             tax_total_euro?: components["schemas"]["BelegfeldDecimal"] | null;
+            /** @description A tip for the staff outside the tax lines; `brutto` is the total without it. */
+            tip?: components["schemas"]["BelegfeldDecimal"] | null;
+            /** @description Where the tip is named: printed on the bill, receipted by the staff, or on the card slip. */
+            tip_evidence?: components["schemas"]["BelegfeldTipEvidence"] | null;
             /**
              * @description The units of the positions, each once: the codes of an E-Rechnung (BT-130), else as printed
              *     (Stunde, Tag, Woche, Monat, Jahr, kWh).
@@ -17146,6 +17370,11 @@ export interface components {
         };
         /** @description The kinds of statement (one current value per Person, year, kind and Betrieb). */
         InputKind: "forecast" | "questionnaire" | "business" | "wages" | "other_income" | "capital_income" | "vorsorge" | "church" | "prepayments";
+        /**
+         * @description How far the tax of a supply the Mandant owes is deducted (the Merkmal of the single supply).
+         * @enum {string}
+         */
+        InputTaxShare: "full" | "partial" | "none";
         /** @description The legal documents of the installation; unset ones are null and hidden by the app. */
         Installation: {
             agb?: string | null;
@@ -19850,7 +20079,11 @@ export interface components {
             };
         };
         MeldungWeg: {
+            /** @description Of a way that sends itself: test (nothing is filed) or live. */
+            mode?: string | null;
             name: string;
+            /** @description Why this way is not possible now (no certificate, an expired one). */
+            refusal?: string | null;
             weg: string;
         };
         MeldungZeile: {
@@ -21049,7 +21282,7 @@ export interface components {
         };
         /**
          * @description What a supplier's Anzahlungsrechnung bills in advance; it decides the Konto the Anzahlung stands
-         *     on until the supply: never the expense Konto of the Kategorie (§ 252 Abs. 1 Nr. 5 HGB).
+         *     on until the supply: never the expense Konto of the Kategorie.
          */
         PrepaymentFor: ("building" | "machinery" | "equipment") | "goods" | "intangible_asset" | "land" | "service";
         PrivatAngabePayload: {
@@ -21139,7 +21372,7 @@ export interface components {
         };
         Problem: {
             /** @enum {string} */
-            code: "validation" | "not_authenticated" | "not_allowed" | "needs_human" | "second_factor_required" | "unknown_command" | "idempotency_conflict" | "not_found" | "conflict" | "internal";
+            code: "validation" | "not_authenticated" | "not_allowed" | "needs_human" | "second_factor_required" | "unknown_command" | "idempotency_conflict" | "not_found" | "conflict" | "busy" | "internal";
             /** @description What is wrong. */
             detail?: string;
             /** @description The Command the next step names, whatever the language of next_step. */
@@ -22186,6 +22419,24 @@ export interface components {
             months: number;
             paid: string | number;
         };
+        ResolvePayload: {
+            /** @description Whether Mein ELSTER shows the transmission. */
+            arrived: boolean;
+            /** Format: uuid */
+            attempt_id: string;
+            meldung: string;
+            /**
+             * @description Its Transferticket, when it arrived.
+             * @default null
+             */
+            transferticket?: string | null;
+        };
+        Resolved: {
+            /** Format: uuid */
+            attempt_id: string;
+            /** @description arrived or not_arrived. */
+            outcome: string;
+        };
         Retrieval: {
             changed: boolean;
             lohnsteuer: unknown;
@@ -22406,7 +22657,7 @@ export interface components {
         };
         /**
          * @description The person's choice on a self-billing credit note that shows more tax than the
-         *     Mandant owes (`buchung.record` `self_billing_tax`).
+         *     Mandant owes.
          */
         SelfBillingTax: "object" | "declare_excess";
         SendenPayload: {
@@ -23313,6 +23564,12 @@ export interface components {
             netto: string | number;
             steuer: components["schemas"]["SteuerZeile"][];
         };
+        SupplySection: {
+            /** Format: date */
+            first_day: string;
+            /** Format: date */
+            last_day: string;
+        };
         /** @description The fields every report result carries. */
         SusaAusgabe: {
             /** Format: uuid */
@@ -23747,6 +24004,8 @@ export interface components {
             pruefsumme: string;
             warnings: components["schemas"]["Warnung"][];
         };
+        /** @enum {string} */
+        TipEvidence: "printed" | "receipted" | "card_slip";
         Transparenz: {
             /** @description Set while a change of the Gesellschafter is newer than the last notification. */
             erinnerung?: string | null;
@@ -23813,12 +24072,21 @@ export interface components {
         };
         UebermittelnPayload: {
             meldung: string;
+            /**
+             * @description A person confirms that she did not file it by hand, after the input sheet was opened.
+             * @default false
+             */
+            not_filed_by_hand?: boolean;
             weg: string;
         };
         Uebermittelt: {
-            eingabeblatt: components["schemas"]["EingabeblattAusgabe"];
+            /** @description None when only an earlier transmission was recorded. */
+            eingabeblatt?: components["schemas"]["EingabeblattAusgabe"] | null;
             reason?: string | null;
-            /** @description begonnen, angenommen or abgelehnt. */
+            /**
+             * @description begonnen, angenommen or abgelehnt; on an electronic way also unknown (it may have left: a
+             *     person resolves it) and test_accepted (nothing is filed).
+             */
             state: string;
             transferticket?: string | null;
             /** Format: uuid */
@@ -25199,7 +25467,7 @@ export interface components {
             /**
              * Format: uint32
              * @description With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-             *     which the person confirms (R 7.4 Abs. 9 EStR).
+             *     which the person confirms.
              * @default null
              */
             restnutzungsdauer?: number | null;
@@ -25207,8 +25475,7 @@ export interface components {
             selbstaendig_nutzbar: boolean;
             /**
              * Format: uint32
-             * @description The useful life in years the person chose: required for a kind without a single proposal (asset.kinds
-             *     without `years`), § 7 Abs. 1 EStG.
+             * @description The useful life in years the person chose, required for a kind without `years` (asset.kinds).
              * @default null
              */
             useful_life_years?: number | null;
@@ -25407,7 +25674,10 @@ export interface components {
             empfaenger: string;
             /** Format: date */
             gesetzlicher_tag?: string | null;
-            /** @description meldung, sondervorauszahlung, vorauszahlung or bescheid. */
+            /**
+             * @description meldung, sondervorauszahlung, vorauszahlung, bescheid, or bank (a payment of or to the Finanzamt
+             *     for a Voranmeldung not recorded here; a refund is negative).
+             */
             kind: string;
             /** @description The Kirchensteuer in `betrag` (a natürliche Person, from the Bescheid), shown apart. */
             kirchensteuer?: string | number | null;
@@ -25531,7 +25801,7 @@ export interface components {
             netto?: string | number | null;
             /**
              * @description The Vorsteuer is only partly deductible (the purchase also serves tax-free turnover without
-             *     deduction, § 15 Abs. 2 to 4 UStG): refused until the deductible amount is decided.
+             *     deduction): refused until the deductible amount is decided.
              * @default false
              */
             partly_deductible?: boolean;
@@ -25569,9 +25839,8 @@ export interface components {
              */
             vehicle?: components["schemas"]["Vehicle"] | null;
             /**
-             * @description The purchase of a movable asset of the Betriebs- und Geschäftsausstattung: booked by its
-             *     cost and the choice of the year as an expense, a GWG, into the Sammelposten or as an asset
-             *     for the Anlagenverzeichnis.
+             * @description The purchase of a movable asset: booked by its cost and the choice of the year (expense, GWG,
+             *     Sammelposten, Anlagenverzeichnis).
              * @default null
              */
             wirtschaftsgut?: components["schemas"]["WirtschaftsgutEingabe"] | null;
@@ -25712,7 +25981,12 @@ export interface components {
             ust_idnr: string;
         };
         ZmBegonnen: {
-            eingabeblatt: components["schemas"]["ZmEingabeblatt"];
+            /** @description None when only an earlier transmission was recorded. */
+            eingabeblatt?: components["schemas"]["ZmEingabeblatt"] | null;
+            reason?: string | null;
+            /** @description begonnen; on an electronic way angenommen, abgelehnt, unknown or test_accepted. */
+            state: string;
+            transferticket?: string | null;
             /** Format: uuid */
             uebermittlung_id: string;
         };
@@ -25818,6 +26092,19 @@ export interface components {
             code: string;
             href?: string | null;
             text: string;
+        };
+        ZmTransmitPayload: {
+            meldung: string;
+            /**
+             * @description A person confirms that she did not file it by hand, after the input sheet was opened.
+             * @default false
+             */
+            not_filed_by_hand?: boolean;
+            /**
+             * @description The way; von_hand when absent.
+             * @default null
+             */
+            weg?: string | null;
         };
         ZmVermerkenPayload: {
             meldung: string;
@@ -26007,6 +26294,8 @@ export interface components {
         };
         Zusammenfassende: {
             abgleich: components["schemas"]["ZmAbgleich"][];
+            /** @description The input sheet was opened for a transmission by hand and nothing is recorded yet. */
+            begun_by_hand: boolean;
             /** Format: date */
             berichtigung_bis?: string | null;
             /** Format: date */
@@ -26045,6 +26334,7 @@ export interface components {
             version: number;
             /** Format: date */
             von: string;
+            wege: components["schemas"]["MeldungWeg"][];
         };
         Zusammengefuehrt: {
             /** Format: uuid */
@@ -31712,6 +32002,102 @@ export interface operations {
             };
         };
     };
+    "elster.certificate_remove": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["CertificateRemovePayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateRemoved"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "elster.certificate_set": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["CertificateSetPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificateInfo"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email.receive": {
         parameters: {
             query?: never;
@@ -32995,6 +33381,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeldungFreigegeben"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "filing.resolve_attempt": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["ResolvePayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resolved"];
                 };
             };
             /** @description Problem */
@@ -42261,7 +42695,7 @@ export interface operations {
                      */
                     dry_run?: boolean;
                     origin?: components["schemas"]["Origin"];
-                    payload?: components["schemas"]["ZmPayload"];
+                    payload?: components["schemas"]["ZmTransmitPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };
@@ -44684,6 +45118,47 @@ export interface operations {
             };
         };
     };
+    "elster.status": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ElsterStatus"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "email_inbound.get": {
         parameters: {
             query?: never;
@@ -45365,6 +45840,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Limits"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "filing.attempts": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["AttemptsPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptList"];
                 };
             };
             /** @description Problem */

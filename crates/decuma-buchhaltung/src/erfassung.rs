@@ -951,8 +951,8 @@ pub struct Erfassung {
     /// Belegdatum decides the period of tax the recipient owes (bank_transaction.clarify).
     #[serde(skip)]
     pub paid_in_advance: bool,
-    /// The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
-    /// as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
+    /// Waiting for the corrected invoice (a mandatory detail lacks): booked gross, without Vorsteuer,
+    /// in no Voranmeldung, until incoming_invoice.receive_amendment.
     #[serde(default)]
     #[serde(rename = "wait_for_amendment", alias = "auf_berichtigung_warten")]
     pub auf_berichtigung_warten: bool,
@@ -976,8 +976,8 @@ pub struct Erfassung {
     /// The gross the invoice itself deducts as paid in advance (BT-113), if any.
     #[serde(default)]
     pub deducted_on_invoice: Option<Betrag>,
-    /// An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
-    /// rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+    /// An invoice that should have been an e-invoice: the way the Vorsteuer rests on (BMF vom
+    /// 15.10.2024, Rn. 58 or 59); without it a capture with Vorsteuer is refused.
     #[serde(default)]
     pub e_rechnung_weg: Option<crate::rechnungspruefung::FormWeg>,
     /// A self-billing credit note that shows more tax than you owe: object, or declare the excess in
