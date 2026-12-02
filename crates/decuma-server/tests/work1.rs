@@ -1781,13 +1781,31 @@ async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
         ("PW-2", "Schreibtisch", "versicherung"),
         ("PW-3", "Schreibtisch", "geschenk"),
         ("PW-4", "MacBook Pro", "beratung"),
-        ("PW-5", "Beamer", "werbung_eu"),
+        ("PW-5", "Beamer", "fortbildung"),
     ] {
         let b = i
             .beleg_gelesen(&t, &m, n, complete_invoice(n, text, "2600.00", None))
             .await;
         refused(capture(n, &b, &[(k, "2600.00")]), n).await;
     }
+    // Under a Kategorie of a supplier abroad the German issuer of this Beleg is held for a person first (the seat it
+    // presumes is not shown); either way no program books it.
+    let b = i
+        .beleg_gelesen(&t, &m, "PW-5b", complete_invoice("PW-5b", "Beamer", "2600.00", None))
+        .await;
+    let r = i
+        .exec_als(
+            agent.clone(),
+            &m,
+            "buchung.record",
+            capture("PW-5b", &b, &[("werbung_eu", "2600.00")]),
+        )
+        .await;
+    assert_eq!(
+        r.as_ref().map_err(|e| e.code).err(),
+        Some(Code::NeedsHuman),
+        "PW-5b: {r:?}"
+    );
     // Split under the limit over Kategorien that ask.
     let b = i
         .beleg_gelesen(&t, &m, "PW-6", complete_invoice("PW-6", "Schreibtisch", "480.00", None))
