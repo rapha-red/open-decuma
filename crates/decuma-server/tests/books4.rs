@@ -3483,6 +3483,43 @@ async fn gwg_one_entry_per_purchase_line() {
     i.ende().await;
 }
 
+/// A GWG or a Sammelposten captured with its kind is booked on 0670 or 0675, not on the Konto of the kind (kb
+/// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Konten und Buchung in SKR04 und SKR03"; § 6 Abs. 2, 2a EStG): its
+/// entry is created there with the kind.
+#[tokio::test(flavor = "multi_thread")]
+async fn gwg_with_its_kind_is_entered_on_the_gwg_konto() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    for (wahl, konto) in [("sofortabzug", "0670"), ("sammelposten", "0675")] {
+        let (t, m) = i
+            .mandant(&format!("gwg-art-{wahl}@example.org"), "juristische_person", "soll", false)
+            .await;
+        let bel = i.beleg(&t, &m, "G-4").await;
+        let row = json!({ "category": "buerobedarf", "netto": "600.00", "steuersatz": "19",
+            "wirtschaftsgut": { "selbstaendig_nutzbar": true, "kind": "computerhardware" } });
+        let r = i
+            .ok(&t, &m, "buchung.record", kauf("G-4", &bel, json!([row])))
+            .await;
+        let a = i
+            .ok(
+                &t,
+                &m,
+                "question.answer",
+                json!({ "question_id": r["question_id"], "answer": wahl }),
+            )
+            .await;
+        let bu = i
+            .q(&t, &m, "buchung.get", json!({ "buchung_id": a["buchung_id"] }))
+            .await;
+        assert_eq!(zeile_auf(&bu, konto), Some(b("600.00")), "{bu}");
+        let mut p = anlage_neu(&a["buchung_id"], None, None);
+        p["wahl_des_jahres"] = json!(wahl);
+        let x = i.ok(&t, &m, "asset.create", p).await;
+        let treatment = if wahl == "sofortabzug" { "gwg" } else { wahl };
+        assert_eq!(gwg(&x), (Some(treatment.into()), b("600.00")), "{x}");
+    }
+    i.ende().await;
+}
+
 /// A desk posted by hand by a Kleinunternehmer: the tax the invoice shows is asked as in the
 /// capture, then the limit holds the Nettowert (rev-gwg42 2; ja-anlage-010).
 #[tokio::test(flavor = "multi_thread")]
