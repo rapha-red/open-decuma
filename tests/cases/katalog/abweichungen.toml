@@ -109,3 +109,15 @@ herleitung = "Built: the question for the day, its proposal and the answers with
 id = "ustva-rc-ohne-ausweis-004"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the place of a service at a Grundstück or a congress is no input of the product; the person chooses the Kategorie."
+
+# legalname51: the form year 2027 (ported with the whole folder at plugin main bd729ba).
+
+[[abweichung]]
+id = "ustva-zr-006"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the rule data of the Voranmeldung 2027 (Formulardefinition and the data set UStVA_2027) are not in this version; a period of 2027 is refused with the next step to file by hand (ustva-zr-005, elster::form_year)."
+
+[[abweichung]]
+id = "ustva-zr-007"
+urteil = "nicht_gebaut"
+herleitung = "Not built: data sets of 2027 and schema verdicts per Datenart version are not written by this version (only UStVA_2026; Kennzahl 09 carries only the placeholder of the Hersteller-ID, ustva-name-007); the schema verdicts belong to the oracle level once a 2027 writer exists."

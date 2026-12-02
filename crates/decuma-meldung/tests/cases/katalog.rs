@@ -1294,7 +1294,8 @@ fn variante(r: &Regeln, erwartet: &BTreeMap<String, toml::Value>) -> Option<(Str
     } else {
         wert.get("zeitraum")?.clone()
     };
-    Some((name, liste.try_into().expect("zeitraum entries")))
+    // An expectation the runner cannot read (a data set of a form year not built) is no period.
+    Some((name, liste.try_into().ok()?))
 }
 
 fn kennung(d: NaiveDate, quartal: bool) -> String {

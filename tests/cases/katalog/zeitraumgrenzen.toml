@@ -36,3 +36,17 @@ quelle_kb = "kb/umsatzsteuer/ustva-2027-vordruck.md, Abschnitt „Ergebnis“"
 norm = "§ 18 Abs. 1 UStG; BMF-Schreiben vom 29.12.2025, Rn. 1 (Muster 2026 für Zeiträume ab Januar 2026)"
 erwartet_ablehnung = true
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2027-01-15", rechnungsdatum = "2027-01-15" }], regeldaten_vordruck_2027 = "keine" }
+
+[[fall]]
+id = "ustva-zr-006"
+quelle_kb = "kb/umsatzsteuer/ustva-2027-vordruck.md, Abschnitte „Ergebnis“, „Felder der Voranmeldung 2027“ und „Anwendung“"
+norm = "§ 18 Abs. 1 Satz 1 UStG; § 87b Abs. 2 AO; UStVA-2027.xsd und Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0)"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Ausgang", behandlung = "steuerpflichtige Inlandsleistung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2027-01-15", rechnungsdatum = "2027-01-15" }], regeldaten_vordruck_2027 = "angelegt und freigegeben" }
+erwartet = { zeitraum = [{ zeitraum = "2027-01", vorgaenge = [1], kennzahlen = [{ kz = "81", zeile = 13, gemeldet = "1000", exakt = "1000.00" }, { feld = "Steuer Zeile 13", zeile = 13, gemeldet = "190.00" }, { kz = "83", zeile = 50, gemeldet = "190.00" }], ergebnis = "Zahllast", datensatz = { datenartversion = "UStVA_2027", namensraum = "http://finkonsens.de/elster/elsteranmeldung/ustva/v2027", version = "2027", jahr = "2027", zeitraum = "01" } }] }
+
+[[fall]]
+id = "ustva-zr-007"
+quelle_kb = "kb/umsatzsteuer/ustva-2027-vordruck.md, Abschnitte „Unterschiede 2026 zu 2027“ und „Folgen für die Software“"
+norm = "UStVA-2026.xsd und UStVA-2027.xsd, Jahresdokumentation UStVA 2026 und 2027, Regeln 110085046, 110085049, 11085156 (ERiC 45.2.6.0)"
+gegeben = { datensaetze = [{ nr = 1, anmeldung = "Dezember 2026, übermittelt am 2027-01-11", kz09 = "12345" }, { nr = 2, anmeldung = "Januar 2027", kz09 = "12345" }, { nr = 3, anmeldung = "Januar 2027", kz09 = "12345*Muster GmbH" }, { nr = 4, anmeldung = "Dezember 2026, übermittelt am 2027-01-11", kz09 = "12345*Muster*GmbH*Musterstadt**" }, { nr = 5, anmeldung = "Dezember 2026, übermittelt am 2027-01-11", kz09 = "12345", kz44 = "20000" }, { nr = 6, anmeldung = "Januar 2027", kz09 = "12345", kz44 = "20000" }, { nr = 7, anmeldung = "Januar 2027", kz09 = "12345", kz500 = "2", kz500_begruendung = "Erläuterung" }] }
+erwartet = { ergebnisse = [{ nr = 1, datenartversion = "UStVA_2026", schema_gueltig = true }, { nr = 2, datenartversion = "UStVA_2027", schema_gueltig = true }, { nr = 3, datenartversion = "UStVA_2027", schema_gueltig = false }, { nr = 4, datenartversion = "UStVA_2026", schema_gueltig = true }, { nr = 5, datenartversion = "UStVA_2026", schema_gueltig = true }, { nr = 6, datenartversion = "UStVA_2027", schema_gueltig = true }, { nr = 7, datenartversion = "UStVA_2027", schema_gueltig = true, hinweistext_beginnt_mit = "Bitte übermitteln Sie Ihre ergänzenden Angaben nur für die genannten Sachverhalte." }] }

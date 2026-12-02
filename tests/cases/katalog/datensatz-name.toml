@@ -47,6 +47,6 @@ erwartet = { format_in_ordnung = [true, true, true, false, false, false, false, 
 [[fall]]
 id = "ustva-name-007"
 quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Felder im Einzelnen“ (Regel UStVA_Laenge_Kz09) und „Folgen für die Software“ (Nr. 5)"
-norm = "Jahresdokumentation UStVA 2026 und 2027, Regel UStVA_Laenge_Kz09 (110085046); UStVA-2027.xsd, Kz09 genau fünf Ziffern"
+norm = "Jahresdokumentation UStVA 2026, Regel UStVA_Laenge_Kz09 (110085046); Jahresdokumentation UStVA 2027 (Regel gestrichen) und UStVA-2027.xsd, Kz09 genau fünf Ziffern"
 gegeben = { mandant = { art = "GmbH", firma = "Muster Beteiligungs- und Verwaltungs GmbH", kurzform = "" }, hersteller_id = "00000", jahre = [2026, 2027] }
 erwartet = { kz09 = { 2026 = "00000", 2027 = "00000" }, ustva_unternehmer = { Bezeichnung = "Muster Beteiligungs- und Verwaltungs GmbH" } }

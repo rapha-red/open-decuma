@@ -62,7 +62,9 @@ pub async fn declarant(ctx: &mut Ctx, eingabe: Option<&str>, am: NaiveDate, zm: 
     if let Some(k) = short {
         d["short_name"] = json!(k);
     }
-    if let Some(p) = person {
+    // Only the Voranmeldung writes Name and Vorname; the ZM has one name field, so its Meldungsstand
+    // stays as before.
+    if let Some(p) = person.filter(|_| !zm) {
         d["person"] = p;
     }
     if let Some((en, de)) = misfit(&d, zm) {
