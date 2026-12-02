@@ -254,8 +254,3 @@ herleitung = "Not built: an issuer with the Mandant's name (also the full name o
 id = "re-eingang-048"
 urteil = "nicht_gebaut"
 herleitung = "Not built: number 5, an earlier own number cannot be recorded; it is a foreign one, the product asks. The others are built (rechnungspruefung::own_ust_idnr, the warning own_ust_idnr_differs)."
-
-[[abweichung]]
-id = "re-lesen-025"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the Kategorie persons booked before for an issuer is taken without comparing Steuerschlüssel, rate and description (supply_date::category_by_booking, only for the time of the supply); the question about an asset is not built."

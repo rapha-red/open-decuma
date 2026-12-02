@@ -8093,6 +8093,13 @@
               "null"
             ]
           },
+          "issuer_country": {
+            "description": "State of the issuer's address, ISO alpha-2.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issuer_postal_address": {
             "default": null,
             "description": "Full address of the issuer.",
@@ -8134,7 +8141,7 @@
             ]
           },
           "positions": {
-            "description": "The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps\nthose of the record before; a correction states them, e.g. that a position is a drink.",
+            "description": "The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps\nthose of the record before.",
             "items": {
               "$ref": "#/components/schemas/BelegPositionInput"
             },
@@ -13816,6 +13823,14 @@
       "EingangVorschlag": {
         "description": "A Vorschlag: the sentence, and the capture that \"Passt\" books.",
         "properties": {
+          "belegdaten_id": {
+            "description": "The Belegdaten record the decided Kategorien rest on.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "erfassung": {
             "$ref": "#/components/schemas/Erfassung"
           },
@@ -15647,7 +15662,7 @@
               }
             ],
             "default": null,
-            "description": "An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer\nrests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused."
+            "description": "An invoice that should have been an e-invoice: the way the Vorsteuer rests on (BMF vom\n15.10.2024, Rn. 58 or 59); without it a capture with Vorsteuer is refused."
           },
           "eigenbeleg": {
             "anyOf": [
@@ -15794,7 +15809,7 @@
           },
           "wait_for_amendment": {
             "default": false,
-            "description": "The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross\nas the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.",
+            "description": "Waiting for the corrected invoice (a mandatory detail lacks): booked gross, without Vorsteuer,\nin no Voranmeldung, until incoming_invoice.receive_amendment.",
             "type": "boolean"
           }
         },
@@ -18559,6 +18574,17 @@
             ],
             "description": "The time of the supply comes from an earlier answer for the issuer: its question_id\n(issuer_answer.list), not from the Beleg."
           },
+          "issuer_country": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when\nthe Beleg prints none. Never taken from the language, the currency or the number."
+          },
           "issuer_ust_idnr": {
             "anyOf": [
               {
@@ -18668,6 +18694,17 @@
               }
             ],
             "description": "The number the Beleg prints as the recipient's: its USt-IdNr. (E-Rechnung BT-48, recipient\nblock) or its Steuernummer; never the issuer's."
+          },
+          "reverse_charge_note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldboolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Beleg prints the note that the recipient owes the tax (\"Steuerschuldnerschaft des\nLeistungsempfängers\", \"Reverse charge\", § 14a Abs. 5 Satz 1 UStG)."
           },
           "service_charge": {
             "description": "A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too).",
@@ -23001,6 +23038,19 @@
             "properties": {
               "quelle": {
                 "const": "gewaehlt",
+                "type": "string"
+              }
+            },
+            "required": [
+              "quelle"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The one Kategorie persons booked for this issuer before.",
+            "properties": {
+              "quelle": {
+                "const": "as_booked",
                 "type": "string"
               }
             },

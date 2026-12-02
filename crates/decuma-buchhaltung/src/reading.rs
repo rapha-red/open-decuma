@@ -587,6 +587,11 @@ pub fn flag_gates(c: FlagCode) -> bool {
     !matches!(c, FlagCode::AlreadyPaid | FlagCode::HandwrittenAddition)
 }
 
+/// An invoice defect: it holds the Vorsteuer, not the expense.
+pub fn flag_is_defect(c: FlagCode) -> bool {
+    matches!(c, FlagCode::InvoiceToRequest | FlagCode::DescriptionTooVague)
+}
+
 /// The flags of a reading outcome (beside the fields or beside its question), as the gates read
 /// them. A handwritten addition on an amount (its field names brutto, netto, steuer or a rate)
 /// decides which amount is booked like a picture that differs from the data: the kb says nothing
@@ -1425,6 +1430,7 @@ async fn own_and_read_before(ctx: &mut Ctx, beleg: Uuid, korrigiert: Uuid) -> Re
 ///   without, no Vorsteuer from the invoice unless the capture waits.
 /// - useful_life_choice: until the capture records the useful life: a kind with one proposed
 ///   useful life, the years for a kind without one, or the remaining useful life of a part.
+/// - a program: what only a person confirms (kategorie_vorschlag::held_for_person).
 /// - an invoice that should have been an e-invoice (rechnungspruefung::at_reading, its question):
 ///   no Vorsteuer from the invoice before the answer; after wait or without, only while the
 ///   capture waits (BMF vom 15.10.2024, Rn. 56 to 59).
@@ -1436,6 +1442,18 @@ pub(crate) async fn flag_hold(
     booking: Booking<'_>,
     korrigiert: Option<Uuid>,
 ) -> Result<Option<Error>, Error> {
+    if !by_person(ctx) {
+        let captured = match &booking {
+            Booking::Capture(e) => Some(e.belegdaten.felder()),
+            Booking::Manual { .. } => None,
+        };
+        let rules = booking.probe(ctx).await?.regeln;
+        if let Some(halt) =
+            crate::kategorie_vorschlag::held_for_person(ctx, beleg, &rules, captured, korrigiert).await?
+        {
+            return Ok(Some(halt));
+        }
+    }
     let recipient = match &booking {
         Booking::Capture(e) => e.belegdaten.empfaenger.as_deref(),
         Booking::Manual { .. } => None,

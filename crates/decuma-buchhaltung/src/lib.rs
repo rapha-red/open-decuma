@@ -16,6 +16,7 @@ pub mod bank;
 pub mod bank_port;
 pub mod bankformat;
 pub mod batch;
+pub mod category_offer;
 pub mod datev;
 pub mod eingang;
 pub mod erechnung;

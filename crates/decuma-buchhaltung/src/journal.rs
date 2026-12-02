@@ -616,7 +616,9 @@ pub fn ausgewiesen_beim_empfaenger(regel: &SchluesselRegel, typed: Option<Betrag
         && regel.steuer_schuldet.as_deref() == Some("empfaenger")
         && !regel.schluessel.starts_with("IGE_");
     match typed {
-        Some(t) if empfaenger && !t.is_zero() && !bezahlt => None,
+        // No tax shown is none typed.
+        Some(t) if crate::category_offer::recipient_owes(regel) && t.is_zero() => None,
+        Some(_) if empfaenger && !bezahlt => None,
         x => x,
     }
 }

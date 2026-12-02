@@ -425,6 +425,14 @@ pub struct Felder {
     /// full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_anschrift: Option<Feld<String>>,
+    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when
+    /// the Beleg prints none. Never taken from the language, the currency or the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_country: Option<Feld<String>>,
+    /// The Beleg prints the note that the recipient owes the tax ("Steuerschuldnerschaft des
+    /// Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverse_charge_note: Option<Feld<bool>>,
     /// the issuer's Steuernummer (a USt-IdNr. read here moves to `issuer_ust_idnr`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aussteller_steuernummer: Option<Feld<String>>,
@@ -1450,6 +1458,8 @@ pub(crate) async fn mit_port_lesen(
                 abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &flags).await?
             }
             O::Question(q) => {
+                // Read again: what was proposed rested on the reading before.
+                crate::kategorie_vorschlag::drop_beside(ctx, v).await?;
                 // The case waits for the answer; it continues from there (reading::answer).
                 zustand_setzen(ctx, v, "gelesen").await?;
                 set_held(ctx, v, &[kept, vec!["reading_question".into()]].concat()).await?;
@@ -1681,6 +1691,26 @@ pub(crate) async fn vorschlag_aendern(ctx: &mut Ctx, v: Uuid, f: impl FnOnce(&mu
     Ok(())
 }
 
+/// German tax shown by an issuer with the USt-IdNr. of another member state.
+async fn tax_of_eu_issuer(ctx: &mut Ctx, f: &Felder) -> Result<bool, Error> {
+    Ok(!f.zeilen.iter().all(crate::category_offer::untaxed) && crate::kategorie_vorschlag::eu_issuer(ctx, f).await?)
+}
+
+/// Whether the checks `abschliessen` runs once the open question is answered would leave the case
+/// without a Vorschlag or held by a finding: an own invoice, a Mahnung, a credit note or another gating
+/// finding, German tax of an issuer abroad, an e-invoice due, a duplicate. A missing invoice detail holds
+/// only the Vorsteuer there, not the Vorschlag.
+pub(crate) async fn held_by_the_checks(ctx: &mut Ctx, v: Uuid, beleg: Uuid, f: &Felder) -> Result<bool, Error> {
+    if crate::reading::findings(ctx, f).await?.iter().any(|x| x.code.gates())
+        || tax_of_eu_issuer(ctx, f).await?
+        || inhaltsdublette(ctx, beleg, f).await?.is_some()
+    {
+        return Ok(true);
+    }
+    let p = crate::rechnungspruefung::at_reading(ctx, v, beleg, f, false).await?;
+    Ok(p.no_proposal)
+}
+
 /// After the Belegdaten of a reading (port, structured E-Rechnung, or a person's answer to a
 /// reading question) were written: the Vorschlag (none when `kein_vorschlag`: an own invoice, a
 /// Mahnung, a credit note), the state, the duplicate by content, and `case.ready` unless something
@@ -1702,12 +1732,7 @@ pub(crate) async fn abschliessen(
     // German tax shown by an issuer with the USt-IdNr. of another member state asks the same
     // question as the flag, whatever the reading port said (kb reverse-charge-eingangsleistungen.md,
     // "Rückfragen bei einer Rechnung aus dem Ausland": without an answer the product does not book).
-    let steuer_eu = !kein_vorschlag
-        && felder.zeilen.iter().any(|z| {
-            z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)
-                || z.steuer.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)
-        })
-        && crate::kategorie_vorschlag::eu_issuer(ctx, felder).await?;
+    let steuer_eu = !kein_vorschlag && tax_of_eu_issuer(ctx, felder).await?;
     let ohne_grundlage =
         !kein_vorschlag && (steuer_eu || flags.contains(&crate::reading::FlagCode::TaxShownWithoutBasis));
     if ohne_grundlage {
@@ -1722,7 +1747,7 @@ pub(crate) async fn abschliessen(
     let pruefung = if kein_vorschlag || ohne_grundlage {
         Default::default()
     } else {
-        crate::rechnungspruefung::at_reading(ctx, v, beleg, felder).await?
+        crate::rechnungspruefung::at_reading(ctx, v, beleg, felder, true).await?
     };
     held.extend(pruefung.held.iter().cloned());
     let vorschlag = if kein_vorschlag {
@@ -1735,9 +1760,16 @@ pub(crate) async fn abschliessen(
     {
         None
     } else {
-        let mut vs = vorschlag_aus(beleg, felder);
+        // What was proposed beside the question this answers.
+        let mut with = felder.clone();
+        let origin = crate::kategorie_vorschlag::carry(ctx, v, beleg, &mut with).await?;
+        let mut vs = vorschlag_aus(beleg, &with);
         if let Some(v) = vs.as_mut() {
             ohne_vorsteuer_fuer_ku(ctx, felder, v).await?;
+            if let Some(h) = origin {
+                v.herkunft = h;
+                v.grund = crate::kategorie_vorschlag::vorschlag_grund(v, ctx.sprache);
+            }
             if let Some(a) = &pruefung.e_invoice_answer {
                 crate::rechnungspruefung::apply_e_invoice_answer(&mut v.erfassung, a);
             }
@@ -1757,7 +1789,14 @@ pub(crate) async fn abschliessen(
                 .await?;
             zustand_mit_vorschlag(felder)
         }
-        None => "gelesen",
+        None => {
+            // One made beside the question does not outlive the Belegdaten it rested on.
+            sqlx::query("update vorgang set vorschlag = null where id = $1")
+                .bind(v)
+                .execute(ctx.db())
+                .await?;
+            "gelesen"
+        }
     };
     zustand_setzen(ctx, v, zustand).await?;
     if kein_vorschlag && hat_vorschlag && crate::reading::open_own_supply_date_question(ctx, v, beleg, felder).await? {
@@ -1863,10 +1902,28 @@ pub(crate) async fn ohne_vorsteuer_fuer_ku(ctx: &mut Ctx, felder: &Felder, v: &m
     let Some(d) = felder.belegdatum.as_ref().map(|d| d.wert) else {
         return Ok(());
     };
+    let alle: Vec<usize> = (0..v.erfassung.belegdaten.zeilen.len()).collect();
+    crate::erfassung::ask_fee_or_tax_free(ctx, d, &mut v.erfassung.belegdaten.zeilen, &alle).await?;
+    let regeln = crate::erfassung::zeilen_regeln(ctx, d, &v.erfassung.belegdaten.zeilen).await?;
+    // A line without tax whose tax he owes carries the key, not the rate 0 the invoice shows; goods
+    // from another member state carry no rate until the person chose it (§ 12 UStG).
+    for (z, r) in v.erfassung.belegdaten.zeilen.iter_mut().zip(&regeln) {
+        if let Some(r) = r.as_ref().filter(|r| crate::category_offer::recipient_owes(r))
+            && z.steuersatz.is_none_or(|s| s.is_zero())
+            && z.steuer.is_none_or(|s| s.is_zero())
+        {
+            (z.steuerschluessel, z.steuersatz, z.steuer) = (Some(r.schluessel.clone()), None, None);
+        }
+        if r.is_none()
+            && z.kategorie.as_deref() == Some(crate::kategorie_vorschlag::GOODS_FROM_EU)
+            && z.steuersatz.is_some_and(|s| s.is_zero())
+        {
+            (z.steuersatz, z.steuer) = (None, None);
+        }
+    }
     if !crate::regeln::status(ctx, d).await?.kleinunternehmer {
         return Ok(());
     }
-    let regeln = crate::erfassung::zeilen_regeln(ctx, d, &v.erfassung.belegdaten.zeilen).await?;
     for (z, r) in v.erfassung.belegdaten.zeilen.iter_mut().zip(regeln) {
         let empfaenger = r.is_some_and(|r| r.steuer_schuldet.as_deref() == Some("empfaenger"));
         if z.steuersatz.is_some_and(|s| s > Betrag::ZERO) && !empfaenger {
@@ -2072,6 +2129,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
         satz,
         grund: None,
         herkunft: vec![],
+        belegdaten_id: None,
         erfassung: Erfassung {
             auf_berichtigung_warten: false,
             berichtigung_zugang: None,
@@ -2117,6 +2175,7 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
                 aussteller_anschrift: f.aussteller_anschrift.as_ref().map(|x| x.wert.clone()),
                 aussteller_steuernummer: f.aussteller_steuernummer.as_ref().map(|x| x.wert.clone()),
                 issuer_ust_idnr: f.issuer_ust_idnr.as_ref().map(|x| x.wert.clone()),
+                issuer_country: f.issuer_country.as_ref().map(|x| x.wert.clone()),
                 recipient_ust_idnr: f.recipient_ust_idnr.as_ref().map(|x| x.wert.clone()),
                 empfaenger: f.empfaenger.as_ref().map(|x| x.wert.clone()),
                 empfaenger_anschrift: f.empfaenger_anschrift.as_ref().map(|x| x.wert.clone()),
@@ -2185,6 +2244,9 @@ pub struct Vorschlag {
     #[serde(rename = "reason")]
     pub grund: Option<String>,
     pub erfassung: Erfassung,
+    /// The Belegdaten record the decided Kategorien rest on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegdaten_id: Option<Uuid>,
     // Internal: decision port, ADR 0045
     /// Where the Kategorie of each line came from (decision port); `grund` is written from it in
     /// the reader's language. Empty for a Vorschlag from the reading alone.
@@ -2207,6 +2269,8 @@ pub enum Herkunft {
     },
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     Gewaehlt,
+    /// The one Kategorie persons booked for this issuer before.
+    AsBooked,
 }
 
 // ---------- settings ----------
@@ -3409,7 +3473,7 @@ impl Command for VorgangLesen {
                 })
                 .map(|mut v| {
                     if !v.herkunft.is_empty() {
-                        v.grund = crate::kategorie_vorschlag::vorschlag_grund(&v.herkunft, s);
+                        v.grund = crate::kategorie_vorschlag::vorschlag_grund(&v, s);
                     }
                     v
                 }),
@@ -4258,6 +4322,25 @@ impl Command for RueckfrageBeantworten {
                 .next_de("Korrigiere den Anfangssaldo oder wähle eine andere Antwort."));
             }
         }
+        // The answer decides the issuer's seat: a program's is kept for the person.
+        if !crate::reading::by_person(ctx) && crate::kategorie_vorschlag::seat_question(ctx, p.rueckfrage_id).await? {
+            sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
+                .bind(p.rueckfrage_id)
+                .bind(json!({ "proposed": p.antwort, "proposed_inputs": p.inputs }))
+                .execute(ctx.db())
+                .await?;
+            ctx.warn(
+                "hold_needs_person",
+                "The answer is saved; it decides where the issuer sits, so a person answers the question.",
+                "Die Antwort ist gespeichert; sie entscheidet den Sitz des Ausstellers, deshalb beantwortet eine Person die Frage.",
+            );
+            return Ok(Beantwortet {
+                rueckfrage_id: p.rueckfrage_id,
+                vorgang_id: vorgang,
+                zustand: "rueckfrage".into(),
+                buchung_id: None,
+            });
+        }
         if art == crate::anlage::ASSET_QUESTION && !crate::reading::by_person(ctx) {
             crate::anlage::propose_answer(ctx, p.rueckfrage_id, &p.antwort).await?;
             return Ok(Beantwortet {
@@ -4392,7 +4475,9 @@ impl Command for RueckfrageBeantworten {
             let (en, de) = crate::gutschrift::NOT_AGREED_NEXT;
             ctx.warn("self_billing_not_agreed", en, de);
         } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::SEAT_CHANGE.0 {
-            crate::kategorie_vorschlag::seat_forget(ctx, vorgang).await?;
+            crate::kategorie_vorschlag::seat_forget(ctx, vorgang, p.rueckfrage_id).await?;
+        } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::OTHER_SUPPLY.0 {
+            crate::kategorie_vorschlag::other_supply(ctx, vorgang).await?;
         } else if art == crate::anlage::ASSET_QUESTION {
             crate::anlage::answer_asset(ctx, p.rueckfrage_id, vorgang, &p.antwort, &bezug).await?;
             if offene_rueckfragen(ctx, vorgang).await? == 0 {
@@ -4401,13 +4486,13 @@ impl Command for RueckfrageBeantworten {
                 release_held(ctx, vorgang).await?;
             }
         } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::steuerschuld_antwort(&p.antwort) {
-            crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &[]).await?;
+            crate::kategorie_vorschlag::seat_remember(ctx, vorgang, p.rueckfrage_id, &p.antwort, &[]).await?;
             crate::kategorie_vorschlag::steuerschuld_beantworten(ctx, vorgang, &p.antwort).await?;
             crate::anlage::asset_guard(ctx, vorgang).await?;
         } else if art == "kategorie_waehlen" {
             let mut gewaehlt: Vec<String> = p.inputs.values().cloned().collect();
             gewaehlt.push(p.antwort.clone());
-            crate::kategorie_vorschlag::seat_remember(ctx, vorgang, &p.antwort, &gewaehlt).await?;
+            crate::kategorie_vorschlag::seat_remember(ctx, vorgang, p.rueckfrage_id, &p.antwort, &gewaehlt).await?;
             // The person's tap is the Kategorie; it becomes the Vorschlag, booked on "Passt".
             crate::kategorie_vorschlag::beantworten(ctx, p.rueckfrage_id, vorgang, &p.inputs).await?;
             crate::anlage::asset_guard(ctx, vorgang).await?;
@@ -4426,13 +4511,37 @@ impl Command for RueckfrageBeantworten {
             // The recipient's question does not hide that the day of the supply is missing (re-eingang-037
             // Nr. 9): it is asked next, and nothing is booked before.
             let day_asked = recipient_settled && crate::reading::ask_missing_day(ctx, vorgang).await?;
-            // Nothing proposed yet (no Kategorie read): the case goes on to the decision about it.
-            if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && vorschlag.is_none() && !day_asked {
+            // Nothing proposed yet, or a Kategorie nobody confirmed: the case goes on as after a reading.
+            let unconfirmed = vorschlag
+                .as_ref()
+                .is_none_or(|v| v["origin"].as_array().is_some_and(|o| !o.is_empty()));
+            // A Kategorie proposed beside the question: once no question is left, the question about a
+            // possible asset comes now, as after a reading (abschliessen); the proposal waits in it.
+            let beside = vorschlag
+                .as_ref()
+                .is_some_and(|v| v["origin"].as_array().is_some_and(|o| !o.is_empty()));
+            if beside
+                && !day_asked
+                && offene_rueckfragen(ctx, vorgang).await? == 0
+                && crate::anlage::asset_guard(ctx, vorgang).await?.is_some()
+            {
+                let held: Option<Value> = sqlx::query_scalar("select held from vorgang where id = $1")
+                    .bind(vorgang)
+                    .fetch_one(ctx.db())
+                    .await?;
+                let mut held: Vec<String> = held.and_then(|h| serde_json::from_value(h).ok()).unwrap_or_default();
+                held.push(crate::anlage::ASSET_QUESTION.into());
+                set_held(ctx, vorgang, &held).await?;
+            }
+            if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && unconfirmed && !day_asked {
                 ready_after_answer(ctx, vorgang).await?;
             }
             if let Some(v) = vorschlag
                 .filter(|_| !day_asked)
                 .and_then(|v| serde_json::from_value::<Vorschlag>(v).ok())
+                // A Kategorie proposed beside this question is not confirmed by its answer (ADR
+                // 0045: nothing is booked before "Passt"); a capture that was asked has no Herkunft.
+                .filter(|v| v.herkunft.is_empty())
             {
                 let mut e = v.erfassung;
                 e.vorgang_id = Some(vorgang);
@@ -4507,6 +4616,17 @@ impl Command for RueckfrageZurueckziehen {
                 "Diese Rückfrage hält Umsätze eines Auszugs, die im Kontostand zählen; gib ihren Buchungstag an.",
             ));
         }
+        if !crate::reading::by_person(ctx) && crate::kategorie_vorschlag::seat_question(ctx, p.rueckfrage_id).await? {
+            return Err(Error::new(
+                Code::NeedsHuman,
+                "where the issuer sits only a person says: this question is withdrawn by a person",
+            )
+            .de("Wo der Aussteller sitzt, sagt eine Person: Diese Rückfrage zieht eine Person zurück.")
+            .next("A person answers it (question.answer).")
+            .next_de("Beantworte die Rückfrage selbst."));
+        }
+        // Proposed beside the question, before the checks its answer runs.
+        crate::kategorie_vorschlag::drop_beside(ctx, vorgang).await?;
         if art == crate::anlage::ASSET_QUESTION {
             if !crate::reading::by_person(ctx) {
                 return Err(Error::new(

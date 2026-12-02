@@ -2846,6 +2846,9 @@ pub struct BelegdatenEingabe {
     pub empfaenger: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer: Option<String>,
+    /// State of the issuer's address, ISO alpha-2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_country: Option<String>,
     /// Full address of the issuer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_postal_address: Option<String>,
@@ -2860,8 +2863,8 @@ pub struct BelegdatenEingabe {
     pub leistung: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leistungsdatum: Option<chrono::NaiveDate>,
-    /// The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
-    /// those of the record before; a correction states them, e.g. that a position is a drink.
+    /// The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps
+    /// those of the record before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub positions: Option<Vec<BelegPositionInput>>,
     /// Credit taxed with its purchase; leistungsdatum: the day credited, if known.
@@ -4900,6 +4903,9 @@ pub struct EingangVorgangId {
 /// A Vorschlag: the sentence, and the capture that "Passt" books.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EingangVorschlag {
+    /// The Belegdaten record the decided Kategorien rest on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub belegdaten_id: Option<uuid::Uuid>,
     pub erfassung: Erfassung,
     /// Where the Kategorie of each line came from (decision port); `grund` is written from it in
     /// the reader's language. Empty for a Vorschlag from the reading alone.
@@ -5546,8 +5552,8 @@ pub struct Erfassung {
     /// The gross the invoice itself deducts as paid in advance (BT-113), if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deducted_on_invoice: Option<rust_decimal::Decimal>,
-    /// An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
-    /// rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+    /// An invoice that should have been an e-invoice: the way the Vorsteuer rests on (BMF vom
+    /// 15.10.2024, Rn. 58 or 59); without it a capture with Vorsteuer is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub e_rechnung_weg: Option<FormWeg>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5600,8 +5606,8 @@ pub struct Erfassung {
     /// that cannot be worn privately; without it the capture asks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typical_work_clothing: Option<bool>,
-    /// The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
-    /// as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
+    /// Waiting for the corrected invoice (a mandatory detail lacks): booked gross, without Vorsteuer,
+    /// in no Voranmeldung, until incoming_invoice.receive_amendment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait_for_amendment: Option<bool>,
 }
@@ -6475,6 +6481,10 @@ pub struct Felder {
     /// (issuer_answer.list), not from the Beleg.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_answer: Option<BelegfeldUuid>,
+    /// The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when
+    /// the Beleg prints none. Never taken from the language, the currency or the number.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer_country: Option<Belegfeldstring>,
     /// the issuer's USt-IdNr. (§ 27a UStG), normalised.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_ust_idnr: Option<Belegfeldstring>,
@@ -6509,6 +6519,10 @@ pub struct Felder {
     /// block) or its Steuernummer; never the issuer's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipient_ust_idnr: Option<Belegfeldstring>,
+    /// The Beleg prints the note that the recipient owes the tax ("Steuerschuldnerschaft des
+    /// Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reverse_charge_note: Option<Belegfeldboolean>,
     /// A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub service_charge: Option<Vec<ZeileFelder>>,
@@ -8008,6 +8022,9 @@ pub enum Herkunft {
     /// Chosen by the person in the Rückfrage `kategorie_waehlen`.
     #[serde(rename = "gewaehlt")]
     Gewaehlt {},
+    /// The one Kategorie persons booked for this issuer before.
+    #[serde(rename = "as_booked")]
+    AsBooked {},
 }
 
 /// A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks.
