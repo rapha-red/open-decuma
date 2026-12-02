@@ -495,3 +495,159 @@ norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
 zeile = { kategorie = "beratung", beschreibung = "Beratung inkl. Lieferung eines Laptops", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
 [fall.erwartet]
 frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_entwicklungsleistungen"
+titel = "fremdleistung_inland: Entwicklungsleistungen Kundenportal, 1.000,00 netto"
+klasse = "making named in the modifier of a compound (-leistungen)"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Entwicklungsleistungen Kundenportal", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_programmierarbeiten"
+titel = "fremdleistung_inland: Programmierarbeiten Datenbank, 1.000,00 netto"
+klasse = "making named in the modifier of a compound (-arbeiten)"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Programmierarbeiten Datenbank", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_herstellen"
+titel = "fremdleistung_inland: Herstellen eines Prototyps, 1.000,00 netto"
+klasse = "making named by the infinitive herstellen"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Herstellen eines Prototyps", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_entwickeln"
+titel = "fremdleistung_inland: Entwickeln einer Datenbankanwendung, 1.000,00 netto"
+klasse = "making named by the infinitive entwickeln"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Entwickeln einer Datenbankanwendung", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.fremdleistung_montagearbeiten"
+titel = "fremdleistung_inland: Montagearbeiten Werkbank, 1.000,00 netto"
+klasse = "installing named in the modifier of a compound"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "fremdleistung_inland", beschreibung = "Montagearbeiten Werkbank", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_drei_jahre"
+titel = "software_inland: Lizenz für drei Jahre, einmalige Zahlung, 1.000,00 netto"
+klasse = "a term of more than a year in words, paid at once"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 5 Abs. 2 und 5 EStG, R 5.5 Abs. 2 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Lizenz für drei Jahre, einmalige Zahlung", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_dreijahreslizenz"
+titel = "software_inland: Dreijahreslizenz, 1.000,00 netto"
+klasse = "a term of more than a year in a compound"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 5 Abs. 2 und 5 EStG, R 5.5 Abs. 2 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Dreijahreslizenz", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_mehrjaehrig"
+titel = "software_inland: Mehrjährige Lizenz, Einmalzahlung, 1.000,00 netto"
+klasse = "a term of more than a year without a number"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 5 Abs. 2 und 5 EStG, R 5.5 Abs. 2 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Mehrjährige Lizenz, Einmalzahlung", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_lizenzschluessel_liefermonat"
+titel = "software_inland: Lizenzschlüssel Office, Lieferung März 2026, 1.000,00 netto"
+klasse = "a purchase with the month of its delivery, no period of use"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 5 Abs. 2 EStG, R 5.5 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Lizenzschlüssel Office, Lieferung März 2026", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_lizenzerwerb_monat"
+titel = "software_inland: Lizenzerwerb Mai 2026, 1.000,00 netto"
+klasse = "an acquisition named beside a month"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 5 Abs. 2 EStG, R 5.5 Abs. 2 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Lizenzerwerb Mai 2026", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_perpetual"
+titel = "software_inland: Perpetual licence, delivered March 2026, 1.000,00 netto"
+klasse = "a purchase in English beside a month"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 5 Abs. 2 EStG, R 5.5 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Perpetual licence, delivered March 2026", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_abo_mit_geraet"
+titel = "software_inland: Software-Abo inkl. Kassenterminal, 1.000,00 netto"
+klasse = "a subscription with a thing on the same line names not only use"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Software-Abo inkl. Kassenterminal", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.software_zahlungsziel"
+titel = "software_inland: Softwarelizenz, zahlbar innerhalb eines Monats, 1.000,00 netto"
+klasse = "a term of payment is no period of use"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 5 Abs. 2 EStG, R 5.5 Abs. 1 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+[fall.gegeben]
+zeile = { kategorie = "software_inland", beschreibung = "Softwarelizenz, zahlbar innerhalb eines Monats", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
