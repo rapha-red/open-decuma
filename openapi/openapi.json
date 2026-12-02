@@ -8212,12 +8212,23 @@
             "description": "The agreed cash discount of the invoice (Zahlungsbedingung)."
           },
           "supply_from": {
-            "description": "The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.",
+            "description": "The period printed; default Leistungsdatum: its last day.",
             "format": "date",
             "type": [
               "string",
               "null"
             ]
+          },
+          "supply_precision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplyPrecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As printed; default days."
           },
           "supply_sections": {
             "description": "Sections under one total.",
@@ -8230,6 +8241,13 @@
             "format": "date",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "whole_month": {
+            "description": "Month printed: true all of it, false one day (leistungsdatum).",
+            "type": [
+              "boolean",
               "null"
             ]
           }
@@ -8310,6 +8328,22 @@
         "properties": {
           "wert": {
             "$ref": "#/components/schemas/Skonto"
+          },
+          "zustand": {
+            "$ref": "#/components/schemas/Zustand"
+          }
+        },
+        "required": [
+          "wert",
+          "zustand"
+        ],
+        "type": "object"
+      },
+      "BelegfeldSupplyPrecision": {
+        "additionalProperties": false,
+        "properties": {
+          "wert": {
+            "$ref": "#/components/schemas/SupplyPrecision"
           },
           "zustand": {
             "$ref": "#/components/schemas/Zustand"
@@ -18365,6 +18399,17 @@
         "additionalProperties": false,
         "description": "The fields of one Belegdaten record; a field that is absent was not read.",
         "properties": {
+          "advance_invoice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldboolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Beleg bills before the supply (Anzahlungsrechnung, Vorausrechnung): the period it names is\nthe planned one."
+          },
           "amount_charged": {
             "anyOf": [
               {
@@ -18673,7 +18718,18 @@
                 "type": "null"
               }
             ],
-            "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day."
+            "description": "The time of the supply as the Beleg names it when it names only the calendar month\n(`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the period to its first and last day, the\nLeistungsdatum to the last one and `supply_precision` to `month`. `--MM` when the Beleg names\nits year nowhere for this supply: then it is asked. Not the month a payment was received."
+          },
+          "supply_precision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BelegfeldSupplyPrecision"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the Beleg prints the month or the days of the supply. Absent beside a period of exactly\none calendar month: not known which (an E-Rechnung, BT-73 and BT-74)."
           },
           "supply_sections": {
             "description": "Several sections on one Beleg that states one total for them (usage in arrears and the next\nmonth's base fee): their periods, in order.",
@@ -18681,6 +18737,17 @@
               "$ref": "#/components/schemas/SupplySection"
             },
             "type": "array"
+          },
+          "supply_text": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The time of the supply in the words of the Beleg."
           },
           "supply_to": {
             "anyOf": [
@@ -18745,6 +18812,17 @@
               }
             ],
             "description": "ISO 4217 code of the amounts; absent is EUR."
+          },
+          "whole_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Belegfeldboolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A person's answer where the Beleg names only the month: the supply covers the whole month (true),\nor was made on one day, the Leistungsdatum (false). Never read."
           },
           "zeilen": {
             "items": {
@@ -37174,7 +37252,7 @@
         "type": "object"
       },
       "ReceiptEvidence": {
-        "description": "What shows the recipient's possession. A direct debit or a card charge of the supplier is no\nevidence: the supplier writes its text.",
+        "description": "What shows the recipient's possession; a direct debit or card charge of the supplier is none (the\nsupplier writes its text).",
         "oneOf": [
           {
             "enum": [
@@ -37205,7 +37283,7 @@
           },
           "latest_confirmed": {
             "default": false,
-            "description": "Several periods of one year are possible: confirms the period of this day.",
+            "description": "Confirms this day where several periods of one year are possible.",
             "type": "boolean"
           },
           "on": {
@@ -37213,7 +37291,7 @@
             "type": "string"
           },
           "reference": {
-            "description": "Where the evidence is found (the bank line, the e-mail, the stamped page).",
+            "description": "Where the evidence is found.",
             "type": "string"
           }
         },
@@ -42443,6 +42521,14 @@
           "brutto"
         ],
         "type": "object"
+      },
+      "SupplyPrecision": {
+        "description": "What the Beleg prints as the time of the supply: the calendar month (its last day is computed) or days.",
+        "enum": [
+          "month",
+          "days"
+        ],
+        "type": "string"
       },
       "SupplySection": {
         "additionalProperties": false,
@@ -48875,7 +48961,7 @@
           },
           "leistungsdatum": {
             "default": null,
-            "description": "A line performed on a day of its own (a Teilleistung of a Rechnung); default the\nLeistungsdatum of the Beleg.",
+            "description": "A line performed on a day of its own; default the Leistungsdatum of the Beleg.",
             "format": "date",
             "type": [
               "string",
@@ -48892,7 +48978,7 @@
               }
             ],
             "default": null,
-            "description": "Also used privately (an Einzelunternehmer only): what is used, the business share and, for\nan object, its assignment."
+            "description": "Also used privately (an Einzelunternehmer only)."
           },
           "netto": {
             "default": null,
@@ -48910,7 +48996,7 @@
           },
           "steuer": {
             "default": null,
-            "description": "The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with\na warning above the small-amount limit (the invoice shows no tax amount).",
+            "description": "The tax as the invoice shows it. Absent: computed per line to the cent, with a warning above\nthe small-amount limit.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -48937,7 +49023,7 @@
             ]
           },
           "supply_from": {
-            "description": "The period of the line's supply; the Leistungsdatum defaults to its last day.",
+            "description": "The period of the line; default day: its last one.",
             "format": "date",
             "type": [
               "string",
@@ -48966,7 +49052,7 @@
               }
             ],
             "default": null,
-            "description": "Fuel or another running cost of a vehicle: whose vehicle it is."
+            "description": "A running cost of a vehicle (fuel): whose it is."
           },
           "wirtschaftsgut": {
             "anyOf": [

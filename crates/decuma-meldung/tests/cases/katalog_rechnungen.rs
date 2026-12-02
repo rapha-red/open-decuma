@@ -2128,6 +2128,197 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 }
             }
         }
+        // The month or the days of the supply as printed (kb belegfunktion-und-aufbewahrung.md, "Tag der
+        // Leistung, wenn der Beleg keinen nennt", Nummer 3a).
+        "re-eingang-040" => {
+            use crate::katalog::gedruckt;
+            use decuma_buchhaltung::supply_date::{SupplyPrecision, supply_time};
+            let vst = r.regel("VST_19").ok_or("VST_19")?;
+            for x in liste(g, "belege") {
+                let n = x.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let w = nr(e, n)?;
+                let f = gedruckt(s(x, "leistungszeitpunkt_auf_dem_beleg").ok_or("text")?);
+                let t = supply_time(&f).ok_or("no time of the supply")?;
+                let day = f.leistungsdatum.as_ref().map(|x| x.wert);
+                let (rechnung, erhalten) = (tag(x, "rechnungsdatum")?, tag(x, "rechnung_erhalten")?);
+                let period = decuma_buchhaltung::regeln::meldedatum(
+                    vst,
+                    &decuma_buchhaltung::regeln::Tage {
+                        leistung: day,
+                        rechnung: Some(rechnung),
+                        erhalten: Some(erhalten),
+                        eingang: Some(erhalten),
+                    },
+                )
+                .ok()
+                .flatten()
+                .map(|d| d.format("%Y-%m").to_string());
+                let from_to = |a: NaiveDate, b: NaiveDate| (a.to_string(), b.to_string());
+                soll(
+                    &format!("nr {n}"),
+                    (
+                        if t.precision == Some(SupplyPrecision::Month) {
+                            "Monat"
+                        } else {
+                            "Tage"
+                        },
+                        from_to(t.from, t.to),
+                        t.printed_last_day().map_or("keiner".into(), |d| d.to_string()),
+                        t.printed_last_day().is_none(),
+                        f.supply_text.as_ref().map(|x| x.wert.as_str()),
+                        // No warning about the missing time of the supply, no question: the day is there.
+                        day.is_some(),
+                        period,
+                    ),
+                    (
+                        s(w, "angabe").unwrap_or_default(),
+                        from_to(tag(w, "von")?, tag(w, "bis")?),
+                        s(w, "tag_laut_beleg").unwrap_or_default().to_string(),
+                        w.get("letzter_tag_berechnet").and_then(Value::as_bool) == Some(true),
+                        s(w, "textstelle"),
+                        s(w, "warnung") == Some("keine") && w.get("rueckfrage").and_then(Value::as_bool) == Some(false),
+                        s(w, "zeitraum").map(String::from),
+                    ),
+                )?;
+            }
+            Ok(())
+        }
+        "re-eingang-041" => {
+            for x in liste(g, "vergleiche") {
+                let n = x.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let f = crate::katalog::gedruckt(s(x, "gedruckt").ok_or("gedruckt")?);
+                let month = f.supply_period.as_ref().ok_or("no month")?;
+                let same = decuma_buchhaltung::supply_date::same_month(
+                    &month.wert,
+                    tag(x, "erfasst_von")?,
+                    tag(x, "erfasst_bis")?,
+                );
+                soll(
+                    &format!("nr {n}"),
+                    Some(same),
+                    nr(e, n)?.get("gleich").and_then(Value::as_bool),
+                )?;
+            }
+            Ok(())
+        }
+        "re-eingang-042" => {
+            for x in liste(g, "belege") {
+                let n = x.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let w = nr(e, n)?;
+                // The year named elsewhere for this supply belongs to the month a reader gives.
+                let year = s(x, "jahr_an_anderer_stelle").filter(|y| *y != "keines");
+                let text = s(x, "leistungszeitpunkt_auf_dem_beleg").ok_or("text")?;
+                let mut f = crate::katalog::gedruckt(&year.map_or(text.to_string(), |y| format!("{text} {y}")));
+                f.belegdatum = datum(s(x, "belegdatum").ok_or("belegdatum")?);
+                f.advance_invoice = x.get("abrechnung_im_voraus").and_then(Value::as_bool).map(|wert| Feld {
+                    wert,
+                    zustand: Zustand::Gelesen,
+                });
+                let open = decuma_buchhaltung::supply_date::open_month(&f);
+                let asked = decuma_buchhaltung::reading::supply_date_choices(&f, grenze()?)
+                    .and_then(|c| c.choices[0].inputs.first().cloned())
+                    .filter(|i| i.field == "supply_period");
+                let day = |k: &str| tag(w, k).ok();
+                soll(
+                    &format!("nr {n}"),
+                    (
+                        open.is_some(),
+                        open,
+                        asked.and_then(|i| i.proposal),
+                        f.leistungsdatum.is_none(),
+                        f.supply_from.map(|x| x.wert).zip(f.supply_to.map(|x| x.wert)),
+                    ),
+                    (
+                        w.get("rueckfrage").and_then(Value::as_bool) == Some(true),
+                        day("vorschlag_von").zip(day("vorschlag_bis")),
+                        day("vorschlag_von").map(|d| d.format("%Y-%m").to_string()),
+                        w.get("jahr_still_ergaenzt").and_then(Value::as_bool) == Some(false),
+                        day("von").zip(day("bis")),
+                    ),
+                )?;
+            }
+            Ok(())
+        }
+        "re-eingang-043" => {
+            use decuma_buchhaltung::supply_date::month_split;
+            let (from, to) = (datum("2026-06-01"), datum("2026-06-30"));
+            let (from, to) = (from.ok_or("from")?.wert, to.ok_or("to")?.wert);
+            let mut no_record = vec![];
+            for x in liste(g, "eingaben") {
+                let n = x.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let w = s(x, "wechsel").unwrap_or_default();
+                let recorded = ["anderer Steuersatz", "Organschaft", "Mandant geht", "keiner"];
+                if !recorded.iter().any(|p| w == *p || *p != "keiner" && w.starts_with(p)) && n != 10 {
+                    no_record.push(n);
+                    continue;
+                }
+                let ab: Vec<NaiveDate> = tag(x, "ab").into_iter().collect();
+                soll(
+                    &format!("nr {n}"),
+                    Some(month_split(from, to, &ab)),
+                    nr(e, n)?.get("frage_nach_dem_tag").and_then(Value::as_bool),
+                )?;
+            }
+            Err(format!(
+                "not expressible: no dated record of the change of {no_record:?}"
+            ))
+        }
+        // An advance invoice (Nummern 3a, "Monat der Vereinnahmung", and 6): the month of the supply is
+        // the planned one, the month of the receipt no time of the supply; the deduction follows the payment.
+        "re-eingang-044" => {
+            use decuma_buchhaltung::supply_date::{open_month, planned, supply_time};
+            use decuma_buchhaltung::zahlung::{Zaehlt, zaehlt};
+            let x = g.get("rechnung").ok_or("rechnung")?;
+            let text = s(x, "leistung_auf_dem_beleg").ok_or("leistung")?;
+            let mut f = crate::katalog::gedruckt(text.strip_prefix("voraussichtlich ").ok_or("planned")?);
+            f.belegdatum = datum(s(x, "rechnungsdatum").ok_or("rechnungsdatum")?);
+            f.advance_invoice = Some(Feld {
+                wert: true,
+                zustand: Zustand::Gelesen,
+            });
+            let t = supply_time(&f).ok_or("no period")?;
+            let w = e.get("vorgesehener_leistungszeitraum").ok_or("period")?;
+            let vst = r.regel("VST_19").ok_or("VST_19")?;
+            let (rechnung, erhalten) = (tag(x, "rechnungsdatum")?, tag(x, "rechnung_erhalten")?);
+            let md = decuma_buchhaltung::regeln::meldedatum(
+                vst,
+                &decuma_buchhaltung::regeln::Tage {
+                    leistung: f.leistungsdatum.as_ref().map(|x| x.wert),
+                    rechnung: Some(rechnung),
+                    erhalten: Some(erhalten),
+                    eingang: Some(erhalten),
+                },
+            )
+            .map_err(|e| format!("missing {e}"))?;
+            let z = &liste(x, "zahlungen")[0];
+            let paid = zaehlt(
+                vst,
+                md,
+                f.leistungsdatum.as_ref().map(|x| x.wert),
+                true,
+                Some(erhalten),
+                tag(z, "datum")?,
+                false,
+                false,
+                None,
+                betrag(s(z, "brutto").unwrap_or_default()),
+            );
+            let period = match paid {
+                Zaehlt::VorsteuerAm(d) => Some(d.format("%Y-%m").to_string()),
+                _ => None,
+            };
+            soll(
+                "advance invoice",
+                (t.from, t.to, planned(&f), open_month(&f).is_some(), period),
+                (
+                    tag(w, "von")?,
+                    tag(w, "bis")?,
+                    e.get("leistung_damit_nachgewiesen").and_then(Value::as_bool) == Some(false),
+                    e.get("rueckfrage").and_then(Value::as_bool) == Some(true),
+                    s(e, "zeitraum").map(String::from),
+                ),
+            )
+        }
         "re-eingang-026" | "re-eingang-027" => {
             // The limit on the day of the supply: the version of the rule data valid then (the DB
             // query of rp::kleinbetrag_grenze); before the first version (2007) none is loaded, and

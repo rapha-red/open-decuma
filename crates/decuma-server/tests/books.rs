@@ -2373,6 +2373,68 @@ async fn a_capture_completes_from_the_reading() {
     i.ende().await;
 }
 
+/// A month as the time of the supply (kb belegfunktion-und-aufbewahrung.md, "Tag der Leistung", Nummer 3a;
+/// catalog re-eingang-040, -042): with its year it fills the period and is kept as a month through a capture
+/// that only repeats the computed day; without its year it is asked, the year is never completed silently.
+#[tokio::test]
+async fn a_printed_month_is_kept_and_one_without_its_year_is_asked() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("monat@example.com").await;
+    let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "19.00");
+    f.as_object_mut().unwrap().remove("leistungsdatum");
+    f["belegdatum"] = g("2026-03-03");
+    f["supply_period"] = g("--02");
+    f["supply_text"] = g("Februar");
+    let b = gelesen_mit(&i, &t, &m, "m1", Some(f), json!({ "outcome": "filled" })).await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    let q = &v["questions"][0];
+    let input = &q["choices"][0]["inputs"][0];
+    assert_eq!(
+        (input["field"].as_str(), input["proposal"].as_str()),
+        (Some("supply_period"), Some("2026-02")),
+        "{v}"
+    );
+    let a = |month: &str| {
+        json!({ "question_id": q["question_id"], "answer": "deduct",
+            "inputs": { "supply_period": month } })
+    };
+    let (s, e) = i.cmd(&t, &m, "question.answer", a("Februar")).await;
+    assert_eq!(s, 422, "{e}");
+    i.ok(&t, &m, "question.answer", a("2026-02")).await;
+    let x = async || {
+        let d = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+        d["belegdaten"]["felder"].clone()
+    };
+    let kept = |x: &Value| {
+        let w = |k: &str| x[k]["wert"].as_str().unwrap_or_default().to_string();
+        (
+            w("supply_from"),
+            w("supply_to"),
+            w("supply_precision"),
+            w("supply_text"),
+            w("leistungsdatum"),
+        )
+    };
+    let soll: (String, String, String, String, String) = (
+        "2026-02-01".into(),
+        "2026-02-28".into(),
+        "month".into(),
+        "Februar".into(),
+        "2026-02-28".into(),
+    );
+    assert_eq!(kept(&x().await), soll);
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "leistungsdatum": "2026-02-28", "rechnung_erhalten_am": "2026-03-10", "rows": [{ "category": "buerobedarf" }] } }),
+    )
+    .await;
+    assert_eq!(kept(&x().await), soll);
+    i.ende().await;
+}
+
 /// No Beleg: nothing written or proposed, the Rückfrage closes the case on "Stimmt"; a page to
 /// capture again: unread, `retake` names the page; flags: Hinweise of the case.
 #[tokio::test]

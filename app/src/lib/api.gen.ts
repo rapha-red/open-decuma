@@ -12244,13 +12244,17 @@ export interface components {
             skonto?: components["schemas"]["Skonto"] | null;
             /**
              * Format: date
-             * @description The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
+             * @description The period printed; default Leistungsdatum: its last day.
              */
             supply_from?: string | null;
+            /** @description As printed; default days. */
+            supply_precision?: components["schemas"]["SupplyPrecision"] | null;
             /** @description Sections under one total. */
             supply_sections?: components["schemas"]["SupplySection"][];
             /** Format: date */
             supply_to?: string | null;
+            /** @description Month printed: true all of it, false one day (leistungsdatum). */
+            whole_month?: boolean | null;
         };
         BelegfeldBelegart: {
             wert: components["schemas"]["Belegart"];
@@ -12271,6 +12275,10 @@ export interface components {
         };
         BelegfeldSkonto: {
             wert: components["schemas"]["Skonto"];
+            zustand: components["schemas"]["Zustand"];
+        };
+        BelegfeldSupplyPrecision: {
+            wert: components["schemas"]["SupplyPrecision"];
             zustand: components["schemas"]["Zustand"];
         };
         BelegfeldTipEvidence: {
@@ -15697,6 +15705,11 @@ export interface components {
         Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "bundesfeiertage" | "verschiebung_nicht_angewandt";
         /** @description The fields of one Belegdaten record; a field that is absent was not read. */
         Felder: {
+            /**
+             * @description The Beleg bills before the supply (Anzahlungsrechnung, Vorausrechnung): the period it names is
+             *     the planned one.
+             */
+            advance_invoice?: components["schemas"]["Belegfeldboolean"] | null;
             /** @description The amount charged by the card slip. */
             amount_charged?: components["schemas"]["BelegfeldDecimal"] | null;
             aussteller?: components["schemas"]["Belegfeldstring"] | null;
@@ -15775,14 +15788,23 @@ export interface components {
             supply_from?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /**
              * @description The time of the supply as the Beleg names it when it names only the calendar month
-             *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
+             *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the period to its first and last day, the
+             *     Leistungsdatum to the last one and `supply_precision` to `month`. `--MM` when the Beleg names
+             *     its year nowhere for this supply: then it is asked. Not the month a payment was received.
              */
             supply_period?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description Whether the Beleg prints the month or the days of the supply. Absent beside a period of exactly
+             *     one calendar month: not known which (an E-Rechnung, BT-73 and BT-74).
+             */
+            supply_precision?: components["schemas"]["BelegfeldSupplyPrecision"] | null;
             /**
              * @description Several sections on one Beleg that states one total for them (usage in arrears and the next
              *     month's base fee): their periods, in order.
              */
             supply_sections?: components["schemas"]["SupplySection"][];
+            /** @description The time of the supply in the words of the Beleg. */
+            supply_text?: components["schemas"]["Belegfeldstring"] | null;
             supply_to?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /** @description The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR). */
             tax_total_euro?: components["schemas"]["BelegfeldDecimal"] | null;
@@ -15797,6 +15819,11 @@ export interface components {
             units?: string[] | null;
             /** @description ISO 4217 code of the amounts; absent is EUR. */
             waehrung?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description A person's answer where the Beleg names only the month: the supply covers the whole month (true),
+             *     or was made on one day, the Leistungsdatum (false). Never read.
+             */
+            whole_month?: components["schemas"]["Belegfeldboolean"] | null;
             zeilen?: components["schemas"]["ZeileFelder"][];
         };
         /** @enum {string} */
@@ -21931,21 +21958,21 @@ export interface components {
             proposed?: string | null;
         };
         /**
-         * @description What shows the recipient's possession. A direct debit or a card charge of the supplier is no
-         *     evidence: the supplier writes its text.
+         * @description What shows the recipient's possession; a direct debit or card charge of the supplier is none (the
+         *     supplier writes its text).
          */
         ReceiptEvidence: ("email_time" | "receipt_stamp" | "portal_log") | "own_transfer" | "own_letter";
         /** @description The latest provable day an invoice was in possession, with its evidence. */
         ReceivedLatest: {
             evidence: components["schemas"]["ReceiptEvidence"];
             /**
-             * @description Several periods of one year are possible: confirms the period of this day.
+             * @description Confirms this day where several periods of one year are possible.
              * @default false
              */
             latest_confirmed?: boolean;
             /** Format: date */
             on: string;
-            /** @description Where the evidence is found (the bank line, the e-mail, the stamped page). */
+            /** @description Where the evidence is found. */
             reference: string;
         };
         Rechnung: {
@@ -23746,6 +23773,11 @@ export interface components {
             netto: string | number;
             steuer: components["schemas"]["SteuerZeile"][];
         };
+        /**
+         * @description What the Beleg prints as the time of the supply: the calendar month (its last day is computed) or days.
+         * @enum {string}
+         */
+        SupplyPrecision: "month" | "days";
         SupplySection: {
             /** Format: date */
             first_day: string;
@@ -25968,14 +26000,12 @@ export interface components {
             is_service?: boolean | null;
             /**
              * Format: date
-             * @description A line performed on a day of its own (a Teilleistung of a Rechnung); default the
-             *     Leistungsdatum of the Beleg.
+             * @description A line performed on a day of its own; default the Leistungsdatum of the Beleg.
              * @default null
              */
             leistungsdatum?: string | null;
             /**
-             * @description Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-             *     an object, its assignment.
+             * @description Also used privately (an Einzelunternehmer only).
              * @default null
              */
             mitbenutzung?: components["schemas"]["MitbenutzungEingabe"] | null;
@@ -25988,8 +26018,8 @@ export interface components {
              */
             partly_deductible?: boolean;
             /**
-             * @description The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with
-             *     a warning above the small-amount limit (the invoice shows no tax amount).
+             * @description The tax as the invoice shows it. Absent: computed per line to the cent, with a warning above
+             *     the small-amount limit.
              * @default null
              */
             steuer?: string | number | null;
@@ -26005,7 +26035,7 @@ export interface components {
             steuerschluessel?: string | null;
             /**
              * Format: date
-             * @description The period of the line's supply; the Leistungsdatum defaults to its last day.
+             * @description The period of the line; default day: its last one.
              */
             supply_from?: string | null;
             /** Format: date */
@@ -26016,7 +26046,7 @@ export interface components {
              */
             trip_documented?: boolean;
             /**
-             * @description Fuel or another running cost of a vehicle: whose vehicle it is.
+             * @description A running cost of a vehicle (fuel): whose it is.
              * @default null
              */
             vehicle?: components["schemas"]["Vehicle"] | null;

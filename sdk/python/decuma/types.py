@@ -1580,8 +1580,10 @@ class BelegdatenEingabe(TypedDict):
     rows: NotRequired[list[ZeileErfassung]]
     skonto: NotRequired[Skonto | None]
     supply_from: NotRequired[str | None]
+    supply_precision: NotRequired[SupplyPrecision | None]
     supply_sections: NotRequired[list[SupplySection]]
     supply_to: NotRequired[str | None]
+    whole_month: NotRequired[bool | None]
 
 
 class BelegfeldBelegart(TypedDict):
@@ -1606,6 +1608,11 @@ class BelegfeldNaiveDate(TypedDict):
 
 class BelegfeldSkonto(TypedDict):
     wert: Skonto
+    zustand: Zustand
+
+
+class BelegfeldSupplyPrecision(TypedDict):
+    wert: SupplyPrecision
     zustand: Zustand
 
 
@@ -3651,6 +3658,7 @@ class Fehlversuch(TypedDict):
 
 class Felder(TypedDict):
     "The fields of one Belegdaten record; a field that is absent was not read."
+    advance_invoice: NotRequired[Belegfeldboolean | None]
     amount_charged: NotRequired[BelegfeldDecimal | None]
     aussteller: NotRequired[Belegfeldstring | None]
     aussteller_anschrift: NotRequired[Belegfeldstring | None]
@@ -3681,13 +3689,16 @@ class Felder(TypedDict):
     supply_date_as_invoice_date: NotRequired[Belegfeldboolean | None]
     supply_from: NotRequired[BelegfeldNaiveDate | None]
     supply_period: NotRequired[Belegfeldstring | None]
+    supply_precision: NotRequired[BelegfeldSupplyPrecision | None]
     supply_sections: NotRequired[list[SupplySection]]
+    supply_text: NotRequired[Belegfeldstring | None]
     supply_to: NotRequired[BelegfeldNaiveDate | None]
     tax_total_euro: NotRequired[BelegfeldDecimal | None]
     tip: NotRequired[BelegfeldDecimal | None]
     tip_evidence: NotRequired[BelegfeldTipEvidence | None]
     units: NotRequired[list[str] | None]
     waehrung: NotRequired[Belegfeldstring | None]
+    whole_month: NotRequired[Belegfeldboolean | None]
     zeilen: NotRequired[list[ZeileFelder]]
 
 
@@ -10175,6 +10186,7 @@ SonderbereichArt = Literal["sonderbetriebseinnahme", "sonderbetriebsausgabe"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
 StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel", "takeover", "relocation"]
+SupplyPrecision = Literal["month", "days"]
 SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
 TipEvidence = Literal["printed", "receipted", "card_slip"]

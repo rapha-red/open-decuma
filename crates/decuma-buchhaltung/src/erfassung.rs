@@ -24,8 +24,8 @@ pub struct ZeileErfassung {
     /// Percent; required where the Kategorie has a key per rate.
     #[serde(default)]
     pub steuersatz: Option<Betrag>,
-    /// The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with
-    /// a warning above the small-amount limit (the invoice shows no tax amount).
+    /// The tax as the invoice shows it. Absent: computed per line to the cent, with a warning above
+    /// the small-amount limit.
     #[serde(default)]
     pub steuer: Option<Betrag>,
     #[serde(default)]
@@ -37,11 +37,10 @@ pub struct ZeileErfassung {
     #[serde(default)]
     #[serde(rename = "cost_center_id")]
     pub kostenstelle_id: Option<Uuid>,
-    /// A line performed on a day of its own (a Teilleistung of a Rechnung); default the
-    /// Leistungsdatum of the Beleg.
+    /// A line performed on a day of its own; default the Leistungsdatum of the Beleg.
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
-    /// The period of the line's supply; the Leistungsdatum defaults to its last day.
+    /// The period of the line; default day: its last one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -53,8 +52,7 @@ pub struct ZeileErfassung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivered_on: Option<NaiveDate>,
     // Internal: kb umsatzsteuer/gemischte-nutzung-und-unentgeltliche-wertabgabe.md
-    /// Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-    /// an object, its assignment.
+    /// Also used privately (an Einzelunternehmer only).
     #[serde(default)]
     pub mitbenutzung: Option<MitbenutzungEingabe>,
     // Internal: kb buchfuehrung/hardware-gwg-nutzungsdauer.md
@@ -71,7 +69,7 @@ pub struct ZeileErfassung {
     #[serde(default)]
     pub foreign_vat: Option<Betrag>,
     // Internal: kb umsatzsteuer/bewirtung-und-gemischt-genutzte-kosten.md, "Tankstelle ohne Firmenwagen"
-    /// Fuel or another running cost of a vehicle: whose vehicle it is.
+    /// A running cost of a vehicle (fuel): whose it is.
     #[serde(default)]
     pub vehicle: Option<Vehicle>,
     /// With `vehicle`: the business trip is documented (date, destination, occasion, km).
@@ -288,11 +286,26 @@ pub struct BelegdatenEingabe {
     pub belegdatum: Option<NaiveDate>,
     #[serde(default)]
     pub leistungsdatum: Option<NaiveDate>,
-    /// The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
+    /// The period printed; default Leistungsdatum: its last day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_from: Option<NaiveDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_to: Option<NaiveDate>,
+    // A period given here is days unless it is the one read from the Beleg (keep_printed).
+    /// As printed; default days.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_precision: Option<crate::supply_date::SupplyPrecision>,
+    /// The time of the supply in the words of the Beleg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub supply_text: Option<String>,
+    /// Month printed: true all of it, false one day (leistungsdatum).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole_month: Option<bool>,
+    /// The Beleg bills before the supply: the period is the planned one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub advance_invoice: Option<bool>,
     /// Credit taxed with its purchase; leistungsdatum: the day credited, if known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prepaid_credit: Option<bool>,
@@ -382,15 +395,15 @@ pub struct BelegdatenEingabe {
 pub struct ReceivedLatest {
     pub on: NaiveDate,
     pub evidence: ReceiptEvidence,
-    /// Where the evidence is found (the bank line, the e-mail, the stamped page).
+    /// Where the evidence is found.
     pub reference: String,
-    /// Several periods of one year are possible: confirms the period of this day.
+    /// Confirms this day where several periods of one year are possible.
     #[serde(default)]
     pub latest_confirmed: bool,
 }
 
-/// What shows the recipient's possession. A direct debit or a card charge of the supplier is no
-/// evidence: the supplier writes its text.
+/// What shows the recipient's possession; a direct debit or card charge of the supplier is none (the
+/// supplier writes its text).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ReceiptEvidence {
@@ -463,6 +476,39 @@ impl BelegdatenEingabe {
     /// The period of a supply gives its day, the last one (kb buchfuehrung/belegfunktion-und-
     /// aufbewahrung.md, "Tag der Leistung", Nummer 1); a day stated beside it stays.
     fn days_from_periods(&mut self) -> Result<(), Error> {
+        match (self.whole_month, self.leistungsdatum, self.supply_to) {
+            // A single day other than the last one says the opposite of the whole month (kb Nummer 3a).
+            (Some(true), Some(d), Some(to)) if d != to => {
+                return Err(validation(
+                    format!("whole_month true contradicts the leistungsdatum {d}: a supply over the whole month counts with its last day ({to})"),
+                    format!(
+                        "„Ganzer Monat“ widerspricht dem Tag der Leistung {}: Eine Leistung über den ganzen Monat zählt mit seinem letzten Tag ({}).",
+                        DE.tag(d),
+                        DE.tag(to)
+                    ),
+                )
+                .next("Send whole_month true without that day when the supply covers the month, or the day without whole_month when it was made on that day.")
+                .next_de("Lass den Tag weg, wenn die Leistung den ganzen Monat betrifft, oder nimm „ganzer Monat“ weg, wenn sie an diesem Tag erbracht wurde."));
+            }
+            (Some(true), _, Some(to)) => self.leistungsdatum = Some(to),
+            (Some(true), _, None) => {
+                return Err(validation(
+                    "whole_month needs the month (supply_from and supply_to)",
+                    "Für eine Leistung über den ganzen Monat fehlt der Monat.",
+                )
+                .next("Give its first and last day as supply_from and supply_to.")
+                .next_de("Gib den ersten und den letzten Tag des Monats an."));
+            }
+            (Some(false), None, _) => {
+                return Err(validation(
+                    "whole_month false needs the day of the supply (leistungsdatum)",
+                    "Für eine Leistung an einem Tag fehlt der Tag der Leistung.",
+                )
+                .next("Give the day as leistungsdatum.")
+                .next_de("Trag den Tag der Leistung ein."));
+            }
+            _ => {}
+        }
         let day = |from: Option<NaiveDate>, to: Option<NaiveDate>, day: &mut Option<NaiveDate>| {
             if let (Some(a), Some(b)) = (from, to)
                 && a > b
@@ -487,6 +533,45 @@ impl BelegdatenEingabe {
             self.leistungsdatum = self.zeilen.iter().filter_map(|z| z.leistungsdatum).max();
         }
         Ok(())
+    }
+
+    /// Keeps what the Beleg prints about the time of the supply (kb, Nummer 3a): the precision and the
+    /// words; the period too, where it is a calendar month and the day given is its last one, so that a
+    /// computed day is not taken for a printed one. A period typed here that is not the read one is days.
+    fn keep_printed(&mut self, read: Option<&Felder>) {
+        use crate::supply_date::{SupplyPrecision, calendar_month};
+        fn sure<T: Clone>(x: &Option<Feld<T>>) -> Option<T> {
+            x.as_ref()
+                .filter(|x| x.zustand == Zustand::Gelesen)
+                .map(|x| x.wert.clone())
+        }
+        if let Some(r) = read {
+            // The day given confirms a period that still needed a look.
+            let (from, to) = (
+                r.supply_from.as_ref().map(|x| x.wert),
+                r.supply_to.as_ref().map(|x| x.wert),
+            );
+            self.supply_text = self.supply_text.take().or_else(|| sure(&r.supply_text));
+            self.advance_invoice = self.advance_invoice.or_else(|| sure(&r.advance_invoice));
+            let last = match (from, to) {
+                (Some(a), Some(b)) if calendar_month(a, b) => Some(b),
+                _ => None,
+            };
+            let as_read = self.leistungsdatum == last || self.whole_month.is_some();
+            if last.is_some() && as_read && self.supply_from.is_none() && self.supply_to.is_none() {
+                (self.supply_from, self.supply_to) = (from, to);
+            }
+            if (self.supply_from, self.supply_to) == (from, to) {
+                self.supply_precision = self.supply_precision.or(r.supply_precision.as_ref().map(|x| x.wert));
+                if last.is_some() && self.leistungsdatum.is_none_or(|d| Some(d) == last) {
+                    self.whole_month = self.whole_month.or_else(|| sure(&r.whole_month));
+                }
+                return;
+            }
+        }
+        if self.supply_from.is_some() && self.supply_to.is_some() {
+            self.supply_precision = self.supply_precision.or(Some(SupplyPrecision::Days));
+        }
     }
 
     /// What the stored record says about the period, beside the fields a capture takes over: every way to a Buchung
@@ -640,6 +725,7 @@ impl BelegdatenEingabe {
             );
         }
         let stated = self.leistungsdatum.is_some();
+        self.keep_printed(Some(read));
         if !apart && (stated || self.supply_to.is_none()) {
             take(
                 "leistungsdatum",
@@ -814,6 +900,10 @@ impl BelegdatenEingabe {
             lohnsteuerbescheinigung: Default::default(),
             supply_from: feld(&self.supply_from),
             supply_to: feld(&self.supply_to),
+            supply_precision: feld(&self.supply_precision),
+            supply_text: feld(&self.supply_text),
+            whole_month: feld(&self.whole_month),
+            advance_invoice: feld(&self.advance_invoice),
             prepaid_credit: feld(&self.prepaid_credit),
             issuer_answer: feld(&self.issuer_answer),
             units: None,
@@ -824,6 +914,16 @@ impl BelegdatenEingabe {
             tax_total_euro: None,
         }
     }
+}
+
+/// The proposal for the month the newest record of the Beleg names without its year.
+async fn read_open_month(ctx: &mut Ctx, beleg: Option<Uuid>) -> Result<Option<(NaiveDate, NaiveDate)>, Error> {
+    let Some(b) = beleg else { return Ok(None) };
+    Ok(eingang::verlauf(ctx, b)
+        .await?
+        .iter()
+        .find(|d| d.quelle != "person")
+        .and_then(|d| crate::supply_date::open_month(&d.felder)))
 }
 
 /// The Belegdaten a person booked for this issuer: the same USt-IdNr., else the same name.
@@ -1288,6 +1388,15 @@ pub(crate) async fn erfassen(
             .unwrap_or_default(),
         None => vec![],
     };
+    let month = match (d.supply_from, d.supply_to) {
+        (Some(a), Some(b))
+            if crate::supply_date::span(Some(a), Some(b), d.leistungsdatum, d.supply_precision, d.whole_month)
+                == crate::supply_date::Span::Month =>
+        {
+            Some((a, b))
+        }
+        _ => None,
+    };
     let mut nachtraege: Vec<(Uuid, Betrag, u32)> = vec![];
     let bezahlt_sofort = matches!(
         e.bezahlt,
@@ -1450,6 +1559,15 @@ pub(crate) async fn erfassen(
             None => key,
         };
         let regel = plan.regel(&key)?.clone();
+        // Only the month is printed and the day decides something within it (kb belegfunktion-und-
+        // aufbewahrung.md, "Tag der Leistung", Nummer 3a, "Wechsel im Monat").
+        if let Some((a, b)) = month
+            && z.leistungsdatum.is_none_or(|l| l == b)
+            && !e.erstattung
+            && crate::supply_date::changes_inside(ctx, a, b, std::slice::from_ref(&key)).await?
+        {
+            return Err(crate::supply_date::day_of_month_error(a));
+        }
         eu_service_for_xi(n, &key, xi)?;
         if status.kleinunternehmer && key.starts_with("IGE_") {
             crate::kleinunternehmer::erwerb_pruefen(ctx, n, d.leistungsdatum.unwrap_or(belegdatum)).await?;
@@ -1773,6 +1891,14 @@ pub(crate) async fn erfassen(
         }
         // Tax the recipient owes hangs on the supply, not on the printed date (kb umsatzsteuer/
         // reverse-charge-eingangsleistungen.md, "Rechnung ohne Leistungszeitpunkt").
+        if let (None, None, Some((a, b))) = (
+            leistung,
+            erstattet,
+            read_open_month(ctx, e.beleg_id.filter(|_| leistung.is_none())).await?,
+        ) && (empfaenger || regel.meldezeitraum == "leistung_und_rechnung" && !e.auf_berichtigung_warten)
+        {
+            return Err(crate::supply_date::open_month_error(n, a, b));
+        }
         if empfaenger && leistung.is_none() && erstattet.is_none() {
             if d.read_period_open {
                 return Err(crate::supply_date::only_beginning(n, &regel.bezeichnung));
@@ -3070,17 +3196,26 @@ impl Command for Erfassen {
         crate::batch::record(p, ctx).await
     }
     async fn handle(mut p: Erfassung, ctx: &mut Ctx) -> Result<Erfasst, Error> {
-        if let Some(b) = p.beleg_id {
-            let read = eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder);
-            if let Some(f) = read {
-                let amounts = crate::gutschrift::self_billing(ctx, b).await?.is_none();
-                for (field, read, given) in p.belegdaten.complete_from(&f, amounts)? {
-                    ctx.warn(
-                        "read_value_overridden",
-                        &format!("{field}: the Beleg was read as {read}, captured is {given}; both stay in its history."),
-                        &format!("{field}: Der Beleg wurde als {read} gelesen, erfasst ist {given}; beides bleibt im Verlauf."),
-                    );
-                }
+        let read = match p.beleg_id {
+            Some(b) => eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
+            None => None,
+        };
+        // A period typed without a reading (also without a Beleg) is days.
+        if read.is_none() {
+            p.belegdaten.keep_printed(None);
+        }
+        if let Some(b) = p.beleg_id
+            && let Some(f) = read
+        {
+            let amounts = crate::gutschrift::self_billing(ctx, b).await?.is_none();
+            for (field, read, given) in p.belegdaten.complete_from(&f, amounts)? {
+                ctx.warn(
+                    "read_value_overridden",
+                    &format!("{field}: the Beleg was read as {read}, captured is {given}; both stay in its history."),
+                    &format!(
+                        "{field}: Der Beleg wurde als {read} gelesen, erfasst ist {given}; beides bleibt im Verlauf."
+                    ),
+                );
             }
         }
         erfassen(ctx, p, None, None, None).await
@@ -3266,12 +3401,13 @@ impl Command for BelegdatenKorrigieren {
             .next_de("Bestätige mit korrektur_buchen: true."));
         }
         let mut p = p;
-        p.belegdaten.days_from_periods()?;
         let vorher = eingang::verlauf(ctx, p.beleg_id)
             .await?
             .into_iter()
             .next()
             .map(|d| d.felder);
+        p.belegdaten.keep_printed(vorher.as_ref());
+        p.belegdaten.days_from_periods()?;
         let d = &p.belegdaten;
         let given = json(d)?;
         let mut gone: Vec<String> = vec![];
@@ -4461,6 +4597,32 @@ fn bewirtung_aufteilen(
         zeilen.insert(i + 1, n);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// kb buchfuehrung/belegfunktion-und-aufbewahrung.md, Nummer 3a, "Wirkung des Monatsletzten" and
+    /// "Wechsel im Monat" (§ 13b Abs. 4 Satz 2 UStG, § 27 Abs. 1 Satz 1 UStG): the day of a single
+    /// supply decides its period, so "whole month" beside another day is refused, not booked on the
+    /// last day.
+    #[test]
+    fn whole_month_beside_another_day_is_refused() {
+        let d = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let mut e = BelegdatenEingabe {
+            whole_month: Some(true),
+            leistungsdatum: Some(d("2026-06-05")),
+            supply_from: Some(d("2026-06-01")),
+            supply_to: Some(d("2026-06-30")),
+            ..Default::default()
+        };
+        let r = e.clone().days_from_periods();
+        assert_eq!(r.map_err(|x| x.code), Err(Code::Validation));
+        e.leistungsdatum = Some(d("2026-06-30"));
+        e.days_from_periods().unwrap();
+        assert_eq!(e.leistungsdatum, Some(d("2026-06-30")));
+    }
 }
 
 #[cfg(test)]

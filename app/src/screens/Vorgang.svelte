@@ -71,6 +71,7 @@
     f.aussteller = text(fd?.aussteller)
     f.belegdatum = text(fd?.belegdatum)
     f.leistungsdatum = text(fd?.leistungsdatum)
+    ganzerMonat = fd?.whole_month?.wert === true
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.proposal?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.proposal?.erfassung.paid as Bezahlt) ?? 'noch_offen'
@@ -157,6 +158,7 @@
       issuer: f.aussteller.trim() || undefined,
       belegdatum: f.belegdatum || undefined,
       leistungsdatum: f.leistungsdatum || undefined,
+      whole_month: (monatOffen && ganzerMonat) || undefined,
       rechnungsnummer: f.rechnungsnummer.trim() || undefined,
       // The currency as read: a foreign amount is converted at the official monthly rate.
       currency: text(fe.waehrung) || undefined,
@@ -165,6 +167,20 @@
       rows: zeilen.map(zeileEingabe),
     }
   }
+
+  // The Beleg names only the month of the supply (or a whole month that does not say which): the person
+  // can say that the supply covers all of it; another day than the last one says the opposite.
+  let ganzerMonat = $state(false)
+  // Ticking it sets the last day; another day typed clears it (the server refuses the two together).
+  $effect(() => {
+    if (f.leistungsdatum && f.leistungsdatum !== text(fe.supply_to)) ganzerMonat = false
+  })
+  const monatOffen = $derived.by(() => {
+    const [von, bis] = [text(fe.supply_from), text(fe.supply_to)]
+    if (!von.endsWith('-01') || text(fe.supply_precision) === 'days') return false
+    const [j, m] = von.split('-').map(Number)
+    return bis === new Date(Date.UTC(j, m, 0)).toISOString().slice(0, 10)
+  })
 
   // Paid before a supply in a later month: the period the person chose, asked by the refusal.
   let vorab = $state<'payment' | 'supply' | undefined>(undefined)
@@ -604,6 +620,7 @@
           <!-- Unread: the dates the booking needs, then the amounts; the rest behind "Weitere Angaben" -->
           {@render kopfFelder(leer ? ['belegdatum', 'leistungsdatum'] : KOPF)}
           {#if bd?.felder.issuer_answer}<p class="quiet small" data-testid="aus-frueherer-antwort">{t('leistung.frueher')}</p>{/if}
+          {#if bearbeitbar && monatOffen}<label class="check"><input type="checkbox" bind:checked={ganzerMonat} onchange={() => ganzerMonat && (f.leistungsdatum = text(fe.supply_to))} data-testid="ganzer-monat" /> <span>{t('leistung.ganzer_monat')}</span></label>{/if}
           {#if bearbeitbar && !f.leistungsdatum && tagVorschlag(error)}<div class="actions left"><button type="button" class="btn small" data-testid="leistung-vorschlag" use:tip={t('leistung.vorschlag.tip')} onclick={() => (f.leistungsdatum = tagVorschlag(error)!)}>{t('leistung.vorschlag.tag', { tag: datum(tagVorschlag(error)!) })}</button></div>{/if}
           {#if bearbeitbar && zahlungFolgt(error)}<div class="actions left" data-testid="invoice-follows"><button type="button" class="btn small" aria-pressed={!!rechnungZu} onclick={() => (rechnungZu = zahlungFolgt(error))}>{t('folgt.ja')}</button><button type="button" class="btn small" aria-pressed={rechnungZu === null} onclick={() => (rechnungZu = null)}>{t('folgt.nein')}</button></div>{/if}
           {#if bearbeitbar && fragtSteuerfrei(error)}<div class="actions left" data-testid="exempt-turnover"><button type="button" class="btn small" onclick={steuerfrei}>{t('steuerfrei.ja')}</button></div>{/if}

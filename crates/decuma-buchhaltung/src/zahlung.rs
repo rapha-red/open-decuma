@@ -151,6 +151,9 @@ pub struct OffenerPosten {
     /// The supply is a section (a period with a last day, not one day), or the month of a credit.
     #[serde(skip)]
     pub section: bool,
+    /// What the Belegdaten say about its period ([`crate::supply_date::Span`]).
+    #[serde(skip)]
+    pub span: crate::supply_date::Span,
     /// Due date, where the source carried one (an imported invoice).
     #[serde(rename = "due_date")]
     pub faellig_am: Option<NaiveDate>,
@@ -340,6 +343,7 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
         let f = felder.unwrap_or_default();
         let wert = |k: &str| f[k]["wert"].as_str().map(str::to_string);
         let credit = crate::supply_date::credit_day(&f);
+        let span = crate::supply_date::stored_span(&f);
         let tage = (bezug - datum).num_days();
         out.push(OffenerPosten {
             posten_id: id,
@@ -352,7 +356,8 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
             leistungsdatum: wert("leistungsdatum").and_then(|d| d.parse().ok()),
             rechnung_erhalten: wert("rechnung_erhalten_am").and_then(|d| d.parse().ok()),
             counts_with: credit,
-            section: credit.is_some() || wert("supply_from").is_some() && wert("supply_from") != wert("supply_to"),
+            section: credit.is_some() || span != crate::supply_date::Span::Day,
+            span,
             faellig_am,
             beleg_ids,
             betrag,
@@ -459,6 +464,7 @@ async fn anzahlungen(
             rechnung_erhalten: None,
             counts_with: None,
             section: false,
+            span: crate::supply_date::Span::Day,
             faellig_am: None,
             beleg_ids: beleg.into_iter().collect(),
             betrag,
@@ -599,20 +605,85 @@ type OpZeile = (
     Option<NaiveDate>,
 );
 
-/// The lines a payment of a Forderung makes due under Istversteuerung: per line of the Rechnung
-/// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
-/// on the same Konto (the key on one side), dated the payment day.
-async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
-    // A tax line on „Umsatzsteuer nicht fällig“ keeps its Soll deciding day in leistung_meldedatum.
-    let rows: Vec<OpZeile> = sqlx::query_as(
+/// [`crate::supply_date::month_payment`] of a payment of `p` on a line of `regel` whose deciding day is
+/// `meldedatum`. The deduction is full when the lines of the key deduct what they owe, and the Mandant is
+/// no Kleinunternehmer on the day of the payment.
+async fn month_payment(
+    ctx: &mut Ctx,
+    p: &OffenerPosten,
+    regel: &regeln::SchluesselRegel,
+    rows: &[OpZeile],
+    meldedatum: NaiveDate,
+    datum: NaiveDate,
+) -> Result<crate::supply_date::MonthPayment, Error> {
+    let sum = |rolle: &str| -> Betrag {
+        rows.iter()
+            .filter(|x| x.3 == regel.schluessel && x.5 == rolle)
+            .map(|x| x.2)
+            .sum()
+    };
+    let same = crate::zahlungsdienstleister::same_period(ctx, datum, meldedatum).await?;
+    let full = sum("vorsteuer") == sum("steuer") && !regeln::status(ctx, datum).await?.kleinunternehmer;
+    Ok(crate::supply_date::month_payment(
+        regel,
+        p.span,
+        p.leistungsdatum,
+        datum,
+        meldedatum,
+        same,
+        full,
+    ))
+}
+
+async fn keyed_rows(ctx: &mut Ctx, buchung: Uuid) -> Result<Vec<OpZeile>, Error> {
+    Ok(sqlx::query_as(
         "select konto, seite, betrag, steuerschluessel, steuerschluessel_ab, rolle, coalesce(meldedatum, leistung_meldedatum)
          from buchungszeile
          where buchung_id = $1 and steuerschluessel is not null and rolle in ('basis', 'steuer', 'vorsteuer') and not bei_zahlung
          order by pos",
     )
-    .bind(p.buchung_id)
+    .bind(buchung)
     .fetch_all(ctx.db())
-    .await?;
+    .await?)
+}
+
+/// The days of payments of the Beleg whose period is an assumption, because it prints only the month of
+/// the supply (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, Nummer 3a; ustva-rc-monat-001).
+pub(crate) async fn assumed_periods(ctx: &mut Ctx, buchungen: &[Uuid]) -> Result<Vec<NaiveDate>, Error> {
+    let mut out = vec![];
+    for b in buchungen {
+        for p in alle(ctx, NaiveDate::MAX, Some(*b)).await? {
+            if p.span != crate::supply_date::Span::Month {
+                continue;
+            }
+            let rows = keyed_rows(ctx, *b).await?;
+            for z in p.zahlungen.iter().filter(|z| !z.storniert && z.betrag > Betrag::ZERO) {
+                for (_, _, _, key, ab, rolle, md) in &rows {
+                    let (Some(ab), Some(md), "basis") = (ab, md, rolle.as_str()) else {
+                        continue;
+                    };
+                    let (_, keys) = regeln::schluessel(ctx, *ab).await?;
+                    if let Some(r) = keys.iter().find(|r| &r.schluessel == key)
+                        && month_payment(ctx, &p, r, &rows, *md, z.datum).await?
+                            == crate::supply_date::MonthPayment::Assumed
+                    {
+                        out.push(z.datum);
+                    }
+                }
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out)
+}
+
+/// The lines a payment of a Forderung makes due under Istversteuerung: per line of the Rechnung
+/// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
+/// on the same Konto (the key on one side), dated the payment day.
+async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
+    // A tax line on „Umsatzsteuer nicht fällig“ keeps its Soll deciding day in leistung_meldedatum.
+    let rows = keyed_rows(ctx, p.buchung_id).await?;
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, datum, false).await?;
     let faellig = journal::nicht_faellig(&plan);
@@ -621,7 +692,8 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
     let umgebucht = crate::nicht_faellig::umgebucht(ctx, p.posten_id).await?;
     let ku_status = crate::ku_advance::Status::load(ctx).await?;
     let mut zeilen = Vec::with_capacity(rows.len());
-    for (mut konto, seite, b, key, ab, rolle, md) in rows {
+    let mut assumed = false;
+    for (mut konto, seite, b, key, ab, rolle, md) in rows.clone() {
         if umgebucht
             && rolle == "steuer"
             && let Some((nf, _)) = faellig.iter().find(|(_, u)| **u == konto)
@@ -634,6 +706,19 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             let (_, regeln_ab) = regeln::schluessel(ctx, ab).await?;
             if let Some(r) = regeln_ab.iter().find(|r| r.schluessel == key) {
                 vor_leistung_pruefen(r, Some(md), datum, betrag)?;
+                if rolle == "basis" && betrag > Betrag::ZERO && p.span == crate::supply_date::Span::Month {
+                    use crate::supply_date::MonthPayment;
+                    match month_payment(ctx, p, r, &rows, md, datum).await? {
+                        MonthPayment::Same => {}
+                        MonthPayment::Assumed => assumed = true,
+                        MonthPayment::Ask => {
+                            return Err(crate::supply_date::month_payment_error(
+                                datum,
+                                p.leistungsdatum.unwrap_or(datum),
+                            ));
+                        }
+                    }
+                }
                 if rolle == "basis" {
                     let vorher = p
                         .zahlungen
@@ -691,6 +776,10 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
             kostenstelle_id: None,
         };
         zeilen.push((zeile, zaehlt));
+    }
+    if assumed {
+        let (en, de) = crate::supply_date::assumed_period_text(datum);
+        ctx.warn("supply_period_assumed", &en, &de);
     }
     // A credit note reduced by an objection (kb skonto-anzahlung-forderungsausfall.md, Nummer 5,
     // Punkt 5c): the reduction is no payment, every payment is taxed out of the new total.

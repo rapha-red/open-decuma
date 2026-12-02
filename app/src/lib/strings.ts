@@ -677,6 +677,7 @@ export const S = {
   'beleg.feld.aussteller': { de: "Aussteller", en: "Aussteller (issuer)" },
   'beleg.feld.belegdatum': { de: "Belegdatum", en: "Belegdatum (document date)" },
   'leistung.frueher': { de: 'Leistungszeitpunkt aus früherer Antwort zu diesem Aussteller', en: 'Time of the supply from an earlier answer for this issuer' },
+  'leistung.ganzer_monat': { de: 'Leistung für den ganzen Monat, zum Beispiel Miete oder Abo', en: 'Service for the whole month, for example rent or a subscription' },
   'beleg.feld.leistungsdatum': { de: "Leistungsdatum", en: "Leistungsdatum (date of service)" },
   'beleg.feld.rechnung_erhalten_am': { de: "Rechnung erhalten am", en: "Invoice received on" },
   'beleg.feld.rechnung_erhalten_am.tip': { de: "Der Tag, an dem die Rechnung bei dir eingegangen ist.", en: "The day the invoice reached you." },
