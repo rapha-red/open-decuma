@@ -98,24 +98,13 @@ test('Passwortregel und unbestätigte Adresse: Ablehnungen mit detail und next_s
     await expect(page.getByLabel('Passwort', { exact: true })).toHaveAttribute('aria-invalid', 'true')
     await a11y(page)
   }
-  // An unconfirmed address cannot create a Mandant; the refusal says what to do next.
+  // An unconfirmed address does not sign in: the refusal of a wrong password, whose next step
+  // names the confirmation link.
   expect((await api(page.request, 'commands', 'account.register', { email, password: PASSWORT })).status).toBe(200)
   await anmelden(page, email)
-  await expect(page).toHaveURL(/#\/start$/)
-  await page.getByRole('button', { name: 'Für mein Unternehmen' }).click()
-  await page.getByRole('button', { name: /^Unternehmen/ }).click()
-  await page.getByRole('button', { name: 'GmbH', exact: true }).click()
-  await page.getByLabel('Vorname').fill('Erika')
-  await page.getByLabel('Nachname').fill('Muster')
-  await page.getByRole('button', { name: 'Weiter' }).click()
-  await page.getByLabel('Name des Unternehmens').fill('Muster GmbH')
-  await page.getByRole('button', { name: 'Weiter' }).click()
-  await page.getByRole('button', { name: 'Nein, ich bin Kleinunternehmer' }).click()
-  await page.getByLabel('Beginn der Tätigkeit').fill('2020-01-01')
-  await page.getByRole('button', { name: 'Weiter' }).click()
-  await page.getByRole('button', { name: 'Unternehmen anlegen' }).click()
-  const r = page.locator('.refusal[data-code="not_allowed"]')
-  await expect(r.locator('.next')).toBeVisible()
+  const r = page.locator('.refusal[data-code="not_authenticated"]')
+  await expect(r.locator('.next')).toContainText('bestätige zuerst deine E-Mail-Adresse')
+  await expect(page).toHaveURL(/#\/anmelden$/)
   await a11y(page)
 })
 
