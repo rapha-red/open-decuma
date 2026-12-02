@@ -13787,6 +13787,11 @@ export interface components {
             event_seq: number;
             event_type: string;
         };
+        /**
+         * @description Where delivered lines come from.
+         * @enum {string}
+         */
+        DeliverySource: "api" | "fetch";
         Dfv: {
             /**
              * Format: date
@@ -17426,6 +17431,12 @@ export interface components {
             rows_new: number;
             /**
              * Format: uint
+             * @description Of `rows_known`: fetched lines without bank reference paired with held lines by booking day,
+             *     amount and counterparty; no Rückfrage.
+             */
+            rows_paired: number;
+            /**
+             * Format: uint
              * @description Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
              */
             rows_presented: number;
@@ -18636,8 +18647,19 @@ export interface components {
         Lieferung: {
             /** Format: uuid */
             bank_account_id: string;
+            /**
+             * Format: date
+             * @description Lines booked before it are stored and deduplicated but open no Vorgang.
+             */
+            bookkeeping_start?: string | null;
             closing_balance: components["schemas"]["Saldo"];
             opening_balance: components["schemas"]["Saldo"];
+            /**
+             * @description `fetch`: read from the bank by a sync; a line without bank reference equal to
+             *     held lines on booking day, amount and counterparty is paired silently, counted in
+             *     `rows_paired`. Default `api`.
+             */
+            source?: components["schemas"]["DeliverySource"];
             umsaetze: components["schemas"]["UmsatzEingabe"][];
         };
         /**

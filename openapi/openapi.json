@@ -12760,6 +12760,14 @@
         ],
         "type": "object"
       },
+      "DeliverySource": {
+        "description": "Where delivered lines come from.",
+        "enum": [
+          "api",
+          "fetch"
+        ],
+        "type": "string"
+      },
       "Dfv": {
         "properties": {
           "bis": {
@@ -23425,6 +23433,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "rows_paired": {
+            "description": "Of `rows_known`: fetched lines without bank reference paired with held lines by booking day,\namount and counterparty; no Rückfrage.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "rows_presented": {
             "description": "Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.",
             "format": "uint",
@@ -23444,6 +23458,7 @@
           "rows_new",
           "rows_known",
           "rows_presented",
+          "rows_paired",
           "saldo",
           "bank_transaction_ids",
           "question_ids"
@@ -27345,11 +27360,23 @@
             "format": "uuid",
             "type": "string"
           },
+          "bookkeeping_start": {
+            "description": "Lines booked before it are stored and deduplicated but open no Vorgang.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "closing_balance": {
             "$ref": "#/components/schemas/Saldo"
           },
           "opening_balance": {
             "$ref": "#/components/schemas/Saldo"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DeliverySource",
+            "description": "`fetch`: read from the bank by a sync; a line without bank reference equal to\nheld lines on booking day, amount and counterparty is paired silently, counted in\n`rows_paired`. Default `api`."
           },
           "umsaetze": {
             "items": {

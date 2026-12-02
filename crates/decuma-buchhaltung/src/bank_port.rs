@@ -9,7 +9,7 @@ use decuma_core::Uuid;
 use decuma_ports::bank::{Bank, BankStatement};
 use serde::{Deserialize, Serialize};
 
-use crate::bank::{BankumsaetzeEinliefern, Import, Lieferung, UmsatzEingabe, bankkonto};
+use crate::bank::{BankumsaetzeEinliefern, DeliverySource, Import, Lieferung, UmsatzEingabe, bankkonto};
 use crate::bankformat::Saldo;
 use crate::eingang::Leer;
 use crate::validation;
@@ -132,6 +132,8 @@ impl Command for BankTransactionFetch {
                     return_reason: u.return_reason,
                 })
                 .collect(),
+            source: DeliverySource::Fetch,
+            bookkeeping_start: None,
         };
         BankumsaetzeEinliefern::handle(l, ctx).await
     }

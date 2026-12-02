@@ -4591,6 +4591,7 @@ class Import(TypedDict):
     question_ids: list[str]
     rows_known: int
     rows_new: int
+    rows_paired: int
     rows_presented: int
     saldo: Saldo
 
@@ -5359,8 +5360,10 @@ class LesenPayload(TypedDict):
 
 class Lieferung(TypedDict):
     bank_account_id: str
+    bookkeeping_start: NotRequired[str | None]
     closing_balance: Saldo
     opening_balance: Saldo
+    source: NotRequired[DeliverySource]
     umsaetze: list[UmsatzEingabe]
 
 
@@ -10117,6 +10120,7 @@ CreditNoteKind = Literal["correction", "self_billing", "unclear"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
+DeliverySource = Literal["api", "fetch"]
 Dispatch = Literal["goods", "planned", "document", "installation", "delivery_note"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]

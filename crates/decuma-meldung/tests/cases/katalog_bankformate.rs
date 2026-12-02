@@ -200,6 +200,7 @@ fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<bank::Gehalten>) {
                 betrag: z.betrag,
                 kennung,
                 bankreferenz: z.bankreferenz.clone(),
+                ..Default::default()
             })
             .collect(),
     )
@@ -346,6 +347,7 @@ fn sammler(g: &Value, e: &Value, format: &str) -> Result<(), String> {
             betrag: z.betrag,
             kennung,
             bankreferenz: z.bankreferenz.clone(),
+            ..Default::default()
         })
         .collect();
     let erst = bank::einordnen(sa.anfang.betrag, sa.anfang.datum, &[], &a).map_err(|e| e.message)?;
@@ -397,6 +399,7 @@ fn nacheinander(g: &Value, e: &Value, format: &str) -> Result<(), String> {
                 betrag: a.zeilen[i].betrag,
                 kennung: k[i].clone(),
                 bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                ..Default::default()
             });
         }
     }
@@ -630,6 +633,7 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                     betrag: a.zeilen[i].betrag,
                     kennung: kn[i].clone(),
                     bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                    ..Default::default()
                 });
             }
             for &i in &ein.datum_offen {
@@ -638,6 +642,7 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                     betrag: a.zeilen[i].betrag,
                     kennung: vec![],
                     bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                    ..Default::default()
                 });
             }
             nach.push((anfang, ab, gehalten));

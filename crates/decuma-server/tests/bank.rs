@@ -1215,3 +1215,124 @@ async fn the_bank_port_fetches_a_statement_into_the_import_path() {
     assert!(f["laeufe"][0]["buchung_id"].is_string(), "{f}");
     i.ende().await;
 }
+
+/// The owner's connection, reading as Mandant `m` under forced row-level security.
+async fn als_owner(i: &I, m: &str) -> sqlx::PgConnection {
+    use sqlx::Connection;
+    let mut o = sqlx::PgConnection::connect_with(&i.db.owner).await.unwrap();
+    sqlx::query("select set_config('decuma.mandant_id', $1, false)")
+        .bind(m)
+        .execute(&mut o)
+        .await
+        .unwrap();
+    o
+}
+
+/// ADR 0059, the migration on held lines: lines stored with the identity of ADR 0027 (raw
+/// reference text) get the normalised one, two lines that only differed by wrapping become two
+/// ranks of one identity, and a later read with the unwrapped text knows all of them by identity
+/// (no counterparty given, so nothing is paired).
+#[tokio::test]
+async fn the_migration_recomputes_the_identity_of_held_lines() {
+    let i = start().await;
+    let (t, m) = i.gmbh("migration59@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let lieferung = |texte: [&str; 3], source: &str| {
+        json!({ "bank_account_id": k, "source": source,
+                "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+                "closing_balance": { "amount": "9140.00", "date": "2026-01-16" },
+                "umsaetze": [
+                    { "posting_date": "2026-01-16", "amount": "-850.00", "remittance_info": texte[0] },
+                    { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[1] },
+                    { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[2] } ] })
+    };
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.deliver",
+            lieferung(["Miete Maerz;\nObjekt 12", "Gebuehr; Januar", "Gebuehr Januar"], "api"),
+        )
+        .await;
+    assert_eq!(r["rows_new"], 3, "{r}");
+    // Back to the identities of ADR 0027, as stored before the migration.
+    let mut o = als_owner(&i, &m).await;
+    sqlx::raw_sql(
+        "alter table bankumsatz disable trigger insert_only;
+         update bankumsatz set kennung = sha256(convert_to(buchungstag::text || '|' || betrag::text || '|' || verwendungszweck || '|1', 'UTF8'));
+         alter table bankumsatz enable trigger insert_only;",
+    )
+    .execute(&mut o)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../decuma-store/migrations/0167_bank_identity_normalised.sql"
+    ))
+    .execute(&mut o)
+    .await
+    .unwrap();
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.deliver",
+            lieferung(["miete maerz objekt 12", "GEBUEHR  Januar", "Gebuehr Januar"], "fetch"),
+        )
+        .await;
+    assert_eq!(
+        (
+            r["rows_new"].as_u64(),
+            r["rows_known"].as_u64(),
+            r["rows_paired"].as_u64()
+        ),
+        (Some(0), Some(3), Some(0)),
+        "{r}"
+    );
+    i.ende().await;
+}
+
+/// ADR 0059 through the API: a delivery marked `source: fetch` pairs a line without bank
+/// reference with a held line of the same day, amount and counterparty silently (counted in
+/// `rows_paired`, no Rückfrage); a line before `bookkeeping_start` is stored but opens no Vorgang,
+/// a line from the start on does (ADR 0057).
+#[tokio::test]
+async fn a_fetched_delivery_pairs_silently_and_lines_before_the_start_open_no_vorgang() {
+    let i = start().await;
+    let (t, m) = i.gmbh("abruf59@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let zeile = |tag: &str, text: &str, referenz: Option<&str>| {
+        json!({ "posting_date": tag, "amount": "-40.00", "iban": iban(3), "name": "Muster Parkhaus GmbH",
+                "remittance_info": text, "bank_reference": referenz })
+    };
+    let datei = json!({ "bank_account_id": k,
+        "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+        "closing_balance": { "amount": "9960.00", "date": "2026-01-16" },
+        "umsaetze": [zeile("2026-01-16", "Parkhaus 01/26", Some("AV-1"))] });
+    i.ok(&t, &m, "bank_transaction.deliver", datei).await;
+    let abruf = json!({ "bank_account_id": k, "source": "fetch", "bookkeeping_start": "2026-01-17",
+        "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+        "closing_balance": { "amount": "9880.00", "date": "2026-01-17" },
+        "umsaetze": [zeile("2026-01-16", "PARKHAUS", None), zeile("2026-01-16", "Parkhaus 2", None),
+                     zeile("2026-01-17", "Parkhaus 3", None)] });
+    let r = i.ok(&t, &m, "bank_transaction.deliver", abruf).await;
+    assert_eq!(
+        (
+            r["rows_new"].as_u64(),
+            r["rows_known"].as_u64(),
+            r["rows_paired"].as_u64()
+        ),
+        (Some(2), Some(1), Some(1)),
+        "{r}"
+    );
+    assert_eq!(r["question_ids"], json!([]), "{r}");
+    let mut o = als_owner(&i, &m).await;
+    let mit_vorgang: Vec<String> = sqlx::query_scalar(
+        "select u.verwendungszweck from bankumsatz u join bankumsatz_vorgang v on v.umsatz_id = u.id
+          where u.verwendungszweck in ('Parkhaus 2', 'Parkhaus 3')",
+    )
+    .fetch_all(&mut o)
+    .await
+    .unwrap();
+    assert_eq!(mit_vorgang, ["Parkhaus 3"]);
+    i.ende().await;
+}

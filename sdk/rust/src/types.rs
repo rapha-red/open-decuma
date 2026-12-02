@@ -4501,6 +4501,15 @@ pub struct DeadLetter {
     pub event_type: String,
 }
 
+/// Where delivered lines come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DeliverySource {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "fetch")]
+    Fetch,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Dfv {
     /// Last day of the Antrag and of the payment: the unextended due day of that Voranmeldung
@@ -8151,6 +8160,9 @@ pub struct Import {
     pub question_ids: Vec<uuid::Uuid>,
     pub rows_known: u64,
     pub rows_new: u64,
+    /// Of `rows_known`: fetched lines without bank reference paired with held lines by booking day,
+    /// amount and counterparty; no Rückfrage.
+    pub rows_paired: u64,
     /// Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
     pub rows_presented: u64,
     /// The Bankkonto after the import.
@@ -9577,8 +9589,16 @@ pub struct LesenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Lieferung {
     pub bank_account_id: uuid::Uuid,
+    /// Lines booked before it are stored and deduplicated but open no Vorgang.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bookkeeping_start: Option<chrono::NaiveDate>,
     pub closing_balance: Saldo,
     pub opening_balance: Saldo,
+    /// `fetch`: read from the bank by a sync; a line without bank reference equal to
+    /// held lines on booking day, amount and counterparty is paired silently, counted in
+    /// `rows_paired`. Default `api`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<DeliverySource>,
     pub umsaetze: Vec<UmsatzEingabe>,
 }
 
