@@ -1198,7 +1198,8 @@ impl I {
 }
 
 /// Belegdaten of an invoice of an issuer with an Irish USt-IdNr. (synthetic) showing German tax on
-/// one line; `kategorie` as the reader put it on the line, `wo` the field the number was read into.
+/// one line, a licence with no period (asked whether an asset); `kategorie` as the reader put it on
+/// the line, `wo` the field the number was read into.
 fn irische_rechnung(n: &str, netto: &str, steuer: &str, kategorie: Option<&str>, wo: &str) -> Value {
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
     let netto_b: rust_decimal::Decimal = netto.parse().unwrap();
@@ -1210,7 +1211,7 @@ fn irische_rechnung(n: &str, netto: &str, steuer: &str, kategorie: Option<&str>,
     }
     let mut v = json!({ "belegart": f("rechnung"), "aussteller": f("Beispiel Software Ltd."),
         "belegdatum": f("2026-03-31"), "leistungsdatum": f("2026-03-31"), "rechnungsnummer": f(n),
-        "brutto": f(&brutto), "leistung": f("Software licence March 2026"), "zeilen": [z] });
+        "brutto": f(&brutto), "leistung": f("Software licence"), "zeilen": [z] });
     v[wo] = f("IE1234567AB"); // leakguard: allow
     v
 }
@@ -5305,7 +5306,7 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
         }
         json!({ "belegart": f("rechnung"), "aussteller": f("Beispiel Software Ltd."), "issuer_ust_idnr": f("IE1234567AB"), // leakguard: allow
             "belegdatum": f("2026-03-31"), "leistungsdatum": f("2026-03-31"), "rechnungsnummer": f(n),
-            "brutto": f("1190.00"), "leistung": f("Software licence March 2026"), "zeilen": [z] })
+            "brutto": f("1190.00"), "leistung": f("Software licence"), "zeilen": [z] })
     };
     let flagged: decuma_ports::ReadingOutcome =
         serde_json::from_value(json!({ "outcome": "flagged", "flags": [{ "code": "tax_shown_without_basis" }] }))
