@@ -369,6 +369,8 @@ pub struct OffenerKauf {
     pub konto: String,
     #[serde(rename = "amount")]
     pub betrag: Betrag,
+    /// The line of the purchase in its Buchung (asset.create `line`).
+    pub line: i32,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -491,11 +493,12 @@ async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error
         .filter(|k| k.position.as_deref().is_some_and(|p| p.starts_with("aktiva.A.")))
         .map(|k| k.nummer.clone())
         .collect();
-    let offene: Vec<(Uuid, i64, NaiveDate, String, String, Betrag)> = sqlx::query_as(
-        "select b.id, b.nummer, b.datum, b.text, l.konto, l.betrag from buchung b join buchungszeile l on l.buchung_id = b.id
+    let offene: Vec<(Uuid, i64, NaiveDate, String, String, Betrag, i32)> = sqlx::query_as(
+        "select b.id, b.nummer, b.datum, b.text, l.konto, l.betrag, l.pos from buchung b join buchungszeile l on l.buchung_id = b.id
          where b.betrieb_id = $1 and l.konto = any($2) and l.seite = 'soll' and b.storno_von is null and b.datum <= $3
+           and (l.rolle is null or l.rolle = 'basis')
            and not exists (select 1 from buchung s where s.storno_von = b.id)
-           and not exists (select 1 from anlage a where a.buchung_id = b.id and a.konto = l.konto)
+           and not exists (select 1 from anlage a where a.buchung_id = b.id and a.konto = l.konto and (a.pos is null or a.pos = l.pos))
            and not exists (select 1 from anlage_nachtrag n where n.buchung_id = b.id)
            and not exists (select 1 from anlage_aenderung x where x.buchung_id = b.id)
          order by b.datum, b.nummer",
@@ -529,13 +532,14 @@ async fn verzeichnis_lesen(ctx: &mut Ctx, j: &Jahr) -> Result<Verzeichnis, Error
         anlagen: alle,
         offene_kaeufe: offene
             .into_iter()
-            .map(|(buchung_id, nummer, datum, text, konto, betrag)| OffenerKauf {
+            .map(|(buchung_id, nummer, datum, text, konto, betrag, line)| OffenerKauf {
                 buchung_id,
                 nummer,
                 datum,
                 text,
                 konto,
                 betrag,
+                line,
             })
             .collect(),
         anlagenspiegel: spiegel,
@@ -585,6 +589,12 @@ pub struct AnlageNeu {
     /// entries); default: the first line on an Anlagekonto.
     #[serde(default)]
     pub konto: Option<String>,
+    /// The purchase line (offene_kaeufe `line`) when the Buchung holds several.
+    #[serde(default)]
+    pub line: Option<i32>,
+    /// Line without a rate: the tax the invoice shows.
+    #[serde(default)]
+    pub invoice_tax: Option<Betrag>,
     /// A building: what decides its rate (§ 7 Abs. 4 Satz 1 EStG).
     #[serde(default)]
     pub gebaeude: Option<GebaeudeAngabe>,
@@ -681,25 +691,33 @@ impl Command for AnlageAnlegen {
         };
         let jahr = sperre::wj_jahr(p.lieferung, sperre::wj_monat(ctx, p.lieferung).await?);
         let j = jahr_laden(ctx, jahr, false).await?;
-        let linien: Vec<(String, Betrag)> = sqlx::query_as(
-            "select l.konto, l.betrag from buchungszeile l where l.buchung_id = $1 and l.seite = 'soll' and l.konto = any($2) order by l.pos",
+        // Every Soll line of the Buchung in its order: one purchase line is one Wirtschaftsgut
+        // with its own entry (§ 6 Abs. 2 Satz 1 EStG: the limits per asset).
+        // pos, Konto, amount, role, Steuerschlüssel
+        type Linie = (i32, String, Betrag, Option<String>, Option<String>);
+        let zeilen: Vec<Linie> = sqlx::query_as(
+            "select l.pos, l.konto, l.betrag, l.rolle, l.steuerschluessel from buchungszeile l where l.buchung_id = $1 and l.seite = 'soll' order by l.pos",
         )
         .bind(p.buchung_id)
-        .bind(
-            j.plan
-                .konten
-                .values()
-                .filter(|k| k.position.as_deref().is_some_and(|x| x.starts_with("aktiva.A.")))
-                .map(|k| k.nummer.clone())
-                .collect::<Vec<_>>(),
-        )
         .fetch_all(ctx.db())
         .await?;
-        let linie = linien
-            .iter()
-            .find(|l| p.konto.as_ref().is_none_or(|k| *k == l.0))
-            .cloned();
-        let Some((konto, ak)) = linie.filter(|_| gueltig) else {
+        let anlagekonto = |k: &str| {
+            j.plan
+                .konten
+                .get(k)
+                .and_then(|k| k.position.as_deref())
+                .is_some_and(|x| x.starts_with("aktiva.A."))
+        };
+        let kaeufe: Vec<usize> = (0..zeilen.len())
+            .filter(|&i| {
+                let z = &zeilen[i];
+                anlagekonto(&z.1)
+                    && decuma_buchhaltung::anlage::kauf(z.3.as_deref())
+                    && p.konto.as_ref().is_none_or(|k| *k == z.1)
+                    && p.line.is_none_or(|l| l == z.0)
+            })
+            .collect();
+        if kaeufe.is_empty() || !gueltig {
             return Err(err(
                 Code::Validation,
                 "this Buchung has no line on a Konto of the Anlagevermögen; an Anlage is created only from the Buchung of its purchase",
@@ -707,21 +725,47 @@ impl Command for AnlageAnlegen {
             )
             .next("Choose a purchase from offene_kaeufe of asset.list.")
             .next_de("Wähle einen Kauf aus der Liste der Käufe ohne Eintrag"));
-        };
-        let da: bool = sqlx::query_scalar("select exists(select 1 from anlage where buchung_id = $1 and konto = $2)")
-            .bind(p.buchung_id)
-            .bind(&konto)
-            .fetch_one(ctx.db())
-            .await?;
-        if da {
-            return Err(err(
-                Code::Conflict,
-                "this purchase already has an entry",
-                "Für diesen Kauf gibt es schon einen Eintrag.",
-            )
-            .next("Open the entry in the Anlagenverzeichnis.")
-            .next_de("Eintrag im Anlagenverzeichnis öffnen"));
         }
+        // An entry of an earlier version names no line: it holds its Konto of the Buchung.
+        let eingetragen: Vec<(String, Option<i32>)> =
+            sqlx::query_as("select konto, pos from anlage where buchung_id = $1")
+                .bind(p.buchung_id)
+                .fetch_all(ctx.db())
+                .await?;
+        let offen: Vec<usize> = kaeufe
+            .into_iter()
+            .filter(|&i| {
+                !eingetragen
+                    .iter()
+                    .any(|(k, l)| *k == zeilen[i].1 && l.is_none_or(|l| l == zeilen[i].0))
+            })
+            .collect();
+        let i = match offen[..] {
+            [] => {
+                return Err(err(
+                    Code::Conflict,
+                    "this purchase already has an entry",
+                    "Für diesen Kauf gibt es schon einen Eintrag.",
+                )
+                .next("Open the entry in the Anlagenverzeichnis.")
+                .next_de("Eintrag im Anlagenverzeichnis öffnen"));
+            }
+            [i] => i,
+            _ => {
+                let liste: Vec<String> = offen
+                    .iter()
+                    .map(|&i| format!("{} (Konto {}, {})", zeilen[i].0, zeilen[i].1, zeilen[i].2))
+                    .collect();
+                return Err(err(
+                    Code::Validation,
+                    "this Buchung holds several purchases on Konten of the Anlagevermögen; each is its own entry",
+                    "Diese Buchung enthält mehrere Käufe auf Konten des Anlagevermögens; jeder ist ein eigener Eintrag.",
+                )
+                .next(format!("Give line, one of: {}", liste.join(", ")))
+                .next_de(format!("Zeile angeben, eine von: {}", liste.join(", "))));
+            }
+        };
+        let (zeile, konto) = (zeilen[i].0, zeilen[i].1.clone());
         if p.bezeichnung.trim().is_empty() {
             return Err(err(
                 Code::Validation,
@@ -730,17 +774,31 @@ impl Command for AnlageAnlegen {
             ));
         }
         // What the capture of the purchase recorded about the asset (its kind, the useful life the
-        // person chose) fills what the call leaves out: asked once, not again (fix41).
-        let erfasst: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(
-            "select z->'wirtschaftsgut'->>'kind', (z->'wirtschaftsgut'->>'useful_life_years')::bigint
+        // person chose, the tax the invoice shows and the amount of its row) fills what the call
+        // leaves out: asked once, not again (fix41).
+        // kind, useful life, tax shown, amount of the row
+        type Erfasst = (Option<String>, Option<i64>, Option<Betrag>, Option<Betrag>);
+        let erfasst: Vec<Erfasst> = sqlx::query_as(
+            "select z->'wirtschaftsgut'->>'kind', (z->'wirtschaftsgut'->>'useful_life_years')::bigint,
+                    (z->'wirtschaftsgut'->>'invoice_tax')::numeric, coalesce(z->>'netto', z->>'brutto')::numeric
                from buchung b, jsonb_array_elements(b.erfassung->'belegdaten'->'rows') z
               where b.id = $1 and z ? 'wirtschaftsgut' and z->'wirtschaftsgut' <> 'null'::jsonb",
         )
         .bind(p.buchung_id)
         .fetch_all(ctx.db())
         .await?;
+        // The Anschaffungskosten: the line with the Vorsteuer that is not deductible booked with it
+        // (§ 9b Abs. 1 EStG); the limits on the Nettowert without it.
+        let kosten = decuma_buchhaltung::anlage::kosten_der_zeile(
+            &zeilen
+                .iter()
+                .map(|z| (z.1.clone(), z.2, z.3.clone()))
+                .collect::<Vec<_>>(),
+            i,
+        );
+        let ak = kosten.anschaffungskosten;
         let mut p = p;
-        if let [(kind, years)] = &erfasst[..] {
+        if let [(kind, years, _, _)] = &erfasst[..] {
             p.art = p.art.or(kind.clone());
             if p.jahre.is_none()
                 && let Some(n) = years.and_then(|n| u32::try_from(n).ok())
@@ -750,6 +808,38 @@ impl Command for AnlageAnlegen {
             }
         }
         let art = art_der_anlage(ctx, &j, p.art.as_deref(), &konto).await?;
+        // A line without a rate holds the tax the invoice shows (R 9b Abs. 2 Satz 1 und 2 EStR): given,
+        // or recorded by the capture for every row of this amount alike; unknown and deciding, asked.
+        let satz = zeilen[i]
+            .4
+            .as_deref()
+            .and_then(|k| j.plan.regel(k).ok())
+            .and_then(|r| r.satz);
+        let kosten = match (satz, p.invoice_tax) {
+            (Some(_), Some(_)) => {
+                return Err(err(
+                    Code::Validation,
+                    "invoice_tax is for a line without a rate; this line has its tax",
+                    "Die ausgewiesene Steuer gibt es nur bei einer Zeile ohne Steuersatz; diese Zeile hat ihre Steuer.",
+                ));
+            }
+            (Some(_), None) => kosten,
+            (None, gegeben) => {
+                let mut erfasst_steuer = erfasst.iter().filter(|e| e.3 == Some(zeilen[i].2)).map(|e| e.2);
+                let erfasst_steuer = erfasst_steuer
+                    .next()
+                    .filter(|s| erfasst_steuer.all(|x| x == *s))
+                    .flatten();
+                decuma_buchhaltung::anlage::ohne_satz(
+                    kosten,
+                    gegeben.or(erfasst_steuer),
+                    decuma_buchhaltung::anlage::hoechster_satz(&j.plan),
+                    art.as_ref(),
+                    &j.grenzen,
+                )
+                .map_err(|e| decuma_buchhaltung::anlage::steuerangabe_fehler(None, "invoice_tax", e))?
+            }
+        };
         // Land, buildings, Anlagen im Bau and Finanzanlagen follow their kind (no useful life, a
         // rate, the split): on a Konto of no kind nothing is created.
         let pos = j
@@ -783,7 +873,11 @@ impl Command for AnlageAnlegen {
             .next(format!("Rebook the purchase onto the Konto of its kind: {}", liste.join(", ")))
             .next_de(format!("Buche den Kauf auf das Konto seiner Art um: {}", liste.join(", "))));
         }
-        let linien_konten: Vec<&str> = linien.iter().map(|l| l.0.as_str()).collect();
+        let linien_konten: Vec<&str> = zeilen
+            .iter()
+            .filter(|z| anlagekonto(&z.1))
+            .map(|z| z.1.as_str())
+            .collect();
         let roh = anlagearten_roh(ctx).await?;
         let (satz, erstes_jahr) = gebaeude_pruefen(&j, &roh, &p, art.as_ref(), &linien_konten, ak)?;
         let mut w = wahl(ctx, &j).await?;
@@ -795,16 +889,16 @@ impl Command for AnlageAnlegen {
             // Not abnutzbar beweglich (land, buildings, Anlagen im Bau, Finanzanlagen, Software
             // above the GWG limit): always an Anlage of the Verzeichnis.
             Some(a)
-                if decuma_buchhaltung::anlage::einordnen_art(a, ak, Some(Wahl::Sofortabzug), &j.grenzen)
+                if decuma_buchhaltung::anlage::einordnen_art(a, kosten, Some(Wahl::Sofortabzug), &j.grenzen)
                     == Ok(Behandlung::Anlage)
                     && !a.beweglich =>
             {
                 Behandlung::Anlage
             }
-            _ => verzeichnis::behandeln(ak, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen).map_err(|f| {
+            _ => verzeichnis::behandeln(kosten, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen).map_err(|f| {
                 // Both answers open: ask them in one refusal, not one per call.
                 if f == Frage::SelbstaendigNutzbar
-                    && verzeichnis::behandeln(ak, w, Some(true), gewuenscht, &j.grenzen) == Err(Frage::WahlDesJahres)
+                    && verzeichnis::behandeln(kosten, w, Some(true), gewuenscht, &j.grenzen) == Err(Frage::WahlDesJahres)
                 {
                     let (a, b) = (frage_fehler(ctx, f, &j), frage_fehler(ctx, Frage::WahlDesJahres, &j));
                     let de = |e: &Error| e.message_de.clone().unwrap_or_default();
@@ -894,8 +988,8 @@ impl Command for AnlageAnlegen {
         let id = Uuid::new_v4();
         sqlx::query(
             "insert into anlage (mandant_id, id, betrieb_id, buchung_id, konto, bezeichnung, behandlung, anschaffungskosten, lieferung,
-               kategorie, jahre, herkunft, begruendung, voll_im_ersten_jahr, angelegt_am, art, satz, erstes_jahr)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)",
+               kategorie, jahre, herkunft, begruendung, voll_im_ersten_jahr, angelegt_am, art, satz, erstes_jahr, pos)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)",
         )
         .bind(ctx.target.id())
         .bind(id)
@@ -915,6 +1009,7 @@ impl Command for AnlageAnlegen {
         .bind(art.as_ref().map(|a| a.schluessel.clone()))
         .bind(satz)
         .bind(erstes_jahr)
+        .bind(zeile)
         .execute(ctx.db())
         .await?;
         Ok(AnlageAngelegt {

@@ -3258,6 +3258,163 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
     i.ende().await;
 }
 
+/// A desk of 952.00 with 152.00 tax shown, bought by a Kleinunternehmer (line without a rate).
+fn tisch(gut: Value) -> Value {
+    json!({ "category": "buerobedarf", "brutto": "952.00", "steuerschluessel": "VST_KEINE", "wirtschaftsgut": gut })
+}
+
+fn kauf(nr: &str, beleg: &Value, rows: Value) -> Value {
+    json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
+        "belegart": "rechnung", "issuer": "Muster Moebel GmbH", "belegdatum": "2026-05-12",
+        "leistungsdatum": "2026-05-12", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-05-12",
+        "rows": rows } })
+}
+
+fn anlage_neu(bid: &Value, line: Option<i64>, steuer: Option<&str>) -> Value {
+    let mut p = json!({ "buchung_id": bid, "name": "Schreibtisch", "lieferung": "2026-05-12", "selbstaendig_nutzbar": true, "wahl_des_jahres": "sofortabzug" });
+    if let Some(l) = line {
+        p["line"] = json!(l);
+    }
+    if let Some(s) = steuer {
+        p["invoice_tax"] = json!(s);
+    }
+    p
+}
+
+fn gwg(x: &Value) -> (Option<String>, Betrag) {
+    (x["treatment"].as_str().map(str::to_string), dec(&x["acquisition_cost"]))
+}
+
+/// The GWG limits on the Nettowert for a Mandant without Vorsteuerabzug (catalog ja-anlage-010; kb
+/// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Folgen für die Software"; § 6 Abs. 2 Satz 1, § 9b
+/// Abs. 1 EStG, R 9b Abs. 2 Satz 1 und 2 EStR): a Kleinunternehmer books a desk of 952.00 with 152.00
+/// tax shown; its Nettowert 800.00 is a GWG, written off with 952.00, in the capture and in the
+/// entry of the Anlagenverzeichnis. Without the tax shown the limit is asked, not guessed; a tax
+/// above the tax at the highest rate is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("gwg-netto@example.org", "natuerliche_person", "soll", true)
+        .await;
+    let bel = i.beleg(&t, &m, "G-1").await;
+    for gut in [
+        json!({ "selbstaendig_nutzbar": true }),
+        // 152.00 is the tax at 19 percent of 952.00, the highest rate: one cent more is refused.
+        json!({ "selbstaendig_nutzbar": true, "invoice_tax": "152.01" }),
+    ] {
+        let (s, r) = i
+            .cmd(&t, &m, "buchung.record", kauf("G-1", &bel, json!([tisch(gut)])))
+            .await;
+        assert_eq!(s, 422, "{r}");
+        assert!(r["detail"].as_str().unwrap().contains("ausgewiesene Steuer"), "{r}");
+    }
+    let gut = json!({ "selbstaendig_nutzbar": true, "invoice_tax": "152.00" });
+    let r = i
+        .ok(&t, &m, "buchung.record", kauf("G-1", &bel, json!([tisch(gut)])))
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": r["question_id"], "answer": "sofortabzug" }),
+        )
+        .await;
+    let bu = i
+        .q(&t, &m, "buchung.get", json!({ "buchung_id": a["buchung_id"] }))
+        .await;
+    assert_eq!(zeile_auf(&bu, "0670"), Some(b("952.00")), "{bu}");
+    let x = i
+        .ok(&t, &m, "asset.create", anlage_neu(&a["buchung_id"], None, None))
+        .await;
+    assert_eq!(gwg(&x), (Some("gwg".into()), b("952.00")), "{x}");
+    i.ende().await;
+}
+
+/// Two desks of one capture are two entries, each by its own line and with the tax recorded for
+/// it (rev-gwg42 1 and 4; § 6 Abs. 2 Satz 1 EStG: the limit is per Wirtschaftsgut).
+#[tokio::test(flavor = "multi_thread")]
+async fn gwg_one_entry_per_purchase_line() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("gwg-zeilen@example.org", "natuerliche_person", "soll", true)
+        .await;
+    let gut = json!({ "selbstaendig_nutzbar": true, "invoice_tax": "152.00" });
+    let bel = i.beleg(&t, &m, "G-2").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            kauf("G-2", &bel, json!([tisch(gut.clone()), tisch(gut)])),
+        )
+        .await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": r["question_id"], "answer": "sofortabzug" }),
+        )
+        .await;
+    let (s, e) = i
+        .cmd(&t, &m, "asset.create", anlage_neu(&r["buchung_id"], None, None))
+        .await;
+    assert_eq!(s, 422, "{e}");
+    let l = i.q(&t, &m, "asset.list", json!({ "year": 2026 })).await;
+    let lines: Vec<i64> = l["offene_kaeufe"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["line"].as_i64().unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2, "{l}");
+    for line in lines {
+        let x = i
+            .ok(&t, &m, "asset.create", anlage_neu(&r["buchung_id"], Some(line), None))
+            .await;
+        assert_eq!(gwg(&x), (Some("gwg".into()), b("952.00")), "{x}");
+    }
+    i.ende().await;
+}
+
+/// A desk posted by hand by a Kleinunternehmer: the tax the invoice shows is asked as in the
+/// capture, then the limit holds the Nettowert (rev-gwg42 2; ja-anlage-010).
+#[tokio::test(flavor = "multi_thread")]
+async fn gwg_limit_of_a_purchase_posted_by_hand() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("gwg-hand@example.org", "natuerliche_person", "soll", true)
+        .await;
+    let bel = i.beleg(&t, &m, "G-3").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-05-12", "text": "Schreibtisch", "belege": [bel["beleg_id"]], "rows": [
+                { "konto": "0690", "side": "debit", "amount": "952.00" },
+                { "konto": "3300", "side": "credit", "amount": "952.00" }] }),
+        )
+        .await;
+    let (s, e) = i
+        .cmd(&t, &m, "asset.create", anlage_neu(&r["buchung_id"], None, None))
+        .await;
+    assert_eq!(s, 422, "{e}");
+    assert!(e["detail"].as_str().unwrap().contains("ausgewiesene Steuer"), "{e}");
+    let x = i
+        .ok(
+            &t,
+            &m,
+            "asset.create",
+            anlage_neu(&r["buchung_id"], None, Some("152.00")),
+        )
+        .await;
+    assert_eq!(gwg(&x), (Some("gwg".into()), b("952.00")), "{x}");
+    i.ende().await;
+}
+
 /// Books 6, the kinds of assets (catalog ja-anlage-047, -048, -052, -056): an activated asset without
 /// its kind is refused; a Pkw goes to 0520 with the useful life of its kind; an Anlage im Bau has no
 /// Abschreibung until it is completed into a Maschine by an Umbuchung that the Anlagenspiegel shows;

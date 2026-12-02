@@ -228,6 +228,11 @@ pub struct WirtschaftsgutEingabe {
     /// Useful life in years, required for a kind without `years` (§ 7 Abs. 1 EStG).
     #[serde(default)]
     pub useful_life_years: Option<u32>,
+    /// Line without a rate: the tax the invoice shows.
+    // The GWG limits count the price without it (R 9b Abs. 2 Satz 1 und 2 EStR); asked when they
+    // depend on it.
+    #[serde(default)]
+    pub invoice_tax: Option<Betrag>,
     /// Land: what the notarised contract says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub land_purchase: Option<LandPurchase>,
@@ -2044,15 +2049,34 @@ pub(crate) async fn erfassen(
                     ),
                     None => None,
                 };
-                if !w.selbstaendig_nutzbar && ak > g.aufwand {
+                // The limits on the Nettowert (R 9b Abs. 2 Satz 1 und 2 EStR): without a rate the
+                // line holds the tax the invoice shows; unknown and deciding, it is asked.
+                let kosten = crate::anlage::Kosten {
+                    nettowert: a.netto,
+                    anschaffungskosten: ak,
+                };
+                let kosten = match (regel.satz, w.invoice_tax) {
+                    (Some(_), Some(_)) => {
+                        return Err(validation(
+                            format!("line {n}: invoice_tax is for a line without a rate; this line has its tax"),
+                            format!(
+                                "Zeile {n}: Die ausgewiesene Steuer gibt es nur bei einer Zeile ohne Steuersatz; diese Zeile hat ihre Steuer."
+                            ),
+                        ));
+                    }
+                    (Some(_), None) => kosten,
+                    (None, s) => crate::anlage::ohne_satz(kosten, s, crate::anlage::hoechster_satz(&plan), art, g)
+                        .map_err(|e| crate::anlage::steuerangabe_fehler(Some(n), "wirtschaftsgut.invoice_tax", e))?,
+                };
+                if !w.selbstaendig_nutzbar && kosten.nettowert > g.aufwand {
                     // A part of another asset: its nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md).
                     let (konto, id, rest) = teil_von(ctx, n, w, anschaffung).await?;
                     nachtraege.push((id, ak, rest));
                     Some((crate::anlage::Behandlung::Anlage, konto))
                 } else {
                     let b = match art {
-                        Some(x) => crate::anlage::einordnen_art(x, ak, *wahl, g),
-                        None => crate::anlage::einordnen(ak, *wahl, g),
+                        Some(x) => crate::anlage::einordnen_art(x, kosten, *wahl, g),
+                        None => crate::anlage::einordnen(kosten, *wahl, g),
                     };
                     match b {
                         Ok(crate::anlage::Behandlung::Anlage) => {

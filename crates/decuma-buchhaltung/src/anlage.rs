@@ -72,11 +72,126 @@ impl Behandlung {
     }
 }
 
-/// The treatment of an acquisition of net cost `netto` (without deductible Vorsteuer) of an
-/// abnutzbares bewegliches, selbständig nutzbares asset. Between the expense limit and the pool
-/// limit the choice of the year decides; without it the product asks (Err) and books only the
-/// acquisition. Selbständige Nutzbarkeit and private co-use are the person's answers, asked before.
-pub fn einordnen(netto: Betrag, wahl: Option<Wahl>, g: &Grenzen) -> Result<Behandlung, &'static str> {
+/// The cost of one acquisition (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Folgen für die
+/// Software"). The limits are held against the Nettowert: the price without any Vorsteuer it
+/// contains, deductible or not (§ 6 Abs. 2 Satz 1 EStG; R 9b Abs. 2 Satz 1 und 2 EStR). Booked,
+/// written off or put into the pool are the Anschaffungskosten: with the Vorsteuer that is not
+/// deductible (§ 9b Abs. 1 EStG; R 9b Abs. 1 Satz 1 EStR).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kosten {
+    pub nettowert: Betrag,
+    pub anschaffungskosten: Betrag,
+}
+
+impl Kosten {
+    /// A price that contains no Vorsteuer, or whose Vorsteuer is deducted: both are the price.
+    pub fn netto(b: Betrag) -> Self {
+        Kosten {
+            nettowert: b,
+            anschaffungskosten: b,
+        }
+    }
+}
+
+/// A line that is a purchase itself: its base line, or a line posted without a key; not a tax line.
+pub fn kauf(rolle: Option<&str>) -> bool {
+    matches!(rolle, None | Some("basis"))
+}
+
+/// The Kosten of the purchase line `i` among the Soll lines of a Buchung in their order (Konto,
+/// amount, role): the line, plus the Vorsteuer that is not deductible booked on its Konto after it
+/// (journal::ableiten) up to the next purchase line (§ 9b Abs. 1 EStG; R 9b Abs. 1 Satz 1 EStR).
+/// One line is one Wirtschaftsgut: the limits hold per asset (§ 6 Abs. 2 Satz 1 EStG).
+pub fn kosten_der_zeile(zeilen: &[(String, Betrag, Option<String>)], i: usize) -> Kosten {
+    let (konto, basis, _) = &zeilen[i];
+    let nicht_abziehbar: Betrag = zeilen[i + 1..]
+        .iter()
+        .take_while(|z| !kauf(z.2.as_deref()))
+        .filter(|z| &z.0 == konto && z.2.as_deref() == Some("nicht_abziehbar"))
+        .map(|z| z.1)
+        .sum();
+    Kosten {
+        nettowert: *basis,
+        anschaffungskosten: *basis + nicht_abziehbar,
+    }
+}
+
+/// The highest rate of the Steuerschlüssel of a Kontenplan: no invoice shows more tax.
+pub fn hoechster_satz(plan: &crate::journal::Plan) -> Betrag {
+    plan.schluessel.iter().filter_map(|r| r.satz).max().unwrap_or_default()
+}
+
+/// What is wrong with the tax an invoice shows on a line without a rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Steuerangabe {
+    /// Not given, and the treatment depends on it.
+    Fehlt,
+    /// Below 0 or above the tax at the highest rate.
+    Unmoeglich,
+}
+
+/// The Kosten of a line booked without a rate (a Mandant without Vorsteuerabzug, or a price with
+/// no tax shown): the Nettowert is the price without the tax the invoice shows (R 9b Abs. 2 Satz 1
+/// und 2 EStR), at most the tax at `satz`, the highest rate. Unknown, the price is the Nettowert
+/// only where the treatment is the same at every possible tax; else it is asked.
+pub fn ohne_satz(
+    k: Kosten,
+    steuer: Option<Betrag>,
+    satz: Betrag,
+    art: Option<&Anlageart>,
+    g: &Grenzen,
+) -> Result<Kosten, Steuerangabe> {
+    let hoechstens = crate::regeln::steuer_aus_brutto(k.nettowert, satz);
+    let ohne = |s: Betrag| Kosten {
+        nettowert: k.nettowert - s,
+        ..k
+    };
+    match steuer {
+        Some(s) if s < Betrag::ZERO || s > hoechstens => Err(Steuerangabe::Unmoeglich),
+        Some(s) => Ok(ohne(s)),
+        None => {
+            let klasse = |k: Kosten| {
+                let mit = |w| match art {
+                    Some(a) => einordnen_art(a, k, Some(w), g),
+                    None => einordnen(k, Some(w), g),
+                };
+                (k.nettowert > g.aufwand, mit(Wahl::Sofortabzug), mit(Wahl::Sammelposten))
+            };
+            if klasse(k) == klasse(ohne(hoechstens)) {
+                Ok(k)
+            } else {
+                Err(Steuerangabe::Fehlt)
+            }
+        }
+    }
+}
+
+/// The refusal for a tax shown that is missing or impossible; `zeile` the line of a capture,
+/// `feld` the input that takes it.
+pub fn steuerangabe_fehler(zeile: Option<usize>, feld: &str, e: Steuerangabe) -> decuma_commands::Error {
+    let (en, de) = zeile.map_or((String::new(), String::new()), |n| {
+        (format!("line {n}: "), format!("Zeile {n}: "))
+    });
+    match e {
+        Steuerangabe::Fehlt => decuma_commands::validation(
+            format!("{en}the GWG limits count the price without the tax the invoice shows (R 9b Abs. 2 EStR); give {feld} (0 if it shows none)"),
+            format!("{de}Für die Grenzen der geringwertigen Wirtschaftsgüter zählt der Preis ohne die ausgewiesene Steuer. Gib an, wie viel Steuer die Rechnung ausweist (0, wenn keine)."),
+        )
+        .next(format!("Give {feld} as the invoice shows it."))
+        .next_de("Ausgewiesene Steuer der Rechnung angeben"),
+        Steuerangabe::Unmoeglich => decuma_commands::validation(
+            format!("{en}{feld} must lie between 0 and the tax at the highest rate"),
+            format!("{de}Die ausgewiesene Steuer muss zwischen 0 und der Steuer zum höchsten Steuersatz liegen."),
+        ),
+    }
+}
+
+/// The treatment of an acquisition of an abnutzbares bewegliches, selbständig nutzbares asset by
+/// its Nettowert. Between the expense limit and the pool limit the choice of the year decides;
+/// without it the product asks (Err) and books only the acquisition. Selbständige Nutzbarkeit and
+/// private co-use are the person's answers, asked before.
+pub fn einordnen(k: Kosten, wahl: Option<Wahl>, g: &Grenzen) -> Result<Behandlung, &'static str> {
+    let netto = k.nettowert;
     if netto <= g.aufwand {
         return Ok(Behandlung::Aufwand);
     }
@@ -159,17 +274,15 @@ pub fn arten(eintraege: &[serde_json::Value]) -> Vec<Anlageart> {
 /// activated; gekaufte Software is treated like one up to the GWG limit and activated above it,
 /// never put into the Sammelposten (R 5.5 Abs. 1 Satz 2 and 3 EStR; § 6 Abs. 2 Satz 1, Abs. 2a
 /// Satz 1 EStG).
-pub fn einordnen_art(
-    art: &Anlageart,
-    netto: Betrag,
-    wahl: Option<Wahl>,
-    g: &Grenzen,
-) -> Result<Behandlung, &'static str> {
-    let beweglich = art.beweglich || art.schluessel == "software" && netto <= g.gwg;
+pub fn einordnen_art(art: &Anlageart, k: Kosten, wahl: Option<Wahl>, g: &Grenzen) -> Result<Behandlung, &'static str> {
+    // R 5.5 Abs. 1 Satz 3 EStR names the Anschaffungskosten; whether that limit counts net without
+    // Vorsteuerabzug is open (kb "Offene Punkte", catalog ja-anlage-062): held against the
+    // Anschaffungskosten as before until it is settled.
+    let beweglich = art.beweglich || art.schluessel == "software" && k.anschaffungskosten <= g.gwg;
     if !beweglich {
         return Ok(Behandlung::Anlage);
     }
-    einordnen(netto, wahl, g)
+    einordnen(k, wahl, g)
 }
 
 /// The yearly rate of a building in percent (§ 7 Abs. 4 Satz 1 EStG) from the entries `satz.*`:
@@ -1104,9 +1217,12 @@ mod arten_tests {
             rundung: Rundung::Kaufmaennisch,
         };
         let w = Some(Wahl::Sammelposten);
-        assert_eq!(einordnen_art(&sw, Betrag::from(900), w, &g), Ok(Behandlung::Anlage));
         assert_eq!(
-            einordnen_art(&sw, Betrag::from(700), w, &g),
+            einordnen_art(&sw, Kosten::netto(Betrag::from(900)), w, &g),
+            Ok(Behandlung::Anlage)
+        );
+        assert_eq!(
+            einordnen_art(&sw, Kosten::netto(Betrag::from(700)), w, &g),
             Ok(Behandlung::Sammelposten)
         );
         let d = |s: &str| s.parse().ok();

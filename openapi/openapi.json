@@ -3530,6 +3530,16 @@
             ],
             "description": "A building: what decides its rate (§ 7 Abs. 4 Satz 1 EStG)."
           },
+          "invoice_tax": {
+            "default": null,
+            "description": "Line without a rate: the tax the invoice shows.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "kind": {
             "default": null,
             "description": "The kind of the rule data abschluss anlagearten (asset.kinds); else the kind of the Konto\nof the purchase where only one kind has it.",
@@ -3550,6 +3560,15 @@
             "description": "The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.",
             "format": "date",
             "type": "string"
+          },
+          "line": {
+            "default": null,
+            "description": "The purchase line (offene_kaeufe `line`) when the Buchung holds several.",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "name": {
             "type": "string"
@@ -33446,6 +33465,11 @@
           "konto": {
             "type": "string"
           },
+          "line": {
+            "description": "The line of the purchase in its Buchung (asset.create `line`).",
+            "format": "int32",
+            "type": "integer"
+          },
           "number": {
             "format": "int64",
             "type": "integer"
@@ -33460,7 +33484,8 @@
           "date",
           "text",
           "konto",
-          "amount"
+          "amount",
+          "line"
         ],
         "type": "object"
       },
@@ -48206,6 +48231,16 @@
             "format": "uuid",
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "invoice_tax": {
+            "default": null,
+            "description": "Line without a rate: the tax the invoice shows.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
               "null"
             ]
           },

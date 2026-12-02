@@ -3,7 +3,7 @@
 //! the registers and the Anlagenspiegel of § 284 Abs. 3 HGB. Pure; the Commands feed it records.
 
 use chrono::NaiveDate;
-use decuma_buchhaltung::anlage::{self, Behandlung, Grenzen, Wahl};
+use decuma_buchhaltung::anlage::{self, Behandlung, Grenzen, Kosten, Wahl};
 use decuma_core::Betrag;
 use serde::{Deserialize, Serialize};
 
@@ -24,23 +24,17 @@ pub enum Frage {
     Nutzungsdauer,
 }
 
-/// The Anschaffungskosten of a purchase: without the deductible Vorsteuer, with it when it is not
-/// deductible (§ 9b Abs. 1 EStG).
-pub fn anschaffungskosten(netto: Betrag, steuer: Betrag, vorsteuerabzug: bool) -> Betrag {
-    if vorsteuerabzug { netto } else { netto + steuer }
-}
-
-/// The treatment of an abnutzbares bewegliches asset. `wahl`: the choice of the year, if made;
+/// The treatment of an abnutzbares bewegliches asset by its Nettowert. `wahl`: the choice of the year, if made;
 /// `selbstaendig`: the person's answer; `gewuenscht`: the treatment asked for (Sofortabzug or
 /// Sammelposten), checked against the choice of the year.
 pub fn behandeln(
-    ak: Betrag,
+    k: Kosten,
     wahl: Option<Wahl>,
     selbstaendig: Option<bool>,
     gewuenscht: Option<Wahl>,
     g: &Grenzen,
 ) -> Result<Behandlung, Frage> {
-    if ak > g.sammelposten {
+    if k.nettowert > g.sammelposten {
         return Ok(Behandlung::Anlage);
     }
     match selbstaendig {
@@ -51,7 +45,7 @@ pub fn behandeln(
     }
     if let (Some(w), Some(x)) = (wahl, gewuenscht)
         && w != x
-        && ak > g.aufwand
+        && k.nettowert > g.aufwand
     {
         return Err(Frage::WahlFestgelegt {
             wahl: match w {
@@ -61,7 +55,7 @@ pub fn behandeln(
             .into(),
         });
     }
-    anlage::einordnen(ak, wahl.or(gewuenscht), g).map_err(|_| Frage::WahlDesJahres)
+    anlage::einordnen(k, wahl.or(gewuenscht), g).map_err(|_| Frage::WahlDesJahres)
 }
 
 /// The useful life to use: the person's input (years, origin, reason), else the proposal. A

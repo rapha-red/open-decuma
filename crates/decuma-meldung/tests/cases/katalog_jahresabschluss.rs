@@ -480,7 +480,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let neu = &g["neu"];
             let ak = b(neu, "anschaffungskosten").ok_or("ak")?;
             return match verzeichnis::behandeln(
-                ak,
+                anlage::Kosten::netto(ak),
                 vorhanden,
                 Some(true),
                 s(neu, "gewuenscht").and_then(crate::ausgaben::wahl),
@@ -494,12 +494,11 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "ja-anlage-009" | "ja-anlage-010" => {
             let e = e.ok_or("erwartet")?;
             let re = &g["rechnung"];
-            let ak = verzeichnis::anschaffungskosten(
-                b(re, "netto").ok_or("netto")?,
-                b(re, "steuer").ok_or("steuer")?,
-                s(g, "vorsteuerabzug") == Some("voll"),
-            );
-            let beh = verzeichnis::behandeln(ak, wahl(g), Some(true), None, &grenzen).map_err(|x| format!("{x:?}"))?;
+            let voll = s(g, "vorsteuerabzug") == Some("voll");
+            let kosten = gebucht(r, "VST_19", b(re, "netto").ok_or("netto")?, voll, None)?;
+            let ak = kosten.anschaffungskosten;
+            let beh =
+                verzeichnis::behandeln(kosten, wahl(g), Some(true), None, &grenzen).map_err(|x| format!("{x:?}"))?;
             if b(e, "anschaffungskosten") != Some(ak) {
                 diff.push(format!("cost {ak}"));
             }
@@ -512,12 +511,71 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 diff.push(format!("treatment {beh:?}"));
             }
         }
+        // A Mandant without Vorsteuerabzug: the limits on the Nettowert, the amounts with the tax that
+        // is not deductible (R 9b Abs. 1 Satz 1, Abs. 2 Satz 1 und 2 EStR; § 9b Abs. 1 EStG).
+        "ja-anlage-059" => {
+            let e = e.ok_or("erwartet")?;
+            for (re, ex) in arr(g, "rechnungen").iter().zip(arr(e, "ergebnis")) {
+                let nr = i(re, "nr").unwrap_or_default();
+                // What the engine books for the invoice (journal::ableiten) and the Kosten it reads
+                // from those lines (anlage::kosten_der_zeile, as asset.create does).
+                let netto = b(re, "netto").or(b(re, "gesamt")).ok_or("netto")?;
+                let kosten = match (s(re, "aussteller"), s(re, "art"), b(re, "vorsteuerabzug_anteil")) {
+                    (Some(_), _, _) => gebucht(r, "VST_KEINE", netto, false, b(re, "steuer"))?,
+                    (_, Some(_), _) => gebucht(r, "IGE_19", netto, false, None)?,
+                    // Part deductible: posted by hand, the deductible half as Vorsteuer.
+                    (_, _, Some(anteil)) => {
+                        let st = b(re, "steuer").ok_or("steuer")?;
+                        let ab = st * anteil / Betrag::from(100);
+                        let rolle = |x: &str| Some(x.to_string());
+                        anlage::kosten_der_zeile(
+                            &[
+                                ("0670".into(), netto, rolle("basis")),
+                                ("1406".into(), ab, rolle("vorsteuer")),
+                                ("0670".into(), st - ab, rolle("nicht_abziehbar")),
+                            ],
+                            0,
+                        )
+                    }
+                    _ => gebucht(r, "VST_19", netto, false, None)?,
+                };
+                let ak = kosten.anschaffungskosten;
+                if b(ex, "nettowert") != Some(kosten.nettowert) {
+                    diff.push(format!("{nr}: Nettowert {}", kosten.nettowert));
+                }
+                let beh = verzeichnis::behandeln(kosten, wahl(re), Some(true), None, &grenzen)
+                    .map_err(|x| format!("{nr}: {x:?}"))?;
+                let name = match beh {
+                    Behandlung::Aufwand => "Aufwand",
+                    Behandlung::Gwg => "Sofortabzug",
+                    Behandlung::Sammelposten => "Sammelposten",
+                    Behandlung::Anlage => "Abschreibung über die Nutzungsdauer",
+                };
+                if s(ex, "behandlung") != Some(name) {
+                    diff.push(format!("{nr}: treatment {beh:?}"));
+                }
+                if ex
+                    .get("verzeichnis")
+                    .and_then(Value::as_bool)
+                    .is_some_and(|v| v != verzeichnis::verzeichnisse(beh).1)
+                {
+                    diff.push(format!("{nr}: register"));
+                }
+                if b(ex, "betrag").or(b(ex, "anschaffungskosten")).is_some_and(|x| x != ak) {
+                    diff.push(format!("{nr}: amount {ak}"));
+                }
+                if b(ex, "aufloesung_je_jahr").is_some_and(|x| x != anlage::aufloesung(ak, 2026, 2026, grenzen.rundung))
+                {
+                    diff.push(format!("{nr}: dissolution"));
+                }
+            }
+        }
         // Whether a part is usable on its own is the person's answer; without it nothing is booked.
         "ja-anlage-011" => {
             let w = &g["wirtschaftsgut"];
             let selbst = s(w, "art").map(|a| a.contains("selbständig nutzbar"));
             return match verzeichnis::behandeln(
-                b(w, "anschaffungskosten").ok_or("ak")?,
+                anlage::Kosten::netto(b(w, "anschaffungskosten").ok_or("ak")?),
                 wahl(g),
                 selbst,
                 None,
@@ -617,7 +675,8 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
             // Hardware and Software with one year: a register entry, no GWG, no pool.
-            let beh = verzeichnis::behandeln(ak, None, Some(true), None, &grenzen).unwrap_or(Behandlung::Anlage);
+            let beh = verzeichnis::behandeln(anlage::Kosten::netto(ak), None, Some(true), None, &grenzen)
+                .unwrap_or(Behandlung::Anlage);
             let (bestand, gwg) = verzeichnis::verzeichnisse(beh);
             for (k, ist) in [
                 ("bestandsverzeichnis", bestand),
@@ -3650,6 +3709,58 @@ fn groesse_fall(j: &Jahr, f: &Value) -> Result<(), String> {
     }
 }
 
+/// The Kosten of an asset bought for `netto` under `key` as the engine books and reads it: the lines
+/// of journal::ableiten on 0670 and anlage::kosten_der_zeile; a line without a rate takes the tax
+/// the invoice shows (anlage::ohne_satz).
+fn gebucht(
+    r: &Regeln,
+    key: &str,
+    netto: Betrag,
+    abziehbar: bool,
+    gezeigt: Option<Betrag>,
+) -> Result<anlage::Kosten, String> {
+    let plan = r.plan();
+    let tag = NaiveDate::from_ymd_opt(2026, 5, 12);
+    let a = journal::ableiten(
+        &plan,
+        &journal::Basis {
+            konto: "0670".into(),
+            seite: journal::Seite::Soll,
+            betrag: netto,
+            ist_brutto: false,
+            steuer: None,
+            schluessel: key.into(),
+            vorsteuer_abziehbar: abziehbar,
+            kostenstelle_id: None,
+        },
+        &decuma_buchhaltung::regeln::Tage {
+            leistung: tag,
+            rechnung: tag,
+            erhalten: tag,
+            eingang: tag,
+        },
+    )
+    .map_err(|e| e.message)?;
+    let zeilen: Vec<_> = a
+        .zeilen
+        .into_iter()
+        .filter(|z| z.seite == journal::Seite::Soll)
+        .map(|z| (z.konto, z.betrag, z.rolle.map(|x| x.as_str().to_string())))
+        .collect();
+    let k = anlage::kosten_der_zeile(&zeilen, 0);
+    match plan.regel(key).map_err(|e| e.message)?.satz {
+        Some(_) => Ok(k),
+        None => anlage::ohne_satz(
+            k,
+            gezeigt,
+            anlage::hoechster_satz(&plan),
+            None,
+            &crate::ausgaben::grenzen(r),
+        )
+        .map_err(|x| format!("{x:?}")),
+    }
+}
+
 /// The geringwertige Wirtschaftsgüter and the Sammelposten (Books 4 block 3, ja-anlage-001 to -007,
 /// -041 to -045).
 fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
@@ -3664,7 +3775,8 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let w = g.get("wirtschaftsgut").ok_or("wirtschaftsgut")?;
             let netto = b(w, "anschaffungskosten").ok_or("anschaffungskosten")?;
             let wahl = s(g, "wahl_des_jahres").and_then(crate::ausgaben::wahl);
-            let beh = anlage::einordnen(netto, wahl, &grenzen).map_err(|x| format!("asks {x}"))?;
+            let beh =
+                anlage::einordnen(anlage::Kosten::netto(netto), wahl, &grenzen).map_err(|x| format!("asks {x}"))?;
             let Some((bestand, aufwand)) = beh.konten().filter(|_| beh == Behandlung::Gwg) else {
                 return Err(format!("treatment {beh:?}, expected a GWG"));
             };
@@ -3718,7 +3830,7 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 let jahr = z.get("jahr").and_then(Value::as_integer).ok_or("jahr")? as i32;
                 let netto = b(z, "anschaffungskosten").ok_or("anschaffungskosten")?;
                 let w = s(wahl, &jahr.to_string()).and_then(crate::ausgaben::wahl);
-                if anlage::einordnen(netto, w, &grenzen) != Ok(Behandlung::Sammelposten) {
+                if anlage::einordnen(anlage::Kosten::netto(netto), w, &grenzen) != Ok(Behandlung::Sammelposten) {
                     diff.push(format!("{jahr}: {netto} not into the pool"));
                 }
                 pools.push((jahr, netto));
@@ -3789,7 +3901,7 @@ fn gwg_fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let netto = b(w, "anschaffungskosten").ok_or("anschaffungskosten")?;
             let wahl = s(g, "wahl_des_jahres").and_then(crate::ausgaben::wahl);
             let selbst = s(w, "art").map(|a| a.contains("selbständig nutzbar"));
-            let ist = verzeichnis::behandeln(netto, wahl, selbst, None, &grenzen);
+            let ist = verzeichnis::behandeln(anlage::Kosten::netto(netto), wahl, selbst, None, &grenzen);
             let Some(e) = e else {
                 // ja-anlage-044: the choice is asked, nothing is booked.
                 return match ist {
@@ -3922,7 +4034,7 @@ fn arten_pruefen(r: &Regeln, f: &Value, n: u32) -> Result<(), String> {
             let ak = b(w, "anschaffungskosten").ok_or("anschaffungskosten")?;
             let wahl = s(g, "wahl_des_jahres").and_then(crate::ausgaben::wahl);
             if let Some(sp) = e.get("sammelposten").and_then(Value::as_bool) {
-                let beh = anlage::einordnen_art(&a, ak, wahl, &grenzen);
+                let beh = anlage::einordnen_art(&a, anlage::Kosten::netto(ak), wahl, &grenzen);
                 if (beh == Ok(Behandlung::Sammelposten)) != sp {
                     diff.push(format!("treatment {beh:?}"));
                 }
@@ -3972,7 +4084,9 @@ fn arten_pruefen(r: &Regeln, f: &Value, n: u32) -> Result<(), String> {
         48 => {
             // Activated (above the limits) and no kind named: the capture asks (erfassung::art_fehlt).
             let ak = b(wg.ok_or("wirtschaftsgut")?, "anschaffungskosten").ok_or("ak")?;
-            if anlage::einordnen(ak, None, &grenzen) != Ok(Behandlung::Anlage) || s(wg.unwrap(), "art").is_some() {
+            if anlage::einordnen(anlage::Kosten::netto(ak), None, &grenzen) != Ok(Behandlung::Anlage)
+                || s(wg.unwrap(), "art").is_some()
+            {
                 diff.push("not an activated asset without kind".into());
             }
         }
@@ -3980,7 +4094,12 @@ fn arten_pruefen(r: &Regeln, f: &Value, n: u32) -> Result<(), String> {
             let e = e.ok_or("erwartet")?;
             let a = art("software")?;
             let ak = b(wg.ok_or("wirtschaftsgut")?, "anschaffungskosten").ok_or("ak")?;
-            let beh = anlage::einordnen_art(&a, ak, Some(anlage::Wahl::Sammelposten), &grenzen);
+            let beh = anlage::einordnen_art(
+                &a,
+                anlage::Kosten::netto(ak),
+                Some(anlage::Wahl::Sammelposten),
+                &grenzen,
+            );
             if beh != Ok(Behandlung::Sammelposten) {
                 diff.push(format!("treatment {beh:?}"));
             }

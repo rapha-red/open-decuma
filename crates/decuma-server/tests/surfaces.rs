@@ -1006,9 +1006,10 @@ fn the_mcp_tool_list_stays_small() {
     // useful life in the capture: 630,000 and 17,870; with the period of supply per line, the latest
     // receipt and the currency of a euro capture: 641,000 and 19,632; under 18,000 again after the compaction
     // of nullable fields, constants, defaults and decimals and shorter texts. No shape repeats inside
-    // buchung_record, so a `$defs` of its own would save next to nothing.
+    // buchung_record, so a `$defs` of its own would save next to nothing. 2026-12-02: 18,102 with the
+    // tax an invoice shows on an asset line without a rate (the GWG limits on the Nettowert).
     assert!(total <= 650_000, "{total}");
-    assert!(size(largest) <= 18_000, "{}: {}", largest["name"], size(largest));
+    assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
     let f = &liste["inputSchema"]["properties"]["payload"]["properties"]["filter"];
