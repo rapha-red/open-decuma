@@ -51,7 +51,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             let limits = crate::ratenbegrenzung::Limits::aus_umgebung().map_err(anyhow::Error::msg)?;
             let registrierung =
                 decuma_mandant::Registrierung::from_env(build.registrierung()).map_err(anyhow::Error::msg)?;
-            let pool = decuma_store::connect(&database_url).await?;
+            let pool = decuma_store::connect_app(&database_url).await?;
             decuma_regelwerk::laden(&pool, &decuma_regelwerk::eingebaut(), SystemClock.now()).await?;
             let (app, extra) = build.open(
                 pool,
@@ -422,7 +422,7 @@ async fn system_call(
     name: &str,
     payload: serde_json::Value,
 ) -> Result<serde_json::Value> {
-    let pool = decuma_store::connect(database_url).await?;
+    let pool = decuma_store::connect_app(database_url).await?;
     let (app, _) = build.open(
         pool,
         Arc::new(SystemClock),
