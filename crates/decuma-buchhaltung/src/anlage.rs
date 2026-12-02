@@ -634,9 +634,42 @@ async fn find(
             (n + 1, e.kategorie.clone(), read.cloned().unwrap_or(z))
         })
         .collect();
-    if by_row && (id.is_none() || d.zeilen.len() > f.zeilen.len()) {
+    // A Kategorie a program chose does not count (kb "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"): a
+    // line of a Beleg in another one than a person or the reading stored for it is judged by its amount alone, and
+    // such lines merge whatever Kategorie they name; unless the Kategorie books no expense (its Konto by the
+    // Kontenrahmen), so cannot hold a movable asset.
+    // The same where a program chose the Kategorie the proposal takes, now (an answer to the question about the
+    // Kategorie) or stored before (beleg_data.correct): the question opens for the person.
+    let acting = !(crate::reading::by_person(ctx) || matches!(ctx.actor, decuma_commands::Actor::System { .. }));
+    let program_stored = match (by_row, beleg) {
+        (false, Some(b)) => acting || stored_by_program(ctx, b).await?,
+        _ => false,
+    };
+    let judged = by_row || program_stored;
+    if judged {
+        let stored = match beleg {
+            Some(b) => stored_categories(ctx, b).await?,
+            None => vec![],
+        };
+        let expense = expense_categories(ctx, betrieb, day).await?;
+        let regel = match by_row {
+            true => persons_regel_categories(ctx).await?,
+            false => vec![],
+        };
+        for (n, k, _) in rows.iter_mut() {
+            let books_expense = k
+                .as_ref()
+                .is_none_or(|k| expense.as_ref().is_none_or(|e| e.contains(k)));
+            let hers = k.as_ref().is_some_and(|k| regel.contains(k));
+            if books_expense && !hers && stored.get(*n - 1).cloned().flatten() != *k {
+                *k = None;
+            }
+        }
+    }
+    if judged || (by_row && (id.is_none() || d.zeilen.len() > f.zeilen.len())) {
         rows = merged(rows);
     }
+    let forced_rows: Vec<bool> = rows.iter().map(|r| judged && r.1.is_none()).collect();
     let description_read = f.leistung.as_ref().map(|l| l.wert.as_str());
     let mut found = Found {
         lines: vec![],
@@ -656,7 +689,7 @@ async fn find(
             .filter(|(_, k, _)| k.as_deref().is_some_and(|k| INCIDENTAL.contains(&k)))
             .filter_map(|(.., z)| net(z))
             .sum();
-        let m = may_be_asset(
+        let mut m = may_be_asset(
             &AssetLine {
                 category: category.as_deref(),
                 line: z,
@@ -668,6 +701,12 @@ async fn find(
             },
             limit,
         );
+        let above = net(z)
+            .zip(to_euro)
+            .is_none_or(|(p, r)| cent((p + incidental) * r) > limit);
+        if forced_rows.get(i).copied().unwrap_or(false) && above {
+            m = MayBeAsset::Ask { proposed: None };
+        }
         let MayBeAsset::Ask { proposed } = m else { continue };
         proposals.push(proposed);
         let price = net(z).map(cent);
@@ -702,7 +741,11 @@ fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option
     let mut out: Vec<(usize, Option<String>, ZeileFelder)> = vec![];
     for (n, k, z) in rows {
         let rate = wert(&z.steuersatz);
-        match out.iter_mut().find(|(_, c, o)| *c == k && wert(&o.steuersatz) == rate) {
+        // Rows whose Kategorie does not count are one line whatever their rate.
+        match out
+            .iter_mut()
+            .find(|(_, c, o)| *c == k && (k.is_none() || wert(&o.steuersatz) == rate))
+        {
             None => out.push((n, k, z)),
             Some((.., o)) => {
                 let sum = |x: Option<Betrag>, y: Option<Betrag>| {
@@ -719,14 +762,105 @@ fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option
     out
 }
 
+/// Whether the newest record of a Beleg is a program's correction.
+async fn stored_by_program(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    let newest: Option<(String, Option<String>)> = sqlx::query_as(
+        "select quelle, actor->>'kind' from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(newest.is_some_and(|(q, kind)| {
+        q == "person" && kind.as_deref() != Some("human") && kind.as_deref() != Some("system")
+    }))
+}
+
+/// The Kategorie of each line as a person or the reading port stored it (a program's correction, or the sender of
+/// delivered data, stores none that counts).
+async fn stored_categories(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Option<String>>, Error> {
+    let f: Option<Value> = sqlx::query_scalar(
+        "select felder from belegdaten where beleg_id = $1 and (quelle = 'port' or actor->>'kind' = 'human')
+         order by erfasst_am desc, nr desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    let f: crate::eingang::Felder = f.and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
+    Ok(f.zeilen.into_iter().map(|z| z.kategorie.map(|k| k.wert)).collect())
+}
+
+/// The Kategorien a Regel names that a person created, changed or switched on after its last change: her choice (a
+/// Regel a program made or changed last names none that counts).
+async fn persons_regel_categories(ctx: &mut Ctx) -> Result<Vec<String>, Error> {
+    let decuma_commands::Actor::Regel { id } = ctx.actor.clone() else {
+        return Ok(vec![]);
+    };
+    let action: Option<Value> = sqlx::query_scalar(
+        // Her change is the newest one of the Regel, or she switched it on after the newest.
+        "with log as (select seq, command, actor->>'kind' as kind from command_log
+                       where (command = 'rule.create' and result->>'rule_id' = $2)
+                          or (command in ('rule.activate', 'rule.update') and payload->>'rule_id' = $2))
+         select r.aktion from regel r where r.id = $1 and exists (select 1 from log where kind = 'human'
+           and seq >= (select max(seq) from log where command in ('rule.create', 'rule.update')))",
+    )
+    .bind(id)
+    .bind(id.to_string())
+    .fetch_optional(ctx.db())
+    .await?;
+    fn strings(v: &Value, out: &mut Vec<String>) {
+        match v {
+            Value::String(s) => out.push(s.clone()),
+            Value::Array(a) => a.iter().for_each(|x| strings(x, out)),
+            Value::Object(o) => o.values().for_each(|x| strings(x, out)),
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    if let Some(a) = action {
+        strings(&a, &mut out);
+    }
+    Ok(out)
+}
+
+/// The Kategorien of expenses whose Konto is one of expenses by the Kontenrahmen (kb accounting/kontenrahmen-skr04.md);
+/// none known: every one counts.
+async fn expense_categories(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    day: chrono::NaiveDate,
+) -> Result<Option<Vec<String>>, Error> {
+    let (Ok((_, kategorien)), Ok(plan)) = (
+        crate::regeln::kategorien(ctx, day).await,
+        crate::journal::plan(ctx, betrieb, day, false).await,
+    ) else {
+        return Ok(None);
+    };
+    Ok(Some(
+        kategorien
+            .into_iter()
+            .filter(|k| k.richtung == "ausgabe")
+            .filter(|k| {
+                let konto = plan.konto_der_regel(&k.konto).ok();
+                konto
+                    .and_then(|n| plan.konten.get(&n))
+                    .is_some_and(|k| k.art == "aufwand")
+            })
+            .map(|k| k.schluessel)
+            .collect(),
+    ))
+}
+
 /// Whether the earlier lines are these: each of the same Kategorie, currency and price.
 fn covers(then: &Value, now: &[Value]) -> bool {
     let mut then: Vec<&Value> = then.as_array().into_iter().flatten().collect();
     let amount = |l: &Value, k: &str| l[k].as_str().and_then(|s| s.parse::<Betrag>().ok());
     now.iter().all(|l| {
         // A Buchung posted by hand names every Kategorie of its Konto.
+        // A line whose Kategorie a program chose counts by its price.
         let category = |t: &Value| {
-            l["category"] == t["category"] || l["categories"].as_array().is_some_and(|c| c.contains(&t["category"]))
+            l["category"] == t["category"]
+                || (l["category"].is_null() && l.get("categories").is_none())
+                || l["categories"].as_array().is_some_and(|c| c.contains(&t["category"]))
         };
         let price = |t: &Value| match (amount(l, "net"), amount(t, "net")) {
             (Some(a), Some(b)) => a == b,
@@ -837,6 +971,15 @@ pub(crate) async fn withdraw(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Uuid
         .execute(ctx.db())
         .await?;
     Ok(None)
+}
+
+/// A program does not close a case whose asset question is open (beleg.assign, recurring_expense.assign_beleg):
+/// only a person answers or withdraws it, as with question.withdraw.
+pub(crate) async fn hold_closing(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Error>, Error> {
+    if crate::reading::by_person(ctx) || matches!(ctx.actor, decuma_commands::Actor::System { .. }) {
+        return Ok(None);
+    }
+    Ok(open_question(ctx, &[vorgang]).await?.map(|_| hold_open()))
 }
 
 /// Asks about the proposal of a case with such a line: the proposal waits in the question, the case
@@ -1094,7 +1237,7 @@ fn hold_asset() -> Error {
 fn next_step(read: bool) -> Error {
     if read {
         hold(
-            "Store the Kategorie of its lines with beleg_data.correct: that opens the question, which a person answers (question.answer). Or a person records it.",
+            "Store the Kategorie of its lines with beleg_data.correct, or answer the open question about the Kategorie: that opens the question, which a person answers (question.answer). Or a person records it.",
             "Trag die Kategorie in die Belegdaten ein und beantworte die Rückfrage dazu, oder buche den Beleg selbst.",
         )
     } else {
@@ -1130,19 +1273,65 @@ pub(crate) async fn hold_manual(
         Err(e) if e.code == decuma_commands::Code::Validation => return Ok(None),
         Err(e) => return Err(e),
     };
-    let kept: Vec<(String, Betrag)> =
+    let mut kept: Vec<(String, Betrag)> =
         sqlx::query_as("select konto, betrag from buchungszeile where buchung_id = $1 and seite = 'soll'")
             .bind(replaced)
             .fetch_all(ctx.db())
             .await?;
     let given = answers(ctx, &cases).await?;
+    // Summed per Beleg on every Konto of expenses (kb accounting/kontenrahmen-skr04.md): a line split into rows is
+    // still that line, and the Konto a program chose counts no more than its Kategorie.
+    let price_of = |z: &crate::journal::ZeileEingabe| match z.betrag_ist {
+        crate::journal::BetragIst::Brutto => z.betrag - z.steuer.unwrap_or_default(),
+        _ => z.betrag,
+    };
+    // A row naming a Beleg the Buchung does not carry counts with its first one, rows without any Beleg as one; a
+    // row of the corrected Buchung is used up once kept.
+    // Only a Konto that can take a thing bought: one of an Ausgabe-Kategorie, or of § 275 Abs. 2 Nr. 5 or 8 HGB
+    // (Material, sonstige betriebliche Aufwendungen; kb accounting/kontenrahmen-skr04.md); not wages, depreciation,
+    // interest or taxes. A Konto a person's Regel names is her choice.
+    let of_kategorie: Vec<String> = kategorien
+        .iter()
+        .filter(|k| k.richtung == "ausgabe")
+        .filter_map(|k| plan.konto_der_regel(&k.konto).ok())
+        .collect();
+    let hers = persons_regel_categories(ctx).await?;
+    let can_take = |konto: &String| {
+        let position = plan.konten.get(konto).and_then(|k| k.position.as_deref());
+        let nr = |n: &str| position.is_some_and(|p| p == n || p.starts_with(&format!("{n}.")));
+        !hers.contains(konto) && (of_kategorie.contains(konto) || nr("guv.5") || nr("guv.8"))
+    };
+    let mut per_beleg: std::collections::BTreeMap<Option<Uuid>, Betrag> = Default::default();
+    let mut unused = kept.clone();
+    for z in p.zeilen.iter().filter(|z| z.seite == crate::journal::Seite::Soll) {
+        let price = price_of(z);
+        if let Some(i) = unused.iter().position(|(k, x)| *k == z.konto && *x == price) {
+            unused.remove(i);
+            continue;
+        }
+        if plan.konten.get(&z.konto).is_some_and(|k| k.art == "aufwand") && can_take(&z.konto) {
+            let b = z
+                .beleg_id
+                .filter(|b| p.belege.contains(b))
+                .or(p.belege.first().copied());
+            *per_beleg.entry(b).or_default() += price;
+        }
+    }
+    for sum in per_beleg.into_values().filter(|s| cent(*s) > limit) {
+        let now = [json!({ "category": null, "net": cent(sum), "currency": "EUR" })];
+        match given.iter().find(|(_, then)| covers(then, &now)) {
+            Some((a, _)) if a != ASSET => {}
+            _ => return Ok(Some(next_step(false))),
+        }
+    }
     for z in p.zeilen.iter().filter(|z| z.seite == crate::journal::Seite::Soll) {
         // ponytail: a gross amount without its tax counts whole; the rate of the key if that asks too much.
         let price = match z.betrag_ist {
             crate::journal::BetragIst::Brutto => z.betrag - z.steuer.unwrap_or_default(),
             _ => z.betrag,
         };
-        if kept.iter().any(|(k, b)| *k == z.konto && *b == price) {
+        if let Some(i) = kept.iter().position(|(k, b)| *k == z.konto && *b == price) {
+            kept.remove(i);
             continue;
         }
         let f = match z.beleg_id.or(p.belege.first().copied()) {

@@ -1747,6 +1747,410 @@ async fn an_ongoing_service_is_asked_once_until_revoked() {
     i.ende().await;
 }
 
+/// A Kategorie a program chose does not count (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem
+/// Wirtschaftsgut bei laufenden Ausgaben": "Eine Kategorie, die ein Programm gewählt hat, zählt nicht"): a read line
+/// of 2,600.00 net, booked by a program under a Kategorie that asks nothing, under a service with a word the lists
+/// do not know, split under the limit over asking Kategorien, or posted by hand in rows under the limit, is never an
+/// expense without the person's answer; nor does a program close the case of an open question (beleg.assign).
+#[tokio::test]
+async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("programm-wahl@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let capture = |n: &str, b: &Value, rows: &[(&str, &str)]| {
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|(k, net)| json!({ "category": k, "netto": net, "steuersatz": "19" }))
+            .collect();
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n, "rows": rows } })
+    };
+    let refused = async |p: Value, what: &str| {
+        let r = i.exec_als(agent.clone(), &m, "buchung.record", p).await;
+        let e = r.as_ref().err();
+        assert!(
+            e.is_some_and(|e| e.code == Code::NeedsHuman && e.message.contains("may be an asset")),
+            "{what}: {r:?}"
+        );
+    };
+    for (n, text, k) in [
+        ("PW-1", "Schreibtisch", "miete_mit_ust"),
+        ("PW-2", "Schreibtisch", "versicherung"),
+        ("PW-3", "Schreibtisch", "geschenk"),
+        ("PW-4", "MacBook Pro", "beratung"),
+        ("PW-5", "Beamer", "werbung_eu"),
+    ] {
+        let b = i
+            .beleg_gelesen(&t, &m, n, complete_invoice(n, text, "2600.00", None))
+            .await;
+        refused(capture(n, &b, &[(k, "2600.00")]), n).await;
+    }
+    // Split under the limit over Kategorien that ask.
+    let b = i
+        .beleg_gelesen(&t, &m, "PW-6", complete_invoice("PW-6", "Schreibtisch", "480.00", None))
+        .await;
+    refused(
+        capture("PW-6", &b, &[("buerobedarf", "240.00"), ("telefon_internet", "240.00")]),
+        "PW-6",
+    )
+    .await;
+    // Posted by hand: eleven rows of 236.37 on one Konto, or the whole on another expense Konto.
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "PW-7",
+            complete_invoice("PW-7", "Schreibtisch", "2600.07", None),
+        )
+        .await;
+    let mut rows: Vec<Value> = (0..11)
+        .map(|_| json!({ "konto": "6815", "side": "debit", "amount": "236.37" }))
+        .collect();
+    rows.push(json!({ "konto": "1800", "side": "credit", "amount": "2600.07" }));
+    let post = |rows: Vec<Value>| json!({ "date": "2026-04-01", "text": "Schreibtisch", "belege": [b["beleg_id"]], "rows": rows });
+    let e = i
+        .exec_als(agent.clone(), &m, "buchung.post", post(rows))
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    let other = vec![
+        json!({ "konto": "6300", "side": "debit", "amount": "2600.07" }),
+        json!({ "konto": "1800", "side": "credit", "amount": "2600.07" }),
+    ];
+    let e = i
+        .exec_als(agent.clone(), &m, "buchung.post", post(other))
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    // Split over rates.
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "PW-10",
+            complete_invoice("PW-10", "Schreibtisch", "480.00", None),
+        )
+        .await;
+    let mut split = capture("PW-10", &b, &[("buerobedarf", "240.00"), ("buerobedarf", "240.00")]);
+    split["belegdaten"]["rows"][1]["steuersatz"] = json!("7");
+    refused(split, "PW-10").await;
+    // Rows by hand naming other Belege count with the Beleg of the Buchung.
+    let others = [
+        i.beleg_gelesen(&t, &m, "PW-11", complete_invoice("PW-11", "Papier", "10.00", None))
+            .await,
+        i.beleg_gelesen(&t, &m, "PW-12", complete_invoice("PW-12", "Papier", "10.00", None))
+            .await,
+    ];
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "PW-13",
+            complete_invoice("PW-13", "Schreibtisch", "400.00", None),
+        )
+        .await;
+    let rows = json!([
+        { "konto": "6815", "side": "debit", "amount": "200.00", "beleg_id": others[0]["beleg_id"] },
+        { "konto": "6815", "side": "debit", "amount": "200.00", "beleg_id": others[1]["beleg_id"] },
+        { "konto": "1800", "side": "credit", "amount": "400.00" }]);
+    let p = json!({ "date": "2026-04-01", "text": "Schreibtisch", "belege": [b["beleg_id"]], "rows": rows });
+    let e = i.exec_als(agent.clone(), &m, "buchung.post", p).await.unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    // Below the limit nothing is asked.
+    let b = i
+        .beleg_gelesen(&t, &m, "PW-8", complete_invoice("PW-8", "Schreibtisch", "250.00", None))
+        .await;
+    let booked = i
+        .exec_als(
+            agent.clone(),
+            &m,
+            "buchung.record",
+            capture("PW-8", &b, &[("miete_mit_ust", "250.00")]),
+        )
+        .await
+        .unwrap();
+    // Nor does a program close the case of an open question by adding its Beleg to a Buchung.
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "PW-9",
+            complete_invoice("PW-9", "Schreibtisch", "2600.00", Some("buerobedarf")),
+        )
+        .await;
+    let assign = json!({ "beleg_id": b["beleg_id"], "buchung_id": booked["buchung_id"] });
+    let e = i.exec_als(agent.clone(), &m, "beleg.assign", assign).await.unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
+/// A Kontierungsregel a person created is her choice of Kategorie: the rent of 900.00 it names books alone, never
+/// asked; one a program created is no choice of hers: the Schreibtisch of 2,600.00 it books as rent asks (kb
+/// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben": "Eine
+/// Kategorie, die ein Programm gewählt hat, zählt nicht").
+#[tokio::test]
+async fn a_persons_regel_names_her_kategorie_a_programs_does_not() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("regel-wahl@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.ok(
+        &t,
+        &m,
+        "approval_policy.set_cell",
+        json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "darf_allein" }),
+    )
+    .await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Regeln", "approval_classes": ["ledger_write", "administration"] }),
+        )
+        .await;
+    let key: Uuid = key["id"].as_str().unwrap().parse().unwrap();
+    let rule = |name: &str, net: &str| {
+        json!({ "rule": { "name": name, "kind": "kontierungsregel", "trigger": "case.ready",
+            "action": { "command": "buchung.record", "payload": { "beleg_id": "{{beleg_id}}", "paid": "noch_offen",
+                "belegdaten": { "rows": [{ "category": "miete_mit_ust", "netto": net, "steuersatz": "19" }] } } } } })
+    };
+    let capture = |n: &str, b: &Value, net: &str| {
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n,
+            "rows": [{ "category": "miete_mit_ust", "netto": net, "steuersatz": "19" }] } })
+    };
+    let hers = i.ok(&t, &m, "rule.create", rule("Miete", "900.00")).await;
+    let hers: Uuid = hers["rule_id"].as_str().unwrap().parse().unwrap();
+    let b = i
+        .beleg_gelesen(&t, &m, "RW-1", complete_invoice("RW-1", "Miete April", "900.00", None))
+        .await;
+    let r = i
+        .exec_als(
+            Actor::Regel { id: hers },
+            &m,
+            "buchung.record",
+            capture("RW-1", &b, "900.00"),
+        )
+        .await;
+    assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
+    let its = i
+        .exec_als(
+            Actor::ApiSchluessel { id: key },
+            &m,
+            "rule.create",
+            rule("Miete", "2600.00"),
+        )
+        .await
+        .unwrap();
+    let its: Uuid = its["rule_id"].as_str().unwrap().parse().unwrap();
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "RW-2",
+            complete_invoice("RW-2", "Schreibtisch", "2600.00", None),
+        )
+        .await;
+    let e = i
+        .exec_als(
+            Actor::Regel { id: its },
+            &m,
+            "buchung.record",
+            capture("RW-2", &b, "2600.00"),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    // Hers, changed last by a program: no longer her choice.
+    let changed = json!({ "rule_id": hers, "rule": rule("Miete", "2600.00")["rule"] });
+    i.exec_als(Actor::ApiSchluessel { id: key }, &m, "rule.update", changed)
+        .await
+        .unwrap();
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "RW-3",
+            complete_invoice("RW-3", "Schreibtisch", "2600.00", None),
+        )
+        .await;
+    let e = i
+        .exec_als(
+            Actor::Regel { id: hers },
+            &m,
+            "buchung.record",
+            capture("RW-3", &b, "2600.00"),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
+/// A Beleg read without Kategorie, booked by an API key: refused, the Kategorie it then gives opens the question, the
+/// person answers, then the key books it (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem
+/// Wirtschaftsgut bei laufenden Ausgaben"); never a refusal without a question for the person.
+#[tokio::test]
+async fn a_kategorie_a_program_stores_opens_the_question_for_the_person() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("programm-frage@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Buchen", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key = Actor::ApiSchluessel {
+        id: key["id"].as_str().unwrap().parse().unwrap(),
+    };
+    let b = i
+        .beleg_gelesen(&t, &m, "PF-1", complete_invoice("PF-1", "Miete April", "900.00", None))
+        .await;
+    let d = json!({ "belegart": "rechnung", "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": "PF-1",
+        "rows": [{ "category": "miete_mit_ust", "netto": "900.00", "steuersatz": "19" }] });
+    let record = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": d });
+    let e = i
+        .exec_als(key.clone(), &m, "buchung.record", record.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(
+        (e.code, e.next_command()),
+        (Code::NeedsHuman, Some("beleg_data.correct")),
+        "{e:?}"
+    );
+    // Read without Kategorie, the case asks for one; the key answers it.
+    let v = i.vorgang(&t, &m, &b).await;
+    let open = |v: &Value, kind: &str| {
+        let q = v["questions"].as_array().unwrap().iter();
+        q.filter(|q| q["state"] == "offen" && q["kind"] == kind).next().cloned()
+    };
+    let k = open(&v, "kategorie_waehlen").unwrap_or_else(|| panic!("{}", v["questions"]));
+    let answer = json!({ "question_id": k["question_id"], "answer": "miete_mit_ust" });
+    i.exec_als(key.clone(), &m, "question.answer", answer).await.unwrap();
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["state"] == "offen" && q["kind"] == "asset_or_consumption");
+    let q = q
+        .cloned()
+        .unwrap_or_else(|| panic!("no question: {} {} {}", v["state"], v["held"], v["questions"]));
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "consumption" }),
+    )
+    .await;
+    let r = i.exec_als(key.clone(), &m, "buchung.record", record).await;
+    assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
+    i.ende().await;
+}
+
+/// Bookings by hand that cannot hold a thing bought, or that a person's Regel names, run alone: a person's
+/// Regel posting depreciation and rent, an API key's payroll journal; a program's 2,600.00 on Bürobedarf without any
+/// Beleg still asks (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden
+/// Ausgaben"; the Konten that can take one: those of an Ausgabe-Kategorie and § 275 Abs. 2 Nr. 5 and 8 HGB, kb
+/// accounting/kontenrahmen-skr04.md).
+#[tokio::test]
+async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("von-hand@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    for column in ["regel", "agent"] {
+        i.ok(
+            &t,
+            &m,
+            "approval_policy.set_cell",
+            json!({ "approval_class": "ledger_write", "column": column, "entscheidung": "darf_allein" }),
+        )
+        .await;
+    }
+    let post = async |n: &str, konto: &str, amount: &str| {
+        let b = i
+            .beleg_gelesen(&t, &m, n, complete_invoice(n, "Monatsbuchung", "10.00", None))
+            .await;
+        json!({ "date": "2026-04-30", "text": "Monatsbuchung", "belege": [b["beleg_id"]], "rows": [
+            { "konto": konto, "side": "debit", "amount": amount }, { "konto": "1800", "side": "credit", "amount": amount }] })
+    };
+    let rule = json!({ "rule": { "name": "Monat", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "buchung.post", "payload": { "rows": [{ "konto": "6220" }, { "konto": "6310" }] } } } });
+    let hers = i.ok(&t, &m, "rule.create", rule).await;
+    let hers = Actor::Regel {
+        id: hers["rule_id"].as_str().unwrap().parse().unwrap(),
+    };
+    for konto in ["6220", "6310"] {
+        let r = i
+            .exec_als(
+                hers.clone(),
+                &m,
+                "buchung.post",
+                post(&format!("BH-{konto}"), konto, "1200.00").await,
+            )
+            .await;
+        assert!(r.is_ok(), "{konto}: {r:?}");
+    }
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Lohn", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key = Actor::ApiSchluessel {
+        id: key["id"].as_str().unwrap().parse().unwrap(),
+    };
+    let r = i
+        .exec_als(key, &m, "buchung.post", post("BH-6020", "6020", "3000.00").await)
+        .await;
+    assert!(r.is_ok(), "{r:?}");
+    let e = i
+        .exec_als(
+            Actor::Agent { id: Uuid::new_v4() },
+            &m,
+            "buchung.post",
+            post("BH-6815", "6815", "2600.00").await,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
 /// Whether a line is an asset only a person states: a program neither answers nor withdraws the question
 /// nor books past it on any way, also where no question is open yet (a Beleg read without Kategorie)
 /// and after the person answered that it is one; after her other answer it records the proposal
