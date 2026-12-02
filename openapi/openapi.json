@@ -47621,6 +47621,16 @@
               "null"
             ]
           },
+          "invoice_tax": {
+            "default": null,
+            "description": "Line without a rate: the tax the invoice shows.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "kind": {
             "default": null,
             "description": "The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;\nasked when the asset is activated.",

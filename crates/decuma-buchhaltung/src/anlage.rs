@@ -67,11 +67,33 @@ impl Behandlung {
     }
 }
 
-/// The treatment of an acquisition of net cost `netto` (without deductible Vorsteuer) of an
-/// abnutzbares bewegliches, selbständig nutzbares asset. Between the expense limit and the pool
-/// limit the choice of the year decides; without it the product asks (Err) and books only the
-/// acquisition. Selbständige Nutzbarkeit and private co-use are the person's answers, asked before.
-pub fn einordnen(netto: Betrag, wahl: Option<Wahl>, g: &Grenzen) -> Result<Behandlung, &'static str> {
+/// The cost of one acquisition (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Folgen für die
+/// Software"). The limits are held against the Nettowert: the price without any Vorsteuer it
+/// contains, deductible or not (§ 6 Abs. 2 Satz 1 EStG; R 9b Abs. 2 Satz 1 und 2 EStR). Booked,
+/// written off or put into the pool are the Anschaffungskosten: with the Vorsteuer that is not
+/// deductible (§ 9b Abs. 1 EStG; R 9b Abs. 1 Satz 1 EStR).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kosten {
+    pub nettowert: Betrag,
+    pub anschaffungskosten: Betrag,
+}
+
+impl Kosten {
+    /// A price that contains no Vorsteuer, or whose Vorsteuer is deducted: both are the price.
+    pub fn netto(b: Betrag) -> Self {
+        Kosten {
+            nettowert: b,
+            anschaffungskosten: b,
+        }
+    }
+}
+
+/// The treatment of an acquisition of an abnutzbares bewegliches, selbständig nutzbares asset by
+/// its Nettowert. Between the expense limit and the pool limit the choice of the year decides;
+/// without it the product asks (Err) and books only the acquisition. Selbständige Nutzbarkeit and
+/// private co-use are the person's answers, asked before.
+pub fn einordnen(k: Kosten, wahl: Option<Wahl>, g: &Grenzen) -> Result<Behandlung, &'static str> {
+    let netto = k.nettowert;
     if netto <= g.aufwand {
         return Ok(Behandlung::Aufwand);
     }
@@ -154,17 +176,15 @@ pub fn arten(eintraege: &[serde_json::Value]) -> Vec<Anlageart> {
 /// activated; gekaufte Software is treated like one up to the GWG limit and activated above it,
 /// never put into the Sammelposten (R 5.5 Abs. 1 Satz 2 and 3 EStR; § 6 Abs. 2 Satz 1, Abs. 2a
 /// Satz 1 EStG).
-pub fn einordnen_art(
-    art: &Anlageart,
-    netto: Betrag,
-    wahl: Option<Wahl>,
-    g: &Grenzen,
-) -> Result<Behandlung, &'static str> {
-    let beweglich = art.beweglich || art.schluessel == "software" && netto <= g.gwg;
+pub fn einordnen_art(art: &Anlageart, k: Kosten, wahl: Option<Wahl>, g: &Grenzen) -> Result<Behandlung, &'static str> {
+    // R 5.5 Abs. 1 Satz 3 EStR names the Anschaffungskosten; whether that limit counts net without
+    // Vorsteuerabzug is open (kb "Offene Punkte", catalog ja-anlage-062): held against the
+    // Anschaffungskosten as before until it is settled.
+    let beweglich = art.beweglich || art.schluessel == "software" && k.anschaffungskosten <= g.gwg;
     if !beweglich {
         return Ok(Behandlung::Anlage);
     }
-    einordnen(netto, wahl, g)
+    einordnen(k, wahl, g)
 }
 
 /// The yearly rate of a building in percent (§ 7 Abs. 4 Satz 1 EStG) from the entries `satz.*`:
@@ -225,9 +245,12 @@ mod arten_tests {
             rundung: Rundung::Kaufmaennisch,
         };
         let w = Some(Wahl::Sammelposten);
-        assert_eq!(einordnen_art(&sw, Betrag::from(900), w, &g), Ok(Behandlung::Anlage));
         assert_eq!(
-            einordnen_art(&sw, Betrag::from(700), w, &g),
+            einordnen_art(&sw, Kosten::netto(Betrag::from(900)), w, &g),
+            Ok(Behandlung::Anlage)
+        );
+        assert_eq!(
+            einordnen_art(&sw, Kosten::netto(Betrag::from(700)), w, &g),
             Ok(Behandlung::Sammelposten)
         );
         let d = |s: &str| s.parse().ok();

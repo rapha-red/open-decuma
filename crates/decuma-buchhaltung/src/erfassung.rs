@@ -233,6 +233,11 @@ pub struct WirtschaftsgutEingabe {
     /// The useful life in years the person chose, required for a kind without `years` (asset.kinds).
     #[serde(default)]
     pub useful_life_years: Option<u32>,
+    /// Line without a rate: the tax the invoice shows.
+    // The GWG limits count the price without it (R 9b Abs. 2 Satz 1 und 2 EStR); asked when they
+    // depend on it.
+    #[serde(default)]
+    pub invoice_tax: Option<Betrag>,
 }
 
 /// The Rückfrage for the choice of the year between Sofortabzug and Sammelposten.
@@ -1824,6 +1829,13 @@ pub(crate) async fn erfassen(
         let anlage: Option<(crate::anlage::Behandlung, String)> = match (&z.wirtschaftsgut, &gwg) {
             (Some(w), Some((jahr, g, wahl))) => {
                 let ak = a.netto + if abziehbar { Betrag::ZERO } else { a.steuer };
+                // The limits on the Nettowert (R 9b Abs. 2 Satz 1 und 2 EStR): without a rate the
+                // line holds the tax the invoice shows; unknown and deciding, it is asked.
+                let ohne_satz = regel.satz.is_none();
+                let kosten = |steuer: Betrag| crate::anlage::Kosten {
+                    nettowert: a.netto - steuer,
+                    anschaffungskosten: ak,
+                };
                 let art = match &w.art {
                     Some(s) => Some(
                         arten
@@ -1833,15 +1845,58 @@ pub(crate) async fn erfassen(
                     ),
                     None => None,
                 };
-                if !w.selbstaendig_nutzbar && ak > g.aufwand {
+                let klasse = |k: crate::anlage::Kosten| {
+                    let mit = |x| match art {
+                        Some(a) => crate::anlage::einordnen_art(a, k, Some(x), g),
+                        None => crate::anlage::einordnen(k, Some(x), g),
+                    };
+                    (
+                        k.nettowert > g.aufwand,
+                        mit(crate::anlage::Wahl::Sofortabzug),
+                        mit(crate::anlage::Wahl::Sammelposten),
+                    )
+                };
+                let steuer = match w.invoice_tax {
+                    Some(s) if !ohne_satz || s < Betrag::ZERO || s >= a.netto => {
+                        return Err(validation(
+                            format!(
+                                "line {n}: invoice_tax {s} is for a line without a rate and must lie between 0 and the amount {}",
+                                a.netto
+                            ),
+                            format!(
+                                "Zeile {n}: Die ausgewiesene Steuer {} gibt es nur bei einer Zeile ohne Steuersatz und muss zwischen 0 und dem Betrag {} liegen.",
+                                DE.eur(s),
+                                DE.eur(a.netto)
+                            ),
+                        ));
+                    }
+                    Some(s) => s,
+                    None if ohne_satz => {
+                        // The lowest Nettowert the price can hold: at the highest rate of the rule data.
+                        let satz = plan.schluessel.iter().filter_map(|r| r.satz).max().unwrap_or_default();
+                        let hoechstens = a.netto - regeln::steuer_aus_brutto(a.netto, satz);
+                        if klasse(kosten(Betrag::ZERO)) != klasse(kosten(hoechstens)) {
+                            return Err(validation(
+                                format!("line {n}: the GWG limits count the price without the tax the invoice shows (R 9b Abs. 2 EStR); give wirtschaftsgut.invoice_tax (0 if it shows none)"),
+                                format!("Zeile {n}: Für die Grenzen der geringwertigen Wirtschaftsgüter zählt der Preis ohne die ausgewiesene Steuer. Gib an, wie viel Steuer die Rechnung ausweist (0, wenn keine)."),
+                            )
+                            .next("Give wirtschaftsgut.invoice_tax as the invoice shows it.")
+                            .next_de("Ausgewiesene Steuer der Rechnung angeben"));
+                        }
+                        Betrag::ZERO
+                    }
+                    _ => Betrag::ZERO,
+                };
+                let kosten = kosten(steuer);
+                if !w.selbstaendig_nutzbar && kosten.nettowert > g.aufwand {
                     // A part of another asset: its nachträgliche Anschaffungskosten (kb anlagenverzeichnis-und-afa.md).
                     let (konto, id, rest) = teil_von(ctx, n, w, anschaffung).await?;
                     nachtraege.push((id, ak, rest));
                     Some((crate::anlage::Behandlung::Anlage, konto))
                 } else {
                     let b = match art {
-                        Some(x) => crate::anlage::einordnen_art(x, ak, *wahl, g),
-                        None => crate::anlage::einordnen(ak, *wahl, g),
+                        Some(x) => crate::anlage::einordnen_art(x, kosten, *wahl, g),
+                        None => crate::anlage::einordnen(kosten, *wahl, g),
                     };
                     match b {
                         Ok(crate::anlage::Behandlung::Anlage) => {

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_auswertung::{Basis, Berichtsabfrage, Form, Knoten};
-use decuma_buchhaltung::anlage::{Anlageart, Behandlung, Grenzen, Rundung, Wahl};
+use decuma_buchhaltung::anlage::{Anlageart, Behandlung, Grenzen, Kosten, Rundung, Wahl};
 use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Plan, Seite, Zeile};
 use decuma_buchhaltung::sperre::{self, Lage};
 use decuma_commands::liste::Format;
@@ -681,8 +681,8 @@ impl Command for AnlageAnlegen {
         };
         let jahr = sperre::wj_jahr(p.lieferung, sperre::wj_monat(ctx, p.lieferung).await?);
         let j = jahr_laden(ctx, jahr, false).await?;
-        let linien: Vec<(String, Betrag)> = sqlx::query_as(
-            "select l.konto, l.betrag from buchungszeile l where l.buchung_id = $1 and l.seite = 'soll' and l.konto = any($2) order by l.pos",
+        let linien: Vec<(String, Betrag, Option<String>)> = sqlx::query_as(
+            "select l.konto, l.betrag, l.rolle from buchungszeile l where l.buchung_id = $1 and l.seite = 'soll' and l.konto = any($2) order by l.pos",
         )
         .bind(p.buchung_id)
         .bind(
@@ -698,8 +698,8 @@ impl Command for AnlageAnlegen {
         let linie = linien
             .iter()
             .find(|l| p.konto.as_ref().is_none_or(|k| *k == l.0))
-            .cloned();
-        let Some((konto, ak)) = linie.filter(|_| gueltig) else {
+            .map(|l| l.0.clone());
+        let Some(konto) = linie.filter(|_| gueltig) else {
             return Err(err(
                 Code::Validation,
                 "this Buchung has no line on a Konto of the Anlagevermögen; an Anlage is created only from the Buchung of its purchase",
@@ -731,16 +731,32 @@ impl Command for AnlageAnlegen {
         }
         // What the capture of the purchase recorded about the asset (its kind, the useful life the
         // person chose) fills what the call leaves out: asked once, not again (fix41).
-        let erfasst: Vec<(Option<String>, Option<i64>)> = sqlx::query_as(
-            "select z->'wirtschaftsgut'->>'kind', (z->'wirtschaftsgut'->>'useful_life_years')::bigint
+        let erfasst: Vec<(Option<String>, Option<i64>, Option<Betrag>)> = sqlx::query_as(
+            "select z->'wirtschaftsgut'->>'kind', (z->'wirtschaftsgut'->>'useful_life_years')::bigint, (z->'wirtschaftsgut'->>'invoice_tax')::numeric
                from buchung b, jsonb_array_elements(b.erfassung->'belegdaten'->'rows') z
               where b.id = $1 and z ? 'wirtschaftsgut' and z->'wirtschaftsgut' <> 'null'::jsonb",
         )
         .bind(p.buchung_id)
         .fetch_all(ctx.db())
         .await?;
+        // The Anschaffungskosten: every line of the purchase on its Konto, the Vorsteuer that is not
+        // deductible included (§ 9b Abs. 1 EStG); the limits on the Nettowert without it and without
+        // the tax the invoice shows on a line booked with no rate (R 9b Abs. 2 Satz 1 und 2 EStR).
+        let auf_konto = linien.iter().filter(|l| l.0 == konto);
+        let ak: Betrag = auf_konto.clone().map(|l| l.1).sum();
+        let kosten = Kosten {
+            nettowert: auf_konto
+                .filter(|l| l.2.as_deref() != Some("nicht_abziehbar"))
+                .map(|l| l.1)
+                .sum::<Betrag>()
+                - match &erfasst[..] {
+                    [(_, _, Some(steuer))] => *steuer,
+                    _ => Betrag::ZERO,
+                },
+            anschaffungskosten: ak,
+        };
         let mut p = p;
-        if let [(kind, years)] = &erfasst[..] {
+        if let [(kind, years, _)] = &erfasst[..] {
             p.art = p.art.or(kind.clone());
             if p.jahre.is_none()
                 && let Some(n) = years.and_then(|n| u32::try_from(n).ok())
@@ -795,16 +811,16 @@ impl Command for AnlageAnlegen {
             // Not abnutzbar beweglich (land, buildings, Anlagen im Bau, Finanzanlagen, Software
             // above the GWG limit): always an Anlage of the Verzeichnis.
             Some(a)
-                if decuma_buchhaltung::anlage::einordnen_art(a, ak, Some(Wahl::Sofortabzug), &j.grenzen)
+                if decuma_buchhaltung::anlage::einordnen_art(a, kosten, Some(Wahl::Sofortabzug), &j.grenzen)
                     == Ok(Behandlung::Anlage)
                     && !a.beweglich =>
             {
                 Behandlung::Anlage
             }
-            _ => verzeichnis::behandeln(ak, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen).map_err(|f| {
+            _ => verzeichnis::behandeln(kosten, w, p.selbstaendig_nutzbar, gewuenscht, &j.grenzen).map_err(|f| {
                 // Both answers open: ask them in one refusal, not one per call.
                 if f == Frage::SelbstaendigNutzbar
-                    && verzeichnis::behandeln(ak, w, Some(true), gewuenscht, &j.grenzen) == Err(Frage::WahlDesJahres)
+                    && verzeichnis::behandeln(kosten, w, Some(true), gewuenscht, &j.grenzen) == Err(Frage::WahlDesJahres)
                 {
                     let (a, b) = (frage_fehler(ctx, f, &j), frage_fehler(ctx, Frage::WahlDesJahres, &j));
                     let de = |e: &Error| e.message_de.clone().unwrap_or_default();

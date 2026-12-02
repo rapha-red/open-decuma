@@ -3227,7 +3227,9 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
 #[tokio::test(flavor = "multi_thread")]
 async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("gwg-netto@example.org", "natuerliche_person", "soll", true).await;
+    let (t, m) = i
+        .mandant("gwg-netto@example.org", "natuerliche_person", "soll", true)
+        .await;
     let kauf = |beleg: &Value, gut: Value| {
         json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
             "belegart": "rechnung", "issuer": "Muster Moebel GmbH", "belegdatum": "2026-05-12",
@@ -3236,16 +3238,21 @@ async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
     };
     let bel = i.beleg(&t, &m, "G-1").await;
     let (s, r) = i
-        .cmd(&t, &m, "buchung.record", kauf(&bel, json!({ "selbstaendig_nutzbar": true, "kind": "bga_sonstige" })))
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            kauf(&bel, json!({ "selbstaendig_nutzbar": true })),
+        )
         .await;
     assert_eq!(s, 422, "{r}");
-    assert!(r.to_string().contains("invoice_tax"), "{r}");
+    assert!(r["detail"].as_str().unwrap().contains("ausgewiesene Steuer"), "{r}");
     let r = i
         .ok(
             &t,
             &m,
             "buchung.record",
-            kauf(&bel, json!({ "selbstaendig_nutzbar": true, "kind": "bga_sonstige", "invoice_tax": "152.00" })),
+            kauf(&bel, json!({ "selbstaendig_nutzbar": true, "invoice_tax": "152.00" })),
         )
         .await;
     let a = i

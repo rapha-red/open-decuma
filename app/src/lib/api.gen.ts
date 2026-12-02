@@ -25439,6 +25439,11 @@ export interface components {
              */
             gehoert_zu?: string | null;
             /**
+             * @description Line without a rate: the tax the invoice shows.
+             * @default null
+             */
+            invoice_tax?: string | number | null;
+            /**
              * @description The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;
              *     asked when the asset is activated.
              * @default null
