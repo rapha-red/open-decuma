@@ -121,9 +121,9 @@ impl Entscheider {
             })
             .await;
         match res {
-            // A refusal means the case is none for the question; only a fault, a busy Mandant or too many
-            // questions at once is retried.
-            Err(e) if e.code.transient() || decuma_commands::ask::busy(&e) => Err(e),
+            // A refusal means the case is none for the question; only a fault or a busy Mandant (or too
+            // many questions at once) is retried.
+            Err(e) if e.code.transient() => Err(e),
             _ => Ok(()),
         }
     }

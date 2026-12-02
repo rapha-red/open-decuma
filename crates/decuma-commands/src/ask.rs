@@ -289,13 +289,13 @@ pub(crate) fn suspended() -> Error {
 const BUSY: &str = "too many questions are being asked already";
 
 /// Whether the Command was refused because its questions waited too long for others: later it may
-/// succeed.
+/// succeed. Its code is [`Code::Busy`]: nothing was done, whoever works through a queue tries again.
 pub fn busy(e: &Error) -> bool {
-    e.message == BUSY
+    e.code == Code::Busy && e.message == BUSY
 }
 
 fn busy_refusal() -> Error {
-    Error::new(Code::Conflict, BUSY)
+    Error::new(Code::Busy, BUSY)
         .de("Es laufen gerade zu viele Anfragen dieser Art.")
         .next("Repeat the call in a minute.")
         .next_de("Versuch es in einer Minute noch einmal.")

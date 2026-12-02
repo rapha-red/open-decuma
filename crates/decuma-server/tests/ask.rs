@@ -14,8 +14,12 @@ use sqlx::{Connection, PgConnection, PgPool};
 
 use crate::common;
 
-/// The statements of one delivery that is read, at most (what it costs today; the base reads the own
-/// names of the Mandant in more statements since the question about them).
+/// The statements of one delivery that is read, at most (what it costs today: 62, counted). It was 56
+/// with 54 used; the context of the reading port now reads the own names of the Mandant in six
+/// statements instead of two, in each of the two runs, so eight more: the Mandant with its brands and
+/// address, the Betriebe with their Steuernummern, the Gesellschafter and persons, the senders of the
+/// own invoices, the persons with their Betriebe, the persons (instead of the Mandant's name and the
+/// Betriebe alone).
 const MAX_STATEMENTS: usize = 62;
 /// What a delivery costs more that waited for its turn: it looks for an answer and runs once more.
 const MAX_WAITING: usize = 35;
@@ -495,7 +499,8 @@ async fn without_a_place_a_decision_comes_again() {
         .unwrap();
     gate.add_permits(1);
     let mut w = i.admin().await;
-    let blocked = "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'";
+    let blocked =
+        "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'";
     while sqlx::query_scalar::<_, i64>(blocked).fetch_one(&mut w).await.unwrap() < 1 {
         tokio::task::yield_now().await;
     }
@@ -675,6 +680,9 @@ async fn the_dispatcher_holds_no_transaction_while_a_decision_is_asked() {
             exec: i.exec.clone(),
         })],
     );
+    // A decision refused as busy is no failure: with a single attempt allowed it is not given up.
+    let mut dispatcher = dispatcher;
+    dispatcher.max_failures = 1;
     let mut c = i.admin().await;
     // Four questions of another process.
     sqlx::query(
@@ -689,6 +697,13 @@ async fn the_dispatcher_holds_no_transaction_while_a_decision_is_asked() {
     let once = tokio::time::timeout(std::time::Duration::from_secs(20), dispatcher.run_once());
     once.await.expect("does not wait for a place").unwrap();
     assert_eq!(i.counts().0, 0);
+    let (dead, failures): (i64, i32) = sqlx::query_as(
+        "select (select count(*) from dead_letter), (select failures from consumer_cursor where consumer = 'entscheidung')",
+    )
+    .fetch_one(&mut c)
+    .await
+    .unwrap();
+    assert_eq!((dead, failures), (0, 0), "comes again, not given up");
     sqlx::query("delete from port_answer").execute(&mut c).await.unwrap();
     let (seen, pool) = (Arc::new(Mutex::new(vec![])), i.exec.pool.clone());
     let s = seen.clone();
