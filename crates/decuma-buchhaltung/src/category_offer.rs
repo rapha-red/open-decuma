@@ -435,7 +435,10 @@ fn signs(f: &Felder, formats: &Formats) -> (Seat, Basis) {
         (Some(Domestic), Some(Domestic)) => (Domestic, Basis::Number),
         (Some(_), _) => unknown,
         (None, Some(Domestic)) if note || foreign_number(f).is_some() => unknown,
-        (None, Some(Domestic)) => (Domestic, Basis::Number),
+        (None, Some(Domestic)) if german_steuernummer(f) => (Domestic, Basis::Number),
+        // The address alone, also a German one, proves no seat (Regel 1; Abschnitt 3a.1 Abs. 1 Satz 6
+        // UStAE): it narrows the answers, no proposal.
+        (None, Some(Domestic)) => (Domestic, Basis::Address),
         // A German Steuernummer against an address abroad (Regel 3).
         (None, Some(_)) if german_steuernummer(f) => unknown,
         (None, Some(Abroad))

@@ -4441,6 +4441,24 @@ impl Command for RueckfrageBeantworten {
             let unconfirmed = vorschlag
                 .as_ref()
                 .is_none_or(|v| v["origin"].as_array().is_some_and(|o| !o.is_empty()));
+            // A Kategorie proposed beside the question: once no question is left, the question about a
+            // possible asset comes now, as after a reading (abschliessen); the proposal waits in it.
+            let beside = vorschlag
+                .as_ref()
+                .is_some_and(|v| v["origin"].as_array().is_some_and(|o| !o.is_empty()));
+            if beside
+                && !day_asked
+                && offene_rueckfragen(ctx, vorgang).await? == 0
+                && crate::anlage::asset_guard(ctx, vorgang).await?.is_some()
+            {
+                let held: Option<Value> = sqlx::query_scalar("select held from vorgang where id = $1")
+                    .bind(vorgang)
+                    .fetch_one(ctx.db())
+                    .await?;
+                let mut held: Vec<String> = held.and_then(|h| serde_json::from_value(h).ok()).unwrap_or_default();
+                held.push(crate::anlage::ASSET_QUESTION.into());
+                set_held(ctx, vorgang, &held).await?;
+            }
             if art == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE && unconfirmed && !day_asked {
                 ready_after_answer(ctx, vorgang).await?;
             }

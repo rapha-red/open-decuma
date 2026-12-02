@@ -305,7 +305,7 @@ async fn seat_for_offer(ctx: &mut Ctx, f: &eingang::Felder) -> Result<(Seat, Bas
 /// A line whose Kategorie waits for a person unless a number proposes it: no German tax, and an
 /// issuer abroad, of unknown seat, or at home by an earlier answer alone (it preselects nothing).
 fn asks_seat(seat: Seat, basis: Basis, z: &eingang::ZeileFelder) -> bool {
-    offer::untaxed(z) && (seat != Seat::Domestic || basis == Basis::Kept)
+    offer::untaxed(z) && (seat != Seat::Domestic || basis != Basis::Number)
 }
 
 /// The seat a person chose for this issuer before (seat_remember).

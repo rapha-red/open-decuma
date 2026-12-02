@@ -218,12 +218,12 @@ klasse = "printed state DE alone"
 quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
 norm = "§ 13b Abs. 7 Satz 1 und 2 UStG"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
-herleitung = "Regel 6: ein Hinweis auf einen Staat."
+herleitung = "Regel 1: Die gedruckte Anschrift mit Staat, auch Deutschland, grenzt die Antworten ein und ordnet sie, kein Vorschlag, keine Vorwahl; die Anschrift beweist den Sitz nicht (Abschnitt 3a.1 Abs. 1 Satz 6 UStAE). Mit einer deutschen Steuernummer: siehe steuernummer_de_anschrift."
 [fall.gegeben]
 issuer_country = "DE"
 [fall.erwartet]
 sitz = "inland"
-grundlage = "nummer"
+grundlage = "anschrift"
 lesen = "inland"
 
 [[fall]]
@@ -327,6 +327,22 @@ norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
 herleitung = "Die Währung der Rechnung entscheidet nichts."
 [fall.gegeben]
 waehrung = "USD"
+issuer_country = "DE"
+[fall.erwartet]
+sitz = "inland"
+grundlage = "anschrift"
+lesen = "inland"
+
+[[fall]]
+id = "ausgaben.sitz.steuernummer_de_anschrift"
+titel = "Deutsche Steuernummer, Anschrift in Deutschland"
+klasse = "printed state DE with a German Steuernummer"
+quelle_kb = "umsatzsteuer/reverse-charge-eingangsleistungen.md#Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten"
+norm = "§ 13b Abs. 7 Satz 1 und 2 UStG"
+norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__13b.html"
+herleitung = "Regel 2: Der Beleg zeigt mehr als die Anschrift; Nummer und Anschrift widersprechen sich nicht (Regel 3)."
+[fall.gegeben]
+aussteller_steuernummer = "12/345/67890" # leakguard: allow
 issuer_country = "DE"
 [fall.erwartet]
 sitz = "inland"

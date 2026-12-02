@@ -10096,10 +10096,14 @@ async fn the_kategorie_is_proposed_beside_a_question_and_the_answer_keeps_it() {
             json!({ "question_id": v["questions"][0]["question_id"], "answer": a[0] }),
         )
         .await;
+    assert!(r["buchung_id"].is_null(), "{r}");
+    // Above 250.00 net: the question about an asset comes after this answer too, before "Passt".
+    i.zustellen().await;
+    i.no_asset(&t, &m, &b, "consumption").await;
     let v = i.vorgang(&t, &m, &b).await;
     assert!(
-        r["buchung_id"].is_null() && v["state"] == "vorgeschlagen" && v["buchungen"].as_array().unwrap().is_empty(),
-        "{r} {v}"
+        v["state"] == "vorgeschlagen" && v["buchungen"].as_array().unwrap().is_empty(),
+        "{v}"
     );
     // An unsure port beside a question asks nothing more.
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
