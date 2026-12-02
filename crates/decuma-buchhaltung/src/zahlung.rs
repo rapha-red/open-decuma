@@ -1444,6 +1444,131 @@ pub(crate) async fn buchen(
     Ok(Gezahlt { buchung_id, nummer })
 }
 
+/// A correction is paid by what paid the Buchung it replaces (`alt`): each standing payment of it is reversed on its
+/// own day and posted again, same lines, Belege and bank link, paying `neu` instead. A payment with tax lines (Ist,
+/// Skonto) carries the shares of the old Buchung; it is recorded again by hand, with a warning.
+pub(crate) async fn nach_korrektur(ctx: &mut Ctx, alt: Uuid, neu: Uuid) -> Result<(), Error> {
+    let Some(p) = alle(ctx, NaiveDate::MAX, Some(neu)).await?.pop() else {
+        return Ok(());
+    };
+    let rows: Vec<(Uuid, i64, NaiveDate, String, bool)> = sqlx::query_as(
+        "select distinct b.id, b.nummer, b.datum, b.text, exists(select 1 from buchungszeile l where l.buchung_id = b.id
+           and (l.steuerschluessel is not null or l.rolle is not null))
+         from zahlung z join buchung b on b.id = z.buchung_id
+         where z.posten_id = $1 and z.buchung_id <> z.posten_id and z.art = $2
+           and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer",
+    )
+    .bind(alt)
+    .bind(p.art.as_str())
+    .fetch_all(ctx.db())
+    .await?;
+    let mut skipped = vec![];
+    for (id, nummer, datum, text, taxed) in rows {
+        if taxed {
+            skipped.push(nummer.to_string());
+            continue;
+        }
+        let storno = journal::stornieren_zum(ctx, id, datum).await?.storno_id;
+        let zeilen: Vec<(String, String, Betrag, Option<Uuid>)> = sqlx::query_as(
+            "select konto, seite, betrag, kostenstelle_id from buchungszeile where buchung_id = $1 order by pos",
+        )
+        .bind(id)
+        .fetch_all(ctx.db())
+        .await?;
+        let mut belege: Vec<Uuid> =
+            sqlx::query_scalar("select beleg_id from buchung_beleg where buchung_id = $1 order by hinzugefuegt_am")
+                .bind(id)
+                .fetch_all(ctx.db())
+                .await?;
+        belege.extend(
+            p.beleg_ids
+                .iter()
+                .filter(|b| !belege.contains(b))
+                .copied()
+                .collect::<Vec<_>>(),
+        );
+        let betrieb = betrieb(ctx, None).await?;
+        let plan = journal::plan(ctx, betrieb, datum, true).await?;
+        let (neu_zahlung, _) = journal::buchen(
+            ctx,
+            &plan,
+            Neu {
+                betrieb,
+                datum,
+                text,
+                zeilen: zeilen
+                    .into_iter()
+                    .map(|(konto, seite, betrag, kostenstelle_id)| Zeile {
+                        konto,
+                        seite: Seite::parse(&seite),
+                        betrag,
+                        steuerschluessel: None,
+                        steuerschluessel_ab: None,
+                        rolle: None,
+                        meldedatum: None,
+                        bei_zahlung: false,
+                        leistung_meldedatum: None,
+                        kostenstelle_id,
+                    })
+                    .collect(),
+                belege,
+                vorgang: None,
+                storno_von: None,
+                korrektur_von: Some(id),
+                erfassung: None,
+            },
+        )
+        .await?;
+        sqlx::query(
+            "insert into zahlung (mandant_id, id, buchung_id, posten_id, art, betrag, datum, weg, konto, bankkonto_id, angelegt_am)
+             select mandant_id, gen_random_uuid(), $2, case when posten_id = $3 then $4 else posten_id end, art, betrag, datum,
+               weg, konto, bankkonto_id, $5 from zahlung where buchung_id = $1",
+        )
+        .bind(id)
+        .bind(neu_zahlung)
+        .bind(alt)
+        .bind(neu)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        // The bank link moves: ended with the Storno, linked to the new payment.
+        let live = "o.buchung_id = $1 and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)";
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "insert into zuordnung (mandant_id, id, umsatz_id, buchung_id, betrag, eigene_buchung, angelegt_am)
+             select o.mandant_id, gen_random_uuid(), o.umsatz_id, $2, o.betrag, o.eigene_buchung, $3 from zuordnung o where {live}"
+        )))
+        .bind(id)
+        .bind(neu_zahlung)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "insert into zuordnung_loesung (mandant_id, zuordnung_id, storno_id, geloest_am)
+             select o.mandant_id, o.id, $2, $3 from zuordnung o where {live}"
+        )))
+        .bind(id)
+        .bind(storno)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+    }
+    if !skipped.is_empty() {
+        let n = skipped.join(", ");
+        ctx.warn(
+            "payment_record_again",
+            &format!(
+                "The payment Buchung {n} carries tax of the replaced Buchung: reverse it and record the payment of Buchung {} again.",
+                p.nummer
+            ),
+            &format!(
+                "Die Zahlungsbuchung {n} trägt Steuer der ersetzten Buchung: Storniere sie und erfasse die Zahlung zu Buchung {} neu.",
+                p.nummer
+            ),
+        );
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn zahlung_eintragen(
     ctx: &mut Ctx,

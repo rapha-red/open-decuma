@@ -2901,7 +2901,12 @@ async fn a_corrected_invoice_is_cleared_against_its_payments_again() {
         let mut r = record.clone();
         r["belegdaten"]["rows"][0]["netto"] = json!(netto);
         id = i
-            .ok(&t, &m, "buchung.correct", json!({ "buchung_id": id, "neu": { "erfassung": r } }))
+            .ok(
+                &t,
+                &m,
+                "buchung.correct",
+                json!({ "buchung_id": id, "neu": { "erfassung": r } }),
+            )
             .await["buchung_id"]
             .clone();
         assert_eq!(i.posten(&t, &m, &id).await["remainder"], remainder, "{netto}");
@@ -2924,7 +2929,12 @@ async fn a_corrected_invoice_is_cleared_against_its_payments_again() {
     )
     .await;
     let c = i
-        .ok(&t, &m, "buchung.correct", json!({ "buchung_id": id, "neu": { "erfassung": record } }))
+        .ok(
+            &t,
+            &m,
+            "buchung.correct",
+            json!({ "buchung_id": id, "neu": { "erfassung": record } }),
+        )
         .await;
     assert_eq!(i.posten(&t, &m, &c["buchung_id"]).await["remainder"], "0.00");
     i.ende().await;

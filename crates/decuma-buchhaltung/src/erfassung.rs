@@ -1212,11 +1212,10 @@ pub(crate) async fn erfassen(
     }
     // The supplier's Anzahlungsrechnung of an own Anzahlung booked gross before it (bank_transaction.clarify,
     // beleg_folgt with prepayment_for): captured into that Vorgang, it is paid by the Anzahlung.
-    // ponytail: a correction (korrektur_von) does not clear again; its old clearing stays with the Storno.
-    let vorab = match (korrektur_von, e.vorgang_id, e.beleg_id) {
-        (Some(_), _, _) => None,
-        (None, Some(v), _) => Some(v),
-        (None, None, Some(b)) => sqlx::query_scalar::<_, Option<Uuid>>("select vorgang_id from beleg where id = $1")
+    // A correction clears again: the Storno of the Buchung it replaces released the payment.
+    let vorab = match (e.vorgang_id, e.beleg_id) {
+        (Some(v), _) => Some(v),
+        (None, Some(b)) => sqlx::query_scalar::<_, Option<Uuid>>("select vorgang_id from beleg where id = $1")
             .bind(b)
             .fetch_optional(ctx.db())
             .await?
@@ -2903,6 +2902,23 @@ pub(crate) async fn erfassen(
             crate::kleinunternehmer::nach_zahlung(ctx, buchung_id, belegdatum).await?;
         }
     }
+    if let Some(alt) = korrektur_von {
+        // The old set-off goes; the payment is set off below with the corrected amount.
+        if let Some(v) = &vorab {
+            let set_off: Vec<(Uuid, NaiveDate)> = sqlx::query_as(
+                "select z.buchung_id, z.datum from zahlung z where z.posten_id = $1 and z.konto = $2 and z.buchung_id <> z.posten_id
+                   and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)",
+            )
+            .bind(alt)
+            .bind(&v.konto)
+            .fetch_all(ctx.db())
+            .await?;
+            for (b, tag) in set_off {
+                journal::stornieren_zum(ctx, b, tag).await?;
+            }
+        }
+        zahlung::nach_korrektur(ctx, alt, buchung_id).await?;
+    }
     if let Some(v) = vorab {
         let p = zahlung::einer(ctx, buchung_id).await?;
         // An expense of the same books: taken off with the Buchung of the invoice.
@@ -2928,26 +2944,56 @@ pub(crate) async fn erfassen(
             },
         )
         .await?;
-        // Paid more than the invoice: the difference stays open (kb "Ausgabe bezahlt, Rechnung folgt", 3).
+        // Paid more than the invoice: the difference stays open (kb "Ausgabe bezahlt, Rechnung folgt", 3). A
+        // correction's question (moved to this Buchung, journal::buchen) shows the current difference, or ends.
         let more = v.betrag - v.betrag.min(p.rest);
-        if v.kind.is_none() && more > Betrag::ZERO {
-            let invoice = [&d.aussteller, &d.rechnungsnummer]
-                .into_iter()
-                .flatten()
-                .cloned()
-                .collect::<Vec<_>>()
-                .join(" ");
+        let moved: Option<Uuid> = sqlx::query_scalar(
+            "select vorgang_id from rueckfrage where zustand = 'offen' and bezug->>'over_payment_of' = $1",
+        )
+        .bind(buchung_id.to_string())
+        .fetch_optional(ctx.db())
+        .await?;
+        let invoice = [&d.aussteller, &d.rechnungsnummer]
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (en, de) = (
+            format!("{more} more was paid than the invoice {invoice} asks. What is it?"),
+            format!(
+                "Es wurden {} mehr bezahlt, als die Rechnung {invoice} verlangt. Was ist es?",
+                DE.eur(more)
+            ),
+        );
+        // The same difference answered before is not asked again.
+        let answered: bool = sqlx::query_scalar(
+            "select exists(select 1 from rueckfrage where zustand = 'beantwortet' and bezug ? 'over_payment_of' and bezug->>'frage_de' = $1)",
+        )
+        .bind(&de)
+        .fetch_one(ctx.db())
+        .await?;
+        let ask = v.kind.is_none() && more > Betrag::ZERO;
+        if let Some(q) = moved {
+            if ask {
+                sqlx::query(
+                    "update rueckfrage set bezug = bezug || jsonb_build_object('frage_en', $2::text, 'frage_de', $3::text)
+                     where vorgang_id = $1 and zustand = 'offen'",
+                )
+                .bind(q)
+                .bind(&en)
+                .bind(&de)
+                .execute(ctx.db())
+                .await?;
+            } else {
+                eingang::erledigen(ctx, q, "sonstiges", Some(&format!("Korrektur, Buchung {nummer}"))).await?;
+            }
+        } else if ask && !answered {
             let question = eingang::vorgang_anlegen(ctx, betrieb).await?;
             crate::reading::ask(
                 ctx,
                 question,
-                (
-                    &format!("{more} more was paid than the invoice {invoice} asks. What is it?"),
-                    &format!(
-                        "Es wurden {} mehr bezahlt, als die Rechnung {invoice} verlangt. Was ist es?",
-                        DE.eur(more)
-                    ),
-                ),
+                (&en, &de),
                 &[
                     (
                         "further_invoice",
