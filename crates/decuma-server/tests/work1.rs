@@ -695,6 +695,7 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
         Actor::Agent {
             id: freigabe,
             on_behalf_of: None,
+            without_payroll: false,
         },
     ] {
         let e = i
@@ -715,6 +716,7 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
             Actor::Agent {
                 id: freigabe,
                 on_behalf_of: None,
+                without_payroll: false,
             },
             &m,
             "filing.release",
@@ -2195,6 +2197,7 @@ async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() 
             Actor::Agent {
                 id: Uuid::new_v4(),
                 on_behalf_of: None,
+                without_payroll: false,
             },
             &m,
             "buchung.post",
@@ -2648,6 +2651,7 @@ async fn agent_darf_buchen(i: &I, t: &str, m: &str) -> Actor {
     Actor::Agent {
         id: Uuid::new_v4(),
         on_behalf_of: None,
+        without_payroll: false,
     }
 }
 
@@ -7668,6 +7672,7 @@ async fn an_amount_limit_binds_the_lines_of_a_capture() {
     let agent = Actor::Agent {
         id: Uuid::new_v4(),
         on_behalf_of: None,
+        without_payroll: false,
     };
     for actor in [
         Actor::ApiSchluessel { id: key },
@@ -10111,6 +10116,7 @@ async fn a_batch_runs_each_item_with_the_senders_own_rights() {
     let agent = Actor::Agent {
         id: Uuid::new_v4(),
         on_behalf_of: None,
+        without_payroll: false,
     };
     let v = send(agent.clone(), false).await.unwrap();
     assert_eq!(
@@ -10291,6 +10297,7 @@ async fn a_batch_confirms_proposals_of_one_regel_and_nothing_that_leaves_the_boo
         Actor::Agent {
             id: Uuid::new_v4(),
             on_behalf_of: None,
+            without_payroll: false,
         },
         target,
         "command.batch",

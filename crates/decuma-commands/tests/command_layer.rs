@@ -594,6 +594,7 @@ async fn idempotency_replay_comes_after_the_policy() {
         Actor::Agent {
             id: Uuid::new_v4(),
             on_behalf_of: None,
+            without_payroll: false,
         },
         Some("k1".into()),
     );
@@ -772,6 +773,7 @@ async fn a_replay_passes_no_access_refusal() {
         Actor::Agent {
             id: Uuid::new_v4(),
             on_behalf_of: None,
+            without_payroll: false,
         },
         Some("k1".into()),
     );
@@ -912,6 +914,7 @@ async fn dry_run_hands_out_no_output_of_a_read_only_or_held_command() {
     let agent = Actor::Agent {
         id: Uuid::new_v4(),
         on_behalf_of: None,
+        without_payroll: false,
     };
     let mut c = buchen(A, "100.00");
     c.actor = agent;
@@ -1198,7 +1201,11 @@ async fn human_inhaber_only_is_refused_to_every_other_actor_even_if_the_policy_a
     for actor in [
         Actor::ApiSchluessel { id },
         Actor::Regel { id },
-        Actor::Agent { id, on_behalf_of: None },
+        Actor::Agent {
+            id,
+            on_behalf_of: None,
+            without_payroll: false,
+        },
     ] {
         let e = h
             .exec
@@ -1730,6 +1737,7 @@ async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
     let agent = Actor::Agent {
         id: Uuid::new_v4(),
         on_behalf_of: None,
+        without_payroll: false,
     };
     let a = Target::Mandant(A);
     let katalog = h
@@ -1798,6 +1806,7 @@ async fn an_agent_write_without_begruendung_is_refused() {
     let agent = Actor::Agent {
         id: Uuid::new_v4(),
         on_behalf_of: None,
+        without_payroll: false,
     };
     let mut c = buchen(A, "100.00");
     (c.actor, c.begruendung) = (agent, Some("  ".into()));
@@ -1855,6 +1864,7 @@ async fn a_replay_at_the_limit_is_decided_with_its_origin() {
         Actor::Agent {
             id: Uuid::from_u128(0xa6),
             on_behalf_of: None,
+            without_payroll: false,
         },
         Target::Mandant(A),
         "beispiel.buchen",
@@ -1898,6 +1908,7 @@ async fn the_policy_decides_with_the_origin_of_the_call() {
     let agent = Actor::Agent {
         id: Uuid::from_u128(0xa6),
         on_behalf_of: None,
+        without_payroll: false,
     };
     let payload = json!({ "amount": "10.00", "text": "Büromaterial" });
     let mut c = call(agent.clone(), Target::Mandant(A), "beispiel.buchen", payload.clone());
@@ -1923,6 +1934,7 @@ async fn the_policy_decides_with_the_origin_of_the_call() {
         exec: h.exec.clone(),
         agent: Uuid::from_u128(0xa6),
         on_behalf_of: None,
+        without_payroll: false,
         target: Target::Mandant(A),
     };
     let tool = ToolCall {
@@ -1982,6 +1994,7 @@ async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent
         runtime: fake.clone(),
         agent: Uuid::from_u128(0xa6),
         on_behalf_of: None,
+        without_payroll: false,
     };
     Dispatcher::new(h.exec.pool.clone(), h.clock.clone(), vec![Arc::new(consumer)])
         .run_once()

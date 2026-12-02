@@ -25,6 +25,7 @@ impl Build for MyBuild {
             runtime: self.runtime.clone(),
             agent: self.agent,
             on_behalf_of: self.on_behalf_of,
+            without_payroll: false,
         })]
     }
     // Everything else as the open build has it.

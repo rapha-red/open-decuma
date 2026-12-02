@@ -1855,6 +1855,7 @@ async fn run_by_is_enforced_by_the_executor() {
             Actor::Agent {
                 id: Uuid::new_v4(),
                 on_behalf_of: None,
+                without_payroll: false,
             },
         ] {
             let e = exec(&i, actor, mid, name).await.expect_err(name);
@@ -2026,6 +2027,7 @@ async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_
         Actor::Agent {
             id: Uuid::new_v4(),
             on_behalf_of: None,
+            without_payroll: false,
         },
     ];
     let klassen = ["ledger_write", "filing", "money", "external_communication"];
@@ -2080,7 +2082,8 @@ async fn shipped_default_policy() {
             &i,
             Actor::Agent {
                 id: Uuid::new_v4(),
-                on_behalf_of: None
+                on_behalf_of: None,
+                without_payroll: false,
             },
             mid,
             "beispiel.buchen"

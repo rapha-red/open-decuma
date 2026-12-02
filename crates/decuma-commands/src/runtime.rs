@@ -22,11 +22,13 @@ fn refusal(e: Error) -> Refusal {
 
 /// The tools of the Agent `agent` on `target`, acting for the Account `on_behalf_of`: its calls hold
 /// that Account's rights on the Mandant ("Sieht Lohn" included) and are refused `not_found` where it
-/// has no access. Without one, a team member's standard rights without "Sieht Lohn".
+/// has no access. Without one, a team member's standard rights without "Sieht Lohn". With
+/// `without_payroll`, the same rights minus "Sieht Lohn" (an unattended run all members see).
 pub struct AgentToolbox {
     pub exec: Executor,
     pub agent: Uuid,
     pub on_behalf_of: Option<AccountId>,
+    pub without_payroll: bool,
     pub target: Target,
 }
 
@@ -36,6 +38,7 @@ impl AgentToolbox {
             actor: Actor::Agent {
                 id: self.agent,
                 on_behalf_of: self.on_behalf_of,
+                without_payroll: self.without_payroll,
             },
             session: None,
             address: None,
@@ -117,6 +120,8 @@ pub struct RuntimeConsumer {
     pub agent: Uuid,
     /// The Account the Agent acts for on every Mandant ([`AgentToolbox`]).
     pub on_behalf_of: Option<AccountId>,
+    /// The Agent acts without "Sieht Lohn" ([`AgentToolbox`]).
+    pub without_payroll: bool,
 }
 
 impl Consumer for RuntimeConsumer {
@@ -139,6 +144,7 @@ impl Consumer for RuntimeConsumer {
                 exec: self.exec.clone(),
                 agent: self.agent,
                 on_behalf_of: self.on_behalf_of,
+                without_payroll: self.without_payroll,
                 target: event.target,
             };
             self.runtime.on_event(&e, &tools).await

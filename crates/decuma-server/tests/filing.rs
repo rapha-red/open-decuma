@@ -510,6 +510,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         Actor::Agent {
             id: Uuid::new_v4(),
             on_behalf_of: None,
+            without_payroll: false,
         },
     ] {
         let e = i
