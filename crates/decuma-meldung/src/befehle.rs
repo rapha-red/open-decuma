@@ -2118,6 +2118,7 @@ impl Command for Uebermitteln {
         if let Some(mode) = weg.electronic() {
             let heute = ctx.heute();
             crate::elster::form_year(&s.b.def, &f.stand)?;
+            crate::elster::declarant_fits(&f.stand, false)?;
             let datensatz = crate::elster::ustva(&s.b.def, &f.stand, heute, mode).map_err(crate::eric::no_data_set)?;
             let done = crate::eric::transmit(
                 ctx,

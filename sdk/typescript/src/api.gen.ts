@@ -3703,7 +3703,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates. */
+        /** Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates. */
         post: operations["master_data.set_from"];
         delete?: never;
         options?: never;
@@ -8072,7 +8072,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field. */
+        /** Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field. */
         post: operations["master_data.history"];
         delete?: never;
         options?: never;
@@ -8089,7 +8089,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date. */
+        /** The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date. */
         post: operations["master_data.valid"];
         delete?: never;
         options?: never;
@@ -9468,7 +9468,8 @@ export interface components {
             kleinunternehmer_verzicht?: boolean | null;
             /**
              * @description The registered name the Mandant files with directly to ELSTER (Firma as registered), from
-             *     this date on; without one the display name. Invoices keep their own name.
+             *     this date on; the first one also for every earlier period; without one the display name; an
+             *     empty one takes it back. Invoices keep their own name.
              * @default null
              */
             legal_name?: string | null;
@@ -9480,7 +9481,8 @@ export interface components {
              */
             requested_returns?: string[] | null;
             /**
-             * @description The name for ELSTER fields too short for the registered name, at most 45 characters.
+             * @description The name for ELSTER fields too short for the registered name, at most 45 characters; the
+             *     first one also for every earlier period; an empty one takes it back.
              * @default null
              */
             short_name?: string | null;

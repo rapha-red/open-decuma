@@ -70,7 +70,8 @@ pub struct AbPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
     /// The registered name the Mandant files with directly to ELSTER (Firma as registered), from
-    /// this date on; without one the display name. Invoices keep their own name.
+    /// this date on; the first one also for every earlier period; without one the display name; an
+    /// empty one takes it back. Invoices keep their own name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legal_name: Option<String>,
     /// The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
@@ -78,7 +79,8 @@ pub struct AbPayload {
     /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested_returns: Option<Vec<String>>,
-    /// The name for ELSTER fields too short for the registered name, at most 45 characters.
+    /// The name for ELSTER fields too short for the registered name, at most 45 characters; the
+    /// first one also for every earlier period; an empty one takes it back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short_name: Option<String>,
     /// The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
@@ -20504,7 +20506,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<StammdatenGesetzt>, crate::Error> {
         self.command("master_data.set", payload, opts).await
     }
-    /// Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.
+    /// Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates.
     pub async fn master_data_set_from(
         &self,
         payload: &AbPayload,
@@ -22250,14 +22252,14 @@ impl crate::Client {
     pub async fn mandant_readiness(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bereitschaft>>, crate::Error> {
         self.query("mandant.readiness", payload).await
     }
-    /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
+    /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field.
     pub async fn master_data_history(
         &self,
         payload: &Leer,
     ) -> Result<crate::Outcome<Vec<MandantVerlaufseintrag>>, crate::Error> {
         self.query("master_data.history", payload).await
     }
-    /// The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
+    /// The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date.
     pub async fn master_data_valid(&self, payload: &Datum) -> Result<crate::Outcome<StammdatenAmTag>, crate::Error> {
         self.query("master_data.valid", payload).await
     }

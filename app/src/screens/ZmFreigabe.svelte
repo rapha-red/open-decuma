@@ -151,7 +151,7 @@
           <li class="summe"><span>{t('zm.sum')}</span><span class="num">{geld(z.total)}</span></li>
         </ul>
       </section>
-      <Absender stand={z.stand} zm />
+      <Absender stand={z.stand} zm warnings={(z as { warnings?: { code: string; text: string }[] }).warnings} />
       <fieldset class="wege">
         <legend class="label">{t('fr.weg')}</legend>
         {#each z.wege as w (w.weg)}

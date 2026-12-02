@@ -1280,6 +1280,7 @@ impl Command for Uebermitteln {
             let mode = weg
                 .electronic()
                 .ok_or_else(|| validation("this way sends no data set", "Dieser Weg sendet keinen Datensatz."))?;
+            crate::elster::declarant_fits(&f.stand, true)?;
             let datensatz = crate::elster::zm(&f.stand, mode).map_err(crate::eric::no_data_set)?;
             let released_by: serde_json::Value = sqlx::query_scalar("select actor from meldung_freigabe where id = $1")
                 .bind(f.id)

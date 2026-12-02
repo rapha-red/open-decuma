@@ -1,0 +1,52 @@
+# Ported by scripts/katalog-port.py from `testfaelle/umsatzsteuer-voranmeldung/datensatz-name.toml` of the knowledge base (commit in
+# QUELLE of this folder, else tests/cases/katalog/QUELLE): ids, given facts and expected values unchanged; the prose is
+# not ported, read it in the catalog by id.
+
+[[fall]]
+id = "ustva-name-001"
+quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Ergebnis“, „Felder im Einzelnen“ und „Anwendung“"
+norm = "§ 17 Abs. 1 HGB; § 4 GmbHG; § 18 Abs. 1, § 18a Abs. 1 UStG (amtlich vorgeschriebener Datensatz)"
+gegeben = { mandant = { art = "GmbH", firma = "Muster Beteiligungs- und Verwaltungs GmbH", kurzform = "" } }
+erwartet = { ustva_unternehmer = { Bezeichnung = "Muster Beteiligungs- und Verwaltungs GmbH" }, ustva_datenlieferant_name = "Muster Beteiligungs- und Verwaltungs GmbH", zm_name = "Muster Beteiligungs- und Verwaltungs GmbH" }
+
+[[fall]]
+id = "ustva-name-002"
+quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Anwendung“ und „Folgen für die Software“ (Nr. 1 und 2)"
+norm = "§ 17 Abs. 1 HGB; § 150 Abs. 2 AO"
+gegeben = { mandant = { art = "GmbH", firma = "Muster Software Entwicklungs- und Vertriebs GmbH", kurzform = "Muster Software GmbH" } }
+erwartet = { ustva_unternehmer = { Bezeichnung = "Muster Software Entwicklungs- und Vertriebs GmbH" }, ustva_datenlieferant_name = "Muster Software GmbH", zm_name = "Muster Software Entwicklungs- und Vertriebs GmbH" }
+
+[[fall]]
+id = "ustva-name-003"
+quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Anwendung“ und „Folgen für die Software“ (Nr. 1 und 2)"
+norm = "§ 17 Abs. 1 HGB; § 150 Abs. 2 AO"
+gegeben = { mandant = { art = "GmbH", firma = "Muster Immobilien Beteiligungs- und Verwaltungsgesellschaft mbH", kurzform = "Muster Immobilien GmbH" } }
+erwartet = { ustva_unternehmer = { Bezeichnung = "Muster Immobilien GmbH" }, ustva_datenlieferant_name = "Muster Immobilien GmbH", zm_name = "Muster Immobilien Beteiligungs- und Verwaltungsgesellschaft mbH" }
+
+[[fall]]
+id = "ustva-name-004"
+quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Ergebnis“ (Kurzform) und „Folgen für die Software“ (Nr. 2)"
+norm = "§ 150 Abs. 2 AO; Jahresdokumentation UStVA 2026, Regel Name_Pflichtfeld (110085075)"
+erwartet_ablehnung = true
+gegeben = { mandant = { art = "GmbH", firma = "Muster Software Entwicklungs- und Vertriebs GmbH", kurzform = "" } }
+
+[[fall]]
+id = "ustva-name-005"
+quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Felder im Einzelnen“ (Beispiel UStVA_2026.xml, Kap. 10.1.4) und „Anwendung“"
+norm = "§ 18 Abs. 1, § 18a Abs. 1 UStG; Jahresdokumentation UStVA 2026, Regel Unternehmer_Name (110085165)"
+gegeben = { mandant = { art = "Einzelunternehmen, nicht im Handelsregister", vorname = "Erika", nachname = "Muster", geschaeftsbezeichnung = "" } }
+erwartet = { ustva_unternehmer = { Name = "Muster", Vorname = "Erika" }, ustva_datenlieferant_name = "Erika Muster", zm_name = "Erika Muster" }
+
+[[fall]]
+id = "ustva-name-006"
+quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Zeichensatz Standard_E_V2“ und „Folgen für die Software“ (Nr. 3 und 4)"
+norm = "Jahresdokumentation UStVA 2026, Blätter „Zeichensatz“ und „Formale Fehler“ (ZeichenNichtImZeichensatz, wertZuLang, fuehrendesBlank, nachfolgendesBlank); UStVA-2026.xsd, StringBaseSType"
+gegeben = { eingaben = [{ nr = 1, wert = "Muster Beteiligungs- und Verwaltungs GmbH" }, { nr = 2, wert = "Übersetzungsbüro Müller & Söhne Handels GmbH" }, { nr = 3, wert = "Café Crème Muster GmbH" }, { nr = 4, wert = "Muster „Alpha“ GmbH" }, { nr = 5, wert = "Muster Bau – Planung GmbH" }, { nr = 6, wert = "Łódź Muster Handel GmbH" }, { nr = 7, wert = "Muster™ GmbH" }, { nr = 8, wert = "Muster Software Entwicklungs- und Vertriebs GmbH" }, { nr = 9, wert = " Muster GmbH" }, { nr = 10, wert = "Muster GmbH " }, { nr = 11, wert = "Muster\nGmbH" }] }
+erwartet = { format_in_ordnung = [true, true, true, false, false, false, false, false, false, false, false], nach_trimmen_in_ordnung = [true, true, true, false, false, false, false, false, true, true, false] }
+
+[[fall]]
+id = "ustva-name-007"
+quelle_kb = "kb/foundation/name-des-unternehmers-im-elster-datensatz.md, Abschnitte „Felder im Einzelnen“ (Regel UStVA_Laenge_Kz09) und „Folgen für die Software“ (Nr. 5)"
+norm = "Jahresdokumentation UStVA 2026 und 2027, Regel UStVA_Laenge_Kz09 (110085046); UStVA-2027.xsd, Kz09 genau fünf Ziffern"
+gegeben = { mandant = { art = "GmbH", firma = "Muster Beteiligungs- und Verwaltungs GmbH", kurzform = "" }, hersteller_id = "00000", jahre = [2026, 2027] }
+erwartet = { kz09 = { 2026 = "00000", 2027 = "00000" }, ustva_unternehmer = { Bezeichnung = "Muster Beteiligungs- und Verwaltungs GmbH" } }

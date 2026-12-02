@@ -12186,7 +12186,7 @@ class Methods:
         return self.command("master_data.set", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def master_data_set_from(self, payload: AbPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbPayload:
-        "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates."
+        "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates."
         return self.command("master_data.set_from", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_accept_difference(self, payload: DifferenzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
@@ -13206,11 +13206,11 @@ class Methods:
         return self.query("mandant.readiness", payload)
 
     def master_data_history(self, payload: Leer | None = None) -> list[MandantVerlaufseintrag]:
-        "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field."
+        "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field."
         return self.query("master_data.history", payload)
 
     def master_data_valid(self, payload: Datum) -> StammdatenAmTag:
-        "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date."
+        "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date."
         return self.query("master_data.valid", payload)
 
     def migration_analysis(self, payload: UmstiegIdPayload) -> Analyse:

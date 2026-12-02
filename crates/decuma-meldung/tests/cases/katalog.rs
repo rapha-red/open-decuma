@@ -3889,7 +3889,11 @@ pub fn alle(r: &Regeln) -> Ergebnis {
     let mut dateien: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
         .map(|x| x.unwrap().path())
-        .filter(|p| p.extension().is_some_and(|x| x == "toml") && !p.to_string_lossy().ends_with("abweichungen.toml"))
+        .filter(|p| {
+            p.extension().is_some_and(|x| x == "toml") && !p.to_string_lossy().ends_with("abweichungen.toml")
+            // the name fields of the data sets: their own runner (katalog_name.rs)
+            && !p.ends_with("datensatz-name.toml")
+        })
         .collect();
     dateien.sort();
     let mut ids = BTreeSet::new();

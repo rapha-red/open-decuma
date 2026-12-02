@@ -37,30 +37,36 @@ pub async fn declarant(ctx: &mut Ctx, eingabe: Option<&str>, am: NaiveDate, zm: 
         sqlx::query_as("select anzeigename, mandantenart, strasse, plz, ort from mandant")
             .fetch_one(ctx.db())
             .await?;
-    // A Person declares under her own name; with more than one nobody guesses which.
-    let name = if art == "natuerliche_person" {
-        let p: Vec<(String, String)> = sqlx::query_as("select vorname, nachname from person limit 2")
-            .fetch_all(ctx.db())
-            .await?;
-        (p.len() == 1).then(|| format!("{} {}", p[0].0.trim(), p[0].1.trim()))
-    } else {
-        Some(display)
+    // The registered name valid on the day (kb foundation/name-des-unternehmers-im-elster-datensatz.md);
+    // without one a Person declares under her own name (Name and Vorname), with more than one nobody
+    // guesses which; else the display name. A short name only where one is set, so a Meldungsstand
+    // without one stays as before.
+    let legal = decuma_mandant::mandant::elster_name_am(ctx, "legal_name", am).await?;
+    let short = decuma_mandant::mandant::elster_name_am(ctx, "short_name", am).await?;
+    let mut person = None;
+    let name = match legal {
+        Some(l) => Some(l),
+        None if art == "natuerliche_person" => {
+            let p: Vec<(String, String)> = sqlx::query_as("select vorname, nachname from person limit 2")
+                .fetch_all(ctx.db())
+                .await?;
+            (p.len() == 1).then(|| {
+                let (v, n) = (p[0].0.trim(), p[0].1.trim());
+                person = Some(json!({ "first_name": v, "last_name": n }));
+                format!("{v} {n}")
+            })
+        }
+        None => Some(display),
     };
-    // The registered name of master data valid on the day, else the name above; a short name only
-    // where one is set, so a Meldungsstand without one stays as before.
-    let stamm = |feld: &'static str| {
-        sqlx::query_scalar::<_, Value>(
-            "select wert from stammdaten_stand where feld = $1 and gueltig_ab <= $2 order by gueltig_ab desc limit 1",
-        )
-        .bind(feld)
-        .bind(am)
-    };
-    let legal = stamm("legal_name").fetch_optional(ctx.db()).await?;
-    let short = stamm("short_name").fetch_optional(ctx.db()).await?;
-    let name = legal.and_then(|v| v.as_str().map(String::from)).or(name);
     let mut d = json!({ "name": name, "street": street, "postal_code": postcode, "city": city });
-    if let Some(k) = short.filter(Value::is_string) {
-        d["short_name"] = k;
+    if let Some(k) = short {
+        d["short_name"] = json!(k);
+    }
+    if let Some(p) = person {
+        d["person"] = p;
+    }
+    if let Some((en, de)) = misfit(&d, zm) {
+        ctx.warn("declarant_name", &en, &de);
     }
     if zm {
         d["recipient"] = json!({ "number": "BF", "name": "Bundeszentralamt für Steuern" });
@@ -126,27 +132,71 @@ fn leaf(out: &mut String, name: &str, text: &str, max: usize) -> Result<(), Stri
     if t.is_empty() {
         return Err(format!("{name} is missing in the master data"));
     }
-    if t.chars().count() > max || t.chars().any(char::is_control) {
+    if t.chars().count() > max {
         return Err(format!("{name} does not fit its field of {max} characters"));
+    }
+    if let Some(c) = t.chars().find(|c| !decuma_mandant::elster_name::allowed(*c)) {
+        return Err(format!("{name} has the character „{c}“, which ELSTER does not accept"));
     }
     let _ = write!(out, "<{name}>{}</{name}>", esc(t));
     Ok(())
 }
 
 /// The declarant's name for a field of `max` characters: the released name where it fits, else the
-/// released short name; never cut.
+/// released short name; never cut (kb foundation/name-des-unternehmers-im-elster-datensatz.md,
+/// "Folgen für die Software" Nr. 2).
 fn name(d: &Value, max: usize) -> Result<&str, String> {
-    let n = text(d, "name");
-    if n.trim().chars().count() <= max {
-        return Ok(n);
+    [text(d, "name"), text(d, "short_name")]
+        .into_iter()
+        .find(|n| !n.trim().is_empty() && n.trim().chars().count() <= max)
+        .ok_or_else(|| format!("the name does not fit a field of {max} characters and no short name does"))
+}
+
+/// The name fields of the data set of a Meldung (UStVA: Unternehmer/Bezeichnung, DatenLieferant/Name,
+/// the header; ZM: anschrift/name, the header), with the shortest a released name has to fit.
+fn fields(d: &Value, zm: bool) -> Vec<usize> {
+    match (zm, d.get("person").is_some()) {
+        (true, _) => vec![100, 256],
+        (false, true) => vec![45, 256],
+        (false, false) => vec![50, 45, 256],
     }
-    let k = text(d, "short_name");
-    if !k.trim().is_empty() && k.trim().chars().count() <= max {
-        return Ok(k);
+}
+
+/// Why the declarant's name does not go into the data set of the Meldung (English, German), if it
+/// does not: no name or short name fits a field, or a character ELSTER does not accept.
+pub fn misfit(d: &Value, zm: bool) -> Option<(String, String)> {
+    for max in fields(d, zm) {
+        let Ok(n) = name(d, max) else {
+            return Some((
+                format!(
+                    "the name does not fit the field of {max} characters of the data set; a short name of at most {max} characters is missing"
+                ),
+                format!(
+                    "Der Name passt nicht in das Feld von {max} Zeichen des Datensatzes; es fehlt ein Kurzname mit höchstens {max} Zeichen."
+                ),
+            ));
+        };
+        if let Some(c) = n.trim().chars().find(|c| !decuma_mandant::elster_name::allowed(*c)) {
+            return Some((
+                format!("ELSTER does not accept the character „{c}“ of the name"),
+                format!("ELSTER nimmt das Zeichen „{c}“ im Namen nicht an."),
+            ));
+        }
     }
-    Err(format!(
-        "the name does not fit a field of {max} characters; set a short name of at most {max} characters (master_data.set_from short_name; in the app: Konto > Unternehmen)"
-    ))
+    None
+}
+
+/// The refusal before a data set is written when the name does not go into it, with the next step.
+pub fn declarant_fits(stand: &Value, zm: bool) -> Result<(), Error> {
+    match misfit(&stand["declarant"], zm) {
+        None => Ok(()),
+        Some((en, de)) => Err(conflict(
+            en,
+            de,
+            "Set the registered name or a short name for ELSTER: master_data.set_from with legal_name or short_name (in the app: Konto > Unternehmen > Unternehmen), then release again.",
+            "Namen laut Register oder Kurznamen unter Konto > Unternehmen angeben, dann erneut freigeben",
+        )),
+    }
 }
 
 fn text<'a>(d: &'a Value, key: &str) -> &'a str {
@@ -232,7 +282,15 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
         return Err("Kennzahl 83 is missing".into());
     }
     let mut unternehmer = String::new();
-    leaf(&mut unternehmer, "Bezeichnung", name(d, 50)?, 50)?;
+    // A Person without a registered name: Name and Vorname, no Bezeichnung (kb foundation/
+    // name-des-unternehmers-im-elster-datensatz.md, "Anwendung").
+    match d.get("person") {
+        Some(p) => {
+            leaf(&mut unternehmer, "Name", text(p, "last_name"), 60)?;
+            leaf(&mut unternehmer, "Vorname", text(p, "first_name"), 30)?;
+        }
+        None => leaf(&mut unternehmer, "Bezeichnung", name(d, 50)?, 50)?,
+    }
     leaf(&mut unternehmer, "Str", text(d, "street"), 33)?;
     leaf(&mut unternehmer, "Ort", text(d, "city"), 34)?;
     let plz = text(d, "postal_code").trim();

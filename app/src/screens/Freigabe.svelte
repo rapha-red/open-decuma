@@ -218,7 +218,7 @@
         </ul>
       </section>
 
-      <Absender stand={m.stand} />
+      <Absender stand={m.stand} warnings={(m as { warnings?: { code: string; text: string }[] }).warnings} />
 
       <Pruefvermerk meldung={id} />
 
