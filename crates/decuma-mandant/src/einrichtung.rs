@@ -142,6 +142,11 @@ async fn code_einloesen(ctx: &mut Ctx, code: &str) -> Result<(), Error> {
     Err(code_ungueltig(ctx))
 }
 
+/// Whether mail reaches an address on this installation (SMTP, or the sink of a dev instance).
+pub(crate) fn mail_delivered(ctx: &Ctx) -> bool {
+    ctx.services.get::<Sammler>().is_ok() || ctx.services.get::<Postausgang>().is_ok_and(|p| p.0.zustellt())
+}
+
 /// The registration policy, checked by `account.register` and nothing else. Returns whether
 /// the address counts as confirmed (an Einrichtungscode reached the operator, not the address,
 /// but the operator vouches for the first Account). Registration through an invitation
@@ -154,9 +159,7 @@ pub async fn registrierung_pruefen(ctx: &mut Ctx, einrichtungscode: Option<&str>
     let r = ctx.services.get::<Registrierung>().map_or(Registrierung::Offen, |r| *r);
     if r == Registrierung::Offen {
         // Opened by the operator and no mail can reach the address: nobody could ever confirm it.
-        let zustellt =
-            ctx.services.get::<Sammler>().is_ok() || ctx.services.get::<Postausgang>().is_ok_and(|p| p.0.zustellt());
-        return Ok(!zustellt);
+        return Ok(!mail_delivered(ctx));
     }
     Err(if eingerichtet(ctx).await? {
         Error::new(Code::NotAllowed, "registration on this installation is closed")

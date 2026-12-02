@@ -2075,6 +2075,7 @@
     {"als": "system", "auf": "mandant", "command": "inbox.deliver_webhook", "payload": {"media_type": "application/json", "content": "eyJiZWxlZyI6IHsiYmVsZWdhcnQiOiAicmVjaG51bmciLCAiYXVzc3RlbGxlciI6ICJUZWxlZm9uIE11c3RlciBBRyIsICJiZWxlZ2RhdHVtIjogIjIwMjYtMDctMTgiLCAibGVpc3R1bmdzZGF0dW0iOiAiMjAyNi0wNy0xOCIsICJyZWNobnVuZ3NudW1tZXIiOiAiVE0tMjAyNi0wNy0zIiwgImJydXR0byI6ICI3MS40MCJ9fQ==", "sha256": "116eda10c89e83a8954c32b378a953656fff7b20e8397cd843af73e8ebc9c23e"}, "time": "2026-07-18T09:00:00Z", "zustellen": true},
     {"als": "account", "auf": "mandant", "command": "access.invite", "payload": {"email": "jonas.beispiel@example.com", "permissions": {"verwalten": true, "release": false, "lohn": false}}, "merke": {"einladungslink": "link"}, "time": "2026-07-19T09:00:00Z"},
     {"command": "invitation.register", "payload": {"token": "$einladungslink", "password": "muster-passwort-2026", "display_name": "Jonas Beispiel"}, "merke": {"jonas": "account_id"}},
+    {"als": "system", "konto": "jonas", "command": "account.mark_email_confirmed", "payload": {}},
     {"als": "jonas", "command": "notification.set_settings", "payload": {"frist_vorlauf_tage": 5}},
     {"als": "jonas", "auf": "mandant", "command": "release.request", "payload": {"meldung": "ustva-2026-06"}, "zustellen": true},
     {"als": "account", "auf": "mandant", "command": "email_inbound.create_address", "payload": {}, "merke": {"adresse": "address"}},

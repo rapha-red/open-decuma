@@ -575,47 +575,436 @@ async fn session_is_refused_after_sign_out_and_after_expiry() {
     i.db.drop().await.unwrap();
 }
 
+use decuma_mandant::account::{CODE_FAILURES_PER_ACCOUNT, FAILURES_PER_ACCOUNT, FAILURES_PER_SOURCE, FEHLER_FENSTER};
+
+/// session.sign_in from a source address. The test server has no limiter layer, so the header
+/// stands for the address the limiter resolves behind a trusted proxy.
+async fn sign_in_from(i: &I, source: &str, payload: &Value) -> (u16, Value) {
+    let (s, _, r) = raw(
+        i,
+        "/v1/commands/session.sign_in",
+        &[("x-forwarded-for", source)],
+        payload.clone(),
+    )
+    .await;
+    (s, r)
+}
+
+/// Failures from `sources` sources (198.51.100.<n>), each up to its own limit; returns how many.
+async fn guess_from_many(i: &I, email: &str, sources: std::ops::Range<i64>) -> i64 {
+    let falsch = json!({ "email": email, "password": "nicht-das-passwort" });
+    for n in sources.clone() {
+        for _ in 0..FAILURES_PER_SOURCE {
+            assert_eq!(sign_in_from(i, &format!("198.51.100.{n}"), &falsch).await.0, 401);
+        }
+    }
+    (sources.end - sources.start) * FAILURES_PER_SOURCE
+}
+
+const HOME: &str = "203.0.113.10";
+
+/// Security review: failed sign-ins from one source do not lock the owner out at another.
 #[tokio::test]
-async fn failed_sign_ins_are_throttled_per_account() {
+async fn an_attacker_source_cannot_lock_the_owner_out_elsewhere() {
     let i = start().await;
     i.account("drossel@example.com").await;
-    for _ in 0..decuma_mandant::account::FEHLER_PRO_ACCOUNT {
-        let (s, _) = i
-            .cmd(
-                "session.sign_in",
-                None,
-                None,
-                json!({ "email": "drossel@example.com", "password": "nicht-das-passwort" }),
-            )
-            .await;
-        assert_eq!(s, 401);
-    }
-    let (s, r) = i
-        .cmd(
-            "session.sign_in",
-            None,
-            None,
-            json!({ "email": "drossel@example.com", "password": PASSWORT }),
-        )
-        .await;
+    guess_from_many(&i, "drossel@example.com", 0..1).await;
+    let richtig = json!({ "email": "drossel@example.com", "password": PASSWORT });
+    let (s, r) = sign_in_from(&i, HOME, &richtig).await;
+    assert_eq!(s, 200, "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: one source guesses at most FAILURES_PER_SOURCE passwords per window; spread over
+/// sources, at most FAILURES_PER_ACCOUNT per hour, after which only a source the Account had a
+/// session from is let in.
+#[tokio::test]
+async fn guessing_stays_bounded_from_one_source_and_across_sources() {
+    let i = start().await;
+    i.account("raten@example.com").await;
+    let richtig = json!({ "email": "raten@example.com", "password": PASSWORT });
+    assert_eq!(sign_in_from(&i, HOME, &richtig).await.0, 200);
+    guess_from_many(&i, "raten@example.com", 0..1).await;
+    let (s, r) = sign_in_from(&i, "198.51.100.0", &richtig).await;
     assert_eq!(
         (s, r["code"].as_str()),
         (403, Some("not_allowed")),
-        "the right password is refused while throttled"
+        "the guessing source is refused before any check: {r}"
     );
-    i.clock
-        .set(i.clock.now() + decuma_mandant::account::FEHLER_FENSTER + chrono::Duration::seconds(1));
-    assert_eq!(
-        i.cmd(
-            "session.sign_in",
+    let n = guess_from_many(&i, "raten@example.com", 1..FAILURES_PER_ACCOUNT / FAILURES_PER_SOURCE).await;
+    assert_eq!(n + FAILURES_PER_SOURCE, FAILURES_PER_ACCOUNT);
+    // Above the ceiling a new source gets no session even with the right password, and its answer
+    // is the one of an address without an Account.
+    let (s, r) = sign_in_from(&i, "192.0.2.200", &richtig).await;
+    let (s2, r2) = sign_in_from(
+        &i,
+        "192.0.2.201",
+        &json!({ "email": "niemand@example.com", "password": PASSWORT }),
+    )
+    .await;
+    assert_eq!((s, r), (s2, r2), "a new source above the ceiling");
+    let (s, r) = sign_in_from(&i, HOME, &richtig).await;
+    assert_eq!(s, 200, "the owner's own source: {r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: above the ceiling the owner still gets in from a new device: with the second
+/// factor directly, without it through a reset by mail (the device that completes it counts as
+/// the owner's), while the flood goes on.
+#[tokio::test]
+async fn the_owner_gets_in_from_a_new_source_above_the_ceiling() {
+    let i = start().await;
+    i.account("neu-geraet@example.com").await;
+    let n = FAILURES_PER_ACCOUNT / FAILURES_PER_SOURCE;
+    guess_from_many(&i, "neu-geraet@example.com", 0..n).await;
+    let geraet = "192.0.2.77";
+    let (s, _) = sign_in_from(
+        &i,
+        geraet,
+        &json!({ "email": "neu-geraet@example.com", "password": PASSWORT }),
+    )
+    .await;
+    assert_eq!(s, 401);
+    let (s, _) = i
+        .cmd(
+            "account.forgot_password",
             None,
             None,
-            json!({ "email": "drossel@example.com", "password": PASSWORT })
+            json!({ "email": "neu-geraet@example.com" }),
         )
+        .await;
+    assert_eq!(s, 200);
+    let link = post(&i)
+        .into_iter()
+        .rev()
+        .find(|n| n.an == "neu-geraet@example.com")
+        .unwrap();
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/account.reset_password",
+        &[("x-forwarded-for", geraet)],
+        json!({ "token": token_of(&link), "new_password": "Neues-Passwort-0815" }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    // The flood refills the ceiling before the owner signs in.
+    let mut more = 0;
+    for m in 0..n {
+        let falsch = json!({ "email": "neu-geraet@example.com", "password": "nicht-das-passwort" });
+        for _ in 0..FAILURES_PER_SOURCE {
+            more += i64::from(sign_in_from(&i, &format!("198.51.101.{m}"), &falsch).await.0 == 401);
+        }
+    }
+    assert_eq!(more, FAILURES_PER_ACCOUNT);
+    let neu = json!({ "email": "neu-geraet@example.com", "password": "Neues-Passwort-0815" });
+    let (s, r) = sign_in_from(&i, geraet, &neu).await;
+    assert_eq!(s, 200, "{r}");
+
+    let (_, t) = i.account("neu-faktor@example.com").await;
+    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
         .await
-        .0,
-        200
-    );
+        .unwrap();
+    guess_from_many(&i, "neu-faktor@example.com", 0..n).await;
+    let mit_code = json!({ "email": "neu-faktor@example.com", "password": PASSWORT,
+        "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap() });
+    let (s, r) = sign_in_from(&i, "192.0.2.78", &mit_code).await;
+    assert_eq!(s, 200, "with the second factor: {r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: above the ceiling a new source learns nothing about the password of an Account
+/// with the second factor either: without the code, or with a wrong one, it gets the answer of a
+/// wrong password.
+#[tokio::test]
+async fn above_the_ceiling_a_new_source_learns_nothing_with_the_second_factor() {
+    let i = start().await;
+    let (_, t) = i.account("orakel@example.com").await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    guess_from_many(&i, "orakel@example.com", 0..FAILURES_PER_ACCOUNT / FAILURES_PER_SOURCE).await;
+    let anmelden = |n: u8, p: Value| {
+        let i = &i;
+        async move { sign_in_from(i, &format!("192.0.2.{n}"), &p).await }
+    };
+    let falsch = anmelden(
+        1,
+        json!({ "email": "orakel@example.com", "password": "nicht-das-passwort" }),
+    )
+    .await;
+    let ohne_code = anmelden(2, json!({ "email": "orakel@example.com", "password": PASSWORT })).await;
+    let code_falsch = anmelden(
+        3,
+        json!({ "email": "orakel@example.com", "password": PASSWORT, "code": "000000" }),
+    )
+    .await;
+    assert_eq!(falsch.0, 401);
+    assert_eq!(ohne_code, falsch, "right password without the code");
+    assert_eq!(code_falsch, falsch, "right password with a wrong code");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: wrong codes of the second factor are bounded per Account across sources:
+/// after CODE_FAILURES_PER_ACCOUNT in an hour a new source gets in only through a reset by mail.
+#[tokio::test]
+async fn wrong_codes_are_bounded_across_sources() {
+    let i = start().await;
+    let (_, t) = i.account("codes@example.com").await;
+    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let mit = |code: &str| json!({ "email": "codes@example.com", "password": PASSWORT, "code": code });
+    for n in 0..CODE_FAILURES_PER_ACCOUNT {
+        let (s, _) = sign_in_from(&i, &format!("198.51.102.{n}"), &mit("000000")).await;
+        assert_eq!(s, 401);
+    }
+    let richtig = || mit(&decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap());
+    let (s, r) = sign_in_from(&i, "192.0.2.90", &richtig()).await;
+    assert_eq!(s, 401, "the right code after the cap, from a new source: {r}");
+    let (s, _) = i
+        .cmd(
+            "account.forgot_password",
+            None,
+            None,
+            json!({ "email": "codes@example.com" }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let link = post(&i)
+        .into_iter()
+        .rev()
+        .find(|n| n.an == "codes@example.com")
+        .unwrap();
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/account.reset_password",
+        &[("x-forwarded-for", "192.0.2.90")],
+        json!({ "token": token_of(&link), "new_password": PASSWORT }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = sign_in_from(&i, "192.0.2.90", &richtig()).await;
+    assert_eq!(s, 200, "after the reset: {r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: the addresses of one IPv6 /64 (one connection) are one source.
+#[tokio::test]
+async fn ipv6_addresses_of_one_64_share_a_backoff() {
+    let i = start().await;
+    i.account("sechs@example.com").await;
+    let falsch = json!({ "email": "sechs@example.com", "password": "nicht-das-passwort" });
+    for n in 0..FAILURES_PER_SOURCE {
+        assert_eq!(sign_in_from(&i, &format!("2001:db8:1:2::{n}"), &falsch).await.0, 401);
+    }
+    let richtig = json!({ "email": "sechs@example.com", "password": PASSWORT });
+    let (s, r) = sign_in_from(&i, "2001:db8:1:2:ffff::9", &richtig).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let (s, r) = sign_in_from(&i, "2001:db8:1:3::1", &richtig).await;
+    assert_eq!(s, 200, "another /64: {r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: a source that backed off gets the same answer, at the same cost, whether the
+/// address has an Account or not; at sign-in and at the reset with a recovery code.
+#[tokio::test]
+async fn the_backoff_answers_alike_for_an_unknown_address() {
+    let i = start().await;
+    i.account("da@example.com").await;
+    for (path, extra) in [
+        ("session.sign_in", json!({ "password": "nicht-das-passwort" })),
+        (
+            "account.reset_password_with_recovery_code",
+            json!({ "code": "aaaaa-bbbbb", "new_password": "Neues-Passwort-0815" }),
+        ),
+    ] {
+        let mut seen = vec![];
+        for (email, src) in [
+            ("da@example.com", "198.51.100.7"),
+            ("nichtda@example.com", "198.51.100.8"),
+        ] {
+            let mut p = extra.clone();
+            p["email"] = json!(email);
+            let path = format!("/v1/commands/{path}");
+            for _ in 0..FAILURES_PER_SOURCE {
+                raw(&i, &path, &[("x-forwarded-for", src)], p.clone()).await;
+            }
+            let vor = decuma_mandant::password_verifications();
+            let (s, _, r) = raw(&i, &path, &[("x-forwarded-for", src)], p).await;
+            seen.push((s, r, decuma_mandant::password_verifications() - vor));
+        }
+        assert_eq!(seen[0], seen[1], "{path}");
+    }
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: whoever holds an invitation link (the inviter too) sees the same, twice and in
+/// the invitation's state, whether the invited address has an Account or not.
+#[tokio::test]
+async fn invitation_register_answers_alike_twice_and_in_the_state() {
+    let i = start().await;
+    let (_, t) = i.account("inhaber4@example.com").await;
+    i.account("da4@example.com").await;
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let mut seen = vec![];
+    for email in ["da4@example.com", "frei4@example.com"] {
+        let (_, e) = i
+            .cmd("access.invite", Some(&t), Some(&m), json!({ "email": email }))
+            .await;
+        let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+        let p = json!({ "token": token, "password": "Anderes-Passwort-1!" });
+        let (s1, r1) = i.cmd("invitation.register", None, None, p.clone()).await;
+        let (s2, r2) = i.cmd("invitation.register", None, None, p).await;
+        let (_, info) = i.query("invitation.get", None, None, json!({ "token": token })).await;
+        seen.push((s1, shape(&r1), s2, shape(&r2), info["state"].clone()));
+    }
+    assert_eq!(seen[0], seen[1]);
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: the right password and second factor get in after the source's backoff, even while
+/// other sources keep the Account above its ceiling.
+#[tokio::test]
+async fn right_password_and_code_pass_after_the_backoff() {
+    let i = start().await;
+    let (_, t) = i.account("faktor@example.com").await;
+    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let mit_code = || {
+        json!({ "email": "faktor@example.com", "password": PASSWORT,
+                "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap() })
+    };
+    assert_eq!(sign_in_from(&i, HOME, &mit_code()).await.0, 200);
+    // The owner mistypes at home until home backs off.
+    let falsch = json!({ "email": "faktor@example.com", "password": "vertippt-vertippt" });
+    for _ in 0..FAILURES_PER_SOURCE {
+        assert_eq!(sign_in_from(&i, HOME, &falsch).await.0, 401);
+    }
+    let (s, r) = sign_in_from(&i, HOME, &mit_code()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    i.clock
+        .set(i.clock.now() + FEHLER_FENSTER + chrono::Duration::seconds(1));
+    guess_from_many(&i, "faktor@example.com", 1..FAILURES_PER_ACCOUNT / FAILURES_PER_SOURCE).await;
+    let (s, r) = sign_in_from(&i, HOME, &mit_code()).await;
+    assert_eq!(s, 200, "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: a completed password reset lifts the throttle at every source.
+#[tokio::test]
+async fn a_password_reset_lifts_the_throttle() {
+    let i = start().await;
+    i.account("reset@example.com").await;
+    guess_from_many(&i, "reset@example.com", 0..FAILURES_PER_ACCOUNT / FAILURES_PER_SOURCE).await;
+    let richtig = json!({ "email": "reset@example.com", "password": PASSWORT });
+    assert_eq!(sign_in_from(&i, "198.51.100.0", &richtig).await.0, 403, "backed off");
+    assert_eq!(sign_in_from(&i, HOME, &richtig).await.0, 401, "above the ceiling");
+    let (s, _) = i
+        .cmd(
+            "account.forgot_password",
+            None,
+            None,
+            json!({ "email": "reset@example.com" }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let link = post(&i)
+        .into_iter()
+        .rev()
+        .find(|n| n.an == "reset@example.com")
+        .unwrap();
+    let neu = "Neues-Passwort-0815";
+    let (s, r) = i
+        .cmd(
+            "account.reset_password",
+            None,
+            None,
+            json!({ "token": token_of(&link), "new_password": neu }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let neu = json!({ "email": "reset@example.com", "password": neu });
+    for source in ["198.51.100.0", HOME] {
+        let (s, r) = sign_in_from(&i, source, &neu).await;
+        assert_eq!(s, 200, "{source}: {r}");
+    }
+    i.db.drop().await.unwrap();
+}
+
+/// The field names of an answer, the shape a caller can compare.
+fn shape(v: &Value) -> Vec<String> {
+    let mut k: Vec<String> = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    k.sort();
+    k
+}
+
+/// Security review: account.register and invitation.register answer alike whether the address has an
+/// Account; its owner gets a reset link and keeps the password.
+#[tokio::test]
+async fn registration_answers_alike_whether_the_address_has_an_account() {
+    let i = start().await;
+    let (_, t) = i.account("vorhanden@example.com").await;
+    let register = |email: &str| json!({ "email": email, "password": "Anderes-Passwort-1!" });
+    let (s_neu, neu) = i.cmd("account.register", None, None, register("neu@example.com")).await;
+    let (s_alt, alt) = i
+        .cmd("account.register", None, None, register("Vorhanden@example.com"))
+        .await;
+    assert_eq!((s_alt, shape(&alt)), (s_neu, shape(&neu)), "{alt} / {neu}");
+    assert_eq!(s_neu, 200);
+    let n = post(&i)
+        .into_iter()
+        .rev()
+        .find(|n| n.an == "vorhanden@example.com")
+        .unwrap();
+    assert!(n.link.unwrap().contains("passwort/neu"), "the owner gets a reset link");
+    let (s, r) = sign_in_from(
+        &i,
+        HOME,
+        &json!({ "email": "vorhanden@example.com", "password": PASSWORT }),
+    )
+    .await;
+    assert_eq!(s, 200, "the password stays: {r}");
+
+    let m = i.gmbh(&t, "Muster GmbH").await;
+    let einladen = |email: &'static str| {
+        let (i, t, m) = (&i, &t, &m);
+        async move {
+            let (s, e) = i
+                .cmd("access.invite", Some(t), Some(m), json!({ "email": email }))
+                .await;
+            assert_eq!(s, 200, "{e}");
+            let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+            i.cmd(
+                "invitation.register",
+                None,
+                None,
+                json!({ "token": token, "password": "Anderes-Passwort-1!" }),
+            )
+            .await
+        }
+    };
+    let (s_neu, neu) = einladen("team@example.com").await;
+    let (s_alt, alt) = einladen("neu@example.com").await;
+    assert_eq!((s_alt, shape(&alt)), (s_neu, shape(&neu)), "{alt} / {neu}");
+    assert_eq!(s_neu, 200);
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: sign-in does the same password work for an unknown address as for a wrong password,
+/// so its time does not tell them apart. Counts verifications instead of the wall clock, which
+/// load on the machine would blur.
+#[tokio::test]
+async fn sign_in_verifies_a_password_for_an_unknown_address_too() {
+    let i = start().await;
+    i.account("bekannt@example.com").await;
+    let mut work = vec![];
+    for email in ["bekannt@example.com", "unbekannt@example.com"] {
+        let vor = decuma_mandant::password_verifications();
+        let (s, _) = sign_in_from(&i, HOME, &json!({ "email": email, "password": "nicht-das-passwort" })).await;
+        work.push((s, decuma_mandant::password_verifications() - vor));
+    }
+    assert_eq!(work, [(401, 1), (401, 1)]);
     i.db.drop().await.unwrap();
 }
 

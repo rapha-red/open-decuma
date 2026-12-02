@@ -214,11 +214,18 @@ fn konfiguriert(ctx: &Ctx) -> Vec<Rechtstext> {
 /// At registration: the terms and the privacy notice, when configured, must be accepted; they are
 /// recorded with the new Account. The AV-Vertrag follows with the first business Mandant.
 pub(crate) async fn bei_registrierung(ctx: &mut Ctx, account: AccountId, angenommen: bool) -> Result<(), Error> {
-    let texte: Vec<Rechtstext> = konfiguriert(ctx).into_iter().filter(|t| t.art != Art::Avv).collect();
+    let texte = check_acceptance(ctx, angenommen)?;
     if texte.is_empty() {
         return Ok(());
     }
-    if !angenommen {
+    speichern(ctx, account, &texte).await
+}
+
+/// The refusal of `bei_registrierung` without storing anything, for a registration that creates no
+/// Account (its address has one) but must answer alike; the texts to record otherwise.
+pub(crate) fn check_acceptance(ctx: &Ctx, angenommen: bool) -> Result<Vec<Rechtstext>, Error> {
+    let texte: Vec<Rechtstext> = konfiguriert(ctx).into_iter().filter(|t| t.art != Art::Avv).collect();
+    if !texte.is_empty() && !angenommen {
         return Err(Error::new(
             Code::Validation,
             "accept the terms and confirm the privacy notice: rechtstexte_angenommen",
@@ -227,7 +234,7 @@ pub(crate) async fn bei_registrierung(ctx: &mut Ctx, account: AccountId, angenom
         .next("Read the texts (installation.links) and register again with rechtstexte_angenommen: true.")
         .next_de("Lies die Texte und setze das Häkchen."));
     }
-    speichern(ctx, account, &texte).await
+    Ok(texte)
 }
 
 /// The refusal while a text is open: everything but reading, exporting and deleting waits.

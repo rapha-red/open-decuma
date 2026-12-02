@@ -259,6 +259,15 @@ impl I {
             )
             .await;
         assert_eq!(s, 200, "{r}");
+        let link = self.post_an(email).last().unwrap().link.clone().unwrap();
+        let (s, b) = self
+            .anon(
+                "commands",
+                "account.confirm_email",
+                json!({ "token": link.split("token=").nth(1).unwrap() }),
+            )
+            .await;
+        assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
         (self.anmelden(email).await, r["access_id"].as_str().unwrap().into())
     }
     async fn exec_als(&self, actor: Actor, m: &str, name: &str, p: Value) -> Result<Value, decuma_commands::Error> {
@@ -378,6 +387,15 @@ async fn a_team_member_works_within_the_capabilities_until_the_zugriff_ends() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
+    let link = i.post_an("team@example.com").last().unwrap().link.clone().unwrap();
+    let (s, b) = i
+        .anon(
+            "commands",
+            "account.confirm_email",
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+    assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
     let (_, info) = i.anon("queries", "invitation.get", json!({ "token": token })).await;
     assert_eq!(info["state"], "angenommen");
     let z = r["access_id"].as_str().unwrap().to_string();
@@ -7178,6 +7196,15 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
         )
         .await;
     assert_eq!(s, 200);
+    let link = i.post_an("berater@example.com").last().unwrap().link.clone().unwrap();
+    let (s, b) = i
+        .anon(
+            "commands",
+            "account.confirm_email",
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+    assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
     let bt = i.anmelden("berater@example.com").await;
     let offen = i
         .ok(&t, &m, "access.invite", json!({ "email": "offen@example.com" }))
@@ -8982,6 +9009,15 @@ impl I {
             )
             .await;
         assert_eq!(s, 200, "{r}");
+        let link = self.post_an(email).last().unwrap().link.clone().unwrap();
+        let (s, b) = self
+            .anon(
+                "commands",
+                "account.confirm_email",
+                json!({ "token": link.split("token=").nth(1).unwrap() }),
+            )
+            .await;
+        assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
         let bt = self.anmelden(email).await;
         self.faktor(email, &bt).await;
         (bt, e)

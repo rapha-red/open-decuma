@@ -241,3 +241,44 @@ async fn the_address_is_the_last_hop_of_the_proxy() {
         200
     );
 }
+
+/// Security review: a proxy that adds its own X-Forwarded-For line (rather than appending to the
+/// client's) names the caller in the last line: the source is the last hop over all lines.
+#[tokio::test]
+async fn the_last_hop_counts_over_every_forwarded_for_line() {
+    let router = begrenzen(
+        Router::new().route(
+            "/v1/commands/{name}",
+            post(|h: axum::http::HeaderMap| async move {
+                h.get("x-forwarded-for")
+                    .map(|v| v.to_str().unwrap().to_string())
+                    .unwrap_or_default()
+            }),
+        ),
+        Begrenzer::neu(
+            Limits::default(),
+            Arc::new(SettableClock::new("2026-03-02T09:00:00Z".parse().unwrap())),
+        ),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .unwrap()
+    });
+    let seen = reqwest::Client::new()
+        .post(format!("{url}/v1/commands/session.sign_in"))
+        .header("x-forwarded-for", "203.0.113.9")
+        .header("x-forwarded-for", "198.51.100.1")
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert_eq!(seen, "198.51.100.1");
+}

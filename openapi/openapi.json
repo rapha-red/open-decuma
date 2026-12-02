@@ -39221,6 +39221,7 @@
       "Registriert": {
         "properties": {
           "access_id": {
+            "description": "The Zugriff the invitation becomes when the address is confirmed with the link mailed to it\n(at once on an installation that mails nothing).",
             "format": "uuid",
             "type": "string"
           },
@@ -67453,7 +67454,7 @@
             "cookie": []
           }
         ],
-        "summary": "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.",
+        "summary": "Register an Account through an invitation link (the invited address, fixed); the invitation is accepted when the address is confirmed with the mailed link. Works while general registration is closed.",
         "tags": [
           "invitation"
         ],
