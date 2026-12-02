@@ -955,16 +955,18 @@ pub(crate) async fn hold_capture(
             return Ok(None);
         }
     }
+    // Answered an asset: not booked under another Kategorie, one that asks nothing or one that asks
+    // again (the description kept beside it can name a thing); a person records it.
+    let newest = answers(ctx, &cases).await?.into_iter().next();
+    let none = e.belegdaten.zeilen.iter().all(|z| z.wirtschaftsgut.is_none());
+    let answered_asset = newest.is_some_and(|a| a.0 == ASSET) && none && replaced.is_none();
     if found.lines.is_empty() {
-        // Answered an asset: not booked under a Kategorie that asks nothing either.
-        let newest = answers(ctx, &cases).await?.into_iter().next();
-        let an_asset = newest.is_some_and(|a| a.0 == ASSET);
-        let none = e.belegdaten.zeilen.iter().all(|z| z.wirtschaftsgut.is_none());
-        return Ok((an_asset && none && replaced.is_none()).then(hold_asset));
+        return Ok(answered_asset.then(hold_asset));
     }
     Ok(match settled(ctx, case, e.beleg_id, &found).await? {
         Settled::Expense => None,
         Settled::Asset => Some(hold_asset()),
+        Settled::Open if answered_asset => Some(hold_asset()),
         Settled::Open => Some(next_step(case.is_some() && e.beleg_id.is_some())),
     })
 }
