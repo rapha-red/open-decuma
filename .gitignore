@@ -26,3 +26,4 @@ CLAUDE.local.md
 backups/
 # A downloaded release binary next to compose.yaml
 /decuma
+*.egg-info/

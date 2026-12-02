@@ -7,7 +7,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow = "1.0.105"
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
 serde_json = "1.0.154"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "rust_decimal", "json", "migrate", "macros"] }
 tokio = { version = "1.54.1", features = ["full"] }

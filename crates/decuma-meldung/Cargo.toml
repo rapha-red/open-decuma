@@ -8,12 +8,12 @@ publish.workspace = true
 [dependencies]
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
-decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
-decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
-decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
-decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
-decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
+decuma-belege = { version = "1.0.0", path = "../decuma-belege" }
+decuma-buchhaltung = { version = "1.0.0", path = "../decuma-buchhaltung" }
+decuma-commands = { version = "1.0.0", path = "../decuma-commands" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
+decuma-mandant = { version = "1.0.0", path = "../decuma-mandant" }
+decuma-ports = { version = "1.0.0", path = "../decuma-ports" }
 hex = "0.4.3"
 rust_decimal = { version = "1.43.0", features = ["serde-str"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1", "rust_decimal1"] }
@@ -28,13 +28,13 @@ tracing = "0.1.44"
 [dev-dependencies]
 # The year-end catalog runs against the pure modules of decuma-abschluss and the Bilanz of
 # decuma-auswertung (both depend on this crate; a dev-dependency cycle is fine for integration tests).
-decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
-decuma-auswertung = { version = "0.1.0", path = "../decuma-auswertung" }
-decuma-einkommensteuer = { version = "0.1.0", path = "../decuma-einkommensteuer" }
-decuma-erklaerung = { version = "0.1.0", path = "../decuma-erklaerung" }
-decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
-decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
-decuma-verwaltung = { version = "0.1.0", path = "../decuma-verwaltung" }
+decuma-abschluss = { version = "1.0.0", path = "../decuma-abschluss" }
+decuma-auswertung = { version = "1.0.0", path = "../decuma-auswertung" }
+decuma-einkommensteuer = { version = "1.0.0", path = "../decuma-einkommensteuer" }
+decuma-erklaerung = { version = "1.0.0", path = "../decuma-erklaerung" }
+decuma-lohn = { version = "1.0.0", path = "../decuma-lohn" }
+decuma-regelwerk = { version = "1.0.0", path = "../decuma-regelwerk" }
+decuma-verwaltung = { version = "1.0.0", path = "../decuma-verwaltung" }
 toml = "1.2.2"
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 

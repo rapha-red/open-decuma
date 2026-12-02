@@ -8,12 +8,12 @@ publish.workspace = true
 [dependencies]
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
-decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
-decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
-decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
-decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
-decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
+decuma-buchhaltung = { version = "1.0.0", path = "../decuma-buchhaltung" }
+decuma-commands = { version = "1.0.0", path = "../decuma-commands" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
+decuma-mandant = { version = "1.0.0", path = "../decuma-mandant" }
+decuma-lohn = { version = "1.0.0", path = "../decuma-lohn" }
+decuma-meldung = { version = "1.0.0", path = "../decuma-meldung" }
 rust_decimal = { version = "1.43.0", features = ["serde-str"] }
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1", "rust_decimal1"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -22,4 +22,4 @@ toml = "1.2.2"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json", "rust_decimal"] }
 
 [dev-dependencies]
-decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
+decuma-regelwerk = { version = "1.0.0", path = "../decuma-regelwerk" }

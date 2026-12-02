@@ -8,8 +8,8 @@ publish.workspace = true
 [dependencies]
 axum = "0.8.9"
 chrono = "0.4.45"
-decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
+decuma-commands = { version = "1.0.0", path = "../decuma-commands" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
 http = "1.5.0"
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }

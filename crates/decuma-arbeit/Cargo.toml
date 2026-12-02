@@ -9,17 +9,17 @@ publish.workspace = true
 axum = "0.8.9"
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
-decuma-abschluss = { version = "0.1.0", path = "../decuma-abschluss" }
-decuma-api = { version = "0.1.0", path = "../decuma-api" }
-decuma-lohn = { version = "0.1.0", path = "../decuma-lohn" }
-decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
-decuma-buchhaltung = { version = "0.1.0", path = "../decuma-buchhaltung" }
-decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
-decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
-decuma-meldung = { version = "0.1.0", path = "../decuma-meldung" }
-decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
-decuma-store = { version = "0.1.0", path = "../decuma-store" }
+decuma-abschluss = { version = "1.0.0", path = "../decuma-abschluss" }
+decuma-api = { version = "1.0.0", path = "../decuma-api" }
+decuma-lohn = { version = "1.0.0", path = "../decuma-lohn" }
+decuma-belege = { version = "1.0.0", path = "../decuma-belege" }
+decuma-buchhaltung = { version = "1.0.0", path = "../decuma-buchhaltung" }
+decuma-commands = { version = "1.0.0", path = "../decuma-commands" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
+decuma-mandant = { version = "1.0.0", path = "../decuma-mandant" }
+decuma-meldung = { version = "1.0.0", path = "../decuma-meldung" }
+decuma-ports = { version = "1.0.0", path = "../decuma-ports" }
+decuma-store = { version = "1.0.0", path = "../decuma-store" }
 hex = "0.4.3"
 hmac = "0.13.0"
 quoted_printable = "0.5.2"

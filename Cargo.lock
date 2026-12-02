@@ -608,7 +608,7 @@ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
 name = "decuma-abschluss"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "decuma-auswertung",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-api"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "chrono",
@@ -645,7 +645,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-arbeit"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-auswertung"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -700,7 +700,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-belege"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -724,7 +724,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-buchhaltung"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -750,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-commands"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "rust_decimal",
@@ -803,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-einkommensteuer"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "rust_decimal",
@@ -815,7 +815,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-eric-worker"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-erklaerung"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "decuma-abschluss",
@@ -849,7 +849,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-lohn"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "decuma-belege",
@@ -871,7 +871,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-mandant"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "argon2",
  "axum",
@@ -897,7 +897,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-mcp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "decuma-cli",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-meldung"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -941,7 +941,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-ports"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-privat"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "decuma-belege",
@@ -980,7 +980,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-regelwerk"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1000,7 +1000,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-sdk"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "hex",
@@ -1016,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-server"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -1063,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-store"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "decuma-core",
@@ -1075,7 +1075,7 @@ dependencies = [
 
 [[package]]
 name = "decuma-verwaltung"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",

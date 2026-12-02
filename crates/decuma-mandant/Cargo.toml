@@ -10,12 +10,12 @@ argon2 = "0.6.0"
 axum = "0.8.9"
 chrono = { version = "0.4.45", features = ["serde"] }
 data-encoding = "2.11.1"
-decuma-api = { version = "0.1.0", path = "../decuma-api" }
-decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
-decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
-decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
-decuma-store = { version = "0.1.0", path = "../decuma-store" }
+decuma-api = { version = "1.0.0", path = "../decuma-api" }
+decuma-commands = { version = "1.0.0", path = "../decuma-commands" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
+decuma-ports = { version = "1.0.0", path = "../decuma-ports" }
+decuma-regelwerk = { version = "1.0.0", path = "../decuma-regelwerk" }
+decuma-store = { version = "1.0.0", path = "../decuma-store" }
 hex = "0.4.3"
 hmac = "0.13.0"
 schemars = { version = "1.2.3", features = ["chrono04", "uuid1"] }

@@ -9,9 +9,9 @@ publish.workspace = true
 anyhow = "1.0.105"
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
-decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
-decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
+decuma-commands = { version = "1.0.0", path = "../decuma-commands" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
+decuma-mandant = { version = "1.0.0", path = "../decuma-mandant" }
 futures = "0.3"
 hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -24,6 +24,6 @@ sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "r
 tokio = { version = "1.54.1", features = ["rt"] }
 
 [dev-dependencies]
-decuma-store = { version = "0.1.0", path = "../decuma-store" }
+decuma-store = { version = "1.0.0", path = "../decuma-store" }
 tokio = { version = "1.54.1", features = ["full"] }
 toml = "1.2.2"

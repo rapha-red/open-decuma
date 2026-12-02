@@ -6,15 +6,15 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
-decuma-regelwerk = { version = "0.1.0", path = "../decuma-regelwerk" }
-decuma-einkommensteuer = { version = "0.1.0", path = "../decuma-einkommensteuer" }
+decuma-regelwerk = { version = "1.0.0", path = "../decuma-regelwerk" }
+decuma-einkommensteuer = { version = "1.0.0", path = "../decuma-einkommensteuer" }
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
-decuma-belege = { version = "0.1.0", path = "../decuma-belege" }
-decuma-commands = { version = "0.1.0", path = "../decuma-commands" }
-decuma-core = { version = "0.1.0", path = "../decuma-core" }
-decuma-mandant = { version = "0.1.0", path = "../decuma-mandant" }
-decuma-ports = { version = "0.1.0", path = "../decuma-ports" }
+decuma-belege = { version = "1.0.0", path = "../decuma-belege" }
+decuma-commands = { version = "1.0.0", path = "../decuma-commands" }
+decuma-core = { version = "1.0.0", path = "../decuma-core" }
+decuma-mandant = { version = "1.0.0", path = "../decuma-mandant" }
+decuma-ports = { version = "1.0.0", path = "../decuma-ports" }
 # One deflate backend in every build (zip of decuma-server selects zlib-rs): the PDF bytes and their golden hashes do not depend on which crates are built together.
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 hex = "0.4.3"
