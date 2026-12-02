@@ -468,13 +468,15 @@ ENV
   set_env DECUMA_PORT "$PORT"
   set_env DECUMA_TIME_ZONE "$ZEITZONE"
   set_env COMPOSE_PROJECT_NAME "$PROJECT"
-  # Behind the reverse proxy on this machine the instance sees Docker's gateway, not the caller:
-  # trusting Docker's private address pools lets it read the caller from X-Forwarded-For (the port
-  # listens on 127.0.0.1 only), else every caller is one source for the sign-in limits.
+  # Behind the reverse proxy on this machine the instance sees its network's gateway, not the caller:
+  # deploy/compose.domain.yaml fixes the subnet, and only that gateway is trusted to name the caller
+  # in X-Forwarded-For (the port listens on 127.0.0.1 only); else every caller is one source for the
+  # sign-in limits.
   if [ "$ZUGANG" = domain ] && [ -z "$(env_value DECUMA_TRUSTED_PROXIES)" ]; then
-    set_env DECUMA_TRUSTED_PROXIES "172.16.0.0/12,192.168.0.0/16"
+    set_env DECUMA_TRUSTED_PROXIES "$(env_value DECUMA_GATEWAY | grep . || echo 172.30.80.1)"
   fi
   write_email
+  write_compose_file
   # A machine with less than 8 GB builds with two compile jobs, so the build does not run out of memory.
   if [ -n "$MEMORY_MB" ] && [ "$MEMORY_MB" -lt 8000 ] && [ -z "$(env_value DECUMA_BUILD_JOBS)" ]; then
     set_env DECUMA_BUILD_JOBS 2
@@ -510,14 +512,24 @@ ENV
 write_email() {
   if [ "$EMAIL" = skip ]; then
     for name in DECUMA_EMAIL_DOMAIN DECUMA_EMAIL_INBOUND DECUMA_EMAIL_PORT; do unset_env "$name"; done
-    [ "$(env_value COMPOSE_FILE)" != compose.yaml:deploy/compose.email.yaml ] || unset_env COMPOSE_FILE
   else
     set_env DECUMA_EMAIL_DOMAIN "$EMAIL"
     # Inside the container the unprivileged server listens on 2525; deploy/compose.email.yaml publishes it.
     set_env DECUMA_EMAIL_INBOUND 0.0.0.0:2525
     set_env DECUMA_EMAIL_PORT "$EMAIL_PORT"
-    set_env COMPOSE_FILE compose.yaml:deploy/compose.email.yaml
   fi
+}
+
+# COMPOSE_FILE from the answers (the domain network, the e-mail receiver); a list you wrote yourself stays.
+write_compose_file() {
+  files=compose.yaml
+  [ "$ZUGANG" != domain ] || files="$files:deploy/compose.domain.yaml"
+  [ "$EMAIL" = skip ] || files="$files:deploy/compose.email.yaml"
+  case "$(env_value COMPOSE_FILE)" in
+    "" | compose.yaml:deploy/compose.email.yaml | compose.yaml:deploy/compose.domain.yaml | compose.yaml:deploy/compose.domain.yaml:deploy/compose.email.yaml)
+      if [ "$files" = compose.yaml ]; then unset_env COMPOSE_FILE; else set_env COMPOSE_FILE "$files"; fi
+      ;;
+  esac
 }
 
 health() { curl -fsS --max-time 5 "http://127.0.0.1:$PORT/health" 2>/dev/null | grep -q '"status":"ok"'; }

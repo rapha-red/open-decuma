@@ -21,12 +21,17 @@ pub const FEHLER_FENSTER: Duration = Duration::minutes(15);
 /// (`FEHLER_PRO_ADRESSE`). A source is an IPv4 address or an IPv6 /64 (`source_key`).
 pub const FAILURES_PER_SOURCE: i64 = 5;
 /// Failed sign-ins of an Account from all sources inside `CEILING_WINDOW`. Above it a source the
-/// Account never had a session from gets in only with the second factor; without one the owner
-/// resets the password by mail, and the source that completes the reset counts as theirs. Guessing
-/// spread over many sources so stays bounded at 50 an hour (1,200 a day) without the second factor.
+/// Account never had a session from gets in only with password and code in one call, and any
+/// failure reads as a wrong password; without the second factor (or after
+/// `CODE_FAILURES_PER_ACCOUNT`) the owner resets the password by mail, and the source that completes
+/// the reset counts as theirs. Guessing spread over many sources so stays bounded at 50 an hour.
 /// A completed password reset (link or recovery code) lifts both counts.
 pub const FAILURES_PER_ACCOUNT: i64 = 50;
 pub const CEILING_WINDOW: Duration = Duration::hours(1);
+/// Wrong codes of the second factor (after the right password) per Account inside `CEILING_WINDOW`,
+/// across sources. Above it a new source gets in only through a reset by mail, as above the ceiling
+/// without the second factor: guessing a code (about 3 in a million each) stays at 10 an hour.
+pub const CODE_FAILURES_PER_ACCOUNT: i64 = 10;
 const MIN_PASSWORT: usize = 12;
 
 /// At least 12 characters and at least one that is neither letter nor digit; the refusal names
@@ -258,7 +263,7 @@ pub fn source_key(address: &str) -> String {
 
 /// Records a failed sign-in for the address (by its hash) and source, and for the Account if the
 /// address has one; deletes the source rows the throttle no longer needs.
-async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>, email: &str) {
+async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>, email: &str, code: bool) {
     let res = async {
         let mut tx = ctx.pool.begin().await?;
         if let Some(a) = account {
@@ -266,9 +271,10 @@ async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>, email: &str) {
                 .bind(a.to_string())
                 .execute(&mut *tx)
                 .await?;
-            sqlx::query("insert into anmeldefehler (account_id, at) values ($1, $2)")
+            sqlx::query("insert into anmeldefehler (account_id, at, code) values ($1, $2, $3)")
                 .bind(a.0)
                 .bind(ctx.now)
+                .bind(code)
                 .execute(&mut *tx)
                 .await?;
         }
@@ -359,35 +365,39 @@ async fn vorpruefen(ctx: &mut Ctx, email: &str) -> Result<(Option<AccountId>, bo
     ))
 }
 
-/// Whether the Account is above its ceiling for the caller's source: `FAILURES_PER_ACCOUNT` within
-/// `CEILING_WINDOW` since the last completed reset, and the source is neither one the Account had a
-/// session from nor the one that completed the reset.
-async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<bool, Error> {
-    let (alle, reset_quelle): (i64, Option<String>) = sqlx::query_as(
-        "select (select count(*) from anmeldefehler f
-                 where f.account_id = $1 and f.at > greatest($2, coalesce(a.sign_in_failures_cleared_at, '-infinity'))),
-                a.sign_in_cleared_source
-         from account a where a.account_id = $1",
+/// Whether the Account is closed to the caller's source: `FAILURES_PER_ACCOUNT` failures or
+/// `CODE_FAILURES_PER_ACCOUNT` wrong codes within `CEILING_WINDOW` since the last completed reset,
+/// and the source is neither one the Account had a session from nor the one that completed the
+/// reset. Returns (closed, codes used up).
+async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<(bool, bool), Error> {
+    let (alle, codes, reset_quelle): (i64, i64, Option<String>) = sqlx::query_as(
+        "with f as (select f.code from anmeldefehler f, account a
+                    where f.account_id = $1 and a.account_id = $1
+                      and f.at > greatest($2, coalesce(a.sign_in_failures_cleared_at, '-infinity')))
+         select (select count(*) from f), (select count(*) from f where code),
+                (select sign_in_cleared_source from account where account_id = $1)",
     )
     .bind(id.0)
     .bind(ctx.now - CEILING_WINDOW)
     .fetch_one(ctx.db())
     .await?;
-    if alle < FAILURES_PER_ACCOUNT {
-        return Ok(false);
+    let codes_aus = codes >= CODE_FAILURES_PER_ACCOUNT;
+    if alle < FAILURES_PER_ACCOUNT && !codes_aus {
+        return Ok((false, false));
     }
     let Some(source) = ctx.address.as_deref().map(source_key) else {
-        return Ok(true);
+        return Ok((true, codes_aus));
     };
     if reset_quelle.as_deref() == Some(source.as_str()) {
-        return Ok(false);
+        return Ok((false, false));
     }
     let sitzungen: Vec<String> =
         sqlx::query_scalar("select distinct adresse from sitzung where account_id = $1 and adresse is not null")
             .bind(id.0)
             .fetch_all(ctx.db())
             .await?;
-    Ok(!sitzungen.iter().any(|a| source_key(a) == source))
+    let bekannt = sitzungen.iter().any(|a| source_key(a) == source);
+    Ok((!bekannt, !bekannt && codes_aus))
 }
 
 /// An Argon2 hash of no Account's password: an unknown address costs the same verification as a
@@ -418,23 +428,24 @@ impl Command for Anmelden {
         }
         let Some(id) = id else {
             let _ = passwort_passt(&p.passwort, no_account_hash());
-            fehler_merken(ctx, None, &email).await;
+            fehler_merken(ctx, None, &email, false).await;
             return Err(wrong());
         };
-        let geschlossen = above_ceiling(ctx, id).await?;
+        let (geschlossen, codes_aus) = above_ceiling(ctx, id).await?;
         let (hash, totp, aktiv): (String, Option<String>, bool) =
             sqlx::query_as("select passwort_hash, totp_geheimnis, totp_aktiv from account where account_id = $1")
                 .bind(id.0)
                 .fetch_one(ctx.db())
                 .await?;
         if !passwort_passt(&p.passwort, &hash) {
-            fehler_merken(ctx, Some(id), &email).await;
+            fehler_merken(ctx, Some(id), &email, false).await;
             return Err(wrong());
         }
-        if geschlossen && !aktiv {
-            // Above the ceiling, without a second factor, a new source gets the answer of a wrong
-            // password, so a right guess tells nothing. The owner's way in is a reset by mail; the
-            // source that completes it counts as theirs (`zugaenge_beenden`).
+        // Closed to this source: password and code in one call, and every failure reads as a
+        // wrong password, so no answer tells whether the password was right. Without the second
+        // factor, or with its codes used up, the owner's way in is a reset by mail; the source that
+        // completes it counts as theirs (`zugaenge_beenden`).
+        if geschlossen && (!aktiv || codes_aus || p.code.is_none()) {
             return Err(wrong());
         }
         if aktiv {
@@ -460,8 +471,8 @@ impl Command for Anmelden {
             };
             let ok = frisch || code_einloesen(ctx, id, code).await?;
             if !ok {
-                fehler_merken(ctx, Some(id), &email).await;
-                return Err(code_wrong());
+                fehler_merken(ctx, Some(id), &email, true).await;
+                return Err(if geschlossen { wrong() } else { code_wrong() });
             }
         }
         let sitzung = Uuid::new_v4();
@@ -574,11 +585,11 @@ impl Command for PasswortMitCode {
             return Err(gedrosselt());
         }
         let Some(id) = id else {
-            fehler_merken(ctx, None, &email).await;
+            fehler_merken(ctx, None, &email, false).await;
             return Err(code_wrong());
         };
         if !code_einloesen(ctx, id, &p.code).await? {
-            fehler_merken(ctx, Some(id), &email).await;
+            fehler_merken(ctx, Some(id), &email, false).await;
             return Err(code_wrong());
         }
         sqlx::query("update account set passwort_hash = $2 where account_id = $1")

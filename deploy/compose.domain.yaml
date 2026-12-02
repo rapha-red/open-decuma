@@ -1,0 +1,11 @@
+# The `domain` way in: a reverse proxy on this machine forwards to 127.0.0.1:$DECUMA_PORT, and the
+# instance sees the connection come from this network's gateway. The network gets a fixed subnet so
+# that exactly that gateway is trusted for X-Forwarded-For (DECUMA_TRUSTED_PROXIES, written by
+# deploy/setup.sh). Keep DECUMA_BIND at 127.0.0.1 with it. Another subnet (say, a second installation
+# on this machine): set DECUMA_SUBNET and DECUMA_GATEWAY in .env and DECUMA_TRUSTED_PROXIES to that gateway.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DECUMA_SUBNET:-172.30.80.0/24}
+          gateway: ${DECUMA_GATEWAY:-172.30.80.1}

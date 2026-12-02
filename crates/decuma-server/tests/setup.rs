@@ -110,10 +110,12 @@ fn setup_writes_env_keeps_foreign_lines_and_passwords() {
     assert_eq!(value(&env, "DECUMA_FLAGS"), Some("eric"));
     // Behind the documented proxy the instance sees Docker's gateway: it must trust it, or every
     // caller is one source for the sign-in limits.
+    // Its network has a fixed subnet, and only its gateway (where the proxy's connections come
+    // from) is trusted.
     let env = run(&dir, &["--zugang", "domain", "--domain", "decuma.example.com"]);
     assert_eq!(
-        value(&env, "DECUMA_TRUSTED_PROXIES"),
-        Some("172.16.0.0/12,192.168.0.0/16")
+        (value(&env, "DECUMA_TRUSTED_PROXIES"), value(&env, "COMPOSE_FILE")),
+        (Some("172.30.80.1"), Some("compose.yaml:deploy/compose.domain.yaml"))
     );
     std::fs::remove_dir_all(&dir).unwrap();
 }

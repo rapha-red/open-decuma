@@ -12,3 +12,5 @@ alter table account add column sign_in_cleared_source text;
 -- A confirmation link of an Account registered through an invitation carries the invitation; the
 -- invitation is accepted when the address is confirmed.
 alter table email_link add column invitation jsonb;
+-- Wrong codes of the second factor are counted per Account across sources.
+alter table anmeldefehler add column code boolean not null default false;

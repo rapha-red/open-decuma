@@ -575,7 +575,7 @@ async fn session_is_refused_after_sign_out_and_after_expiry() {
     i.db.drop().await.unwrap();
 }
 
-use decuma_mandant::account::{FAILURES_PER_ACCOUNT, FAILURES_PER_SOURCE, FEHLER_FENSTER};
+use decuma_mandant::account::{CODE_FAILURES_PER_ACCOUNT, FAILURES_PER_ACCOUNT, FAILURES_PER_SOURCE, FEHLER_FENSTER};
 
 /// session.sign_in from a source address. The test server has no limiter layer, so the header
 /// stands for the address the limiter resolves behind a trusted proxy.
@@ -709,6 +709,82 @@ async fn the_owner_gets_in_from_a_new_source_above_the_ceiling() {
         "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap() });
     let (s, r) = sign_in_from(&i, "192.0.2.78", &mit_code).await;
     assert_eq!(s, 200, "with the second factor: {r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: above the ceiling a new source learns nothing about the password of an Account
+/// with the second factor either: without the code, or with a wrong one, it gets the answer of a
+/// wrong password.
+#[tokio::test]
+async fn above_the_ceiling_a_new_source_learns_nothing_with_the_second_factor() {
+    let i = start().await;
+    let (_, t) = i.account("orakel@example.com").await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    guess_from_many(&i, "orakel@example.com", 0..FAILURES_PER_ACCOUNT / FAILURES_PER_SOURCE).await;
+    let anmelden = |n: u8, p: Value| {
+        let i = &i;
+        async move { sign_in_from(i, &format!("192.0.2.{n}"), &p).await }
+    };
+    let falsch = anmelden(
+        1,
+        json!({ "email": "orakel@example.com", "password": "nicht-das-passwort" }),
+    )
+    .await;
+    let ohne_code = anmelden(2, json!({ "email": "orakel@example.com", "password": PASSWORT })).await;
+    let code_falsch = anmelden(
+        3,
+        json!({ "email": "orakel@example.com", "password": PASSWORT, "code": "000000" }),
+    )
+    .await;
+    assert_eq!(falsch.0, 401);
+    assert_eq!(ohne_code, falsch, "right password without the code");
+    assert_eq!(code_falsch, falsch, "right password with a wrong code");
+    i.db.drop().await.unwrap();
+}
+
+/// Security review: wrong codes of the second factor are bounded per Account across sources:
+/// after CODE_FAILURES_PER_ACCOUNT in an hour a new source gets in only through a reset by mail.
+#[tokio::test]
+async fn wrong_codes_are_bounded_across_sources() {
+    let i = start().await;
+    let (_, t) = i.account("codes@example.com").await;
+    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let mit = |code: &str| json!({ "email": "codes@example.com", "password": PASSWORT, "code": code });
+    for n in 0..CODE_FAILURES_PER_ACCOUNT {
+        let (s, _) = sign_in_from(&i, &format!("198.51.102.{n}"), &mit("000000")).await;
+        assert_eq!(s, 401);
+    }
+    let richtig = || mit(&decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap());
+    let (s, r) = sign_in_from(&i, "192.0.2.90", &richtig()).await;
+    assert_eq!(s, 401, "the right code after the cap, from a new source: {r}");
+    let (s, _) = i
+        .cmd(
+            "account.forgot_password",
+            None,
+            None,
+            json!({ "email": "codes@example.com" }),
+        )
+        .await;
+    assert_eq!(s, 200);
+    let link = post(&i)
+        .into_iter()
+        .rev()
+        .find(|n| n.an == "codes@example.com")
+        .unwrap();
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/account.reset_password",
+        &[("x-forwarded-for", "192.0.2.90")],
+        json!({ "token": token_of(&link), "new_password": PASSWORT }),
+    )
+    .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = sign_in_from(&i, "192.0.2.90", &richtig()).await;
+    assert_eq!(s, 200, "after the reset: {r}");
     i.db.drop().await.unwrap();
 }
 
