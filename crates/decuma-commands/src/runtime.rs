@@ -147,6 +147,26 @@ impl Consumer for RuntimeConsumer {
                 without_payroll: self.without_payroll,
                 target: event.target,
             };
+            // Only what the Agent may read: nothing of a Mandant it is not admitted to, and no Event
+            // naming a payroll row without "Sieht Lohn" (as `event.poll` and webhooks).
+            let actor = tools.call("", Value::Null, None, None).actor;
+            let policy = &self.exec.policy;
+            let mut tx = crate::begin(&self.exec.pool, event.target)
+                .await
+                .map_err(|e| e.to_string())?;
+            match policy.admit(&mut tx, &actor, event.target).await {
+                Err(e) if e.code == Code::NotFound => return Ok(()),
+                Err(e) => return Err(e.to_string()),
+                Ok(_) => {}
+            }
+            let sichtbar = policy
+                .event_visible(&mut tx, &actor, event.target, &event.payload)
+                .await
+                .map_err(|e| e.to_string())?;
+            drop(tx);
+            if !sichtbar {
+                return Ok(());
+            }
             self.runtime.on_event(&e, &tools).await
         })
     }

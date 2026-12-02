@@ -6694,6 +6694,15 @@ impl decuma_commands::Policy for Limit {
         }
         self.0.limit(db, actor, target, entry, payload)
     }
+    fn event_visible<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        payload: &'a Value,
+    ) -> decuma_commands::BoxFuture<'a, Result<bool, decuma_commands::Error>> {
+        self.0.event_visible(db, actor, target, payload)
+    }
 }
 
 /// `POST /v1/files` takes an Idempotency-Key like every Command (ADR 0054): at the limit the retry

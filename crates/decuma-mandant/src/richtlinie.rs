@@ -1216,6 +1216,24 @@ impl Policy for Richtlinie {
         })
     }
 
+    /// As `event.poll` decides: without "Sieht Lohn" no Event naming a payroll row or telling what
+    /// was read from a bank statement.
+    fn event_visible<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        payload: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async move {
+            if sieht_lohn_fuer(db, actor, target).await? {
+                return Ok(true);
+            }
+            let (v, a) = (lohn_zeilen(db).await?, auszuege(db).await?);
+            Ok(!ereignis_verborgen(payload, &v, &a))
+        })
+    }
+
     fn visible<'a>(
         &'a self,
         db: &'a mut PgConnection,

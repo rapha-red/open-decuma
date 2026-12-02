@@ -360,6 +360,15 @@ impl Policy for AllowAll {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
     }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
+    }
     fn limit<'a>(
         &'a self,
         _: &'a mut PgConnection,
@@ -397,6 +406,15 @@ impl Policy for Herkunft {
             Decision::AskHuman
         };
         Box::pin(async move { Ok(d) })
+    }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
     }
     fn limit<'a>(
         &'a self,
@@ -625,6 +643,15 @@ impl Policy for Kontingent {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         self.access.decide(d, a, t, e, p, o)
     }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
+    }
     fn limit<'a>(
         &'a self,
         d: &'a mut PgConnection,
@@ -672,6 +699,15 @@ impl Policy for Verweigert {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Err(Error::new(Code::NotAllowed, "no right")) })
     }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
+    }
     fn limit<'a>(
         &'a self,
         _: &'a mut PgConnection,
@@ -700,6 +736,15 @@ impl Policy for Fremd {
         _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         Box::pin(async { Ok(Decision::Allow) })
+    }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
     }
     fn limit<'a>(
         &'a self,
@@ -1842,6 +1887,15 @@ impl Policy for Grenze {
     ) -> BoxFuture<'a, Result<Decision, Error>> {
         let klein = p["amount"].as_str().and_then(|a| a.parse::<f64>().ok()) < Some(1000.0);
         Box::pin(async move { Ok(if klein { Decision::Allow } else { Decision::AskHuman }) })
+    }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
     }
     fn limit<'a>(
         &'a self,

@@ -1552,6 +1552,17 @@ pub trait Policy: Send + Sync {
         let _ = (db, actor, target, entry);
         Box::pin(async { Ok(()) })
     }
+    /// Whether an Event of the target, with this payload, may reach the Actor (one the Actor is
+    /// admitted to): the agent runtime gets only what the same Actor reads with `event.poll`.
+    /// Required, so that a policy around another one hands it on rather than letting every Event
+    /// through.
+    fn event_visible<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        payload: &'a Value,
+    ) -> BoxFuture<'a, Result<bool, Error>>;
     /// Of these entries, the names the Actor could ever execute on the target; a Command that
     /// only needs a human's confirmation stays visible. Filters the MCP tools. One call per list,
     /// so an implementation reads what it needs once.
@@ -1605,6 +1616,15 @@ impl Policy for HumansOnly {
             Decision::AskHuman
         };
         Box::pin(async move { Ok(d) })
+    }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
     }
     fn limit<'a>(
         &'a self,
