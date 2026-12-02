@@ -205,12 +205,19 @@ fn docs_sind_aus_der_liste_erzeugt() {
 fn abschnitt_pruefen(name: &str, text: &str) {
     let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/abdeckung.md");
     let doc = std::fs::read_to_string(pfad).unwrap_or_default();
-    let (start, ende) = (format!("<!-- generated:{name} -->\n"), format!("<!-- /generated:{name} -->"));
+    let (start, ende) = (
+        format!("<!-- generated:{name} -->\n"),
+        format!("<!-- /generated:{name} -->"),
+    );
     let a = doc.find(&start).expect("start marker") + start.len();
     let e = doc.find(&ende).expect("end marker");
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
         std::fs::write(pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
     } else {
-        assert_eq!(&doc[a..e], text, "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md");
+        assert_eq!(
+            &doc[a..e],
+            text,
+            "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md"
+        );
     }
 }

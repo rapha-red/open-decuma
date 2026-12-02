@@ -71,7 +71,10 @@ fn every_kennzahl_has_a_source_and_every_form_line_is_covered_or_listed() {
             )
         })
         .collect();
-    abschnitt_pruefen("ustva", &format!("| Kennzahl | Zeile | Grund |\n|---|---|---|\n{liste}"));
+    abschnitt_pruefen(
+        "ustva",
+        &format!("| Kennzahl | Zeile | Grund |\n|---|---|---|\n{liste}"),
+    );
 }
 
 /// The section `name` of `docs/abdeckung.md` between its markers: compared with `text`, or
@@ -79,12 +82,19 @@ fn every_kennzahl_has_a_source_and_every_form_line_is_covered_or_listed() {
 fn abschnitt_pruefen(name: &str, text: &str) {
     let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/abdeckung.md");
     let doc = std::fs::read_to_string(pfad).unwrap_or_default();
-    let (start, ende) = (format!("<!-- generated:{name} -->\n"), format!("<!-- /generated:{name} -->"));
+    let (start, ende) = (
+        format!("<!-- generated:{name} -->\n"),
+        format!("<!-- /generated:{name} -->"),
+    );
     let a = doc.find(&start).expect("start marker") + start.len();
     let e = doc.find(&ende).expect("end marker");
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
         std::fs::write(pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
     } else {
-        assert_eq!(&doc[a..e], text, "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md");
+        assert_eq!(
+            &doc[a..e],
+            text,
+            "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md"
+        );
     }
 }
