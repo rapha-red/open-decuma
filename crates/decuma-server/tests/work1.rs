@@ -4459,6 +4459,53 @@ async fn a_correction_of_a_booked_invoice_is_proposed_and_linked() {
     i.ende().await;
 }
 
+/// A correction of an invoice paid at its capture (its payment is in its own Buchung) is a refund of consideration
+/// already paid (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", rule 3; Abschnitt
+/// 17.1 Abs. 2 Satz 3 UStAE): no Vorschlag, the warning says it counts when the money comes back.
+#[tokio::test]
+async fn a_correction_of_an_invoice_paid_at_capture_counts_on_refund() {
+    let i = start().await;
+    let (t, m) = i.gmbh("gutschrift-bezahlt@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let o = i.beleg_gelesen(&t, &m, "GB-1", buerobedarf("GB-1")).await;
+    let mut e = i.vorgang(&t, &m, &o).await["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    e["paid"] = json!("bank");
+    i.ok(&t, &m, "buchung.record", e).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let ohne = json!({ "belegart": f("credit_note"), "aussteller": f("Papier Muster KG"), "belegdatum": f("2026-03-31"),
+        "rechnungsnummer": f("GS-9"), "brutto": f("23.80"), "zeilen": [{ "steuersatz": f("19"), "brutto": f("23.80") }] });
+    let b = i.beleg_gelesen(&t, &m, "GB-2", ohne).await;
+    let mut last = Value::Null;
+    for (art, antwort, inputs) in [
+        ("credit_note_kind", "corrects_received_invoice", json!({})),
+        (
+            "credit_note_original",
+            "original_given",
+            json!({ "corrects_invoice_number": "GB-1" }),
+        ),
+    ] {
+        let v = i.vorgang(&t, &m, &b).await;
+        let q = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["kind"] == art && q["state"] == "offen")
+            .unwrap_or_else(|| panic!("{art}: {v}"))
+            .clone();
+        last = i
+            .ok(
+                &t,
+                &m,
+                "question.answer",
+                json!({ "question_id": q["question_id"], "answer": antwort, "inputs": inputs }),
+            )
+            .await;
+    }
+    assert!(last.to_string().contains("credit_note_on_refund"), "{last}");
+    i.ende().await;
+}
+
 /// The example of the kb (skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3;
 /// catalog ja-abschluss-052): a correction of 357.00 to an invoice of 1,190.00 paid with 952.00
 /// books 238.00 (38.00 less Vorsteuer in February), closes the open rest, and the check before the
