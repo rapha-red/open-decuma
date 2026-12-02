@@ -3519,6 +3519,21 @@ async fn gwg_with_its_kind_is_entered_on_the_gwg_konto() {
         let x = i.ok(&t, &m, "asset.create", p).await;
         let treatment = if wahl == "sofortabzug" { "gwg" } else { wahl };
         assert_eq!(gwg(&x), (Some(treatment.into()), b("600.00")), "{x}");
+        // Written off on the GWG or Sammelposten expense Konto, not on the kind's: the year-end check agrees.
+        let schluessel = if wahl == "sofortabzug" { "gwg" } else { wahl };
+        i.ok(
+            &t,
+            &m,
+            "abschlussbuchung.adopt",
+            json!({ "year": 2026, "schluessel": schluessel }),
+        )
+        .await;
+        let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
+        assert!(
+            w.to_string()
+                .contains("Das Anlagenverzeichnis stimmt mit dem Journal überein."),
+            "{wahl}: {w}"
+        );
     }
     i.ende().await;
 }
