@@ -5,6 +5,11 @@ export const LANG = process.env.DOCS_LANG === 'en' ? 'en' : 'de';
 export const SITE = 'https://decuma.de';
 export const BASES = { de: '/docs', en: '/en/docs' };
 export const BASE = BASES[LANG];
+/** The description of a page that has none of its own (the social card then has no subtitle). */
+export const DESCRIPTIONS = {
+	de: 'Dokumentation von OpenDecuma: Buchhaltung und Steuern, Open Source, API-first, bereit für Agents.',
+	en: 'OpenDecuma documentation: bookkeeping and tax, open source, API-first, ready for agents.',
+};
 const EN = {
 	anleitungen: 'guides',
 	entwickler: 'developers',

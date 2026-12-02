@@ -170,7 +170,7 @@
 {/snippet}
 
 {#snippet wordmark()}
-  <a class="wordmark" href="#/startseite"><img src="/icon.svg" alt="" width="20" height="20" /><span class="lbl">Decuma</span></a>
+  <a class="wordmark" href="#/startseite">{#if rail}<img src="/icon.svg" alt="Decuma" width="20" height="20" />{:else}<img class="wm" src="/wordmark.svg" alt="Decuma" width="134" height="26" />{/if}</a>
 {/snippet}
 
 {#if bereit && !offen && app.account?.rechtstexte_offen?.length}

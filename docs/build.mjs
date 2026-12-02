@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { DESCRIPTIONS } from './src/site.mjs';
 
 const astro = join('node_modules', '.bin', 'astro');
 rmSync('dist', { recursive: true, force: true });
@@ -41,7 +42,8 @@ const pages = files('dist')
 			path,
 			lang: attr(html, /<html lang="([^"]+)"/),
 			title: attr(html, /<meta property="og:title" content="([^"]*)"/),
-			description: attr(html, /<meta name="description" content="([^"]*)"/),
+			// a page's own description; the site-wide one means it has none
+			description: ((d, l) => (d === DESCRIPTIONS[l] ? '' : d))(attr(html, /<meta name="description" content="([^"]*)"/), attr(html, /<html lang="([^"]+)"/)),
 			eyebrow: attr(html, /<details[^>]*open[^>]*>\s*<summary[^>]*>[\s\S]*?<span class="large[^"]*">([^<]+)<\/span>/) || 'Docs',
 			alternates: Object.fromEntries([...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => [m[1], m[2]])),
 		};

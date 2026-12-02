@@ -119,7 +119,7 @@
 
 <div class="frame">
   <header class="top">
-    <span class="wordmark"><img src="/icon.svg" alt="" width="20" height="20" /> Decuma</span>
+    <span class="wordmark"><img class="wm" src="/wordmark.svg" alt="Decuma" width="134" height="26" /></span>
     <span class="small was">{t('pv.title')} · {t('es.step', { n: nr + 1, of: SCHRITTE.length })}</span>
     <a class="quiet" href="#/startseite">{t('es.later')}</a>
   </header>

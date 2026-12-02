@@ -3,7 +3,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightOpenAPI from 'starlight-openapi';
-import { LANG, BASE, API_BASE, SITE, pageId } from './src/site.mjs';
+import { LANG, BASE, API_BASE, SITE, DESCRIPTIONS, pageId } from './src/site.mjs';
 
 const de = LANG === 'de';
 // The API reference is one sidebar link: its overview lists every operation (551 links on every
@@ -23,10 +23,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'OpenDecuma Docs',
-			description: t(
-				'Dokumentation von OpenDecuma: Buchhaltung und Steuern, Open Source, API-first, bereit für Agents.',
-				'OpenDecuma documentation: bookkeeping and tax, open source, API-first, ready for agents.',
-			),
+			description: DESCRIPTIONS[LANG],
 			logo: { src: './assets/opendecuma.svg', replacesTitle: true },
 			favicon: '/icon.svg',
 			locales: { root: { label: t('Deutsch', 'English'), lang: LANG } },

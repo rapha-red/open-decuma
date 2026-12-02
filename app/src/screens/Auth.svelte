@@ -194,7 +194,7 @@
 {/snippet}
 
 <header class="bare-top">
-  <a class="wordmark" href="#/anmelden"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</a>
+  <a class="wordmark" href="#/anmelden"><img class="wm" src="/wordmark.svg" alt="Decuma" width="134" height="26" /></a>
   <div class="bare-end">
     <div class="langs" role="group" aria-label={t('sprache.label')}>
       <button type="button" class="btn" aria-pressed={lang() === 'de'} onclick={() => setLang('de')}>DE</button>

@@ -675,6 +675,11 @@ input[type='file']::file-selector-button {
   text-decoration: none;
   color: var(--ink);
 }
+/* the outlined wordmark (icon and name in one SVG): its empty band below the baseline evened out */
+.wordmark .wm {
+  display: block;
+  transform: translateY(3px);
+}
 .rail .side .lbl,
 .rail .brand {
   flex-direction: column;

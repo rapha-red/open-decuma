@@ -36,7 +36,7 @@
   }
 </script>
 
-<header class="bare-top"><span class="wordmark"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</span></header>
+<header class="bare-top"><span class="wordmark"><img class="wm" src="/wordmark.svg" alt="Decuma" width="134" height="26" /></span></header>
 <main class="narrow" id="main">
   {#if info}
     <h1>{t('verbinden.titel', { app: info.client_name })}</h1>

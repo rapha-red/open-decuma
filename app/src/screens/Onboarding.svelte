@@ -207,7 +207,7 @@
 </script>
 
 <header class="bare-top">
-  <span class="wordmark"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</span>
+  <span class="wordmark"><img class="wm" src="/wordmark.svg" alt="Decuma" width="134" height="26" /></span>
   <span class="quiet">{t('ob.schritt', { n: index + 1, m: folge.length })}</span>
   <a href={app.mandanten.length ? '#/startseite' : '#/konto/du'}>{t('ob.verlassen')}</a>
 </header>
