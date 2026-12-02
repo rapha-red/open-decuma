@@ -1151,7 +1151,11 @@ async fn events_arrive_in_commit_order_per_mandant_also_after_a_stop_between_del
     h.db.drop().await.unwrap();
 }
 
-/// Writes to Mandant A on every Event of A, and counts those of B.
+/// The Mandant the busy test keeps busy: its own, since the turns of a Mandant are of the process and the
+/// other tests of this binary write to A at the same time.
+const BUSY: MandantId = MandantId(Uuid::from_u128(0xb054));
+
+/// Writes to Mandant BUSY on every Event of it, and counts those of B.
 struct Schreiber(&'static str, Executor, Arc<Mutex<usize>>);
 impl Consumer for Schreiber {
     fn name(&self) -> &'static str {
@@ -1163,9 +1167,9 @@ impl Consumer for Schreiber {
                 *self.2.lock().unwrap() += 1;
                 return Ok(());
             }
-            match self.1.execute(buchen(A, "1.00")).await {
+            match self.1.execute(buchen(BUSY, "1.00")).await {
                 Err(e) => Err(e.to_string()),
-                Ok(_) => panic!("A is locked"),
+                Ok(_) => panic!("BUSY is locked"),
             }
         })
     }
@@ -1181,11 +1185,17 @@ async fn a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds() {
             .clone()
             .with(decuma_commands::turn::TurnWait(std::time::Duration::from_secs(5))),
     );
-    h.exec.execute(buchen(A, "1.00")).await.unwrap();
+    h.admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart) values ('{BUSY}', 'Muster AG', now(), 'juristische_person')"
+        )))
+        .await
+        .unwrap();
+    h.exec.execute(buchen(BUSY, "1.00")).await.unwrap();
     h.exec.execute(buchen(B, "1.00")).await.unwrap();
     let mut other = PgConnection::connect_with(&h.db.app).await.unwrap();
     sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
-        .bind(format!("mandant:{A}"))
+        .bind(format!("mandant:{BUSY}"))
         .execute(&mut other)
         .await
         .unwrap();
@@ -1199,17 +1209,20 @@ async fn a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds() {
     let took = from.elapsed();
     println!("R3-a one pass: {took:?}, of B {}", count.lock().unwrap());
     assert_eq!(*count.lock().unwrap(), 3);
-    assert!(took < std::time::Duration::from_millis(3500), "{took:?}");
-    // It stays busy: after some passes whoever writes for it waits longer.
+    // Two seconds together; each consumer waiting its own would take at least three times that (a timer
+    // never fires early), so the bound leaves four seconds for a loaded host.
+    assert!(took < std::time::Duration::from_secs(6), "{took:?}");
+    // It stays busy: after some passes whoever writes for it waits five times as long. A long pass takes at
+    // least that; a short one stays below it with 1.6 s to spare.
     let mut d = d;
-    d.patience = std::time::Duration::from_millis(300);
+    d.patience = std::time::Duration::from_millis(400);
     for n in 2..=6 {
         let t = h.clock.now() + chrono::Duration::seconds(31);
         h.clock.set(t);
         let from = std::time::Instant::now();
         d.run_once().await.unwrap();
         println!("R4-3 pass {n}: {:?}", from.elapsed());
-        assert_eq!(from.elapsed().as_millis() >= 1400, n > 4, "pass {n}");
+        assert_eq!(from.elapsed() >= d.patience * 5, n > 4, "pass {n}");
     }
     other.close().await.unwrap();
     h.db.drop().await.unwrap();

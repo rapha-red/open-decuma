@@ -3854,6 +3854,7 @@ async fn payroll_filter_cost() {
 /// only for who sees it.
 #[tokio::test]
 async fn payroll_in_command_outputs_only_with_sieht_lohn() {
+    let _batch = common::SEEDED_BATCH.lock().await;
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -4474,6 +4475,7 @@ fn zip_dateien(zip: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
 /// for rows planted in each kind of place payroll reaches; what is not payroll is all there.
 #[tokio::test]
 async fn export_without_payroll_holds_no_payroll() {
+    let _batch = common::SEEDED_BATCH.lock().await;
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)

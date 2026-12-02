@@ -28,6 +28,10 @@ pub struct Opened {
     pub vars: BTreeMap<String, String>,
 }
 
+/// Held by a test that sends command.batch to a seeded Mandant: every copy of a seed has the same Mandant id,
+/// and a batch of one Mandant id runs once per process at a time (decuma_commands::batch).
+pub static SEEDED_BATCH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 static LOG: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
 
 struct Buf(Arc<Mutex<Vec<u8>>>);
