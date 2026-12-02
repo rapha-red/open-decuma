@@ -525,12 +525,24 @@ async fn find(
     // line of a Beleg in another one than a person or the reading stored for it is judged by its amount alone, and
     // such lines merge whatever Kategorie they name; unless the Kategorie books no expense (its Konto by the
     // Kontenrahmen), so cannot hold a movable asset.
-    let mut judged = false;
-    if let (true, Some(b)) = (by_row, beleg) {
-        judged = true;
-        let stored = stored_categories(ctx, b).await?;
+    // The same where a program chose the Kategorie the proposal takes, now (an answer to the question about the
+    // Kategorie) or stored before (beleg_data.correct): the question opens for the person.
+    let acting = !(crate::reading::by_person(ctx) || matches!(ctx.actor, decuma_commands::Actor::System { .. }));
+    let program_stored = match (by_row, beleg) {
+        (false, Some(b)) => acting || stored_by_program(ctx, b).await?,
+        _ => false,
+    };
+    let judged = by_row || program_stored;
+    if judged {
+        let stored = match beleg {
+            Some(b) => stored_categories(ctx, b).await?,
+            None => vec![],
+        };
         let expense = expense_categories(ctx, betrieb, day).await?;
-        let regel = persons_regel_categories(ctx).await?;
+        let regel = match by_row {
+            true => persons_regel_categories(ctx).await?,
+            false => vec![],
+        };
         for (n, k, _) in rows.iter_mut() {
             let books_expense = k
                 .as_ref()
@@ -541,7 +553,7 @@ async fn find(
             }
         }
     }
-    if by_row && (id.is_none() || d.zeilen.len() > f.zeilen.len()) {
+    if judged || (by_row && (id.is_none() || d.zeilen.len() > f.zeilen.len())) {
         rows = merged(rows);
     }
     let forced_rows: Vec<bool> = rows.iter().map(|r| judged && r.1.is_none()).collect();
@@ -616,7 +628,11 @@ fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option
     let mut out: Vec<(usize, Option<String>, ZeileFelder)> = vec![];
     for (n, k, z) in rows {
         let rate = wert(&z.steuersatz);
-        match out.iter_mut().find(|(_, c, o)| *c == k && wert(&o.steuersatz) == rate) {
+        // Rows whose Kategorie does not count are one line whatever their rate.
+        match out
+            .iter_mut()
+            .find(|(_, c, o)| *c == k && (k.is_none() || wert(&o.steuersatz) == rate))
+        {
             None => out.push((n, k, z)),
             Some((.., o)) => {
                 let sum = |x: Option<Betrag>, y: Option<Betrag>| {
@@ -633,10 +649,24 @@ fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option
     out
 }
 
-/// The Kategorie of each line as a person or the reading stored it (a program's correction stores none that counts).
+/// Whether the newest record of a Beleg is a program's correction.
+async fn stored_by_program(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
+    let newest: Option<(String, Option<String>)> = sqlx::query_as(
+        "select quelle, actor->>'kind' from belegdaten where beleg_id = $1 order by erfasst_am desc, nr desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(newest.is_some_and(|(q, kind)| {
+        q == "person" && kind.as_deref() != Some("human") && kind.as_deref() != Some("system")
+    }))
+}
+
+/// The Kategorie of each line as a person or the reading port stored it (a program's correction, or the sender of
+/// delivered data, stores none that counts).
 async fn stored_categories(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Option<String>>, Error> {
     let f: Option<Value> = sqlx::query_scalar(
-        "select felder from belegdaten where beleg_id = $1 and (quelle <> 'person' or actor->>'kind' = 'human')
+        "select felder from belegdaten where beleg_id = $1 and (quelle = 'port' or actor->>'kind' = 'human')
          order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
@@ -646,16 +676,19 @@ async fn stored_categories(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Option<Stri
     Ok(f.zeilen.into_iter().map(|z| z.kategorie.map(|k| k.wert)).collect())
 }
 
-/// The Kategorien a Regel names that a person created or switched on: her choice (a Regel a program made names none
-/// that counts).
+/// The Kategorien a Regel names that a person created, changed or switched on after its last change: her choice (a
+/// Regel a program made or changed last names none that counts).
 async fn persons_regel_categories(ctx: &mut Ctx) -> Result<Vec<String>, Error> {
     let decuma_commands::Actor::Regel { id } = ctx.actor.clone() else {
         return Ok(vec![]);
     };
     let action: Option<Value> = sqlx::query_scalar(
-        "select r.aktion from regel r where r.id = $1 and exists (select 1 from command_log c where c.actor->>'kind' = 'human'
-           and ((c.command = 'rule.create' and c.result->>'rule_id' = $2)
-             or (c.command in ('rule.activate', 'rule.update') and c.payload->>'rule_id' = $2)))",
+        // Her change is the newest one of the Regel, or she switched it on after the newest.
+        "with log as (select seq, command, actor->>'kind' as kind from command_log
+                       where (command = 'rule.create' and result->>'rule_id' = $2)
+                          or (command in ('rule.activate', 'rule.update') and payload->>'rule_id' = $2))
+         select r.aktion from regel r where r.id = $1 and exists (select 1 from log where kind = 'human'
+           and seq >= (select max(seq) from log where command in ('rule.create', 'rule.update')))",
     )
     .bind(id)
     .bind(id.to_string())
@@ -1091,7 +1124,7 @@ fn hold_asset() -> Error {
 fn next_step(read: bool) -> Error {
     if read {
         hold(
-            "Store the Kategorie of its lines with beleg_data.correct: that opens the question, which a person answers (question.answer). Or a person records it.",
+            "Store the Kategorie of its lines with beleg_data.correct, or answer the open question about the Kategorie: that opens the question, which a person answers (question.answer). Or a person records it.",
             "Trag die Kategorie in die Belegdaten ein und beantworte die Rückfrage dazu, oder buche den Beleg selbst.",
         )
     } else {
@@ -1127,7 +1160,7 @@ pub(crate) async fn hold_manual(
         Err(e) if e.code == decuma_commands::Code::Validation => return Ok(None),
         Err(e) => return Err(e),
     };
-    let kept: Vec<(String, Betrag)> =
+    let mut kept: Vec<(String, Betrag)> =
         sqlx::query_as("select konto, betrag from buchungszeile where buchung_id = $1 and seite = 'soll'")
             .bind(replaced)
             .fetch_all(ctx.db())
@@ -1139,13 +1172,21 @@ pub(crate) async fn hold_manual(
         crate::journal::BetragIst::Brutto => z.betrag - z.steuer.unwrap_or_default(),
         _ => z.betrag,
     };
-    let mut per_beleg: std::collections::BTreeMap<Uuid, Betrag> = Default::default();
+    // A row naming a Beleg the Buchung does not carry counts with its first one, rows without any Beleg as one; a
+    // row of the corrected Buchung is used up once kept.
+    let mut per_beleg: std::collections::BTreeMap<Option<Uuid>, Betrag> = Default::default();
+    let mut unused = kept.clone();
     for z in p.zeilen.iter().filter(|z| z.seite == crate::journal::Seite::Soll) {
         let price = price_of(z);
-        let expense = plan.konten.get(&z.konto).is_some_and(|k| k.art == "aufwand");
-        if let (true, Some(b)) = (expense, z.beleg_id.or(p.belege.first().copied()))
-            && !kept.iter().any(|(k, x)| *k == z.konto && *x == price)
-        {
+        if let Some(i) = unused.iter().position(|(k, x)| *k == z.konto && *x == price) {
+            unused.remove(i);
+            continue;
+        }
+        if plan.konten.get(&z.konto).is_some_and(|k| k.art == "aufwand") {
+            let b = z
+                .beleg_id
+                .filter(|b| p.belege.contains(b))
+                .or(p.belege.first().copied());
             *per_beleg.entry(b).or_default() += price;
         }
     }
@@ -1162,7 +1203,8 @@ pub(crate) async fn hold_manual(
             crate::journal::BetragIst::Brutto => z.betrag - z.steuer.unwrap_or_default(),
             _ => z.betrag,
         };
-        if kept.iter().any(|(k, b)| *k == z.konto && *b == price) {
+        if let Some(i) = kept.iter().position(|(k, b)| *k == z.konto && *b == price) {
+            kept.remove(i);
             continue;
         }
         let f = match z.beleg_id.or(p.belege.first().copied()) {
