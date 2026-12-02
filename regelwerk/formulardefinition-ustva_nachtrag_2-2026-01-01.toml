@@ -1,0 +1,36 @@
+# Nachtrag 2 to formulardefinition ustva 2026 (regelwerk/README.md, "Nachtrag"): Kennzahl 65, line 46, for the tax
+# contained in an advance received as a Kleinunternehmer in an earlier calendar year than the supply under regular
+# taxation (Anleitung USt 1 E 2026 zu Zeile 46; kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Anzahlung vor dem
+# Übergang zur Regelbesteuerung", Nummer 1; catalog ustva-ku-025). The other cases of the line (a changed rate, other
+# changes of the form of taxation) have no event here. Line 48 sums lines 45 to 47.
+art = "formulardefinition"
+kennung = "ustva_nachtrag_2"
+gueltig_ab = 2026-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7"
+abgerufen_am = 2026-12-01
+
+[verifikation]
+quelle = true
+zweite_ableitung = true
+golden_tests = true
+
+[[eintrag]]
+schluessel = "65"
+typ = "feld"
+kennzahl = "65"
+zeile = 46
+art = "steuer"
+einheit = "cent"
+vor = "69"
+label = "ustva.kz65"
+bezeichnung = "Steuer infolge Wechsels der Besteuerungsform, Nachsteuer auf versteuerte Anzahlungen"
+auswahl = [{ schluessel = ["UST_19", "UST_7"], rolle = "nachsteuer", plus = "haben" }]
+fundstelle = "Vordruck USt 1 A 2026, Zeile 46; Anleitung USt 1 E 2026 zu Zeile 46"
+
+[[eintrag]]
+schluessel = "z48.nachsteuer"
+ergaenzt = "z48"
+plus = ["65"]

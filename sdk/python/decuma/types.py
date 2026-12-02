@@ -413,6 +413,12 @@ class AdvanceInput(TypedDict):
     customer_paid_on: NotRequired[str | None]
 
 
+class AdvancePeriodPayload(TypedDict):
+    counts: KuAdvanceCounts
+    declared: NotRequired[bool]
+    payment_id: str
+
+
 class Aenderung(TypedDict):
     alt: Any
     feld: str
@@ -3600,6 +3606,16 @@ class Extern(TypedDict):
     version: int
 
 
+class FactsPayload(TypedDict):
+    "What a person says about a provider; fields left out stay as they were."
+    buyer_bears_risk: NotRequired[bool | None]
+    clear: NotRequired[list[ProviderFact]]
+    connected_since: NotRequired[str | None]
+    ist_supplies_recorded: NotRequired[bool | None]
+    never_before_supply: NotRequired[bool | None]
+    payment_provider_id: str
+
+
 class FaelligerLauf(TypedDict):
     ausstellen: bool
     date: str
@@ -3925,6 +3941,7 @@ class FormularPayload(TypedDict):
 class FormularPruefung(TypedDict):
     code: str
     kennzahl: NotRequired[str | None]
+    ku_advance: NotRequired[KuAdvance | None]
     ok: bool
     payment_provider: NotRequired[CheckProvider | None]
     text: str
@@ -5007,6 +5024,7 @@ class KleinunternehmerJahrPayload(TypedDict):
 
 
 class KleinunternehmerStatus(TypedDict):
+    advances: list[KuAdvance]
     folgen: list[Folge]
     gesamtumsatz: Umsatz
     grenzen: GrenzenQuelle
@@ -5216,6 +5234,34 @@ class KrankenkasseZeile(TypedDict):
 
 class KrankenkassenAusgabe(TypedDict):
     krankenkassen: list[KrankenkasseZeile]
+
+
+class KuAdvance(TypedDict):
+    "An advance of [`open`], as a person sees it."
+    amount: Decimal | str
+    answers: list[KuAdvanceCounts]
+    counts: NotRequired[KuAdvanceCounts | None]
+    invoice_number: NotRequired[str | None]
+    net: Decimal | str
+    open_item_id: str
+    paid_on: str
+    payment_id: str
+    state: KuAdvanceState
+    supplied_on: str
+    tax: Decimal | str
+
+
+class KuAdvanceByHand(TypedDict):
+    day: str
+    net: Decimal | str
+    tax: Decimal | str
+
+
+class KuAdvancePeriod(TypedDict):
+    buchung_id: NotRequired[str | None]
+    by_hand: NotRequired[KuAdvanceByHand | None]
+    counts: KuAdvanceCounts
+    payment_id: str
 
 
 class KuenstlerLesenPayload(TypedDict):
@@ -6408,6 +6454,16 @@ class NichtUnterstuetzt(TypedDict):
     rows: str
 
 
+class NotPaid(TypedDict):
+    bank_transaction_id: str
+    until: NotRequired[str | None]
+
+
+class NotPaidPayload(TypedDict):
+    bank_transaction_id: str
+    until: NotRequired[str | None]
+
+
 class NurImBescheid(TypedDict):
     bescheid: Decimal | str
     name: str
@@ -6731,11 +6787,15 @@ class Pausiert(TypedDict):
 
 
 class PaymentProvider(TypedDict):
+    buyer_bears_risk: NotRequired[bool | None]
+    connected_since: NotRequired[str | None]
     contract: NotRequired[ProviderContract | None]
     contract_answers: list[ContractAnswer]
     created_at: str
     filed_periods: list[str]
+    ist_supplies_recorded_until: NotRequired[str | None]
     name: str
+    never_before_supply: NotRequired[bool | None]
     payment_provider_id: str
     payouts_to_review: list[PayoutToReview]
     seat: Seat
@@ -6756,9 +6816,12 @@ class PayoutMarked(TypedDict):
 
 
 class PayoutOf(TypedDict):
+    buyer_bears_risk: NotRequired[bool | None]
     contract: NotRequired[ProviderContract | None]
     day_needed: bool
     name: str
+    never_before_supply: NotRequired[bool | None]
+    not_paid_until: NotRequired[str | None]
     payment_provider_id: str
 
 
@@ -9476,6 +9539,7 @@ class WirkungPayload(TypedDict):
 class WirtschaftsgutEingabe(TypedDict):
     gehoert_zu: NotRequired[str | None]
     kind: NotRequired[str | None]
+    land_purchase: NotRequired[LandPurchase | None]
     restnutzungsdauer: NotRequired[int | None]
     selbstaendig_nutzbar: bool
     useful_life_years: NotRequired[int | None]
@@ -10063,10 +10127,13 @@ Kodierung = Literal["utf-8", "iso-8859-1", "windows-1252"]
 Konfession = Literal["ev", "rk"]
 Krankenversicherung = Literal["privat", "pflicht", "freiwillig_firmenzahler", "freiwillig_selbstzahler", "keine"]
 KsaGrundlage = Literal["abs1", "abs2"]
+KuAdvanceCounts = Literal["receipt", "crossing", "supply", "rest", "not_taxable"]
+KuAdvanceState = Literal["asked", "by_hand", "invoice_to_correct", "payment_to_rebook"]
 KuenstlerArt = Literal["natuerliche_person", "gbr", "juristische_person", "ohg", "kg", "verwertungsgesellschaft"]
 Kundenart = Literal["unternehmer", "verbraucher", "juristische_person_ohne_unternehmen", "unbekannt"]
 Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
+LandPurchase = Literal["taxed_by_option", "no_option", "whole_business", "incidental_cost"]
 LohnZahlungsgruppe = Literal["nettolohn", "lohnsteuer", "beitraege"]
 Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerliche_person"]
 Mcp = Literal["aus", "an", "oauth"]
@@ -10086,6 +10153,7 @@ ProduktArt = Literal["leistung", "lieferung"]
 ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year", "full_year"]
 ProofKind = Literal["authority_certificate", "other"]
 ProviderContract = Literal["collects", "buys_claim", "platform_is_customer"]
+ProviderFact = Literal["connected_since", "buyer_bears_risk", "ist_supplies_recorded"]
 QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind", "missing_supply_date", "other_recipient"]
 ReadingOutcome = ReadingOutcomeFilled | ReadingOutcomeQuestion | ReadingOutcomeNotABeleg | ReadingOutcomeRecapture | ReadingOutcomeFlagged
 ReceiptEvidence = Literal["email_time", "receipt_stamp", "portal_log", "own_transfer", "own_letter"]
@@ -10096,7 +10164,7 @@ RechtstexteArt = Literal["agb", "datenschutz", "avv"]
 RegelArt = Literal["kontierungsregel", "automatisierung", "webhook_aktion"]
 RegelwerkArt = Literal["kontenrahmen", "steuerschluessel", "kategorie", "formulardefinition", "frist", "grenze", "gliederung", "bwa", "einkommensteuer", "lohn", "zins", "e_rechnung", "ustid", "kurs", "storno", "abschluss", "verwaltung", "datev"]
 Registrierung = Literal["offen", "geschlossen"]
-Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar"]
+Rolle = Literal["basis", "steuer", "vorsteuer", "nicht_abziehbar", "nachsteuer"]
 Seat = Literal["inland", "drittland", "eu"]
 Seite = Literal["debit", "credit"]
 SelfBillingTax = Literal["object", "declare_excess"]
@@ -10228,6 +10296,8 @@ BankTransactionMarkPayoutPayload = MarkPayoutPayload
 BankTransactionMarkPayoutOutput = PayoutMarked
 BankTransactionProposeCategoryPayload = UmsatzPayload
 BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden
+BankTransactionSetNotPaidUntilPayload = NotPaidPayload
+BankTransactionSetNotPaidUntilOutput = NotPaid
 BankTransactionSetPostingDatePayload = BuchungstagFestlegung
 BankTransactionSetPostingDateOutput = VorgelegtEntschieden
 BankTransactionUnassignPayload = UmsatzId
@@ -10514,6 +10584,8 @@ KapitalertragsteuerAnmeldungReleasePayload = AusschuettungenFreigebenPayload
 KapitalertragsteuerAnmeldungReleaseOutput = AusschuettungenAnmeldung
 KapitalertragsteuerAnmeldungTransmitPayload = ZuflussPayload
 KapitalertragsteuerAnmeldungTransmitOutput = AusschuettungenAnmeldung
+KleinunternehmerSetAdvancePeriodPayload = AdvancePeriodPayload
+KleinunternehmerSetAdvancePeriodOutput = KuAdvancePeriod
 KoerperschaftsteuererklaerungMarkAsTransmittedPayload = JahrMeldungVermerkenPayload
 KoerperschaftsteuererklaerungMarkAsTransmittedOutput = JahrMeldungVermerkt
 KoerperschaftsteuererklaerungRecordExternalPayload = JahrMeldungExternPayload
@@ -10624,6 +10696,8 @@ PaymentProviderCreatePayload = ProviderNew
 PaymentProviderCreateOutput = PaymentProvider
 PaymentProviderSetContractPayload = ContractPayload
 PaymentProviderSetContractOutput = PaymentProvider
+PaymentProviderSetFactsPayload = FactsPayload
+PaymentProviderSetFactsOutput = PaymentProvider
 PayrollConfirmKirchensteuerRatePayload = KirchensteuersatzPayload
 PayrollConfirmKirchensteuerRateOutput = LohnOk
 PayrollRecordChecklistStepPayload = RecordStepPayload
@@ -11415,12 +11489,16 @@ class Methods:
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
-        "Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
+        "Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."
         return self.command("bank_transaction.mark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
         "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln)."
         return self.command("bank_transaction.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_set_not_paid_until(self, payload: NotPaidPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> NotPaid:
+        "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only."
+        return self.command("bank_transaction.set_not_paid_until", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_set_posting_date(self, payload: BuchungstagFestlegung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
         "Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then."
@@ -11998,6 +12076,10 @@ class Methods:
         "Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket."
         return self.command("kapitalertragsteuer_anmeldung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def kleinunternehmer_set_advance_period(self, payload: AdvancePeriodPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KuAdvancePeriod:
+        "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only."
+        return self.command("kleinunternehmer.set_advance_period", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def koerperschaftsteuererklaerung_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
         "Records the Transferticket of the yearly return typed into Mein ELSTER: the version is transmitted and locked; returns what follows (the notice, the amount)."
         return self.command("koerperschaftsteuererklaerung.mark_as_transmitted", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -12215,8 +12297,12 @@ class Methods:
         return self.command("payment_provider.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_set_contract(self, payload: ContractPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract."
+        "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract."
         return self.command("payment_provider.set_contract", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def payment_provider_set_facts(self, payload: FactsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
+        "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only."
+        return self.command("payment_provider.set_facts", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
         "Confirm the Kirchensteuer rate of a year for the Land of the Betriebsstätte while the rule data only propose it (the rate of the year before, before the Kirchensteuerbeschlüsse are published), or enter another rate; the months of that year compute the Kirchensteuer with it."

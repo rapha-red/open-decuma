@@ -6,11 +6,13 @@
   import { query, type Schemas } from './api'
   import { t, datum } from './i18n.svelte'
   import { geld } from './buch'
+  import KuAdvance from './KuAdvance.svelte'
   import type { Key } from './strings'
 
   let { kurz = false, immer = false }: { kurz?: boolean; immer?: boolean } = $props()
   let st = $state<Schemas['KleinunternehmerStatus'] | null>(null)
-  query('kleinunternehmer.status', {}).then((r) => (st = r), () => {})
+  const laden = () => query('kleinunternehmer.status', {}).then((r) => (st = r), () => {})
+  laden()
   const zeigen = $derived(!!st && (immer || st.kleinunternehmer || !!st.wechsel || !!st.question))
   // The Voranmeldung consequence is the one that names § 18 Abs. 4a UStG.
   const folgen = $derived(kurz ? (st?.folgen.filter((f) => f.norm.includes('18 Abs. 4a')) ?? []) : (st?.folgen ?? []))
@@ -32,6 +34,7 @@
       </dl>
       <p class="quiet small">{t(st.gesamtumsatz.grenze_art === 'gruendungsjahr' ? 'klein.grenze.gruendung' : 'klein.grenze.laufend', { warnung: geld(st.gesamtumsatz.warning_from) })} <a href={st.grenzen.quelle_url} rel="noreferrer" target="_blank">{t('klein.quelle', { datum: datum(st.grenzen.abgerufen_am) })}</a></p>
     {/if}
+    {#if !kurz}{#each st.advances as a (a.payment_id + a.supplied_on)}<KuAdvance {a} fertig={laden} />{/each}{/if}
     {#if st.kleinunternehmer}
       <ul class="plain folgen">
         {#each folgen as f (f.norm)}<li>{f.text} <span class="quiet small">({f.norm})</span></li>{/each}

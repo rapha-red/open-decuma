@@ -672,6 +672,8 @@ pub struct KleinunternehmerStatus {
     #[serde(rename = "question")]
     pub rueckfrage: Option<Rueckfrage>,
     pub folgen: Vec<Folge>,
+    /// Advances received as a Kleinunternehmer for a turnover under regular taxation that a person has to act on.
+    pub advances: Vec<crate::ku_advance::KuAdvance>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -794,6 +796,7 @@ impl Command for Status {
             },
             rueckfrage,
             folgen,
+            advances: crate::ku_advance::open(ctx).await?,
         })
     }
 }

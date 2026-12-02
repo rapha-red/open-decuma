@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::NaiveDate;
 use decuma_buchhaltung::journal::{self, Basis, Rolle, Seite, Teil, Zeile as JZeile};
 use decuma_buchhaltung::regeln::{Status, Tage};
-use decuma_buchhaltung::{erfassung, kleinunternehmer, zahlung};
+use decuma_buchhaltung::{erfassung, kleinunternehmer, ku_advance, zahlung};
 use decuma_commands::{Error, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{self, Zeitraum};
@@ -156,6 +156,39 @@ pub fn zeitraum(kennung: &str) -> Result<Zeitraum, String> {
         .into_iter()
         .find(|z| z.kennung() == kennung)
         .ok_or_else(|| format!("no period {kennung}"))
+}
+
+/// What decides a payment on `paid` for a line of `md` as an advance received as a Kleinunternehmer
+/// (ku_advance::of_line); none: it is none.
+pub fn ku_facts(
+    g: &Gegeben,
+    md: NaiveDate,
+    header: Option<NaiveDate>,
+    payments: &[Zahlung],
+    paid: NaiveDate,
+    brutto: Betrag,
+) -> Option<ku_advance::Facts> {
+    let change = g.regelbesteuerung_ab.filter(|ab| g.kleinunternehmer && paid < *ab)?;
+    let rest = payments.iter().map(|z| z.datum).filter(|d| *d >= change).min();
+    let mut sum = Betrag::ZERO;
+    let mut before = Betrag::ZERO;
+    for z in payments {
+        let x = z.betrag.unwrap_or(brutto - sum);
+        sum += x;
+        if z.datum < change {
+            before += x;
+        }
+    }
+    let supply = ku_advance::supplied(md, header, change, rest);
+    (paid < supply).then(|| ku_advance::Facts {
+        paid,
+        supply,
+        change,
+        by_limit: g.wechsel.as_deref() == Some("grenze"),
+        ist: Stammdaten(g).ist(md),
+        rest,
+        full: before >= brutto,
+    })
 }
 
 /// The Journal lines of the given Buchungen (each with its Buchung date), as the capture, the
@@ -318,6 +351,9 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
                             z.datum,
                             st.ist(d),
                             st.kleinunternehmer(z.datum),
+                            ku_facts(g, d, tage(erste).leistung, &erste.zahlung, z.datum, brutto)
+                                .and_then(|f| f.verdict())
+                                .as_ref(),
                             betrag,
                         ),
                         _ => zahlung::Zaehlt::Nein,

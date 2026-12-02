@@ -171,6 +171,8 @@ Commands:
           Mark a bank credit not linked yet as the payout of a payment provider.
   bank_transaction.propose_category
           Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is.
+  bank_transaction.set_not_paid_until
+          State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout.
   bank_transaction.set_posting_date
           Answer the question buchungstag_fehlt of an MT940 import over several days: the booking day of each line that names none (a day of the statement); the lines are booked then.
   bank_transaction.unassign
@@ -637,6 +639,8 @@ Commands:
           Gives the Freigabe for exactly the Kapitalertragsteuer-Anmeldung the person saw (its hash): a human of the Mandant with the second factor; refused before the distribution is posted.
   kapitalertragsteuer_anmeldung.transmit
           Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket.
+  kleinunternehmer.set_advance_period
+          Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt).
   kleinunternehmer.status
           The Kleinunternehmer status of a year (§ 19 UStG): status, change, Verzicht, Gesamtumsatz from the payments received against the limits of the rule data, an open question, and its consequences.
   koerperschaftsteuererklaerung.get
@@ -806,7 +810,9 @@ Commands:
   payment_provider.list
           The payment providers of the Mandant with seat, what the contract says, and the payouts to review, by name.
   payment_provider.set_contract
-          Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung.
+          Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply).
+  payment_provider.set_facts
+          State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds).
   payroll.calendar
           The payroll calendar of a year: per month the check of the ELStAM changes, the Beitragsnachweis per Einzugsstelle with the due day of the contributions, the Lohnsteuer-Anmeldung with its payment, and the reports to the Sozialversicherung with their Fristen, each with its state.
   payroll.checklist

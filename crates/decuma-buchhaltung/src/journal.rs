@@ -50,6 +50,8 @@ pub enum Rolle {
     Steuer,
     Vorsteuer,
     NichtAbziehbar,
+    /// Tax of an advance received as a Kleinunternehmer in an earlier calendar year (Kennzahl 65).
+    Nachsteuer,
 }
 
 impl Rolle {
@@ -59,6 +61,7 @@ impl Rolle {
             Rolle::Steuer => "steuer",
             Rolle::Vorsteuer => "vorsteuer",
             Rolle::NichtAbziehbar => "nicht_abziehbar",
+            Rolle::Nachsteuer => "nachsteuer",
         }
     }
     fn parse(s: &str) -> Option<Self> {
