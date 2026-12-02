@@ -2712,7 +2712,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             let others = household.iter().filter_map(|p| s(p, "name").map(String::from));
             let persons: Vec<String> = std::iter::once(name.clone()).chain(others).collect();
             let shown = [name.as_str(), "Familie Muster", "Mia und Jan Muster", "M. Muster"];
-            let rows: Vec<_> = liste(g, "belege").into_iter().collect();
+            let rows: Vec<_> = liste(g, "belege").iter().collect();
             for (display, b) in shown.iter().flat_map(|d| rows.iter().map(move |b| (d, *b))) {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
                 let x = nr(e, n)?;
