@@ -10598,6 +10598,31 @@ async fn a_correction_keeps_the_printed_state_and_the_note() {
             "{n} {v}"
         );
     }
+    // Another address without its state: the state read at the old one is not kept (Regel 1, 3).
+    i.entscheidung.danach(antwort(&[("software_eu", 0.95)]));
+    let mut x = without_german_tax(
+        "GS-4",
+        "Beispiel Dienste",
+        "Cloud",
+        "20.00",
+        json!({ "issuer_ust_idnr": ie_muster() }),
+    );
+    (x["aussteller_anschrift"], x["issuer_country"]) = (f("Musterweg 1, Dublin"), f("IE"));
+    let b = i.beleg_gelesen(&t, &m, "GS-4", x).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(!v["proposal"].is_null(), "{v}");
+    i.entscheidung.danach(antwort(&[("software_eu", 0.95)]));
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"],
+        "belegdaten": { "issuer_postal_address": "Musterweg 1, 20095 Hamburg" } }),
+    )
+    .await;
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(v["proposal"].is_null(), "{v}");
     i.ende().await;
 }
 

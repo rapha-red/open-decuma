@@ -3589,11 +3589,13 @@ impl Command for BelegdatenKorrigieren {
             });
         }
         if let Some(before) = &vorher {
-            keep_printed(&mut felder, before);
-            // Left out, it is still printed: its state, read or not, stays a sign.
-            felder.aussteller_anschrift = felder
-                .aussteller_anschrift
-                .or_else(|| before.aussteller_anschrift.clone());
+            // What is left out stays as recorded (`over`), what `clear` names is gone; the state printed
+            // at the issuer's address stays only with that address: another or a cleared one leaves it
+            // unknown unless the correction states it.
+            let address = |x: &Felder| x.aussteller_anschrift.as_ref().map(|a| letters(&a.wert));
+            if d.issuer_country.is_none() && address(&felder) != address(before) {
+                felder.issuer_country = None;
+            }
             keep_periods(&mut felder, before);
         }
         if aktiv.is_none() {
