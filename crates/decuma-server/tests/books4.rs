@@ -7144,6 +7144,56 @@ async fn a_correction_leaves_a_payment_of_a_locked_year_where_it_is() {
     i.ende().await;
 }
 
+/// A correction inside the year under its Berichtigung moves the payments of that year with it (kb jahresabschluss/
+/// jahreswechsel-eroeffnung-und-festschreibung.md: the Berichtigung reopens the year): the paid invoice stays paid.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_correction_in_the_amended_year_moves_its_payments() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("berichtigung-zahlung@example.org", "juristische_person", "soll", false)
+        .await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let bel = i.beleg(&t, &m, "UE-31").await;
+    let mut record = its_invoice(&bel, "UE-31", "Andere GmbH", json!({}));
+    for f in ["belegdatum", "leistungsdatum", "rechnung_erhalten_am"] {
+        record["belegdaten"][f] = json!("2025-11-05");
+    }
+    let id = i.ok(&t, &m, "buchung.record", record.clone()).await["buchung_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": id }], "date": "2025-11-20", "weg": "bank" }),
+    )
+    .await;
+    let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    for sql in [
+        "insert into jahressperre (mandant_id, id, betrieb_id, jahr, letzte_nummer, meldungen, actor, gesperrt_am)
+        select mandant_id, gen_random_uuid(), betrieb_id, 2025, 0, '[]', '{}', now() from buchung where id = $1::uuid",
+        "insert into berichtigung (mandant_id, id, betrieb_id, jahr, grund, actor, begonnen_am)
+        select mandant_id, gen_random_uuid(), betrieb_id, 2025, 'Pruefung', '{}', now() from buchung where id = $1::uuid",
+    ] {
+        sqlx::query(sql)
+            .bind(id.as_str().unwrap())
+            .execute(&mut db)
+            .await
+            .unwrap();
+    }
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.correct",
+            json!({ "buchung_id": id, "neu": { "erfassung": record } }),
+        )
+        .await;
+    assert!(!r.to_string().contains("payment_record_again"), "{r}");
+    assert_eq!(i.posten(&t, &m, &r["buchung_id"]).await["remainder"], "0.00");
+    i.ende().await;
+}
+
 /// The answer to the difference of one invoice is no answer for another invoice of the issuer with the same
 /// difference (kb, "Ausgabe bezahlt, Rechnung folgt", 3; invoices without Rechnungsnummer).
 #[tokio::test(flavor = "multi_thread")]
