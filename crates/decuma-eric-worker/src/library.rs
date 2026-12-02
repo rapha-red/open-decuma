@@ -384,6 +384,7 @@ impl Library {
         certificate: &[u8],
         pin: &CStr,
         not_after: u64,
+        allowed: usize,
     ) -> Result<Answer, String> {
         // Without the network first: whatever this refuses has not left.
         let v = self.validate(xml, datenart)?;
@@ -441,10 +442,17 @@ impl Library {
             Ok((rc, x, server)) => classify(rc, &self.error_text(rc), &x, &server),
             Err(e) => Answer::with(Outcome::Unknown, "library", e),
         };
-        a.protocol_pdfs = pdfs
-            .iter()
-            .map(|p| base64::engine::general_purpose::STANDARD.encode(p))
-            .collect();
+        let (kept, withheld) = kept_protocols(pdfs, &self.id, allowed);
+        a.protocol_pdfs = kept;
+        if withheld > 0 {
+            let ticket = a.transferticket.as_deref().unwrap_or("-");
+            a.findings.push(Finding {
+                code: "protocol_withheld".into(),
+                text: format!(
+                    "Das Protokoll der Übermittlung wird nicht gespeichert, weil es eine Kennung der Software enthält. Nachweis der Übermittlung ist das Transferticket {ticket}."
+                ),
+            });
+        }
         Ok(a)
     }
 }
@@ -519,6 +527,7 @@ fn execute(l: &Library, r: Request) -> Result<Answer, String> {
             &opened(&certificate)?,
             &cstring(pin)?,
             not_after,
+            allowed_count(&xml, &l.id),
         ),
     }
 }

@@ -129,8 +129,30 @@ fn expired(end: DateTime<Utc>, now: DateTime<Utc>) -> Option<Error> {
     })
 }
 
+/// A rule of the embedding build whether this Mandant may use the way `eric` now (a feature flag as it
+/// stands at this moment, a Tarif): asked at run time, before a Freigabe for the way is offered and before
+/// every transmission on it, also when a certificate was stored earlier. `None`: allowed.
+pub trait EricAllowed: Send + Sync {
+    fn refusal<'a>(&'a self, ctx: &'a mut Ctx) -> decuma_commands::BoxFuture<'a, Result<Option<Error>, Error>>;
+}
+
+/// The service a build registers for [`EricAllowed`]; without one the way is open wherever the flag
+/// `eric` is on and a certificate is stored.
+#[derive(Clone)]
+pub struct EricGuard(pub Arc<dyn EricAllowed>);
+
+async fn guard(ctx: &mut Ctx) -> Result<Option<Error>, Error> {
+    match ctx.services.get::<EricGuard>() {
+        Ok(g) => g.0.refusal(ctx).await,
+        Err(_) => Ok(None),
+    }
+}
+
 /// Why this Mandant cannot use the way `eric` now, before a Freigabe is asked for it.
 pub async fn refusal(ctx: &mut Ctx) -> Result<Option<Error>, Error> {
+    if let Some(e) = guard(ctx).await? {
+        return Ok(Some(e));
+    }
     Ok(match certificate(ctx).await? {
         None => Some(no_certificate()),
         Some(c) => expired(c.valid_until, ctx.now),
@@ -1114,6 +1136,9 @@ pub async fn begun_by_hand(ctx: &mut Ctx, meldung: &str, version: i32) -> Result
 /// committed by the task that sends. So neither a caller who hangs up, nor a crash, nor
 /// a failing Command loses it, and no second Command finds the Meldung untouched.
 pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) -> Result<Done, Error> {
+    if let Some(e) = guard(ctx).await? {
+        return Err(e);
+    }
     let mode = weg.electronic().unwrap_or(Mode::Test);
     if job.released_by["kind"] != "human" {
         return Err(conflict(
