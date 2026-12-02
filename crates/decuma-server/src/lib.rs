@@ -1145,8 +1145,13 @@ fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
 
 /// The unattended reads of the Bankzugänge (ADR 0058): a round every five minutes; one process of
 /// the installation reads at a time (advisory lock), the scheduler decides what is due.
+/// `DECUMA_BANK_SYNC=off` switches it off (manual reads stay).
 fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
     Box::pin(async move {
+        if std::env::var("DECUMA_BANK_SYNC").is_ok_and(|v| v.trim() == "off") {
+            tracing::info!("unattended bank reads are off (DECUMA_BANK_SYNC=off)");
+            return;
+        }
         let mut t = tokio::time::interval(std::time::Duration::from_secs(300));
         loop {
             t.tick().await;

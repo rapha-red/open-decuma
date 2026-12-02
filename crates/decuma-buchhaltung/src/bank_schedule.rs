@@ -175,14 +175,30 @@ fn of((_, state, valid_until, last_attempt_at, failure_count, failing_since, nex
 /// ponytail: one lock for the whole installation and one Bankzugang after the other; per-Mandant
 /// locks and parallel reads if a single runner cannot keep up.
 pub async fn round(exec: &Executor) -> Result<usize, Error> {
-    // A transaction-level lock: a runner that dies or is aborted mid-round releases it.
-    let mut lock = exec.pool.begin().await?;
-    let held: bool = sqlx::query_scalar("select pg_try_advisory_xact_lock(hashtextextended('decuma.bank_sync', 0))")
-        .fetch_one(&mut *lock)
+    // A session-level lock on a connection of its own, outside the pool: no transaction stays open
+    // while the provider answers, and a runner that dies or is aborted mid-round drops the
+    // connection, which releases the lock.
+    let mut lock = exec.pool.acquire().await?.detach();
+    let held: bool = sqlx::query_scalar("select pg_try_advisory_lock(hashtextextended('decuma.bank_sync', 0))")
+        .fetch_one(&mut lock)
         .await?;
     if !held {
         return Ok(0);
     }
+    let read = reads(exec).await;
+    let unlocked = sqlx::query("select pg_advisory_unlock(hashtextextended('decuma.bank_sync', 0))")
+        .execute(&mut lock)
+        .await;
+    drop(lock);
+    let n = read?;
+    unlocked?;
+    Ok(n)
+}
+
+/// The reads of one round: each Mandant's active Bankzugänge in a short transaction of their own,
+/// then each one due through the Command (its own transaction; it checks `due` again under the
+/// row lock).
+async fn reads(exec: &Executor) -> Result<usize, Error> {
     let now = exec.clock.now();
     let mandanten: Vec<Uuid> = sqlx::query_scalar("select id from mandant_verzeichnis")
         .fetch_all(&exec.pool)
@@ -197,7 +213,7 @@ pub async fn round(exec: &Executor) -> Result<usize, Error> {
         )
         .fetch_all(&mut *tx)
         .await?;
-        drop(tx);
+        tx.rollback().await?;
         for r in rows {
             let id = r.0;
             if !due(&of(r), &[], now).sync {
@@ -226,7 +242,6 @@ pub async fn round(exec: &Executor) -> Result<usize, Error> {
             }
         }
     }
-    lock.rollback().await?;
     Ok(n)
 }
 
