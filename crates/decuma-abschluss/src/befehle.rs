@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_auswertung::{Basis, Berichtsabfrage, Form, Knoten};
-use decuma_buchhaltung::anlage::{Anlageart, Behandlung, Grenzen, Kosten, Rundung, Wahl};
+use decuma_buchhaltung::anlage::{Anlageart, Behandlung, Grenzen, Rundung, Wahl};
 use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Plan, Seite, Zeile};
 use decuma_buchhaltung::sperre::{self, Lage};
 use decuma_commands::liste::Format;
@@ -693,7 +693,9 @@ impl Command for AnlageAnlegen {
         let j = jahr_laden(ctx, jahr, false).await?;
         // Every Soll line of the Buchung in its order: one purchase line is one Wirtschaftsgut
         // with its own entry (§ 6 Abs. 2 Satz 1 EStG: the limits per asset).
-        let zeilen: Vec<(i32, String, Betrag, Option<String>, Option<String>)> = sqlx::query_as(
+        // pos, Konto, amount, role, Steuerschlüssel
+        type Linie = (i32, String, Betrag, Option<String>, Option<String>);
+        let zeilen: Vec<Linie> = sqlx::query_as(
             "select l.pos, l.konto, l.betrag, l.rolle, l.steuerschluessel from buchungszeile l where l.buchung_id = $1 and l.seite = 'soll' order by l.pos",
         )
         .bind(p.buchung_id)
@@ -774,7 +776,9 @@ impl Command for AnlageAnlegen {
         // What the capture of the purchase recorded about the asset (its kind, the useful life the
         // person chose, the tax the invoice shows and the amount of its row) fills what the call
         // leaves out: asked once, not again (fix41).
-        let erfasst: Vec<(Option<String>, Option<i64>, Option<Betrag>, Option<Betrag>)> = sqlx::query_as(
+        // kind, useful life, tax shown, amount of the row
+        type Erfasst = (Option<String>, Option<i64>, Option<Betrag>, Option<Betrag>);
+        let erfasst: Vec<Erfasst> = sqlx::query_as(
             "select z->'wirtschaftsgut'->>'kind', (z->'wirtschaftsgut'->>'useful_life_years')::bigint,
                     (z->'wirtschaftsgut'->>'invoice_tax')::numeric, coalesce(z->>'netto', z->>'brutto')::numeric
                from buchung b, jsonb_array_elements(b.erfassung->'belegdaten'->'rows') z
