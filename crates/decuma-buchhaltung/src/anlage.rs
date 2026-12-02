@@ -500,7 +500,8 @@ fn names_thing(category: &str, text: &str) -> bool {
     let word = |words: &[&str]| text.split(|c: char| !c.is_alphanumeric()).any(|t| words.contains(&t));
     let advertising = category.starts_with(ADVERTISING);
     // To rent or insure a thing is no supply of it; to carry or serve is what the Kategorie is for.
-    let rent = advertising && any(&RENT);
+    // A purchase named beside a rent is asked.
+    let rent = advertising && any(&RENT) && !PURCHASE.iter().any(|w| text.contains(w));
     let things = !matches!(category, "miete_ohne_ust" | "miete_mit_ust" | "versicherung") && !rent;
     let supply = !matches!(category, "porto" | "bewirtung");
     // A Mietkaufvertrag names a Mietkauf too.
