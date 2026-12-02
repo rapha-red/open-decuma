@@ -531,7 +531,9 @@ async fn find(
         let stored = stored_categories(ctx, b).await?;
         let expense = expense_categories(ctx, betrieb, day).await?;
         for (n, k, _) in rows.iter_mut() {
-            let books_expense = k.as_ref().is_none_or(|k| expense.as_ref().is_none_or(|e| e.contains(k)));
+            let books_expense = k
+                .as_ref()
+                .is_none_or(|k| expense.as_ref().is_none_or(|e| e.contains(k)));
             if books_expense && stored.get(*n - 1).cloned().flatten() != *k {
                 *k = None;
             }
@@ -572,7 +574,9 @@ async fn find(
             },
             limit,
         );
-        let above = net(z).zip(to_euro).is_none_or(|(p, r)| cent((p + incidental) * r) > limit);
+        let above = net(z)
+            .zip(to_euro)
+            .is_none_or(|(p, r)| cent((p + incidental) * r) > limit);
         if forced_rows.get(i).copied().unwrap_or(false) && above {
             m = MayBeAsset::Ask { proposed: None };
         }
@@ -653,15 +657,19 @@ async fn expense_categories(
     ) else {
         return Ok(None);
     };
-    Ok(Some(kategorien
-        .into_iter()
-        .filter(|k| k.richtung == "ausgabe")
-        .filter(|k| {
-            let konto = plan.konto_der_regel(&k.konto).ok();
-            konto.and_then(|n| plan.konten.get(&n)).is_some_and(|k| k.art == "aufwand")
-        })
-        .map(|k| k.schluessel)
-        .collect()))
+    Ok(Some(
+        kategorien
+            .into_iter()
+            .filter(|k| k.richtung == "ausgabe")
+            .filter(|k| {
+                let konto = plan.konto_der_regel(&k.konto).ok();
+                konto
+                    .and_then(|n| plan.konten.get(&n))
+                    .is_some_and(|k| k.art == "aufwand")
+            })
+            .map(|k| k.schluessel)
+            .collect(),
+    ))
 }
 
 /// Whether the earlier lines are these: each of the same Kategorie, currency and price.

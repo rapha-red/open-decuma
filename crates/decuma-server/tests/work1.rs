@@ -1771,7 +1771,10 @@ async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
     let refused = async |p: Value, what: &str| {
         let r = i.exec_als(agent.clone(), &m, "buchung.record", p).await;
         let e = r.as_ref().err();
-        assert!(e.is_some_and(|e| e.code == Code::NeedsHuman && e.message.contains("may be an asset")), "{what}: {r:?}");
+        assert!(
+            e.is_some_and(|e| e.code == Code::NeedsHuman && e.message.contains("may be an asset")),
+            "{what}: {r:?}"
+        );
     };
     for (n, text, k) in [
         ("PW-1", "Schreibtisch", "miete_mit_ust"),
@@ -1780,36 +1783,82 @@ async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
         ("PW-4", "MacBook Pro", "beratung"),
         ("PW-5", "Beamer", "werbung_eu"),
     ] {
-        let b = i.beleg_gelesen(&t, &m, n, complete_invoice(n, text, "2600.00", None)).await;
+        let b = i
+            .beleg_gelesen(&t, &m, n, complete_invoice(n, text, "2600.00", None))
+            .await;
         refused(capture(n, &b, &[(k, "2600.00")]), n).await;
     }
     // Split under the limit over Kategorien that ask.
-    let b = i.beleg_gelesen(&t, &m, "PW-6", complete_invoice("PW-6", "Schreibtisch", "480.00", None)).await;
-    refused(capture("PW-6", &b, &[("buerobedarf", "240.00"), ("telefon_internet", "240.00")]), "PW-6").await;
+    let b = i
+        .beleg_gelesen(&t, &m, "PW-6", complete_invoice("PW-6", "Schreibtisch", "480.00", None))
+        .await;
+    refused(
+        capture("PW-6", &b, &[("buerobedarf", "240.00"), ("telefon_internet", "240.00")]),
+        "PW-6",
+    )
+    .await;
     // Posted by hand: eleven rows of 236.37 on one Konto, or the whole on another expense Konto.
-    let b = i.beleg_gelesen(&t, &m, "PW-7", complete_invoice("PW-7", "Schreibtisch", "2600.07", None)).await;
-    let mut rows: Vec<Value> = (0..11).map(|_| json!({ "konto": "6815", "side": "debit", "amount": "236.37" })).collect();
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "PW-7",
+            complete_invoice("PW-7", "Schreibtisch", "2600.07", None),
+        )
+        .await;
+    let mut rows: Vec<Value> = (0..11)
+        .map(|_| json!({ "konto": "6815", "side": "debit", "amount": "236.37" }))
+        .collect();
     rows.push(json!({ "konto": "1800", "side": "credit", "amount": "2600.07" }));
     let post = |rows: Vec<Value>| json!({ "date": "2026-04-01", "text": "Schreibtisch", "belege": [b["beleg_id"]], "rows": rows });
-    let e = i.exec_als(agent.clone(), &m, "buchung.post", post(rows)).await.unwrap_err();
-    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    let e = i
+        .exec_als(agent.clone(), &m, "buchung.post", post(rows))
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
     let other = vec![
         json!({ "konto": "6300", "side": "debit", "amount": "2600.07" }),
         json!({ "konto": "1800", "side": "credit", "amount": "2600.07" }),
     ];
-    let e = i.exec_als(agent.clone(), &m, "buchung.post", post(other)).await.unwrap_err();
-    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    let e = i
+        .exec_als(agent.clone(), &m, "buchung.post", post(other))
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
     // Below the limit nothing is asked.
-    let b = i.beleg_gelesen(&t, &m, "PW-8", complete_invoice("PW-8", "Schreibtisch", "250.00", None)).await;
+    let b = i
+        .beleg_gelesen(&t, &m, "PW-8", complete_invoice("PW-8", "Schreibtisch", "250.00", None))
+        .await;
     let booked = i
-        .exec_als(agent.clone(), &m, "buchung.record", capture("PW-8", &b, &[("miete_mit_ust", "250.00")]))
+        .exec_als(
+            agent.clone(),
+            &m,
+            "buchung.record",
+            capture("PW-8", &b, &[("miete_mit_ust", "250.00")]),
+        )
         .await
         .unwrap();
     // Nor does a program close the case of an open question by adding its Beleg to a Buchung.
-    let b = i.beleg_gelesen(&t, &m, "PW-9", complete_invoice("PW-9", "Schreibtisch", "2600.00", Some("buerobedarf"))).await;
+    let b = i
+        .beleg_gelesen(
+            &t,
+            &m,
+            "PW-9",
+            complete_invoice("PW-9", "Schreibtisch", "2600.00", Some("buerobedarf")),
+        )
+        .await;
     let assign = json!({ "beleg_id": b["beleg_id"], "buchung_id": booked["buchung_id"] });
     let e = i.exec_als(agent.clone(), &m, "beleg.assign", assign).await.unwrap_err();
-    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
     i.ende().await;
 }
 
