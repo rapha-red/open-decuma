@@ -2004,6 +2004,50 @@ fn gesendet(f: &Fake) -> Vec<(Mode, String)> {
         .collect()
 }
 
+/// The embedding build decides at run time whether a Mandant may use the way `eric` now (a feature flag
+/// switched off, a Tarif): a refusal of its guard stops the transmission before anything begins, also
+/// with a certificate stored earlier, and the way says so; without a guard nothing changes.
+#[tokio::test]
+async fn a_guard_of_the_build_refuses_the_way_eric_at_run_time() {
+    struct NotNow;
+    impl decuma_meldung::eric::EricAllowed for NotNow {
+        fn refusal<'a>(
+            &'a self,
+            _: &'a mut decuma_commands::Ctx,
+        ) -> decuma_commands::BoxFuture<'a, Result<Option<decuma_commands::Error>, decuma_commands::Error>> {
+            Box::pin(async {
+                Ok(Some(
+                    decuma_commands::Error::new(Code::Conflict, "not open for this Mandant now")
+                        .de("not open for this Mandant now"),
+                ))
+            })
+        }
+    }
+    let (mut i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-guard@example.com").await;
+    i.zertifikat(&t, &m).await;
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    i.app.exec.services = Arc::new(
+        (*i.app.exec.services)
+            .clone()
+            .with(decuma_meldung::eric::EricGuard(Arc::new(NotNow))),
+    );
+    i.url = common::serve(&i.app).await;
+    let (s, r) = i.eric(&t, &m).await;
+    assert_eq!(s, 409, "{r}");
+    assert!(
+        r["detail"].as_str().unwrap().contains("not open for this Mandant now"),
+        "{r}"
+    );
+    assert!(gesendet(&fake).is_empty(), "nothing was sent");
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    assert!(
+        l.to_string().contains("not open for this Mandant now"),
+        "the way says so: {l}"
+    );
+    i.ende().await;
+}
+
 /// #3: no secret in any table, answer or export; a person with her password only; per Mandant;
 /// removal leaves nothing.
 #[tokio::test]
