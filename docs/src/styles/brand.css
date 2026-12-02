@@ -116,3 +116,10 @@ h1#_top {
 	border: 1px solid var(--sl-color-hairline);
 	border-radius: 6px;
 }
+
+/* Badges (the API version): Starlight's default reads white on accent-low without data-theme; brand petrol with white text */
+:root {
+	--sl-badge-default-bg: var(--sl-color-accent);
+	--sl-badge-default-border: var(--sl-color-accent);
+	--sl-badge-default-text: #ffffff;
+}
