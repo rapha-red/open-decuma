@@ -672,9 +672,11 @@ class AnlageNeu(TypedDict):
     category: NotRequired[str | None]
     erstes_jahr: NotRequired[str | None]
     gebaeude: NotRequired[GebaeudeAngabe | None]
+    invoice_tax: NotRequired[Decimal | str | None]
     kind: NotRequired[str | None]
     konto: NotRequired[str | None]
     lieferung: str
+    line: NotRequired[int | None]
     name: str
     origin: NotRequired[AfaHerkunft | None]
     rationale: NotRequired[str | None]
@@ -6584,6 +6586,7 @@ class OffenerKauf(TypedDict):
     buchung_id: str
     date: str
     konto: str
+    line: int
     number: int
     text: str
 
@@ -9558,6 +9561,7 @@ class WirkungPayload(TypedDict):
 
 class WirtschaftsgutEingabe(TypedDict):
     gehoert_zu: NotRequired[str | None]
+    invoice_tax: NotRequired[Decimal | str | None]
     kind: NotRequired[str | None]
     land_purchase: NotRequired[LandPurchase | None]
     restnutzungsdauer: NotRequired[int | None]

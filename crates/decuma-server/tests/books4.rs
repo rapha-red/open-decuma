@@ -3362,6 +3362,19 @@ async fn gwg_one_entry_per_purchase_line() {
         .cmd(&t, &m, "asset.create", anlage_neu(&r["buchung_id"], None, None))
         .await;
     assert_eq!(s, 422, "{e}");
+    assert!(e["next_step"].as_str().unwrap().contains("952,00"), "{e}");
+    // A line that is no purchase line is named as such, with the purchase lines.
+    let (s, e) = i
+        .cmd(&t, &m, "asset.create", anlage_neu(&r["buchung_id"], Some(99), None))
+        .await;
+    assert_eq!(s, 422, "{e}");
+    assert!(
+        e["detail"]
+            .as_str()
+            .unwrap()
+            .starts_with("Zeile 99 ist keine Zeile eines Kaufs"),
+        "{e}"
+    );
     let l = i.q(&t, &m, "asset.list", json!({ "year": 2026 })).await;
     let lines: Vec<i64> = l["offene_kaeufe"]
         .as_array()

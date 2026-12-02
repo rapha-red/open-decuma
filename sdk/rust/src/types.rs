@@ -1201,6 +1201,9 @@ pub struct AnlageNeu {
     /// A building: what decides its rate (§ 7 Abs. 4 Satz 1 EStG).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gebaeude: Option<GebaeudeAngabe>,
+    /// Line without a rate: the tax the invoice shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_tax: Option<rust_decimal::Decimal>,
     /// The kind of the rule data abschluss anlagearten (asset.kinds); else the kind of the Konto
     /// of the purchase where only one kind has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1211,6 +1214,9 @@ pub struct AnlageNeu {
     pub konto: Option<String>,
     /// The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.
     pub lieferung: chrono::NaiveDate,
+    /// The purchase line (offene_kaeufe `line`) when the Buchung holds several.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<i32>,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<AfaHerkunft>,
@@ -11594,6 +11600,8 @@ pub struct OffenerKauf {
     pub buchung_id: uuid::Uuid,
     pub date: chrono::NaiveDate,
     pub konto: String,
+    /// The line of the purchase in its Buchung (asset.create `line`).
+    pub line: i32,
     pub number: i64,
     pub text: String,
 }
@@ -16705,6 +16713,9 @@ pub struct WirtschaftsgutEingabe {
     /// Not usable on its own: the Anlage it belongs to (its nachträgliche Anschaffungskosten).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gehoert_zu: Option<uuid::Uuid>,
+    /// Line without a rate: the tax the invoice shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_tax: Option<rust_decimal::Decimal>,
     /// The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,

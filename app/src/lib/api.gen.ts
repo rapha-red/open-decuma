@@ -863,7 +863,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark a bank credit not linked yet as the payout of a payment provider. Under Istversteuerung a question asks once per provider what the contract says, and the Voranmeldungen the payout may concern wait for the answer and the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
+        /** Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed. */
         post: operations["bank_transaction.mark_payout"];
         delete?: never;
         options?: never;
@@ -882,6 +882,23 @@ export interface paths {
         put?: never;
         /** Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln). */
         post: operations["bank_transaction.propose_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bank_transaction.set_not_paid_until": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only. */
+        post: operations["bank_transaction.set_not_paid_until"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1033,7 +1050,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): a new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent. */
+        /** Correct what was read from a Beleg (Belegdaten korrigieren: a wrong amount, date, issuer or number): send only the fields to change, the others keep their recorded value (rows replace the lines as a whole; clear removes a field). A new record, the earlier stays readable; on a booked Beleg (with korrektur_buchen) also a Storno and a new Buchung from the corrected values. On a Beleg booked by hand the record only completes the Beleg; no Buchung changes. A correction by a program is saved and logged; only a person releases a Beleg held because its picture differs from its data or shows a dish at 19 percent. */
         post: operations["beleg_data.correct"];
         delete?: never;
         options?: never;
@@ -3209,7 +3226,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege without a time of the supply are asked about again. What is booked stays; the result names the Belege it was used for. */
+        /** Revoke an answer given for an issuer (question_id from issuer_answer.list): its later Belege are asked about again. What is booked stays; the result names the Belege it was used for. */
         post: operations["issuer_answer.revoke"];
         delete?: never;
         options?: never;
@@ -3330,6 +3347,23 @@ export interface paths {
         put?: never;
         /** Starts the Übermittlung of the released Kapitalertragsteuer-Anmeldung by hand in Mein ELSTER; it waits for the Transferticket. */
         post: operations["kapitalertragsteuer_anmeldung.transmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/kleinunternehmer.set_advance_period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only. */
+        post: operations["kleinunternehmer.set_advance_period"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4263,8 +4297,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer what the contract with a payment provider says; it decides the day a payment through it is received under Istversteuerung. collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract. */
+        /** Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract. */
         post: operations["payment_provider.set_contract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/payment_provider.set_facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only. */
+        post: operations["payment_provider.set_facts"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4569,7 +4620,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify. */
+        /** Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify. */
         post: operations["question.answer"];
         delete?: never;
         options?: never;
@@ -7714,7 +7765,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The answers a person gave for an issuer whose Belege name no time of the supply (the tax owed by the recipient): they apply to its later Belege until revoked (issuer_answer.revoke). Newest first, revoked ones included. */
+        /** The answers a person gave for an issuer, which apply to its later Belege until revoked (issuer_answer.revoke): the time of the supply on Belege that name none (the tax owed by the recipient), and that a line above the expense limit is an ongoing service, no asset (ongoing_service). Newest first, revoked ones included. */
         post: operations["issuer_answer.list"];
         delete?: never;
         options?: never;
@@ -10072,6 +10123,20 @@ export interface components {
              */
             customer_paid_on?: string | null;
         };
+        AdvancePeriodPayload: {
+            /** @description One of its answers. */
+            counts: components["schemas"]["KuAdvanceCounts"];
+            /**
+             * @description The amount of a period under § 19 was declared by hand.
+             * @default false
+             */
+            declared?: boolean;
+            /**
+             * Format: uuid
+             * @description payment_id of kleinunternehmer.status, advances.
+             */
+            payment_id: string;
+        };
         Aenderung: {
             alt: unknown;
             feld: string;
@@ -12099,6 +12164,11 @@ export interface components {
              */
             replaced?: string | null;
         };
+        /**
+         * @description A field of the Belegdaten that `beleg_data.correct` can remove, by its name in `belegdaten`.
+         * @enum {string}
+         */
+        BelegdatenClearField: "belegart" | "issuer" | "belegdatum" | "leistungsdatum" | "supply_from" | "supply_to" | "prepaid_credit" | "rechnungsnummer" | "rechnung_erhalten_am" | "received_latest" | "brutto" | "currency" | "issuer_postal_address" | "issuer_steuernummer" | "issuer_ust_idnr" | "recipient_ust_idnr" | "empfaenger" | "recipient_postal_address" | "leistung" | "skonto" | "rows" | "positions";
         /** @description The Belegdaten as a person or a caller types them. */
         BelegdatenEingabe: {
             /** @default null */
@@ -12126,6 +12196,8 @@ export interface components {
             empfaenger?: string | null;
             /** @default null */
             issuer?: string | null;
+            /** @description State of the issuer's address, ISO alpha-2. */
+            issuer_country?: string | null;
             /**
              * @description Full address of the issuer.
              * @default null
@@ -12152,8 +12224,8 @@ export interface components {
              */
             leistungsdatum?: string | null;
             /**
-             * @description The itemised positions of the Beleg (a restaurant bill: each dish and drink). Absent keeps
-             *     those of the record before; a correction states them, e.g. that a position is a drink.
+             * @description The itemised positions of the Beleg (each dish and drink of a restaurant bill); absent keeps
+             *     those of the record before.
              */
             positions?: components["schemas"]["BelegPositionInput"][] | null;
             /** @description Credit taxed with its purchase; leistungsdatum: the day credited, if known. */
@@ -12185,13 +12257,17 @@ export interface components {
             skonto?: components["schemas"]["Skonto"] | null;
             /**
              * Format: date
-             * @description The period the Beleg prints for the supply; the Leistungsdatum defaults to its last day.
+             * @description The period printed; default Leistungsdatum: its last day.
              */
             supply_from?: string | null;
+            /** @description As printed; default days. */
+            supply_precision?: components["schemas"]["SupplyPrecision"] | null;
             /** @description Sections under one total. */
             supply_sections?: components["schemas"]["SupplySection"][];
             /** Format: date */
             supply_to?: string | null;
+            /** @description Month printed: true all of it, false one day (leistungsdatum). */
+            whole_month?: boolean | null;
         };
         BelegfeldBelegart: {
             wert: components["schemas"]["Belegart"];
@@ -12212,6 +12288,10 @@ export interface components {
         };
         BelegfeldSkonto: {
             wert: components["schemas"]["Skonto"];
+            zustand: components["schemas"]["Zustand"];
+        };
+        BelegfeldSupplyPrecision: {
+            wert: components["schemas"]["SupplyPrecision"];
             zustand: components["schemas"]["Zustand"];
         };
         BelegfeldTipEvidence: {
@@ -14089,6 +14169,11 @@ export interface components {
         };
         /** @description A Vorschlag: the sentence, and the capture that "Passt" books. */
         EingangVorschlag: {
+            /**
+             * Format: uuid
+             * @description The Belegdaten record the decided Kategorien rest on.
+             */
+            belegdaten_id?: string | null;
             erfassung: components["schemas"]["Erfassung"];
             /**
              * @description Where the Kategorie of each line came from (decision port); `grund` is written from it in
@@ -14758,8 +14843,8 @@ export interface components {
              */
             deducted_on_invoice?: string | number | null;
             /**
-             * @description An invoice from an issuer at home that should have been an e-invoice: the way the Vorsteuer
-             *     rests on (BMF vom 15.10.2024, Rn. 58 or 59); without it such a capture with Vorsteuer is refused.
+             * @description An invoice that should have been an e-invoice: the way the Vorsteuer rests on (BMF vom
+             *     15.10.2024, Rn. 58 or 59); without it a capture with Vorsteuer is refused.
              * @default null
              */
             e_rechnung_weg?: components["schemas"]["FormWeg"] | null;
@@ -14788,8 +14873,7 @@ export interface components {
              */
             paid?: components["schemas"]["Bezahlt"] | null;
             /**
-             * @description Paid before a supply in a later month: the period of the Vorsteuer the person chose (the
-             *     payment's or the supply's); asked when absent.
+             * @description Paid before a supply in a later month: the Vorsteuer's period (payment's or supply's); asked when absent.
              * @default null
              */
             prepaid_period?: components["schemas"]["PrepaidPeriod"] | null;
@@ -14835,8 +14919,8 @@ export interface components {
              */
             typical_work_clothing?: boolean | null;
             /**
-             * @description The invoice lacks a mandatory detail and the person waits for the corrected one: booked gross
-             *     as the expense, without Vorsteuer, in no Voranmeldung, until incoming_invoice.receive_amendment.
+             * @description Waiting for the corrected invoice (a mandatory detail lacks): booked gross, without Vorsteuer,
+             *     in no Voranmeldung, until incoming_invoice.receive_amendment.
              * @default false
              */
             wait_for_amendment?: boolean;
@@ -15571,6 +15655,34 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        /** @description What a person says about a provider; fields left out stay as they were. */
+        FactsPayload: {
+            /**
+             * @description buys_claim: the contract says that the buyer bears the risk of default.
+             * @default null
+             */
+            buyer_bears_risk?: boolean | null;
+            /** @description Facts given by mistake, taken back. */
+            clear?: components["schemas"]["ProviderFact"][];
+            /**
+             * Format: date
+             * @description The first day of the connection: no customer paid through it before.
+             * @default null
+             */
+            connected_since?: string | null;
+            /**
+             * @description true, after the change to Sollversteuerung: every supply performed under Istversteuerung is recorded.
+             * @default null
+             */
+            ist_supplies_recorded?: boolean | null;
+            /**
+             * @description true: customers never pay through it before the supply. false takes that back.
+             * @default null
+             */
+            never_before_supply?: boolean | null;
+            /** Format: uuid */
+            payment_provider_id: string;
+        };
         FaelligerLauf: {
             ausstellen: boolean;
             /** Format: date */
@@ -15611,6 +15723,11 @@ export interface components {
         Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "bundesfeiertage" | "verschiebung_nicht_angewandt";
         /** @description The fields of one Belegdaten record; a field that is absent was not read. */
         Felder: {
+            /**
+             * @description The Beleg bills before the supply (Anzahlungsrechnung, Vorausrechnung): the period it names is
+             *     the planned one.
+             */
+            advance_invoice?: components["schemas"]["Belegfeldboolean"] | null;
             /** @description The amount charged by the card slip. */
             amount_charged?: components["schemas"]["BelegfeldDecimal"] | null;
             aussteller?: components["schemas"]["Belegfeldstring"] | null;
@@ -15640,6 +15757,11 @@ export interface components {
              *     (issuer_answer.list), not from the Beleg.
              */
             issuer_answer?: components["schemas"]["BelegfeldUuid"] | null;
+            /**
+             * @description The state of the issuer's printed address, ISO 3166-1 alpha-2 (`DE`, `IE`, `US`); absent when
+             *     the Beleg prints none. Never taken from the language, the currency or the number.
+             */
+            issuer_country?: components["schemas"]["Belegfeldstring"] | null;
             /** @description the issuer's USt-IdNr. (§ 27a UStG), normalised. */
             issuer_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
             /** @description quantity and kind of the goods, or extent and kind of the service. */
@@ -15671,6 +15793,11 @@ export interface components {
              *     block) or its Steuernummer; never the issuer's.
              */
             recipient_ust_idnr?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description The Beleg prints the note that the recipient owes the tax ("Steuerschuldnerschaft des
+             *     Leistungsempfängers", "Reverse charge", § 14a Abs. 5 Satz 1 UStG).
+             */
+            reverse_charge_note?: components["schemas"]["Belegfeldboolean"] | null;
             /** @description A service charge the restaurant adds, per rate (its amounts are part of `zeilen` too). */
             service_charge?: components["schemas"]["ZeileFelder"][];
             /** @description The agreed cash discount. */
@@ -15689,14 +15816,23 @@ export interface components {
             supply_from?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /**
              * @description The time of the supply as the Beleg names it when it names only the calendar month
-             *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the Leistungsdatum to its last day.
+             *     (`YYYY-MM`, § 31 Abs. 4 UStDV); the reading sets the period to its first and last day, the
+             *     Leistungsdatum to the last one and `supply_precision` to `month`. `--MM` when the Beleg names
+             *     its year nowhere for this supply: then it is asked. Not the month a payment was received.
              */
             supply_period?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description Whether the Beleg prints the month or the days of the supply. Absent beside a period of exactly
+             *     one calendar month: not known which (an E-Rechnung, BT-73 and BT-74).
+             */
+            supply_precision?: components["schemas"]["BelegfeldSupplyPrecision"] | null;
             /**
              * @description Several sections on one Beleg that states one total for them (usage in arrears and the next
              *     month's base fee): their periods, in order.
              */
             supply_sections?: components["schemas"]["SupplySection"][];
+            /** @description The time of the supply in the words of the Beleg. */
+            supply_text?: components["schemas"]["Belegfeldstring"] | null;
             supply_to?: components["schemas"]["BelegfeldNaiveDate"] | null;
             /** @description The total tax in euro an E-Rechnung in another currency states beside it (BT-111 with BT-6 EUR). */
             tax_total_euro?: components["schemas"]["BelegfeldDecimal"] | null;
@@ -15711,6 +15847,11 @@ export interface components {
             units?: string[] | null;
             /** @description ISO 4217 code of the amounts; absent is EUR. */
             waehrung?: components["schemas"]["Belegfeldstring"] | null;
+            /**
+             * @description A person's answer where the Beleg names only the month: the supply covers the whole month (true),
+             *     or was made on one day, the Leistungsdatum (false). Never read.
+             */
+            whole_month?: components["schemas"]["Belegfeldboolean"] | null;
             zeilen?: components["schemas"]["ZeileFelder"][];
         };
         /** @enum {string} */
@@ -16178,6 +16319,8 @@ export interface components {
         FormularPruefung: {
             code: string;
             kennzahl?: string | null;
+            /** @description The advance received as a Kleinunternehmer the check is about. */
+            ku_advance?: components["schemas"]["KuAdvance"] | null;
             ok: boolean;
             /** @description The payment provider the check is about. */
             payment_provider?: components["schemas"]["CheckProvider"] | null;
@@ -17159,6 +17302,9 @@ export interface components {
         } | {
             /** @constant */
             quelle: "gewaehlt";
+        } | {
+            /** @constant */
+            quelle: "as_booked";
         };
         /** @description A Hinweis shown with a Beleg: a flag of the reading or a finding of the checks. */
         Hint: {
@@ -17422,7 +17568,7 @@ export interface components {
             question_id: string;
         };
         IssuerAnswerRevoked: {
-            /** @description The earlier Belege whose time of the supply came from it: they stay as they are. */
+            /** @description The earlier Belege it was used for: they stay as they are. */
             beleg_ids: string[];
             /** Format: uuid */
             question_id: string;
@@ -17980,6 +18126,8 @@ export interface components {
             year?: number | null;
         };
         KleinunternehmerStatus: {
+            /** @description Advances received as a Kleinunternehmer for a turnover under regular taxation that a person has to act on. */
+            advances: components["schemas"]["KuAdvance"][];
             folgen: components["schemas"]["Folge"][];
             gesamtumsatz: components["schemas"]["Umsatz"];
             grenzen: components["schemas"]["GrenzenQuelle"];
@@ -18156,7 +18304,17 @@ export interface components {
         KorrekturPayload: {
             /** Format: uuid */
             beleg_id: string;
+            /**
+             * @description The fields to correct: a field left out (or null) keeps its recorded value. `rows` replace
+             *     the recorded lines as a whole; a line that names no amount keeps the amounts of the recorded
+             *     one when the number of lines is the same.
+             */
             belegdaten: components["schemas"]["BelegdatenEingabe"];
+            /**
+             * @description The fields whose recorded value is removed (the Beleg does not state it).
+             * @default []
+             */
+            clear?: components["schemas"]["BelegdatenClearField"][];
             /**
              * @description On a booked Beleg: post the Korrektur (Storno and new Buchung). Without it the Command is
              *     refused, so that the person is asked first.
@@ -18295,6 +18453,50 @@ export interface components {
          * @enum {string}
          */
         KsaGrundlage: "abs1" | "abs2";
+        /** @description An advance of [`open`], as a person sees it. */
+        KuAdvance: {
+            amount: string | number;
+            /** @description The answers possible, while it is asked or answered. */
+            answers: components["schemas"]["KuAdvanceCounts"][];
+            counts?: components["schemas"]["KuAdvanceCounts"] | null;
+            invoice_number?: string | null;
+            /** @description What the amount contains. */
+            net: string | number;
+            /** Format: uuid */
+            open_item_id: string;
+            /** Format: date */
+            paid_on: string;
+            /**
+             * Format: uuid
+             * @description The payment (its buchung_id).
+             */
+            payment_id: string;
+            state: components["schemas"]["KuAdvanceState"];
+            /** Format: date */
+            supplied_on: string;
+            tax: string | number;
+        };
+        KuAdvanceByHand: {
+            /** Format: date */
+            day: string;
+            net: string | number;
+            tax: string | number;
+        };
+        /** @description Where a person says the advance counts. */
+        KuAdvanceCounts: "receipt" | "crossing" | "supply" | "rest" | "not_taxable";
+        KuAdvancePeriod: {
+            /**
+             * Format: uuid
+             * @description The Buchung that moves the advance; null: it counts there already.
+             */
+            buchung_id?: string | null;
+            /** @description What is left to declare by hand. */
+            by_hand?: components["schemas"]["KuAdvanceByHand"] | null;
+            counts: components["schemas"]["KuAdvanceCounts"];
+            /** Format: uuid */
+            payment_id: string;
+        };
+        KuAdvanceState: "asked" | "by_hand" | "invoice_to_correct" | "payment_to_rebook";
         /**
          * @description The legal form of a partner marked as Künstler or Publizist: payments to a juristische Person,
          *     an OHG, a KG or a Verwertungsgesellschaft do not count (§ 25 Abs. 2 Satz 2 KSVG; Künstlersozialkasse,
@@ -18390,6 +18592,8 @@ export interface components {
          * @enum {string}
          */
         Land: "BW" | "BY" | "BE" | "BB" | "HB" | "HH" | "HE" | "MV" | "NI" | "NW" | "RP" | "SL" | "SN" | "ST" | "SH" | "TH";
+        /** @enum {string} */
+        LandPurchase: "taxed_by_option" | "no_option" | "whole_business" | "incidental_cost";
         LaufId: {
             /** Format: uuid */
             lauf_id: string;
@@ -20183,8 +20387,7 @@ export interface components {
             kind: components["schemas"]["Nutzungsart"];
             /**
              * Format: uint32
-             * @description Wholly assigned: the months the cost is spread over, the person's confirmation of the
-             *     proposal (the Berichtigungszeitraum, at most 60, shorter for a shorter useful life).
+             * @description Wholly assigned: the months the cost is spread over, as confirmed (Berichtigungszeitraum, at most 60).
              * @default null
              */
             months?: number | null;
@@ -20364,6 +20567,21 @@ export interface components {
             rows: string;
         };
         NotABelegKind: ("private_photo" | "advertising" | "empty_page" | "other" | "delivery_note" | "order_confirmation" | "contract") | "authority_letter";
+        NotPaid: {
+            /** Format: uuid */
+            bank_transaction_id: string;
+            /** Format: date */
+            until?: string | null;
+        };
+        NotPaidPayload: {
+            /** Format: uuid */
+            bank_transaction_id: string;
+            /**
+             * Format: date
+             * @description The last day up to which the customers have not paid; null takes an earlier statement back.
+             */
+            until?: string | null;
+        };
         NurImBescheid: {
             bescheid: string | number;
             name: string;
@@ -20923,6 +21141,13 @@ export interface components {
             reason: string;
         };
         PaymentProvider: {
+            /** @description buys_claim: the buyer bears the risk of default. */
+            buyer_bears_risk?: boolean | null;
+            /**
+             * Format: date
+             * @description The first day of the connection: no customer paid through it before.
+             */
+            connected_since?: string | null;
             /** @description Null until a person answered (payment_provider.set_contract or the Rückfrage). */
             contract?: components["schemas"]["ProviderContract"] | null;
             /** @description Every answer, the newest last. */
@@ -20931,7 +21156,14 @@ export interface components {
             created_at: string;
             /** @description The transmitted Voranmeldungen these payouts may have changed; nothing is corrected by itself. */
             filed_periods: string[];
+            /**
+             * Format: date
+             * @description Every supply performed under Istversteuerung up to this day is recorded, as a person confirmed.
+             */
+            ist_supplies_recorded_until?: string | null;
             name: string;
+            /** @description Customers never pay through it before the supply; null: not answered. */
+            never_before_supply?: boolean | null;
             /** Format: uuid */
             payment_provider_id: string;
             /** @description Payouts whose payments still count on another day than the contract says. */
@@ -20956,16 +21188,29 @@ export interface components {
             payment_provider_id: string;
             /**
              * Format: uuid
-             * @description The Rückfrage about the contract (Istversteuerung, not answered yet).
+             * @description The Rückfrage that decides its day, not answered yet: about the contract, or under Sollversteuerung
+             *     whether customers pay through the provider before the supply.
              */
             question_id?: string | null;
         };
         PayoutOf: {
+            /** @description buys_claim: the buyer bears the risk of default; null: not stated. */
+            buyer_bears_risk?: boolean | null;
             /** @description What the contract with the provider says; null: not answered. */
             contract?: components["schemas"]["ProviderContract"] | null;
-            /** @description Under Istversteuerung the day of receipt is needed with the link. */
+            /**
+             * @description The day of receipt may be needed with the link (customer_paid_on); false: only for a payment before
+             *     the supply or beyond the invoice.
+             */
             day_needed: boolean;
             name: string;
+            /** @description Customers never pay through the provider before the supply; null: not answered. */
+            never_before_supply?: boolean | null;
+            /**
+             * Format: date
+             * @description A person stated that the customers of the sold claims have not paid up to this day.
+             */
+            not_paid_until?: string | null;
             /** Format: uuid */
             payment_provider_id: string;
         };
@@ -21471,6 +21716,11 @@ export interface components {
         ProofKind: "authority_certificate" | "other";
         /** @description What the contract with a payment provider says. */
         ProviderContract: "collects" | "buys_claim" | "platform_is_customer";
+        /**
+         * @description A fact of [`FactsPayload`] that is taken back; a payment before the supply is taken back with false.
+         * @enum {string}
+         */
+        ProviderFact: "connected_since" | "buyer_bears_risk" | "ist_supplies_recorded";
         ProviderList: {
             rows: components["schemas"]["PaymentProvider"][];
         };
@@ -21744,21 +21994,21 @@ export interface components {
             proposed?: string | null;
         };
         /**
-         * @description What shows the recipient's possession. A direct debit or a card charge of the supplier is no
-         *     evidence: the supplier writes its text.
+         * @description What shows the recipient's possession; a direct debit or card charge of the supplier is none (the
+         *     supplier writes its text).
          */
         ReceiptEvidence: ("email_time" | "receipt_stamp" | "portal_log") | "own_transfer" | "own_letter";
         /** @description The latest provable day an invoice was in possession, with its evidence. */
         ReceivedLatest: {
             evidence: components["schemas"]["ReceiptEvidence"];
             /**
-             * @description Several periods of one year are possible: confirms the period of this day.
+             * @description Confirms this day where several periods of one year are possible.
              * @default false
              */
             latest_confirmed?: boolean;
             /** Format: date */
             on: string;
-            /** @description Where the evidence is found (the bank line, the e-mail, the stamped page). */
+            /** @description Where the evidence is found. */
             reference: string;
         };
         Rechnung: {
@@ -22458,9 +22708,8 @@ export interface components {
         /**
          * @description What a line with a Steuerschlüssel is: the base amount, the tax owed, the Vorsteuer, or tax
          *     that is owed but not deductible and therefore a cost.
-         * @enum {string}
          */
-        Rolle: "basis" | "steuer" | "vorsteuer" | "nicht_abziehbar";
+        Rolle: ("basis" | "steuer" | "vorsteuer" | "nicht_abziehbar") | "nachsteuer";
         RueckfrageId: {
             /** Format: uuid */
             question_id: string;
@@ -23560,6 +23809,11 @@ export interface components {
             netto: string | number;
             steuer: components["schemas"]["SteuerZeile"][];
         };
+        /**
+         * @description What the Beleg prints as the time of the supply: the calendar month (its last day is computed) or days.
+         * @enum {string}
+         */
+        SupplyPrecision: "month" | "days";
         SupplySection: {
             /** Format: date */
             first_day: string;
@@ -25460,23 +25714,23 @@ export interface components {
              */
             invoice_tax?: string | number | null;
             /**
-             * @description The kind of the asset (asset.kinds): it decides Konto, balance sheet item and Abschreibung;
-             *     asked when the asset is activated.
+             * @description The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.
              * @default null
              */
             kind?: string | null;
+            /** @description Land: what the notarised contract says. */
+            land_purchase?: components["schemas"]["LandPurchase"] | null;
             /**
              * Format: uint32
-             * @description With `gehoert_zu`: the remaining useful life of that Anlage at the beginning of the year,
-             *     which the person confirms.
+             * @description With `gehoert_zu`: that Anlage's remaining useful life at the start of the year (R 7.4 Abs. 9 EStR).
              * @default null
              */
             restnutzungsdauer?: number | null;
-            /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); if not, it is an asset with the one it belongs to. */
+            /** @description Usable on its own (§ 6 Abs. 2 Satz 2 EStG); else part of the Anlage in `gehoert_zu`. */
             selbstaendig_nutzbar: boolean;
             /**
              * Format: uint32
-             * @description The useful life in years the person chose, required for a kind without `years` (asset.kinds).
+             * @description Useful life in years, required for a kind without `years` (§ 7 Abs. 1 EStG).
              * @default null
              */
             useful_life_years?: number | null;
@@ -25787,14 +26041,12 @@ export interface components {
             is_service?: boolean | null;
             /**
              * Format: date
-             * @description A line performed on a day of its own (a Teilleistung of a Rechnung); default the
-             *     Leistungsdatum of the Beleg.
+             * @description A line performed on a day of its own; default the Leistungsdatum of the Beleg.
              * @default null
              */
             leistungsdatum?: string | null;
             /**
-             * @description Also used privately (an Einzelunternehmer only): what is used, the business share and, for
-             *     an object, its assignment.
+             * @description Also used privately (an Einzelunternehmer only).
              * @default null
              */
             mitbenutzung?: components["schemas"]["MitbenutzungEingabe"] | null;
@@ -25807,8 +26059,8 @@ export interface components {
              */
             partly_deductible?: boolean;
             /**
-             * @description The tax amount, given when the invoice shows it. Absent: computed per line to the cent, with
-             *     a warning above the small-amount limit (the invoice shows no tax amount).
+             * @description The tax as the invoice shows it. Absent: computed per line to the cent, with a warning above
+             *     the small-amount limit.
              * @default null
              */
             steuer?: string | number | null;
@@ -25824,7 +26076,7 @@ export interface components {
             steuerschluessel?: string | null;
             /**
              * Format: date
-             * @description The period of the line's supply; the Leistungsdatum defaults to its last day.
+             * @description The period of the line; default day: its last one.
              */
             supply_from?: string | null;
             /** Format: date */
@@ -25835,7 +26087,7 @@ export interface components {
              */
             trip_documented?: boolean;
             /**
-             * @description Fuel or another running cost of a vehicle: whose vehicle it is.
+             * @description A running cost of a vehicle (fuel): whose it is.
              * @default null
              */
             vehicle?: components["schemas"]["Vehicle"] | null;
@@ -28822,6 +29074,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KategorieVorschlagEntschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.set_not_paid_until": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["NotPaidPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotPaid"];
                 };
             };
             /** @description Problem */
@@ -35736,6 +36036,54 @@ export interface operations {
             };
         };
     };
+    "kleinunternehmer.set_advance_period": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["AdvancePeriodPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KuAdvancePeriod"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "koerperschaftsteuererklaerung.mark_as_transmitted": {
         parameters: {
             query?: never;
@@ -38346,6 +38694,54 @@ export interface operations {
                     dry_run?: boolean;
                     origin?: components["schemas"]["Origin"];
                     payload?: components["schemas"]["ContractPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentProvider"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "payment_provider.set_facts": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["FactsPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };

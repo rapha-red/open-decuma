@@ -717,6 +717,41 @@ impl Command for AnlageAnlegen {
                     && p.line.is_none_or(|l| l == z.0)
             })
             .collect();
+        // The purchase lines of the Buchung, for the next step: line (Konto, amount).
+        let kaufliste = |welche: &[usize], de: bool| {
+            welche
+                .iter()
+                .map(|&i| {
+                    let betrag = if de {
+                        crate::euro(zeilen[i].2)
+                    } else {
+                        zeilen[i].2.to_string()
+                    };
+                    format!("{} (Konto {}, {betrag})", zeilen[i].0, zeilen[i].1)
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        // A line that is no purchase line (a tax line, another Konto): say so and name the purchases.
+        if let Some(l) = p.line
+            && kaeufe.is_empty()
+            && gueltig
+        {
+            let alle: Vec<usize> = (0..zeilen.len())
+                .filter(|&i| anlagekonto(&zeilen[i].1) && decuma_buchhaltung::anlage::kauf(zeilen[i].3.as_deref()))
+                .collect();
+            if !alle.is_empty() {
+                return Err(err(
+                    Code::Validation,
+                    format!("line {l} is no purchase line of this Buchung on a Konto of the Anlagevermögen"),
+                    format!(
+                        "Zeile {l} ist keine Zeile eines Kaufs dieser Buchung auf einem Konto des Anlagevermögens."
+                    ),
+                )
+                .next(format!("Give line, one of: {}", kaufliste(&alle, false)))
+                .next_de(format!("Zeile angeben, eine von: {}", kaufliste(&alle, true))));
+            }
+        }
         if kaeufe.is_empty() || !gueltig {
             return Err(err(
                 Code::Validation,
@@ -752,17 +787,13 @@ impl Command for AnlageAnlegen {
             }
             [i] => i,
             _ => {
-                let liste: Vec<String> = offen
-                    .iter()
-                    .map(|&i| format!("{} (Konto {}, {})", zeilen[i].0, zeilen[i].1, zeilen[i].2))
-                    .collect();
                 return Err(err(
                     Code::Validation,
                     "this Buchung holds several purchases on Konten of the Anlagevermögen; each is its own entry",
                     "Diese Buchung enthält mehrere Käufe auf Konten des Anlagevermögens; jeder ist ein eigener Eintrag.",
                 )
-                .next(format!("Give line, one of: {}", liste.join(", ")))
-                .next_de(format!("Zeile angeben, eine von: {}", liste.join(", "))));
+                .next(format!("Give line, one of: {}", kaufliste(&offen, false)))
+                .next_de(format!("Zeile angeben, eine von: {}", kaufliste(&offen, true))));
             }
         };
         let (zeile, konto) = (zeilen[i].0, zeilen[i].1.clone());

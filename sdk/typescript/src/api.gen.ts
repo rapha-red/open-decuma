@@ -10666,6 +10666,11 @@ export interface components {
             /** @description A building: what decides its rate (§ 7 Abs. 4 Satz 1 EStG). */
             gebaeude?: components["schemas"]["GebaeudeAngabe"] | null;
             /**
+             * @description Line without a rate: the tax the invoice shows.
+             * @default null
+             */
+            invoice_tax?: string | number | null;
+            /**
              * @description The kind of the rule data abschluss anlagearten (asset.kinds); else the kind of the Konto
              *     of the purchase where only one kind has it.
              * @default null
@@ -10682,6 +10687,12 @@ export interface components {
              * @description The day of delivery (R 7.4 Abs. 1 EStR), not the day of the invoice.
              */
             lieferung: string;
+            /**
+             * Format: int32
+             * @description The purchase line (offene_kaeufe `line`) when the Buchung holds several.
+             * @default null
+             */
+            line?: number | null;
             name: string;
             /** @default null */
             origin?: components["schemas"]["AfaHerkunft"] | null;
@@ -20766,6 +20777,11 @@ export interface components {
             /** Format: date */
             date: string;
             konto: string;
+            /**
+             * Format: int32
+             * @description The line of the purchase in its Buchung (asset.create `line`).
+             */
+            line: number;
             /** Format: int64 */
             number: number;
             text: string;
@@ -25693,6 +25709,11 @@ export interface components {
              * @default null
              */
             gehoert_zu?: string | null;
+            /**
+             * @description Line without a rate: the tax the invoice shows.
+             * @default null
+             */
+            invoice_tax?: string | number | null;
             /**
              * @description The kind (asset.kinds): decides Konto, balance sheet item and Abschreibung.
              * @default null
