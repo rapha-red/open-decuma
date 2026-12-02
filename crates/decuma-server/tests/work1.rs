@@ -1747,6 +1747,66 @@ async fn an_ongoing_service_is_asked_once_until_revoked() {
     i.ende().await;
 }
 
+/// A Kategorie a program chose does not count (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem
+/// Wirtschaftsgut bei laufenden Ausgaben": "Eine Kategorie, die ein Programm gewählt hat, zählt nicht"): a read line
+/// of 2,600.00 net, booked by a program under a Kategorie that asks nothing, under a service with a word the lists
+/// do not know, split under the limit over asking Kategorien, or posted by hand in rows under the limit, is never an
+/// expense without the person's answer.
+#[tokio::test]
+async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("programm-wahl@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let capture = |n: &str, b: &Value, rows: &[(&str, &str)]| {
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|(k, net)| json!({ "category": k, "netto": net, "steuersatz": "19" }))
+            .collect();
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n, "rows": rows } })
+    };
+    let refused = async |p: Value, what: &str| {
+        let r = i.exec_als(agent.clone(), &m, "buchung.record", p).await;
+        let e = r.as_ref().err();
+        assert!(e.is_some_and(|e| e.code == Code::NeedsHuman && e.message.contains("may be an asset")), "{what}: {r:?}");
+    };
+    for (n, text, k) in [
+        ("PW-1", "Schreibtisch", "miete_mit_ust"),
+        ("PW-2", "Schreibtisch", "versicherung"),
+        ("PW-3", "Schreibtisch", "geschenk"),
+        ("PW-4", "MacBook Pro", "beratung"),
+        ("PW-5", "Beamer", "werbung_eu"),
+    ] {
+        let b = i.beleg_gelesen(&t, &m, n, complete_invoice(n, text, "2600.00", None)).await;
+        refused(capture(n, &b, &[(k, "2600.00")]), n).await;
+    }
+    // Split under the limit over Kategorien that ask.
+    let b = i.beleg_gelesen(&t, &m, "PW-6", complete_invoice("PW-6", "Schreibtisch", "480.00", None)).await;
+    refused(capture("PW-6", &b, &[("buerobedarf", "240.00"), ("telefon_internet", "240.00")]), "PW-6").await;
+    // Posted by hand: eleven rows of 236.37 on one Konto, or the whole on another expense Konto.
+    let b = i.beleg_gelesen(&t, &m, "PW-7", complete_invoice("PW-7", "Schreibtisch", "2600.07", None)).await;
+    let mut rows: Vec<Value> = (0..11).map(|_| json!({ "konto": "6815", "side": "debit", "amount": "236.37" })).collect();
+    rows.push(json!({ "konto": "1800", "side": "credit", "amount": "2600.07" }));
+    let post = |rows: Vec<Value>| json!({ "date": "2026-04-01", "text": "Schreibtisch", "belege": [b["beleg_id"]], "rows": rows });
+    let e = i.exec_als(agent.clone(), &m, "buchung.post", post(rows)).await.unwrap_err();
+    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    let other = vec![
+        json!({ "konto": "6300", "side": "debit", "amount": "2600.07" }),
+        json!({ "konto": "1800", "side": "credit", "amount": "2600.07" }),
+    ];
+    let e = i.exec_als(agent.clone(), &m, "buchung.post", post(other)).await.unwrap_err();
+    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    // Below the limit nothing is asked.
+    let b = i.beleg_gelesen(&t, &m, "PW-8", complete_invoice("PW-8", "Schreibtisch", "250.00", None)).await;
+    i.exec_als(agent.clone(), &m, "buchung.record", capture("PW-8", &b, &[("miete_mit_ust", "250.00")]))
+        .await
+        .unwrap();
+    i.ende().await;
+}
+
 /// Whether a line is an asset only a person states: a program neither answers nor withdraws the question
 /// nor books past it on any way, also where no question is open yet (a Beleg read without Kategorie)
 /// and after the person answered that it is one; after her other answer it records the proposal
