@@ -6152,6 +6152,18 @@ async fn mixed_cases_and_statements_without_the_right() {
     .execute(&pool)
     .await
     .unwrap();
+    // And about the invoice, later: the question the member's inbox row shows.
+    let frage: String = sqlx::query_scalar(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select mandant_id, gen_random_uuid(), id, 'reading_question', '[\"a\"]', 'offen', now() + interval '1 second',
+           jsonb_build_object('beleg_id', $2::text, 'frage_de', 'Betrag?', 'frage_en', 'Amount?', 'field', 'brutto', 'choices', jsonb_build_array())
+         from vorgang where id = $1::uuid returning id::text",
+    )
+    .bind(&offen)
+    .bind(&rechnung)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     // Booked: an ordinary Buchung and a payroll correction, the correction first, with its Beleg.
     let gebucht = fall("gebucht").await;
     for (text, korrektur) in [("KANARIE Korrektur", true), ("Büromaterial", false)] {
@@ -6235,7 +6247,7 @@ async fn mixed_cases_and_statements_without_the_right() {
         .cloned()
         .unwrap_or_default();
     pruefe(
-        z["amount"] == "119.00" && z["beleg_ids"] == json!([rechnung]),
+        z["amount"] == "119.00" && z["beleg_ids"] == json!([rechnung]) && z["question"]["question_id"] == frage.as_str(),
         "4 inbox.list unbooked",
         &z,
     );
