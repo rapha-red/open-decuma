@@ -2096,8 +2096,11 @@ async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() 
         )
         .await;
     }
-    let post = |konto: &str, amount: &str| {
-        json!({ "date": "2026-04-30", "text": "Monatsbuchung", "rows": [
+    let post = async |n: &str, konto: &str, amount: &str| {
+        let b = i
+            .beleg_gelesen(&t, &m, n, complete_invoice(n, "Monatsbuchung", "10.00", None))
+            .await;
+        json!({ "date": "2026-04-30", "text": "Monatsbuchung", "belege": [b["beleg_id"]], "rows": [
             { "konto": konto, "side": "debit", "amount": amount }, { "konto": "1800", "side": "credit", "amount": amount }] })
     };
     let rule = json!({ "rule": { "name": "Monat", "kind": "automatisierung", "trigger": "case.ready",
@@ -2108,7 +2111,12 @@ async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() 
     };
     for konto in ["6220", "6310"] {
         let r = i
-            .exec_als(hers.clone(), &m, "buchung.post", post(konto, "1200.00"))
+            .exec_als(
+                hers.clone(),
+                &m,
+                "buchung.post",
+                post(&format!("BH-{konto}"), konto, "1200.00").await,
+            )
             .await;
         assert!(r.is_ok(), "{konto}: {r:?}");
     }
@@ -2123,14 +2131,16 @@ async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() 
     let key = Actor::ApiSchluessel {
         id: key["id"].as_str().unwrap().parse().unwrap(),
     };
-    let r = i.exec_als(key, &m, "buchung.post", post("6020", "3000.00")).await;
+    let r = i
+        .exec_als(key, &m, "buchung.post", post("BH-6020", "6020", "3000.00").await)
+        .await;
     assert!(r.is_ok(), "{r:?}");
     let e = i
         .exec_als(
             Actor::Agent { id: Uuid::new_v4() },
             &m,
             "buchung.post",
-            post("6815", "2600.00"),
+            post("BH-6815", "6815", "2600.00").await,
         )
         .await
         .unwrap_err();
