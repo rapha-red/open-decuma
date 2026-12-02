@@ -5862,13 +5862,11 @@ async fn every_query_hides_payroll_without_the_right() {
             }
             // The key reads within the member's rights: one call per query shows it. The Agent acting
             // for the member holds the member's rights (rev91a M3), and one acting for the Inhaber without
-            // payroll reads as the member does: both on the first payload, then by turns (the guard's time).
-            for wer in ["member", "key", "agent", "bot"].into_iter().filter(|w| match *w {
-                "key" => nr == 0,
-                "agent" => nr % 2 == 0,
-                "bot" => nr == 0 || nr % 2 == 1,
-                _ => true,
-            }) {
+            // payroll reads as the member does: every call.
+            for wer in ["member", "key", "agent", "bot"]
+                .into_iter()
+                .filter(|w| nr == 0 || *w != "key")
+            {
                 aufrufe += 1;
                 let (so, vo) = match wer {
                     "member" => i.post(&path, Some(&ohne), auf, p.clone()).await,
