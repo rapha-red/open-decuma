@@ -20,7 +20,7 @@ pub const WEB_PUSH: decuma_commands::Flag = decuma_commands::Flag {
     description: "Notifications by web push through the browser vendor's push service (VAPID keys of the operator).",
 };
 
-pub const ANLAESSE: [&str; 8] = [
+pub const ANLAESSE: [&str; 10] = [
     "rueckfrage_offen",
     "freigabe_bereit",
     "freigabe_angefragt",
@@ -29,11 +29,19 @@ pub const ANLAESSE: [&str; 8] = [
     "uebermittlung_bestaetigt",
     "regel_zurueckgenommen",
     "automatik_pausiert",
+    "bank_connection.expiring",
+    "bank_connection.failing",
 ];
 
 /// The occasions that also go out by e-mail unless the person switches them off. Every other one
 /// stays in the notification centre until the person switches its e-mail on.
-const EMAIL_VORGABE: [&str; 2] = ["frist_naht", "uebermittlung_bestaetigt"];
+/// A Bankzugang that ends or keeps failing stops the Bankumsätze: by e-mail too.
+const EMAIL_VORGABE: [&str; 4] = [
+    "frist_naht",
+    "uebermittlung_bestaetigt",
+    "bank_connection.expiring",
+    "bank_connection.failing",
+];
 
 fn email_an(anlass: &str, aus: &[String], an: &[String]) -> bool {
     let k = format!("{anlass}.email");
@@ -54,6 +62,8 @@ enum An {
     Alle,
     Inhaber,
     Freigabe,
+    /// The Inhaber and those with the right to manage (Verwalten).
+    Verwalten,
     Einer(Uuid),
 }
 
@@ -186,6 +196,30 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
             s(d, "anzahl")
         ),
         "automatik_pausiert" => pausiert_text(d, sp),
+        "bank_connection.expiring" => {
+            let bis = s(d, "valid_until");
+            let tag = bis.parse().map_or(bis, |t| sp.tag(t));
+            let bank = s(d, "aspsp_name");
+            if de {
+                format!(
+                    "Der Bankzugang zu {bank} endet am {tag}. Verbinde die Bank neu, damit die Umsätze weiter kommen."
+                )
+            } else {
+                format!(
+                    "The bank access to {bank} ends on {tag}. Connect the bank again to keep the transactions coming."
+                )
+            }
+        }
+        "bank_connection.failing" => {
+            let bank = s(d, "aspsp_name");
+            if de {
+                format!(
+                    "{bank} konnte seit drei Tagen nicht abgerufen werden. Ruf die Bank einmal selbst ab oder verbinde sie neu."
+                )
+            } else {
+                format!("{bank} could not be read for three days. Read the bank once yourself or connect it again.")
+            }
+        }
         _ => String::new(),
     }
 }
@@ -243,6 +277,20 @@ fn anlass(e: &Event) -> Option<Anlass> {
             daten: json!({ "meldung": s(p, "meldung") }),
             link: Some(format!("#/steuern/{}", s(p, "meldung"))),
             an: An::Freigabe,
+        },
+        "bank_connection.expiring" => Anlass {
+            anlass: "bank_connection.expiring",
+            schluessel: format!("{}:{}", s(p, "bank_connection_id"), p.get("days")?),
+            daten: json!({ "aspsp_name": s(p, "aspsp_name"), "valid_until": s(p, "valid_until") }),
+            link: Some("#/konto/unternehmen/bank".into()),
+            an: An::Verwalten,
+        },
+        "bank_connection.failing" => Anlass {
+            anlass: "bank_connection.failing",
+            schluessel: format!("{}:{}", s(p, "bank_connection_id"), s(p, "since")),
+            daten: json!({ "aspsp_name": s(p, "aspsp_name") }),
+            link: Some("#/konto/unternehmen/bank".into()),
+            an: An::Verwalten,
         },
         // One message for a whole Rücknahme, not one per Storno.
         "rule.rolled_back" => Anlass {
@@ -394,6 +442,7 @@ impl Benachrichtiger {
                 An::Alle => true,
                 An::Inhaber => r.is_none(),
                 An::Freigabe => r.is_none_or(|r| r.freigabe),
+                An::Verwalten => r.is_none_or(|r| r.verwalten),
                 An::Einer(x) => x == id,
             })
             .map(|(id, _)| id)

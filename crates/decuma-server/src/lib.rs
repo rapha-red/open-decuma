@@ -99,7 +99,11 @@ pub trait Build: Send + Sync {
     }
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
     fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
-        vec![takt_job(app.clone()), unused_job(app.clone())]
+        vec![
+            takt_job(app.clone()),
+            unused_job(app.clone()),
+            bank_sync_job(app.clone()),
+        ]
     }
     /// Outbox consumers of the build besides the built-in ones (docs/ports.md): run by the same
     /// dispatcher, so each receives every Event at least once and in order per Mandant, with its
@@ -1135,6 +1139,20 @@ fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
         loop {
             t.tick().await;
             visits.start(&app).await;
+        }
+    })
+}
+
+/// The unattended reads of the Bankzugänge (ADR 0058): a round every five minutes; one process of
+/// the installation reads at a time (advisory lock), the scheduler decides what is due.
+fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        let mut t = tokio::time::interval(std::time::Duration::from_secs(300));
+        loop {
+            t.tick().await;
+            if let Err(e) = decuma_buchhaltung::bank_schedule::round(&app.exec).await {
+                tracing::error!(code = e.code.as_str(), "the round of bank reads failed: {}", e.message);
+            }
         }
     })
 }

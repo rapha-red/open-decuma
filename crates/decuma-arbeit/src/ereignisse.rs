@@ -132,6 +132,23 @@ pub const TYPEN: &[Typ] = &[
         felder: &[("meldung", Text)],
     },
     Typ {
+        typ: "bank_connection.expiring",
+        beschreibung: "ein Bankzugang in 14 oder 7 Tagen endet",
+        beschreibung_en: "a Bankzugang ends in 14 or 7 days",
+        felder: &[
+            ("bank_connection_id", Id),
+            ("aspsp_name", Text),
+            ("valid_until", Datum),
+            ("days", Text),
+        ],
+    },
+    Typ {
+        typ: "bank_connection.failing",
+        beschreibung: "ein Bankzugang seit drei Tagen nicht abgerufen werden konnte",
+        beschreibung_en: "a Bankzugang could not be read for three days",
+        felder: &[("bank_connection_id", Id), ("aspsp_name", Text), ("since", Text)],
+    },
+    Typ {
         typ: "webhook.paused",
         beschreibung: "ein Webhook pausiert wurde",
         beschreibung_en: "a webhook was paused",

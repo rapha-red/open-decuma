@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::bank::{BankkontoAnlegen, BankkontoNeu, BankumsaetzeEinliefern, bankkonto};
 use crate::bank_port::lieferung;
+use crate::bank_schedule::{MANUAL_EVERY, due, next_attempt};
 use crate::eingang::Leer;
 use crate::{internal, not_found, sha256, validation};
 
@@ -376,11 +377,25 @@ async fn read_failed(
             Ok("revoked".into())
         }
         _ => {
-            sqlx::query("update bank_connection set failure_count = failure_count + 1, last_error = $2 where id = $1")
+            let failures: i32 = sqlx::query_scalar(
+                "update bank_connection set failure_count = failure_count + 1, last_error = $2,
+                   failing_since = coalesce(failing_since, $3) where id = $1 returning failure_count",
+            )
+            .bind(id)
+            .bind(redacted(e))
+            .bind(ctx.now)
+            .fetch_one(ctx.db())
+            .await?;
+            sqlx::query("update bank_connection set next_attempt_at = $2 where id = $1")
                 .bind(id)
-                .bind(redacted(e))
+                .bind(next_attempt(ctx.now, failures, e.rate_limited))
                 .execute(ctx.db())
                 .await?;
+            // A failure the session status cannot classify is taken as transient once; when it
+            // repeats, the operator is told (the backoff keeps it to a few attempts a day).
+            if status.is_err() && failures >= 2 {
+                tracing::error!(bank_connection = %id, code = %e.code, failures, "bank reads keep failing and the provider gives no session status");
+            }
             ctx.warn(
                 "bank_read_failed",
                 &format!(
@@ -528,12 +543,16 @@ async fn sync(
     .fetch_all(ctx.db())
     .await?;
     let refused = out.iter().any(|r| r.outcome == "refused");
-    sqlx::query("update bank_connection set last_success_at = $2, failure_count = 0, last_error = $3 where id = $1")
-        .bind(id)
-        .bind(ctx.now)
-        .bind(refused.then_some("a delivery was refused"))
-        .execute(ctx.db())
-        .await?;
+    sqlx::query(
+        "update bank_connection set last_success_at = $2, failure_count = 0, failing_since = null, last_error = $3,
+           next_attempt_at = $4 where id = $1",
+    )
+    .bind(id)
+    .bind(ctx.now)
+    .bind(refused.then_some("a delivery was refused"))
+    .bind(next_attempt(ctx.now, 0, false))
+    .execute(ctx.db())
+    .await?;
     // Fetched Bankumsätze notify nobody: their Rückfragen wait in the Eingang (ADR 0058).
     ctx.annotate_events_since(mark, "question.opened", "fetched", true.into());
     Ok(SyncResult {
@@ -1002,10 +1021,70 @@ impl Command for BankConnectionSync {
                 unbound: vec![],
             });
         }
+        let health = crate::bank_schedule::health(ctx.db(), row.id).await?;
+        if matches!(ctx.actor, Actor::System { .. }) {
+            // The runner of the installation: due once more under the row lock, so a read a
+            // person started meanwhile is not repeated.
+            if !due(&health, &[], ctx.now).sync {
+                return Ok(SyncResult {
+                    bank_connection_id: row.id,
+                    state: row.state,
+                    accounts: vec![],
+                    unbound: vec![],
+                });
+            }
+        } else if let Some(wait) = health
+            .last_attempt_at
+            .map(|a| a + MANUAL_EVERY - ctx.now)
+            .filter(|w| *w > Duration::zero())
+        {
+            let min = (wait.num_seconds() + 59) / 60;
+            return Err(konflikt(
+                format!(
+                    "this Bankzugang was read less than 5 minutes ago; wait {min} min ({} s)",
+                    wait.num_seconds()
+                ),
+                format!("Dieser Bankzugang wurde vor weniger als 5 Minuten abgerufen; warte noch {min} Min."),
+            )
+            .next(format!(
+                "Call bank_connection.sync again in {min} min; the lines read so far are in bank_transaction.list."
+            ))
+            .next_de(format!(
+                "Ruf in {min} Min. erneut ab; die bisher abgerufenen Umsätze siehst du schon jetzt."
+            )));
+        }
         let s = session(ctx, row.id).await?;
         let headers = psu(ctx);
-        sync(ctx, &*consent, row.id, &s, None, headers.as_ref()).await
+        let r = sync(ctx, &*consent, row.id, &s, None, headers.as_ref()).await?;
+        if r.state == "active" {
+            remind(ctx, row.id).await?;
+        }
+        Ok(r)
     }
+}
+
+/// Emits the reminders that are due after a read and not emitted yet: `bank_connection.expiring`
+/// 14 and 7 days before `valid_until`, `bank_connection.failing` after three failed days; each
+/// once (the Event table is the memory). The notification centre tells the persons with the
+/// right to manage the Mandant; agents read the Events.
+async fn remind(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
+    let health = crate::bank_schedule::health(ctx.db(), id).await?;
+    let aspsp: String = sqlx::query_scalar("select aspsp_name from bank_connection where id = $1")
+        .bind(id)
+        .fetch_one(ctx.db())
+        .await?;
+    let d = due(&health, &[], ctx.now);
+    for (t, p) in crate::bank_schedule::events(id, &aspsp, health.valid_until, &d) {
+        let told: bool = sqlx::query_scalar("select exists(select 1 from event where type = $1 and payload @> $2)")
+            .bind(t)
+            .bind(&p)
+            .fetch_one(ctx.db())
+            .await?;
+        if !told {
+            ctx.emit(t, p);
+        }
+    }
+    Ok(())
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

@@ -1698,7 +1698,15 @@ mod bankzugang {
             "{r}"
         );
         assert_eq!(r["unbound"], json!([k2]), "{r}");
-        // A transient error: still active, only the health fields change.
+        // A manual read at most every 5 minutes per Bankzugang: a conflict that names the wait.
+        i.clock.set("2026-02-03T09:03:00Z".parse().unwrap());
+        let (s, r) = i.cmd(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        assert_eq!(s, 409, "{r}");
+        refused(&r, "conflict");
+        assert!(r.to_string().contains("2 Min"), "{r}");
+        // A transient error: still active, only the health fields change; the next unattended
+        // attempt an hour later.
+        i.clock.set("2026-02-03T09:05:00Z".parse().unwrap());
         i.consent.fail_next("ASPSP_ERROR");
         let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
         assert_eq!(r["state"], "active", "{r}");
@@ -1707,6 +1715,8 @@ mod bankzugang {
             (c["failure_count"].as_i64(), c["last_error"].as_str()),
             (Some(1), Some("ASPSP_ERROR (HTTP 503)"))
         );
+        assert_eq!(c["next_attempt_at"], "2026-02-03T10:05:00Z");
+        i.clock.set("2026-02-03T09:10:00Z".parse().unwrap());
         // A bank that states no balance: the lines go without a balance check, and lines the
         // provider could not read are counted.
         let mut a = account(
@@ -1739,6 +1749,7 @@ mod bankzugang {
         );
 
         // The Agent may start and read; revoking stays a person's (default policy).
+        i.clock.set("2026-02-03T09:15:00Z".parse().unwrap());
         assert!(i.agent(&m, "bank_connection.sync", json!({ "id": id })).await.is_ok());
         let e = i
             .agent(&m, "bank_connection.revoke", json!({ "id": id }))
@@ -1798,6 +1809,7 @@ mod bankzugang {
         )
         .await;
         i.consent.set_status(SessionStatus::Revoked);
+        i.clock.set("2026-02-03T09:20:00Z".parse().unwrap());
         let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id3 })).await;
         assert_eq!(r["state"], "revoked", "{r}");
         assert_eq!(i.connection(&t, &m, &id3).await["end_reason"], "revoked_at_bank");
@@ -1825,6 +1837,101 @@ mod bankzugang {
         assert!(
             !format!("{session:?}").contains(&session.session_id),
             "a session prints without its id"
+        );
+        i.ende().await;
+    }
+
+    /// ADR 0058, scheduler: the in-process runner reads what is due as the installation, one runner
+    /// at a time (advisory lock); three failed days notify once, and 14 and 7 days before
+    /// `valid_until` one reminder each, to the persons who manage the Mandant, as Events too.
+    #[tokio::test]
+    async fn the_runner_reads_daily_backs_off_and_reminds_once() {
+        let i = start().await;
+        let (t, m) = i.gmbh("abruf@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let (id, state, code) = i.start_bank(&t, &m, None).await;
+        i.ok(
+            &t,
+            &m,
+            "bank_connection.complete",
+            json!({ "state": state, "code": code }),
+        )
+        .await;
+        let round = || decuma_buchhaltung::bank_schedule::round(&i.app.exec);
+        let at = |s: &str| i.clock.set(s.parse().unwrap());
+        assert_eq!(round().await.unwrap(), 0, "read on completion, next a day later");
+
+        // A second runner (another process) holds the lock: this one reads nothing.
+        at("2026-02-03T09:00:00Z");
+        let mut other = i.admin().await;
+        sqlx::query("select pg_advisory_lock(hashtextextended('decuma.bank_sync', 0))")
+            .execute(&mut other)
+            .await
+            .unwrap();
+        assert_eq!(round().await.unwrap(), 0);
+        sqlx::query("select pg_advisory_unlock_all()")
+            .execute(&mut other)
+            .await
+            .unwrap();
+        let reads = i.consent.reads().len();
+        assert_eq!(round().await.unwrap(), 1);
+        assert!(i.consent.reads().len() > reads);
+
+        // Failing: +1 h, +4 h, the next day after the 20-hour guard; on day three one notice.
+        for (time, due) in [
+            ("2026-02-04T09:00:00Z", true),
+            ("2026-02-04T09:30:00Z", false),
+            ("2026-02-04T10:00:00Z", true),
+            ("2026-02-04T14:00:00Z", true),
+            ("2026-02-05T09:59:00Z", false),
+            ("2026-02-05T10:00:00Z", true),
+            ("2026-02-05T11:00:00Z", true),
+            ("2026-02-05T15:00:00Z", true),
+            ("2026-02-06T11:00:00Z", true),
+            ("2026-02-06T12:00:00Z", true),
+        ] {
+            at(time);
+            i.consent.fail_next("ASPSP_ERROR");
+            assert_eq!(round().await.unwrap(), usize::from(due), "{time}");
+        }
+        let mut db = i.admin().await;
+        let events =
+            |typ: &'static str| sqlx::query_scalar::<_, i64>("select count(*) from event where type = $1").bind(typ);
+        assert_eq!(events("bank_connection.failing").fetch_one(&mut db).await.unwrap(), 1);
+
+        // A success resets the run; reminders 14 and 7 days before valid_until, each once.
+        let c = i.connection(&t, &m, &id).await;
+        assert_eq!(c["valid_until"], "2026-08-01T09:00:00Z", "{c}");
+        for time in ["2026-07-18T09:00:00Z", "2026-07-19T09:00:00Z", "2026-07-25T09:00:00Z"] {
+            at(time);
+            assert_eq!(round().await.unwrap(), 1, "{time}");
+        }
+        assert_eq!(events("bank_connection.expiring").fetch_one(&mut db).await.unwrap(), 2);
+        assert_eq!(i.connection(&t, &m, &id).await["failure_count"], 0);
+        let d = Dispatcher::new(
+            i.app.exec.pool.clone(),
+            i.clock.clone(),
+            decuma_arbeit::consumers(&i.app.exec),
+        );
+        while d.run_once().await.unwrap() > 0 {}
+        let notices: Vec<(String, String)> = sqlx::query_as(
+            "select anlass, text from benachrichtigung where anlass like 'bank_connection.%' order by anlass",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(
+            notices,
+            vec![
+                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 01.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
+                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 01.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
+                ("bank_connection.failing".into(), "Musterbank konnte seit drei Tagen nicht abgerufen werden. Ruf die Bank einmal selbst ab oder verbinde sie neu.".into()),
+            ]
         );
         i.ende().await;
     }
