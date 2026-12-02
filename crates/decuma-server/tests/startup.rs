@@ -25,6 +25,7 @@ impl Build for MyBuild {
             runtime: self.runtime.clone(),
             agent: self.agent,
             on_behalf_of: self.on_behalf_of,
+            // True for a run no person watches whose results every member sees.
             without_payroll: false,
         })]
     }

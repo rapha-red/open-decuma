@@ -316,17 +316,32 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
 /// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
 /// created the API-Schlüssel (none when revoked), or those a Regel acts for
 /// ([`eigentuemer_rechte`]), or those of the Account an Agent acts for (a team member's standard
-/// rights without "Sieht Lohn" when it acts for none: fails closed). None when nothing limits it: the
-/// Inhaber, his keys, Regeln and Agents, the installation.
+/// rights without "Sieht Lohn" when it acts for none: fails closed; an Agent `without_payroll` holds
+/// them minus "Sieht Lohn", the Inhaber's too). None when nothing limits it: the Inhaber, his keys,
+/// Regeln and Agents, the installation.
 async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
     let account = match actor {
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } if matches!(target, Target::Mandant(_)) => schluessel(db, *id).await?.2,
         Actor::Regel { id } if matches!(target, Target::Mandant(_)) => return regel_rechte(db, *id, target).await,
-        Actor::Agent { on_behalf_of, .. } if matches!(target, Target::Mandant(_)) => match on_behalf_of {
-            Some(a) => Some(a.0),
-            None => return Ok(Some(Rechte::STANDARD)),
-        },
+        Actor::Agent {
+            on_behalf_of,
+            without_payroll,
+            ..
+        } if matches!(target, Target::Mandant(_)) => {
+            let rechte = match on_behalf_of {
+                Some(a) => rechte_von(db, Some(a.0), target).await?,
+                None => Some(Rechte::STANDARD),
+            };
+            return Ok(match (*without_payroll, rechte) {
+                (false, r) => r,
+                // The Inhaber's unlimited rights, all but payroll.
+                (true, r) => Some(Rechte {
+                    lohn: false,
+                    ..r.unwrap_or(Rechte::ALLE)
+                }),
+            });
+        }
         _ => None,
     };
     rechte_von(db, account, target).await
@@ -373,9 +388,21 @@ async fn regel_rechte(db: &mut PgConnection, regel: Uuid, target: Target) -> Res
 
 /// The Account the Actor of the context acts for, stored with what it creates or changes for
 /// later (a Regel, a webhook): a person, the creator of an API-Schlüssel, or the Account an Agent
-/// acts for; none otherwise.
+/// acts for; none otherwise. An Agent `without_payroll` sets up nothing that acts later: it would act
+/// with the Account's rights, payroll included.
 pub async fn handelnder(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
     Ok(match ctx.actor.clone() {
+        Actor::Agent {
+            without_payroll: true, ..
+        } => {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "an Agent running without payroll sets up no Regel or webhook",
+            )
+            .de("Ein Agent ohne Lohn richtet keine Regel und keinen Webhook ein.")
+            .next("Ask a person of the Mandant to set it up.")
+            .next_de("Bitte einen Menschen des Mandanten, es einzurichten."));
+        }
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } => schluessel(ctx.db(), id).await?.2,
         Actor::Agent { on_behalf_of, .. } => on_behalf_of.map(|a| a.0),
