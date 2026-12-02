@@ -1228,6 +1228,58 @@ async fn a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds() {
     h.db.drop().await.unwrap();
 }
 
+/// `turn::patient` is the open way for a worker of many Mandanten (a job, a queue of the embedding build)
+/// to wait shortly for a busy one: inside it a Command waits for its turn that long at most and is
+/// `busy`; it never waits longer than the installation's TurnWait; outside it the TurnWait holds.
+#[tokio::test]
+async fn patient_shortens_the_wait_for_a_busy_mandant_and_never_lengthens_it() {
+    use decuma_commands::turn::{TurnWait, patient};
+    use std::time::{Duration, Instant};
+    let mut h = setup(Arc::new(HumansOnly)).await;
+    h.exec.services = Arc::new((*h.exec.services).clone().with(TurnWait(Duration::from_secs(3))));
+    h.admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart) values ('{BUSY}', 'Muster AG', now(), 'juristische_person')"
+        )))
+        .await
+        .unwrap();
+    let mut other = PgConnection::connect_with(&h.db.app).await.unwrap();
+    sqlx::query("select pg_advisory_lock(hashtextextended($1, 0))")
+        .bind(format!("mandant:{BUSY}"))
+        .execute(&mut other)
+        .await
+        .unwrap();
+    let waited = |r: Result<Value, Error>, from: Instant| {
+        assert_eq!(r.err().map(|e| e.code), Some(Code::Busy));
+        from.elapsed()
+    };
+    // Shortens: busy after the patience, long before the TurnWait.
+    let from = Instant::now();
+    let short = waited(
+        patient(Duration::from_millis(200), h.exec.execute(buchen(BUSY, "1.00"))).await,
+        from,
+    );
+    assert!(short < Duration::from_millis(1500), "{short:?}");
+    // Never lengthens: a patience above the TurnWait still ends at the TurnWait.
+    let from = Instant::now();
+    let capped = waited(
+        patient(Duration::from_secs(60), h.exec.execute(buchen(BUSY, "1.00"))).await,
+        from,
+    );
+    assert!(
+        capped >= Duration::from_secs(3) && capped < Duration::from_secs(20),
+        "{capped:?}"
+    );
+    // Outside it the TurnWait holds, and another Mandant does not wait at all.
+    let from = Instant::now();
+    assert!(waited(h.exec.execute(buchen(BUSY, "1.00")).await, from) >= Duration::from_secs(3));
+    patient(Duration::from_millis(200), h.exec.execute(buchen(B, "1.00")))
+        .await
+        .unwrap();
+    other.close().await.unwrap();
+    h.db.drop().await.unwrap();
+}
+
 #[tokio::test]
 async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
     let h = setup(Arc::new(HumansOnly)).await;

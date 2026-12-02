@@ -153,6 +153,7 @@ A build that compiles the open crates with its own implements `decuma_server::Bu
 
 - `consumers(&app)`: outbox consumers (`decuma_commands::outbox::Consumer`) run by the same dispatcher after the built-in ones (Regeln, decision, webhooks, notifications). Each receives every Event of every Mandant and Account at least once and in order per Mandant, with its own delivery state and dead letters under its `name()`, so a new consumer starts with the Events already held. Deduplicate by event id. Two consumers under one name stop the start.
 - `jobs(&app)`: background services that run while the server runs (the open build's: the instance clock, once a minute).
+  A job or worker that serves many Mandanten from one queue waits shortly for a busy one with `decuma_commands::turn::patient(at_most, future)`: a Command inside it waits for the turn of its Mandant (or Account) at most `at_most`, then answers `busy` (nothing was done, try again later), and never longer than the installation's `TurnWait` (30 seconds). Without it one Mandant with a long Command (a transmission takes minutes) holds each of your workers that reaches it for 30 seconds, and the other Mandanten wait behind them. The outbox consumers run inside it already (two seconds, longer after some busy passes).
 - `open(..)`: the App with the services of the build (ports such as `Lesung`, `Entscheidung`, `Bank`) and its extra routes.
 
 The open build registers no consumer of its own: without one, nothing changes. With the agent-runtime port above:

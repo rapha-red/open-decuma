@@ -686,11 +686,17 @@ impl App {
     }
 
     /// The installation with the fake as its ERiC worker (tests; the flag is the registry's).
-    pub fn mit_eric_fake(mut self) -> (Self, Arc<decuma_ports::eric::Fake>) {
+    pub fn mit_eric_fake(self) -> (Self, Arc<decuma_ports::eric::Fake>) {
         let fake = Arc::new(decuma_ports::eric::Fake::default());
-        let services = with_eric((*self.exec.services).clone(), fake.clone()).with_arc(fake.clone());
-        self.exec.services = Arc::new(services);
-        (self, fake)
+        let mut app = self.mit_eric(fake.clone());
+        app.exec.services = Arc::new((*app.exec.services).clone().with_arc(fake.clone()));
+        (app, fake)
+    }
+
+    /// The installation with this ERiC worker as its way (the drills with the official library).
+    pub fn mit_eric(mut self, worker: Arc<dyn decuma_ports::eric::Eric>) -> Self {
+        self.exec.services = Arc::new(with_eric((*self.exec.services).clone(), worker));
+        self
     }
 
     /// The installation with the remote MCP endpoint switched as given.

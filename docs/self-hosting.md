@@ -277,7 +277,7 @@ Off by default (ADR 0055). It needs a Linux x86_64 host and two things only you 
 
 Start with `test`, transmit once, then switch to `live` and restart. `elster.status` lists the duties of the licence and what is missing. The end of the certificate is read when it is stored; an expired one is refused before a Freigabe is asked. A transmission whose outcome is unknown is never repeated: look in Mein ELSTER and record what you found (`filing.resolve_attempt`, ten minutes after it started). `SIGTERM` lets a running transmission get to its answer (at most five minutes): give the service that long before it is killed.
 
-The number: it is masked in every text the library answers. The protocol PDF is kept byte for byte as evidence, belongs to the Mandant and may show it (its pages are packed, nobody can clean or search it without changing it); it is never logged.
+The number: it is masked in every text the library answers and never shown to a Mandant. The protocol PDF is kept byte for byte as evidence of the Mandant; the worker reads it before it hands it over (packed or not, as text or hex UTF-16) and withholds one that shows the number where it stands alone (the protocol then says `protocol_withheld`; the Transferticket and the server's answer stay). The preview print of release 45 (UStVA 2026) shows none. It is never logged.
 
 ### The worker under its own user
 

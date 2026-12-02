@@ -207,6 +207,58 @@ pub fn masked(text: &str, id: &str) -> String {
     out + rest
 }
 
+/// Whether a protocol PDF shows the sender's number where it stands alone ([`masked`]): in its bytes or a
+/// packed (zlib) stream, as text or as hex UTF-16, the way the library's print writes its text.
+// ponytail: a number split over several text operators is not seen; the library writes a field in one.
+pub fn shows_id(pdf: &[u8], id: &str) -> bool {
+    let mut text = String::from_utf8_lossy(pdf).into_owned();
+    let mut rest = pdf;
+    while let Some(i) = find(rest, b"stream") {
+        rest = &rest[i + 6..];
+        let body = rest.strip_prefix(b"\r\n").or(rest.strip_prefix(b"\n")).unwrap_or(rest);
+        let end = find(body, b"endstream").unwrap_or(body.len());
+        let mut unpacked = vec![];
+        if std::io::Read::read_to_end(&mut flate2::read::ZlibDecoder::new(&body[..end]), &mut unpacked).is_ok() {
+            text.push('\n');
+            text.push_str(&String::from_utf8_lossy(&unpacked));
+        }
+        rest = &body[end..];
+    }
+    // `<...>` of hex digits, read as UTF-16 (big endian), one line each.
+    let hex: Vec<String> = text
+        .split('<')
+        .filter_map(|s| s.split_once('>').map(|(h, _)| h))
+        .filter(|h| !h.is_empty() && h.len() % 4 == 0 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(|h| {
+            let units: Vec<u16> = (0..h.len())
+                .step_by(4)
+                .map(|i| u16::from_str_radix(&h[i..i + 4], 16).unwrap_or(0))
+                .collect();
+            String::from_utf16_lossy(&units)
+        })
+        .collect();
+    let all = format!("{text}\n{}", hex.join("\n"));
+    masked(&all, id) != all
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// The protocol PDFs to keep (owner: the Mandant's protocol never shows the sender's number), base64,
+/// and how many were withheld for showing it.
+pub fn kept_protocols(pdfs: Vec<Vec<u8>>, id: &str) -> (Vec<String>, usize) {
+    use base64::Engine as _;
+    let n = pdfs.len();
+    let kept: Vec<String> = pdfs
+        .iter()
+        .filter(|p| !shows_id(p, id))
+        .map(|p| base64::engine::general_purpose::STANDARD.encode(p))
+        .collect();
+    let withheld = n - kept.len();
+    (kept, withheld)
+}
+
 /// A certificate's time (`YYMMDDhhmmssZ` or `YYYYMMDDhhmmssZ`, UTC) as Unix seconds.
 fn unix(t: &str) -> Option<i64> {
     let d = t.trim().strip_suffix('Z')?;
@@ -447,6 +499,47 @@ mod tests {
             "Hersteller-ID 00000 (00000), 00000, el12345x 912345 00000.00"
         );
         assert_eq!(masked("1234512345 12345", "12345"), "1234512345 00000");
+    }
+
+    /// The Mandant's protocol never shows the sender's number (owner): a PDF that names it where it stands
+    /// alone, as text or as the hex UTF-16 the library writes, packed or not, is not kept; one that only
+    /// has the digits inside a longer number is.
+    #[test]
+    fn a_protocol_that_shows_the_senders_number_is_not_kept() {
+        use base64::Engine as _;
+        use std::io::Write;
+        let packed = |content: &str| {
+            let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::default());
+            z.write_all(content.as_bytes()).unwrap();
+            let s = z.finish().unwrap();
+            let mut pdf = b"%PDF-1.3\n5 0 obj\n<<\n/Length 6 0 R\n/Filter [ /FlateDecode ]\n>>\nstream\n".to_vec();
+            pdf.extend(s);
+            pdf.extend(b"\nendstream\nendobj\n%%EOF");
+            pdf
+        };
+        let hex = |t: &str| t.encode_utf16().map(|u| format!("{u:04X}")).collect::<String>();
+        let shown = [
+            packed(&format!("BT <{}> Tj ET", hex("Hersteller-ID: 12345"))),
+            packed(&format!("BT <{}> Tj ET", hex("12345").to_lowercase())),
+            packed("BT (12345) Tj ET"),
+            b"%PDF-1.3 (Kz09 12345) Tj".to_vec(),
+        ];
+        let clean = [
+            packed(&format!("BT <{}> Tj <{}> Tj ET", hex("Kz81 112345"), hex("123456,00"))),
+            packed("BT <0031> Tj ET"),
+            b"%PDF-1.3 <</Type /Page>> (Nr 812345 x12345) Tj".to_vec(),
+        ];
+        for p in &shown {
+            assert!(shows_id(p, "12345"), "{}", String::from_utf8_lossy(p));
+        }
+        for p in &clean {
+            assert!(!shows_id(p, "12345"), "{}", String::from_utf8_lossy(p));
+        }
+        let (kept, withheld) = kept_protocols(vec![shown[0].clone(), clean[0].clone()], "12345");
+        assert_eq!(
+            (kept, withheld),
+            (vec![base64::engine::general_purpose::STANDARD.encode(&clean[0])], 1)
+        );
     }
 
     /// The end of a certificate file is the earlier of its two; one that cannot be read is none.

@@ -3531,3 +3531,327 @@ async fn nothing_is_sent_beside_an_attempt_or_inside_another_command() {
     assert!(gesendet(&fake).is_empty());
     i.ende().await;
 }
+
+/// The worker of the drills: `scripts/orakel/eric-jail.sh`, so the official library runs under the product's
+/// worker in a namespace with no route out (live switch, nothing can leave; the ELSTER server's name ends at
+/// a listener of the namespace that counts each connection: a transmission that reached the network).
+struct Jail {
+    child: std::process::Child,
+    dir: std::path::PathBuf,
+    worker: String,
+    /// Connections counted by the jails before this one.
+    before: usize,
+}
+
+impl Jail {
+    fn start(dir: &std::path::Path, worker: &str, before: usize) -> Jail {
+        let _ = std::fs::remove_file(dir.join("worker.sock"));
+        let child = std::process::Command::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/orakel/eric-jail.sh"
+        ))
+        .args([dir.to_str().unwrap(), worker])
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+        for _ in 0..200 {
+            if dir.join("worker.sock").exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(dir.join("worker.sock").exists(), "the jail did not start");
+        Jail {
+            child,
+            dir: dir.into(),
+            worker: worker.into(),
+            before,
+        }
+    }
+    /// Every connection that reached the network, over all jails of the drill.
+    fn connections(&self) -> usize {
+        self.before
+            + std::fs::read_to_string(self.dir.join("connections"))
+                .unwrap_or_default()
+                .lines()
+                .count()
+    }
+    /// (pid, parent) of the processes of this worker program: the listener and its workers.
+    fn processes(&self) -> Vec<(i32, i32, bool)> {
+        let mut out = vec![];
+        for e in std::fs::read_dir("/proc").unwrap().flatten() {
+            let Ok(pid) = e.file_name().to_string_lossy().parse::<i32>() else {
+                continue;
+            };
+            let Ok(cmd) = std::fs::read(e.path().join("cmdline")) else {
+                continue;
+            };
+            let args: Vec<&[u8]> = cmd.split(|b| *b == 0).filter(|a| !a.is_empty()).collect();
+            if args.first() != Some(&self.worker.as_bytes()) {
+                continue;
+            }
+            let stat = std::fs::read_to_string(e.path().join("stat")).unwrap_or_default();
+            let ppid = stat
+                .rsplit(')')
+                .next()
+                .and_then(|r| r.split_whitespace().nth(1))
+                .and_then(|p| p.parse().ok());
+            out.push((pid, ppid.unwrap_or(0), args.len() > 1));
+        }
+        out
+    }
+    fn kill(pids: impl IntoIterator<Item = i32>) -> Vec<i32> {
+        let pids: Vec<i32> = pids.into_iter().collect();
+        for p in &pids {
+            let _ = std::process::Command::new("kill").args(["-9", &p.to_string()]).status();
+        }
+        pids
+    }
+    fn workers(&self) -> Vec<i32> {
+        self.processes().into_iter().filter(|p| !p.2).map(|p| p.0).collect()
+    }
+    fn listener(&self) -> Vec<i32> {
+        self.processes().into_iter().filter(|p| p.2).map(|p| p.0).collect()
+    }
+    fn stop(mut self) -> usize {
+        let n = self.connections();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        n
+    }
+}
+
+async fn until(what: &str, secs: u64, mut f: impl FnMut() -> bool) {
+    for _ in 0..secs * 50 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("not within {secs} s: {what}");
+}
+
+/// What the journal holds of a Mandant: each file with its outcome, if it has one.
+fn journal_says(dir: &std::path::Path, m: &str) -> String {
+    let mut files: Vec<String> = std::fs::read_dir(dir.join(m))
+        .map(|d| {
+            d.flatten()
+                .map(|e| {
+                    let name = e.file_name().to_string_lossy().to_string();
+                    let v: Value = std::fs::read(e.path())
+                        .ok()
+                        .and_then(|b| serde_json::from_slice(&b).ok())
+                        .unwrap_or(Value::Null);
+                    let what = v.get("outcome").map(|o| format!(" outcome={o}")).unwrap_or_default();
+                    format!("{}{what}", name.split_once('.').map_or(name.as_str(), |(_, k)| k))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    if files.is_empty() {
+        "nothing".into()
+    } else {
+        files.join(", ")
+    }
+}
+
+/// Drills of the LIVE list with the official library, nothing sent (docs/verification.md, "ERiC drills"):
+/// the worker, its listener and the server killed in the middle, and a database restored from before a
+/// recorded attempt. Each time the journal says exactly what is known and a restart sends nothing again.
+/// Needs DECUMA_ERIC_HOME (pinned release), DECUMA_ELSTER_HERSTELLER_ID, DECUMA_ELSTER_TESTZERTIFIKAT(_PIN)
+/// (the official test certificate) and DECUMA_ERIC_DRILL_WORKER (absolute path of decuma-eric-worker).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "drill with the official ELSTER library, by hand: docs/verification.md"]
+async fn drill_the_real_library_killed_and_restored_files_nothing_twice() {
+    use base64::Engine as _;
+    let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"));
+    let (home, bin) = (var("DECUMA_ERIC_HOME"), var("DECUMA_ERIC_DRILL_WORKER"));
+    let pfx = std::fs::read(var("DECUMA_ELSTER_TESTZERTIFIKAT")).unwrap();
+    let pin = std::fs::read_to_string(var("DECUMA_ELSTER_TESTZERTIFIKAT_PIN")).unwrap();
+    let dir = std::env::temp_dir().join(format!("decuma-drill-{}", Uuid::new_v4().simple()));
+    let journal = dir.join("journal");
+    std::fs::create_dir_all(&journal).unwrap();
+    std::fs::set_permissions(&journal, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    let mut jail = Jail::start(&dir, &bin, 0);
+    let worker = decuma_ports::eric::Worker::from_vars(|k| match k {
+        "DECUMA_ERIC_HOME" => Some(home.clone()),
+        "DECUMA_ELSTER_HERSTELLER_ID" => std::env::var(k).ok(),
+        "DECUMA_ERIC_WORKER" => Some(format!("unix:{}", dir.join("worker.sock").display())),
+        "DECUMA_ERIC_MODE" => Some("live".into()),
+        "DECUMA_ERIC_JOURNAL" => Some(journal.display().to_string()),
+        "DECUMA_ERIC_NOTICE_URL" => Some("https://example.org/notice".into()),
+        _ => None,
+    })
+    .unwrap();
+    let mut i = start("2026-04-02T09:00:00Z", None).await;
+    i.app.exec.registry = Arc::new(decuma_server::registry("eric").unwrap());
+    i.app = i.app.clone().mit_eric(Arc::new(worker));
+    i.url = common::serve(&i.app).await;
+    let certificate = json!({ "content": base64::engine::general_purpose::STANDARD.encode(&pfx), "pin": pin.trim(),
+        "password": PASSWORT, "notice_acknowledged": true });
+    let mandant = async |email: &str| {
+        let (t, m) = i.eric_gmbh(email).await;
+        // The first official test number of the test Finanzamt 9198 (ERiC-Entwicklerhandbuch, Tabelle 6-5).
+        let nr = json!({ "steuernummer": format!("{}{}", "9198", "011310010") });
+        i.ok(&t, &m, "master_data.set", nr).await;
+        i.ok(&t, &m, "elster.certificate_set", certificate.clone()).await;
+        assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+        (t, m)
+    };
+    let transmit = |url: String, t: String, m: String| {
+        let http = i.http.clone();
+        tokio::spawn(async move {
+            let p = json!({ "payload": { "meldung": "ustva-2026-03", "weg": "eric" } });
+            let r = http
+                .post(format!("{url}/v1/commands/filing.transmit"))
+                .bearer_auth(t)
+                .header("decuma-mandant", m);
+            match r.json(&p).send().await {
+                Ok(r) => (r.status().as_u16(), r.json::<Value>().await.unwrap_or(Value::Null)),
+                Err(e) => (0, json!(e.to_string())),
+            }
+        })
+    };
+
+    // 1. The worker killed mid-send, while its connection hangs. A copy of the database is taken before (4.).
+    let (t1, m1) = mandant("drill-worker@example.com").await;
+    let backup = dir.join("before.dump");
+    let dump = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!(
+            "docker exec decuma-pg pg_dump -U postgres -Fc {} > {}",
+            i.db.name,
+            backup.display()
+        ))
+        .status()
+        .unwrap();
+    assert!(dump.success());
+    let send = transmit(i.url.clone(), t1.clone(), m1.clone());
+    until("the library reached the network", 120, || jail.connections() == 1).await;
+    let killed = Jail::kill(jail.workers());
+    let (s, r) = send.await.unwrap();
+    println!(
+        "DRILL 1 worker killed mid-send ({} killed): {s} {} | journal: {}",
+        killed.len(),
+        r["state"],
+        journal_says(&journal, &m1)
+    );
+    assert_eq!((s, r["state"].as_str()), (200, Some("unknown")), "{r}");
+    let (s, r) = i.eric(&t1, &m1).await;
+    println!("DRILL 1 again: {s} {} | connections {}", r["code"], jail.connections());
+    assert_eq!((s, jail.connections()), (409, 1), "{r}");
+
+    // 2. The listener killed while it validates: nothing leaves, nothing is recorded as begun.
+    let (t2, m2) = mandant("drill-listener@example.com").await;
+    let send = transmit(i.url.clone(), t2.clone(), m2.clone());
+    until("a worker runs", 60, || !jail.workers().is_empty()).await;
+    let killed = Jail::kill(jail.listener());
+    let (s, r) = send.await.unwrap();
+    let n = jail.stop();
+    println!(
+        "DRILL 2 listener killed ({killed:?}) mid-validation: {s} {} {} | journal: {} | connections {n}",
+        r["state"],
+        r["code"],
+        journal_says(&journal, &m2)
+    );
+    assert_eq!(n, 1, "nothing left");
+    jail = Jail::start(&dir, &bin, n);
+    let (s, r) = i.eric(&t2, &m2).await;
+    println!(
+        "DRILL 2 after a restart of the listener: {s} {} | journal: {}",
+        r["state"],
+        journal_says(&journal, &m2)
+    );
+
+    // 3. The server killed mid-send: its runtime ends at once, its connections close, the worker goes on.
+    let (t3, m3) = mandant("drill-server@example.com").await;
+    let before = jail.connections();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let (app, app_options, clock) = (i.app.clone(), i.db.app.clone(), i.clock.clone());
+    rt.spawn(async move {
+        let mut app = app;
+        let pool = decuma_store::connect_with(app_options).await.unwrap();
+        app.exec.pool = pool.clone();
+        app.auth = Arc::new(decuma_mandant::Zugang { pool, clock });
+        tx.send(common::serve(&app).await).unwrap();
+        std::future::pending::<()>().await;
+    });
+    let killed_server = rx.await.unwrap();
+    let send = transmit(killed_server, t3.clone(), m3.clone());
+    until("the library reached the network", 120, || {
+        jail.connections() == before + 1
+    })
+    .await;
+    rt.shutdown_background();
+    let (s, _) = send.await.unwrap();
+    println!(
+        "DRILL 3 server killed mid-send: caller got {s} | journal: {}",
+        journal_says(&journal, &m3)
+    );
+    let (s, r) = i.eric(&t3, &m3).await;
+    let attempts = i
+        .q(&t3, &m3, "filing.attempts", json!({ "meldung": "ustva-2026-03" }))
+        .await;
+    println!(
+        "DRILL 3 after the restart: {s} {} | attempts {attempts} | connections {}",
+        r["code"],
+        jail.connections()
+    );
+    assert_eq!((s, jail.connections()), (409, before + 1), "{r}");
+
+    // 4. Restore: the database from before attempt 1 (dump above) under a new server, the journal kept.
+    let restored = format!("{}_restored", i.db.name);
+    let restore = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(format!(
+            "docker exec decuma-pg createdb -U postgres -T template0 {restored} && docker exec -i decuma-pg pg_restore -U postgres --no-owner --role=postgres -d {restored} < {}",
+            backup.display()
+        ))
+        .status()
+        .unwrap();
+    assert!(restore.success());
+    let pool = decuma_store::connect_with(i.db.app.clone().database(&restored))
+        .await
+        .unwrap();
+    let mut app = i.app.clone();
+    app.exec.pool = pool.clone();
+    app.auth = Arc::new(decuma_mandant::Zugang {
+        pool,
+        clock: i.clock.clone(),
+    });
+    let url = common::serve(&app).await;
+    let before = jail.connections();
+    let (s, r) = transmit(url.clone(), t1.clone(), m1.clone()).await.unwrap();
+    println!(
+        "DRILL 4 restored database, transmit again: {s} {} {} | journal: {} | connections {}",
+        r["code"],
+        r["detail"],
+        journal_says(&journal, &m1),
+        jail.connections()
+    );
+    assert_eq!((s, jail.connections()), (409, before), "{r}");
+    let hand = json!({ "payload": { "meldung": "ustva-2026-03", "weg": "von_hand" } });
+    let r = i
+        .http
+        .post(format!("{url}/v1/commands/filing.transmit"))
+        .bearer_auth(&t1)
+        .header("decuma-mandant", &m1)
+        .json(&hand)
+        .send()
+        .await
+        .unwrap();
+    println!("DRILL 4 by hand on the restored database: {}", r.status());
+    assert_eq!(r.status().as_u16(), 409);
+    jail.stop();
+    let _ = std::process::Command::new("docker")
+        .args(["exec", "decuma-pg", "dropdb", "-U", "postgres", "--force", &restored])
+        .status();
+    let _ = std::fs::remove_dir_all(&dir);
+    i.ende().await;
+}

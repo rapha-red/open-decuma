@@ -441,10 +441,14 @@ impl Library {
             Ok((rc, x, server)) => classify(rc, &self.error_text(rc), &x, &server),
             Err(e) => Answer::with(Outcome::Unknown, "library", e),
         };
-        a.protocol_pdfs = pdfs
-            .iter()
-            .map(|p| base64::engine::general_purpose::STANDARD.encode(p))
-            .collect();
+        let (kept, withheld) = kept_protocols(pdfs, &self.id);
+        a.protocol_pdfs = kept;
+        if withheld > 0 {
+            a.findings.push(Finding {
+                code: "protocol_withheld".into(),
+                text: "the library's protocol named the sender's number and was not kept".into(),
+            });
+        }
         Ok(a)
     }
 }
