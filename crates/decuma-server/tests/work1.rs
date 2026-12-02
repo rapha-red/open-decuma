@@ -2076,6 +2076,71 @@ async fn a_kategorie_a_program_stores_opens_the_question_for_the_person() {
     i.ende().await;
 }
 
+/// Bookings by hand that cannot hold a thing bought, or that a person's Regel names, run alone: a person's
+/// Regel posting depreciation and rent, an API key's payroll journal; a program's 2,600.00 on Bürobedarf without any
+/// Beleg still asks (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden
+/// Ausgaben"; the Konten that can take one: those of an Ausgabe-Kategorie and § 275 Abs. 2 Nr. 5 and 8 HGB, kb
+/// accounting/kontenrahmen-skr04.md).
+#[tokio::test]
+async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("von-hand@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    for column in ["regel", "agent"] {
+        i.ok(
+            &t,
+            &m,
+            "approval_policy.set_cell",
+            json!({ "approval_class": "ledger_write", "column": column, "entscheidung": "darf_allein" }),
+        )
+        .await;
+    }
+    let post = |konto: &str, amount: &str| {
+        json!({ "date": "2026-04-30", "text": "Monatsbuchung", "rows": [
+            { "konto": konto, "side": "debit", "amount": amount }, { "konto": "1800", "side": "credit", "amount": amount }] })
+    };
+    let rule = json!({ "rule": { "name": "Monat", "kind": "automatisierung", "trigger": "case.ready",
+        "action": { "command": "buchung.post", "payload": { "rows": [{ "konto": "6220" }, { "konto": "6310" }] } } } });
+    let hers = i.ok(&t, &m, "rule.create", rule).await;
+    let hers = Actor::Regel {
+        id: hers["rule_id"].as_str().unwrap().parse().unwrap(),
+    };
+    for konto in ["6220", "6310"] {
+        let r = i
+            .exec_als(hers.clone(), &m, "buchung.post", post(konto, "1200.00"))
+            .await;
+        assert!(r.is_ok(), "{konto}: {r:?}");
+    }
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Lohn", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key = Actor::ApiSchluessel {
+        id: key["id"].as_str().unwrap().parse().unwrap(),
+    };
+    let r = i.exec_als(key, &m, "buchung.post", post("6020", "3000.00")).await;
+    assert!(r.is_ok(), "{r:?}");
+    let e = i
+        .exec_als(
+            Actor::Agent { id: Uuid::new_v4() },
+            &m,
+            "buchung.post",
+            post("6815", "2600.00"),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
 /// Whether a line is an asset only a person states: a program neither answers nor withdraws the question
 /// nor books past it on any way, also where no question is open yet (a Beleg read without Kategorie)
 /// and after the person answered that it is one; after her other answer it records the proposal
