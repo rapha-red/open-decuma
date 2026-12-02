@@ -145,7 +145,7 @@ impl Client {
             .await
     }
 
-    /// [`Client::call`] with the caller's origin (`{kind, id, display_name}`, docs/sdk.md) and, for
+    /// [`Client::call`] with the caller's origin (`{kind, id, display_name}`, https://decuma.de/en/docs/developers/sdks) and, for
     /// a Command, as its dry run.
     #[allow(clippy::too_many_arguments)]
     pub async fn call_mit_origin(

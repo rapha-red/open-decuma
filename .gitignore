@@ -27,3 +27,6 @@ backups/
 # A downloaded release binary next to compose.yaml
 /decuma
 *.egg-info/
+# The docs build (docs/build.mjs)
+docs/dist/
+docs/.astro/

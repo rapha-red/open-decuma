@@ -1,0 +1,118 @@
+/* OpenDecuma brand on Starlight: tokens of the design system (petrol, light only), Atkinson
+   Hyperlegible Next for text, Schibsted Grotesk for headings. Fonts self-hosted (SIL OFL 1.1,
+   ../fonts/OFL-*.txt). No gradients, glow or shadows beyond Starlight's hairlines. */
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(../fonts/atkinson-hyperlegible-next-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(../fonts/atkinson-hyperlegible-mono-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(../fonts/atkinson-hyperlegible-mono-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url(../fonts/schibsted-grotesk-latin-ext-wght-normal.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url(../fonts/schibsted-grotesk-latin-wght-normal.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root,
+:root[data-theme],
+::backdrop {
+	color-scheme: light;
+	--sl-color-white: #14171a;
+	--sl-color-gray-1: #24292e;
+	--sl-color-gray-2: #343b42;
+	--sl-color-gray-3: #5c6670;
+	--sl-color-gray-4: #7d868f;
+	--sl-color-gray-5: #aab1b8;
+	--sl-color-gray-6: #e3e6e9;
+	--sl-color-gray-7: #f5f6f7;
+	--sl-color-black: #ffffff;
+	--sl-color-accent-low: #e6f0ef;
+	--sl-color-accent: #0a5c5a;
+	--sl-color-accent-high: #084a49;
+	--sl-color-orange-low: #fff4e0;
+	--sl-color-orange: #b25e00;
+	--sl-color-orange-high: #7a4100;
+
+	--sl-color-text: #14171a;
+	--sl-color-text-accent: #0a5c5a;
+	--sl-color-text-invert: #ffffff;
+	--sl-color-bg: #ffffff;
+	--sl-color-bg-nav: #ffffff;
+	--sl-color-bg-sidebar: #f5f6f7;
+	--sl-color-bg-inline-code: #f5f6f7;
+	--sl-color-bg-accent: #0a5c5a;
+	--sl-color-hairline-light: #e3e6e9;
+	--sl-color-hairline: #e3e6e9;
+	--sl-color-hairline-shade: #e3e6e9;
+	--sl-color-backdrop-overlay: rgba(20, 23, 26, 0.5);
+	--sl-shadow-sm: none;
+	--sl-shadow-md: none;
+	--sl-shadow-lg: none;
+
+	--sl-font: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
+	--sl-font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;
+	--sl-line-height: 1.6;
+	--sl-nav-height: 4rem;
+}
+
+h1,
+h2,
+h3,
+h4,
+.sl-markdown-content :is(h1, h2, h3, h4),
+.site-title {
+	font-family: 'Schibsted Grotesk', var(--sl-font);
+	letter-spacing: -0.01em;
+}
+.sl-markdown-content h1,
+h1#_top {
+	font-weight: 800;
+}
+.sl-markdown-content :is(h2, h3) {
+	font-weight: 700;
+}
+/* The dotted rule of the site under the page title. */
+.content-panel:first-of-type {
+	border-bottom: 2px dotted var(--sl-color-gray-5);
+}
+.sl-markdown-content img {
+	border: 1px solid var(--sl-color-hairline);
+	border-radius: 6px;
+}

@@ -1,4 +1,4 @@
-//! Scenario runs (docs/verification.md, "Scenario runs"): a few synthetic businesses living
+//! Scenario runs (https://decuma.de/en/docs/developers/verification, "Scenario runs"): a few synthetic businesses living
 //! through a year and the year change, replayed as Commands at their clock from
 //! `tests/fixtures/szenarien/*.json`, with generic invariants checked at every month end and a
 //! few anchor figures from the kb. Not part of quick or full: `scripts/test.sh szenarien`. The same

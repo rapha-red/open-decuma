@@ -1,4 +1,4 @@
-// What the Steuern screens share: the shapes of Filing 1 (docs/app-contract.md, sections
+// What the Steuern screens share: the shapes of Filing 1 (https://decuma.de/en/docs/developers/app-contract, sections
 // "Filing 1" and "Filing 1: Fristen"), the calls by name, and how a state reads.
 import { command, query, type QueryName, type QueryResult, type Schemas } from './api'
 import { t, hat, monat } from './i18n.svelte'

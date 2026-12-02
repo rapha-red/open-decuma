@@ -4,7 +4,7 @@
 # loopback, the ELSTER server's name points at a listener on 127.0.0.1:443 of this namespace that takes
 # the connection and never answers (a send hangs as on a cut line), or closes it at once while
 # <dir>/close exists. Each connection it takes is one line of <dir>/connections: a transmission that
-# reached the network. Used by the drills of docs/verification.md (crates/decuma-server/tests/filing.rs,
+# reached the network. Used by the drills of https://decuma.de/en/docs/developers/verification (crates/decuma-server/tests/filing.rs,
 # `drill_`); never by the product. Needs DECUMA_ERIC_HOME. Ending this process ends everything in it.
 set -euo pipefail
 dir=${1:?usage: eric-jail.sh <dir> <worker>}

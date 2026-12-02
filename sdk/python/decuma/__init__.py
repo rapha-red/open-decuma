@@ -169,7 +169,7 @@ class Decuma(Methods):
         rationale: str | None = None,
         origin: Any = None,
     ) -> Any:
-        """The dry run of a Command (docs/sdk.md): its checks and its handler, rolled back. Returns a
+        """The dry run of a Command (https://decuma.de/en/docs/developers/sdks): its checks and its handler, rolled back. Returns a
         `BefehlPruefung`: `result`, the refusal's `code`, `detail` and `next_step`, and `output`, what
         executing would return."""
         headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}

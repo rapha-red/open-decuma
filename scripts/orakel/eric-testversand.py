@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""eric-testversand.py: one test transmission with ERiC (item 3 of the level-3 gate, docs/verification.md),
+"""eric-testversand.py: one test transmission with ERiC (item 3 of the level-3 gate, https://decuma.de/en/docs/developers/verification),
 started by hand by the publisher only. Nothing calls it: no test, no gate, no product code.
 
 Usage (python -I): eric-testversand.py [--worker <decuma-eric-worker>] [--send] <file.xml> | --selftest <accepted.xml>

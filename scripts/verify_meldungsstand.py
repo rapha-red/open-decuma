@@ -1,4 +1,4 @@
-"""Recompute the hash of a Meldungsstand without the product code (format: docs/meldungsstand-format.md).
+"""Recompute the hash of a Meldungsstand without the product code (format: https://decuma.de/en/docs/developers/architecture#meldungsstand-format-version-1).
 
 Input: the Meldungsstand object as JSON on stdin. Output: its SHA-256 in hex.
 With --hash <hex>: exit code 1 when the computed hash differs.

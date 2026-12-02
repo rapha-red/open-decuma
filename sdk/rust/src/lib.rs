@@ -297,7 +297,7 @@ impl Client {
             .await?)
     }
 
-    /// The dry run of a Command (docs/sdk.md): its checks and its handler, rolled back; `output` is
+    /// The dry run of a Command (https://decuma.de/en/docs/developers/sdks): its checks and its handler, rolled back; `output` is
     /// what executing would return, `result` `Abgelehnt` with `code` and `next_step` a refusal.
     pub async fn dry_run<P: Serialize>(
         &self,

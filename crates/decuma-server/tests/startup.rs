@@ -1,7 +1,7 @@
 //! #237: an installation registers its own outbox consumers at start-up (`Build::consumers`).
-//! The block between the markers is the example of docs/ports.md, kept identical by a test.
+//! The block between the markers is the example of the docs page Ports and hooks (de and en), kept identical by a test.
 
-// docs/ports.md example: begin
+// docs ports-hooks example: begin
 use std::sync::Arc;
 
 use decuma_commands::outbox::Consumer;
@@ -51,7 +51,7 @@ impl Build for MyBuild {
         Open.open(db, clock, registry, ablage, dev)
     }
 }
-// docs/ports.md example: end
+// docs ports-hooks example: end
 
 use std::sync::Mutex;
 
@@ -154,15 +154,26 @@ async fn a_consumer_of_the_build_receives_the_events_of_a_command() {
 }
 
 #[test]
-fn the_example_in_docs_ports_md_is_this_file() {
+fn the_example_of_the_docs_page_ports_and_hooks_is_this_file() {
     let file = include_str!("startup.rs");
-    let begin = "// docs/ports.md example: begin\n";
-    let example = &file[file.find(begin).unwrap() + begin.len()..file.find("// docs/ports.md example: end").unwrap()];
-    let docs = include_str!("../../../docs/ports.md");
-    assert!(
-        docs.contains(&format!("```rust\n{example}```")),
-        "docs/ports.md differs from tests/startup.rs"
-    );
+    let begin = "// docs ports-hooks example: begin\n";
+    let example =
+        &file[file.find(begin).unwrap() + begin.len()..file.find("// docs ports-hooks example: end").unwrap()];
+    for (page, docs) in [
+        (
+            "de",
+            include_str!("../../../docs/src/content/docs/de/entwickler/ports-hooks.md"),
+        ),
+        (
+            "en",
+            include_str!("../../../docs/src/content/docs/en/entwickler/ports-hooks.md"),
+        ),
+    ] {
+        assert!(
+            docs.contains(&format!("```rust\n{example}```")),
+            "the {page} page Ports and hooks (docs/src/content/docs/{page}/entwickler/ports-hooks.md) differs from tests/startup.rs"
+        );
+    }
 }
 
 /// `decuma dev --seed <name> --until-step <n>` replays the first n steps only (an eval task cuts a

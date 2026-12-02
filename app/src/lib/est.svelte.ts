@@ -1,5 +1,5 @@
 // The Einkommensteuererklärung of a household (Privat 1): the one Erklärung the screens read and
-// write through the Commands of the contract (docs/app-contract.md, "Privat 1"). Every figure is
+// write through the Commands of the contract (https://decuma.de/en/docs/developers/app-contract, "Privat 1"). Every figure is
 // the instance's; the screens compute nothing about tax.
 import { command, query, Problem, mandantHeader, type Schemas, type Warnung } from './api'
 import { lang } from './i18n.svelte'

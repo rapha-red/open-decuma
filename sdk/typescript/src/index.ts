@@ -141,7 +141,7 @@ export class Decuma {
     return this.call('commands', name, payload, opts)
   }
 
-  /** The dry run of a Command (docs/sdk.md): its checks and its handler, rolled back; `output` is what executing would return. */
+  /** The dry run of a Command (https://decuma.de/en/docs/developers/sdks): its checks and its handler, rolled back; `output` is what executing would return. */
   dryRun<N extends CommandName>(
     name: N,
     ...[payload, opts]: Args<Payload<CmdOp<N>>, CommandOptions>

@@ -1,0 +1,19 @@
+---
+// Starlight's head (title, description, canonical, og) without its inline theme script, plus the
+// hreflang pair across the two builds (x-default: German) and the social card seam.
+import { BASE, LANG, twinUrl } from '../site.mjs';
+
+const { head } = Astro.locals.starlightRoute;
+const id = Astro.url.pathname.slice(BASE.length).replace(/\.html$/, '').replace(/^\/|\/$/g, '') || 'index';
+const alternates = { de: twinUrl(id, 'de'), en: twinUrl(id, 'en') };
+// Card seam (#170): the build writes dist/pages.json (path, lang, title, eyebrow); the card
+// generator turns each entry into an image and sets this to its address. Until then: no og:image.
+const card: string | undefined = undefined;
+---
+
+{head.filter(({ attrs }) => attrs?.rel !== 'alternate' && attrs?.rel !== 'sitemap').map(({ tag: Tag, attrs, content }) => <Tag {...attrs} set:html={content} />)}
+<link rel="alternate" hreflang="de" href={alternates.de} />
+<link rel="alternate" hreflang="en" href={alternates.en} />
+<link rel="alternate" hreflang="x-default" href={alternates.de} />
+{card && <meta property="og:image" content={card} />}
+{card && <meta name="twitter:image" content={card} />}

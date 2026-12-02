@@ -661,7 +661,7 @@ fn schluessel(v: &Vorgang) -> Result<Option<String>, String> {
         "§ 13b Abs. 2 Nr. 1 UStG" => je_satz("RC_AUSLAND_19", "RC_AUSLAND_7")?,
         "§ 13b Abs. 2 Nr. 3 UStG" => "RC_GRESTG".into(),
         "§ 13b Abs. 2 Nr. 4 UStG" => "RC_INLAND_SONST".into(),
-        // No key in the rule data: the capture refuses it (docs/abdeckung.md).
+        // No key in the rule data: the capture refuses it (https://decuma.de/en/docs/reference/coverage).
         "Einfuhr" => "EUST".into(),
         // The line of § 14c is the tax itself (Kz 69): the excess (Abs. 1) or the whole amount (Abs. 2).
         "unrichtiger Steuerausweis (§ 14c Abs. 1 UStG)" | "unberechtigter Steuerausweis (§ 14c Abs. 2 UStG)" => {

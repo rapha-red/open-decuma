@@ -224,7 +224,7 @@ klasse = "lines of the form without a rule are refused"
 quelle_kb = "umsatzsteuer/steuerschluessel-und-kennzahlen.md#Steuerschlüssel der Ausgangsseite (UST_0: selten; nur anlegen, wenn gebraucht)"
 norm = "§ 12 Abs. 3 UStG; Vordruck USt 1 A 2026 Zeile 15"
 norm_url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
-herleitung = "The rule data have no key for Kz 87 (and the other lines in docs/abdeckung.md); a capture naming one is refused with the valid keys."
+herleitung = "The rule data have no key for Kz 87 (and the other lines in https://decuma.de/en/docs/reference/coverage); a capture naming one is refused with the valid keys."
 [fall.gegeben]
 zeitraum = "2026-03"
 [[fall.gegeben.buchung]]

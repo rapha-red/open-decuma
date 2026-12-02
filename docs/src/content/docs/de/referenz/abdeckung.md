@@ -1,4 +1,7 @@
-# Abdeckung
+---
+title: Abdeckung
+description: "Was OpenDecuma rechnet, meldet und abrechnet, und welche Sonderfälle der Umsatzsteuer-Voranmeldung, des Lohns und der Jahreserklärungen du außerhalb erledigst."
+---
 
 Was OpenDecuma rechnet, meldet und abrechnet, und welche Sonderfälle du außerhalb erledigst. OpenDecuma rechnet keinen Fall stillschweigend: ein Sonderfall von dieser Seite wird dort, wo er auftritt, mit dem nächsten Schritt abgelehnt, angekündigt oder gar nicht erst angeboten. Ein Agent erledigt ihn außerhalb des Produkts und umgeht die Ablehnung nicht.
 

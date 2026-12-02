@@ -742,7 +742,7 @@ pub struct Anmeldung {
     #[serde(rename = "state")]
     pub zustand: String,
     pub kennzahlen: Vec<Kennzahl>,
-    // Internal: docs/meldungsstand-format.md
+    // Internal: https://decuma.de/en/docs/developers/architecture#meldungsstand-format-version-1
     /// The Meldungsstand the Freigabe binds.
     pub stand: Value,
     pub stand_hash: String,

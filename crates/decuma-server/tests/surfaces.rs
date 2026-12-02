@@ -390,7 +390,7 @@ async fn needs_human_on_every_surface_executes_nothing_and_records_attempts() {
 }
 
 /// The same key runs a Command once; a key that cannot work is refused before anything runs, and
-/// the refusal says what is wrong with it and names the header (docs/sdk.md, Idempotency).
+/// the refusal says what is wrong with it and names the header (https://decuma.de/en/docs/developers/sdks, Idempotency).
 #[tokio::test]
 async fn idempotency_key_over_rest_runs_once() {
     let i = start(None, &["beispiel"]).await;
@@ -452,6 +452,45 @@ fn snapshot(name: &str, actual: &str) {
         actual, expected,
         "snapshot {name} differs; rerun with UPDATE_SNAPSHOTS=1 and review the diff"
     );
+}
+
+/// The CLI and MCP references of the docs (`docs/src/generated/`), from the same open build with
+/// every flag on as openapi.json: one entry per subcommand with its long help, and the MCP tool
+/// catalogue as `tools/list` answers it. `scripts/docs-gen.sh` rewrites them (UPDATE_OPENAPI=1).
+#[test]
+fn committed_cli_and_mcp_references_are_current() {
+    let declared = decuma_server::declared_flags();
+    let on: Vec<&str> = declared.iter().map(|f| f.name).collect();
+    let r = Registry::new(decuma_server::entries(), &declared, &on);
+    let mut root = decuma_server::cli(&r).term_width(100);
+    root.build();
+    let cli: Vec<Value> = root
+        .get_subcommands()
+        .filter(|c| !c.is_hide_set() && c.get_name() != "help")
+        .map(|c| {
+            json!({
+                "name": c.get_name(),
+                "about": c.get_about().map(|s| s.to_string()).unwrap_or_default(),
+                "help": c.clone().render_long_help().to_string(),
+            })
+        })
+        .collect();
+    let root_dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    for (file, v) in [
+        ("cli.json", json!(cli)),
+        ("mcp.json", json!(decuma_mcp::tools(&r, None))),
+    ] {
+        let text = serde_json::to_string_pretty(&v).unwrap() + "\n";
+        let path = format!("{root_dir}/docs/src/generated/{file}");
+        if std::env::var("UPDATE_OPENAPI").is_ok() {
+            std::fs::write(&path, &text).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap_or_default(),
+            text,
+            "docs/src/generated/{file} is out of date; run scripts/docs-gen.sh (UPDATE_OPENAPI=1)"
+        );
+    }
 }
 
 #[test]

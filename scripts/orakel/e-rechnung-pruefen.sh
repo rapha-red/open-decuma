@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the official open validators (oracles) on e-invoice files, locally (docs/verification.md).
+# Runs the official open validators (oracles) on e-invoice files, locally (https://decuma.de/en/docs/developers/verification).
 #   *.xml  KoSIT validator with the XRechnung validator configuration
 #   *.pdf  Mustang CLI (ZUGFeRD / Factur-X: PDF/A through veraPDF, embedded XML)
 # Usage: e-rechnung-pruefen.sh <file.xml|file.pdf> [...]

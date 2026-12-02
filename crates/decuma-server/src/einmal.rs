@@ -39,7 +39,7 @@ pub fn adresse_pruefen(url: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "  FIX   DECUMA_PUBLIC_URL={url} is plain http on an address outside this machine and the home network: passwords and sessions would cross the internet unencrypted. Put an HTTPS reverse proxy in front and set DECUMA_PUBLIC_URL=https://{host}, or use an address of the home network (docs/self-hosting.md)."
+            "  FIX   DECUMA_PUBLIC_URL={url} is plain http on an address outside this machine and the home network: passwords and sessions would cross the internet unencrypted. Put an HTTPS reverse proxy in front and set DECUMA_PUBLIC_URL=https://{host}, or use an address of the home network (https://decuma.de/en/docs/self-hosting)."
         ))
     }
 }

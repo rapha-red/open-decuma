@@ -1,4 +1,7 @@
-# Verification
+---
+title: Verification
+description: "How OpenDecuma checks its bookkeeping, tax figures, deadlines and filing files: primary sources, case catalogs, oracles, test levels and recorded runs."
+---
 
 How OpenDecuma checks that its bookkeeping, tax figures, deadlines and filing files are right, what runs on every change, what is a release gate, and what is not externally verified yet. Written for users, contributors and auditors. Product texts (screens, API and CLI answers) do not repeat any of this; this page is the one place for it.
 
@@ -25,7 +28,7 @@ How OpenDecuma checks that its bookkeeping, tax figures, deadlines and filing fi
 | Commands against the database | `crates/decuma-server/tests/` | One test per acceptance criterion, security guards (tenant isolation, access) |
 | Browser paths | `app/tests/` | The screens over the same commands |
 
-Design: `docs/adr/0038-domain-test-kit.md`. How to write and run cases: skill `.claude/skills/domain-tests`.
+Design: ADR 0038 (domain test kit). How to write and run cases: skill `.claude/skills/domain-tests`.
 
 ## What runs when
 
@@ -95,7 +98,7 @@ The official samples (UStVA 2025 to 2027 with Dauerfristverlängerung and Sonder
 - **One Meldung has been transmitted, as a test only**: the UStVA of the record above. E-Bilanz, ElsterFSE and the Zusammenfassende Meldung have passed the check without sending, not a transmission (the Zusammenfassende Meldung has no test recipient). Umsatzsteuer-Voranmeldung: the values passed in an envelope of the case suite, the product writes no such data set yet; the Zusammenfassende Meldung, Dauerfristverlängerung, Lohnsteuer-Anmeldung, Kapitalertragsteuer-Anmeldung and the yearly returns have no writer of a data set. Filing by hand in the official portal does not depend on it.
 - **Rounding of full-euro fields.** The direction (commercial rounding or cutting the cents) and whether the tax is computed from the exact sum or from the full-euro base are not stated by the sources. The rule data use commercial rounding and the exact sum as named, versioned parameters; the worst case is a few cents, inside the interface's ratio band of 10 euros per pair. The level-3 run accepts the values with the parameters in use and raises no ratio Hinweis; because of the band that does not settle the direction.
 - **Record order and formats** are checked by our own reading of the documentation (level 1); the official schema and the official library check them only in local runs.
-- **Events the product does not take yet**, refused rather than guessed: changes of the base under § 17 UStG (Skonto, repayment, uncollectibility), Anzahlungen, tax shown without right (§ 14c), partly deductible input tax, Einfuhrumsatzsteuer, and the form lines listed in `docs/abdeckung.md`. Their cases are in the catalog and listed as disagreements.
+- **Events the product does not take yet**, refused rather than guessed: changes of the base under § 17 UStG (Skonto, repayment, uncollectibility), Anzahlungen, tax shown without right (§ 14c), partly deductible input tax, Einfuhrumsatzsteuer, and the form lines listed under [Coverage](/en/docs/reference/coverage). Their cases are in the catalog and listed as disagreements.
 - **Periods the sources leave open** (for example whether a payment before the performance moves a Kennzahl 60 turnover, or the date of Kennzahl 70 when supply and receipt of the crossing turnover differ): the Buchung is refused or the Meldung is blocked, with the next step.
 - **Payroll**: no writer of a data set in this repository yet, so no oracle has run on one. E-Rechnung: see the recorded run above; acceptance by a buyer's system is not tested.
 

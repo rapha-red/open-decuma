@@ -2,7 +2,7 @@
 //! is computed from the Journal by the Formulardefinition on every read; the Freigabe binds a
 //! human Inhaber to the hash of exactly that Meldungsstand; an Übermittlung goes through a way of
 //! the port `Uebermittlungsweg`; the first accepted one festschreibt the period. Contract:
-//! `docs/app-contract.md`, section "Filing 1".
+//! `https://decuma.de/en/docs/developers/app-contract`, section "Filing 1".
 
 use std::collections::BTreeMap;
 
@@ -464,12 +464,12 @@ pub struct Berechnet {
     pub hash: Vec<u8>,
 }
 
-/// SHA-256 over the RFC 8785 canonical JSON (docs/meldungsstand-format.md).
+/// SHA-256 over the RFC 8785 canonical JSON (https://decuma.de/en/docs/developers/architecture#meldungsstand-format-version-1).
 pub fn hash(stand: &Value) -> Vec<u8> {
     Sha256::digest(serde_jcs::to_vec(stand).expect("canonical JSON")).to_vec()
 }
 
-/// The Meldungsstand a Freigabe binds (docs/meldungsstand-format.md).
+/// The Meldungsstand a Freigabe binds (https://decuma.de/en/docs/developers/architecture#meldungsstand-format-version-1).
 pub fn stand_json(
     def: &Definition,
     steuernummer: &Option<String>,

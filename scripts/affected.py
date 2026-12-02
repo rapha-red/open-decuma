@@ -41,7 +41,7 @@ SELFTEST = [
     ("app/src/screens/lohn/Zahlungen.svelte", dict(specs={"bereiche"})),
     ("app/src/lib/Refusal.svelte", dict(specs={"shell", "mandant", "screens"})),
     ("app/src/App.svelte", dict(specs={"shell", "mandant"})),
-    ("docs/verification.md", dict(specs=set(), nextest="")),
+    ("docs/src/content/docs/en/entwickler/verifikation.md", dict(specs=set(), nextest="")),
     ("regelwerk/README.md", dict(specs=set(), nextest="", regel="0", oracles="0")),
     ("crates/decuma-lohn/src/lib.rs", dict(specs=set(), tested={"package(decuma-lohn)", "package(decuma-server)"}, cases="1")),
     ("crates/decuma-server/tests/filing.rs", dict(specs=set(), tested={"binary_id(decuma-server::server) & (test(/^filing::/))"}, cases="0")),

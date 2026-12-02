@@ -148,7 +148,7 @@ pub async fn entscheidung_setzen(
 }
 
 /// `PUT /dev/bank`: an account the bank fake offers, with the statement it answers for it,
-/// `{account: BankAccountInfo, statement?: BankStatement}` (docs/ports.md).
+/// `{account: BankAccountInfo, statement?: BankStatement}` (https://decuma.de/en/docs/developers/ports-hooks).
 pub async fn bank_setzen(
     State(fake): State<Arc<decuma_ports::bank::BankFake>>,
     Json(body): Json<serde_json::Value>,

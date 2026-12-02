@@ -1,7 +1,7 @@
 //! Ports: the small traits through which an installation reaches outside itself (ADR 0008). Mail,
 //! transmission and the bank connection have open providers; the model ports (reading, decision,
 //! Hinweise) and the agent-runtime port ship only their typed contracts and deterministic fakes,
-//! the provider is the operator's (ADR 0049, ADR 0051, docs/ports.md).
+//! the provider is the operator's (ADR 0049, ADR 0051, https://decuma.de/en/docs/developers/ports-hooks).
 
 pub mod bank;
 pub mod eric;
@@ -372,7 +372,7 @@ impl From<&str> for ReadError {
 }
 
 /// The OCR port: reads the fields of a Beleg. The open build ships only the fake of `decuma dev`;
-/// a provider is the operator's (docs/ports.md). `Err` is a reading that failed; the Beleg is then
+/// a provider is the operator's (https://decuma.de/en/docs/developers/ports-hooks). `Err` is a reading that failed; the Beleg is then
 /// stored unread, as without a provider, and the Event `beleg.reading_failed`
 /// carries whether it is retryable.
 pub trait Lesen: Send + Sync {

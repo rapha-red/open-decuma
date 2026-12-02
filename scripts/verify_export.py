@@ -3,7 +3,7 @@
 Usage: python3 scripts/verify_export.py <export.zip>
 Checks that every file is listed in manifest.json with its SHA-256 and size, that no file is
 missing or extra, and that the Command-Log in verlauf/command_log.jsonl forms an unbroken hash
-chain (format: docs/command-log-format.md, checked by verify_chain.py).
+chain (format: https://decuma.de/en/docs/developers/architecture#command-log-format-version-1, checked by verify_chain.py).
 Output: one line per finding, then a summary; exit code 0 when everything holds, 1 otherwise.
 An export without payroll (manifest: payroll_included false) is never complete: its files and the
 entries of its Command-Log are checked one by one, and the exit code is 3 when they hold.

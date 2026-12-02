@@ -1,0 +1,28 @@
+---
+// Every subcommand of `decuma` with its --help, from src/generated/cli.json (scripts/docs-gen.sh).
+import cli from '../generated/cli.json';
+
+const builtins = cli.filter((c) => !c.name.includes('.'));
+const areas = Map.groupBy(cli.filter((c) => c.name.includes('.')), (c) => c.name.split('.')[0]);
+const { lang } = Astro.props;
+---
+
+<h2 id="built-in">{lang === 'de' ? 'Eingebaute Befehle' : 'Built-in commands'}</h2>
+{builtins.map((c) => <><h3 id={c.name}><code>decuma {c.name}</code></h3><pre>{c.help}</pre></>)}
+{[...areas].map(([area, cmds]) => (
+	<>
+		<h2 id={area}>{area}</h2>
+		{cmds.map((c) => <><h3 id={c.name}><code>decuma {c.name}</code></h3><pre>{c.help}</pre></>)}
+	</>
+))}
+
+<style>
+	pre {
+		font-size: var(--sl-text-code-sm);
+		background: var(--sl-color-gray-7);
+		border: 1px solid var(--sl-color-hairline);
+		border-radius: 6px;
+		padding: 0.75rem 1rem;
+		overflow-x: auto;
+	}
+</style>

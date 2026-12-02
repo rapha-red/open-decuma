@@ -3706,13 +3706,13 @@ fn journal_says(dir: &std::path::Path, m: &str) -> String {
     }
 }
 
-/// Drills of the LIVE list with the official library, nothing sent (docs/verification.md, "ERiC drills"):
+/// Drills of the LIVE list with the official library, nothing sent (https://decuma.de/en/docs/developers/verification, "ERiC drills"):
 /// the worker, its listener and the server killed in the middle, and a database restored from before a
 /// recorded attempt. Each time the journal says exactly what is known and a restart sends nothing again.
 /// Needs DECUMA_ERIC_HOME (pinned release), DECUMA_ELSTER_HERSTELLER_ID, DECUMA_ELSTER_TESTZERTIFIKAT(_PIN)
 /// (the official test certificate) and DECUMA_ERIC_DRILL_WORKER (absolute path of decuma-eric-worker).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "drill with the official ELSTER library, by hand: docs/verification.md"]
+#[ignore = "drill with the official ELSTER library, by hand: https://decuma.de/en/docs/developers/verification"]
 async fn drill_the_real_library_killed_and_restored_files_nothing_twice() {
     use base64::Engine as _;
     let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("{k} is not set"));

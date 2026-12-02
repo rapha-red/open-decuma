@@ -121,7 +121,7 @@ impl BankData for BankFake {
     }
 }
 
-/// The generic HTTP provider: a service the operator runs in front of their bank (docs/ports.md).
+/// The generic HTTP provider: a service the operator runs in front of their bank (https://decuma.de/en/docs/developers/ports-hooks).
 /// `GET {url}/accounts` answers `{accounts: [BankAccountInfo]}`; `GET
 /// {url}/accounts/{iban}/statement?from=YYYY-MM-DD&to=YYYY-MM-DD` answers a `BankStatement`.
 /// Configured by `DECUMA_BANK_URL` and `DECUMA_BANK_API_KEY` (optional, sent as bearer token).

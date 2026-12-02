@@ -67,7 +67,7 @@ pub async fn eingerichtet(ctx: &mut Ctx) -> Result<bool, Error> {
 
 /// How the operator runs a `decuma` subcommand on the server, for the texts that name one: a
 /// template with `{}` for the subcommand. The open build's default is its compose setup
-/// (docs/self-hosting.md); a build that runs otherwise puts its own into the services.
+/// (https://decuma.de/en/docs/self-hosting); a build that runs otherwise puts its own into the services.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerCommand(pub String);
 
@@ -191,8 +191,8 @@ fn nur_installation(actor: &Actor) -> Result<(), Error> {
             "only the installation itself, on the server, does this",
         )
         .de("Das macht nur die Installation selbst, auf dem Server.")
-        .next("Run the command on the server (see docs/self-hosting.md).")
-        .next_de("Führ den Befehl auf dem Server aus (siehe docs/self-hosting.md).")),
+        .next("Run the command on the server (see https://decuma.de/en/docs/self-hosting).")
+        .next_de("Führ den Befehl auf dem Server aus (siehe https://decuma.de/docs/self-hosting).")),
     }
 }
 

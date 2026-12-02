@@ -152,7 +152,7 @@ pub async fn connect_app(url: &str) -> Result<PgPool> {
     anyhow::bail!(
         "refusing to start: the database role {role} {why}, so row-level security would not keep the Mandanten apart; \
          next: set DECUMA_DATABASE_URL to the application role {APP_ROLE} (no superuser, no BYPASSRLS, owns no table; \
-         docs/self-hosting.md); migrate keeps running as the owner"
+         https://decuma.de/en/docs/self-hosting); migrate keeps running as the owner"
     )
 }
 

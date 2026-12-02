@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A Regelwerk version never changes once it exists (ADR 0016, docs/self-hosting.md "Upgrade"): an
+"""A Regelwerk version never changes once it exists (ADR 0016, https://decuma.de/en/docs/self-hosting/updates): an
 installation that loaded it refuses to start when its content differs. A correction is a new version
 with its own gueltig_ab.
 

@@ -22,7 +22,7 @@ abgerufen_am = 2026-11-30
 
 [verifikation]
 quelle = true
-zweite_ableitung = true # the official library (level 3, docs/verification.md)
+zweite_ableitung = true # the official library (level 3, https://decuma.de/en/docs/developers/verification)
 golden_tests = true
 
 [[eintrag]]

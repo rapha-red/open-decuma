@@ -1,7 +1,7 @@
 //! Reports 1 (issue #129, ADR 0032): the Auswertungen computed from the Journal on every read
 //! (Summen- und Saldenliste, GuV and Bilanz as trees of §§ 266, 275 HGB, BWA, Kostenstellen,
 //! Liquidität, Übersicht), the Verlauf of the Command-Log and the search. Nothing here is stored.
-//! Contract: `docs/app-contract.md`, section "Reports 1".
+//! Contract: `https://decuma.de/en/docs/developers/app-contract`, section "Reports 1".
 
 use std::collections::BTreeMap;
 

@@ -973,7 +973,7 @@ async fn journal_complete(ctx: &mut Ctx) -> Result<(), Error> {
         conflict(
             "the journal of transmissions does not belong to this database; nothing is sent",
             "Das Übermittlungsverzeichnis gehört nicht zu diesem Datenbestand; es wird nichts gesendet.",
-            "The operator checks DECUMA_ERIC_JOURNAL; after a loss the transmissions are compared with Mein ELSTER (docs/self-hosting.md, Restore).",
+            "The operator checks DECUMA_ERIC_JOURNAL; after a loss the transmissions are compared with Mein ELSTER (https://decuma.de/en/docs/self-hosting, Restore).",
             "Bitte den Betreiber der Installation.",
         )
     };
@@ -988,7 +988,7 @@ async fn journal_complete(ctx: &mut Ctx) -> Result<(), Error> {
                 return Err(conflict(
                     "the comparison with Mein ELSTER in the journal lies in the future; nothing is sent",
                     "Der Vergleich mit Mein ELSTER im Übermittlungsverzeichnis liegt in der Zukunft; es wird nichts gesendet.",
-                    "The operator corrects the file `compared` of this Mandant (docs/self-hosting.md, Restore).",
+                    "The operator corrects the file `compared` of this Mandant (https://decuma.de/en/docs/self-hosting, Restore).",
                     "Bitte den Betreiber der Installation.",
                 ));
             }

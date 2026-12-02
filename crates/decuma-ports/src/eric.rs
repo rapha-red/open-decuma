@@ -18,7 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use crate::{Auftrag, BoxFuture, Sendung, Uebermittlungsweg};
 
 /// The path of the worker (default: next to the running binary), or `unix:<path>` of a socket that
-/// starts one per connection (a service unit of another user, docs/self-hosting.md).
+/// starts one per connection (a service unit of another user, https://decuma.de/en/docs/self-hosting).
 pub const WORKER: &str = "DECUMA_ERIC_WORKER";
 /// The directory of the journal, kept apart from the database and its backups ([`Journal`]).
 pub const JOURNAL: &str = "DECUMA_ERIC_JOURNAL";
@@ -292,12 +292,12 @@ impl Worker {
     pub fn from_vars(get: impl Fn(&str) -> Option<String>) -> Result<Self, String> {
         let get = |k: &str| get(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
         let home = get(HOME).filter(|h| h.starts_with('/')).ok_or(format!(
-            "the flag eric needs {HOME}: FIX the absolute path of the unpacked library, docs/self-hosting.md"
+            "the flag eric needs {HOME}: FIX the absolute path of the unpacked library, https://decuma.de/en/docs/self-hosting"
         ))?;
         let id = get(HERSTELLER_ID)
             .filter(|i| decuma_eric_worker::id_ok(i))
             .ok_or(format!(
-                "the flag eric needs {HERSTELLER_ID}: FIX your own number (five digits), docs/self-hosting.md"
+                "the flag eric needs {HERSTELLER_ID}: FIX your own number (five digits), https://decuma.de/en/docs/self-hosting"
             ))?;
         let endpoint = match get(WORKER) {
             Some(w) => match w.strip_prefix("unix:") {
@@ -330,7 +330,7 @@ impl Worker {
             Some(_) => return Err(format!("{JOURNAL} is not an absolute path")),
             None if mode == Mode::Live => {
                 return Err(format!(
-                    "{MODE}=live needs {JOURNAL}: FIX a directory on durable storage that is not restored with the database, docs/self-hosting.md"
+                    "{MODE}=live needs {JOURNAL}: FIX a directory on durable storage that is not restored with the database, https://decuma.de/en/docs/self-hosting"
                 ));
             }
             None => None,

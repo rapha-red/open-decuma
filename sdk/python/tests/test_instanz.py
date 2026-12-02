@@ -69,7 +69,7 @@ class Instanz(unittest.TestCase):
         self.assertIn("agent example: ok", lauf.stdout)
 
     def test_ereignisse_beispiel(self):
-        # The polling loop of docs/sdk.md: every Event once, then nothing new after the cursor.
+        # The polling loop of https://decuma.de/en/docs/developers/sdks: every Event once, then nothing new after the cursor.
         beispiel = Path(__file__).resolve().parent.parent / "examples" / "ereignisse.py"
         lauf = subprocess.run([sys.executable, str(beispiel)], capture_output=True, text=True, env=os.environ)
         self.assertEqual(lauf.returncode, 0, lauf.stdout + lauf.stderr)

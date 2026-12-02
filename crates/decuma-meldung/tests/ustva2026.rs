@@ -77,24 +77,30 @@ fn every_kennzahl_has_a_source_and_every_form_line_is_covered_or_listed() {
     );
 }
 
-/// The section `name` of `docs/abdeckung.md` between its markers: compared with `text`, or
-/// rewritten with it under UPDATE_SNAPSHOTS=1.
+/// The section `name` of the Abdeckung page between its markers, in both languages (the tables
+/// stay German in the English page): compared with `text`, or rewritten with it under
+/// UPDATE_SNAPSHOTS=1.
 fn abschnitt_pruefen(name: &str, text: &str) {
-    let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/abdeckung.md");
-    let doc = std::fs::read_to_string(pfad).unwrap_or_default();
-    let (start, ende) = (
-        format!("<!-- generated:{name} -->\n"),
-        format!("<!-- /generated:{name} -->"),
-    );
-    let a = doc.find(&start).expect("start marker") + start.len();
-    let e = doc.find(&ende).expect("end marker");
-    if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
-        std::fs::write(pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
-    } else {
-        assert_eq!(
-            &doc[a..e],
-            text,
-            "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md"
+    for lang in ["de", "en"] {
+        let pfad = format!(
+            "{}/../../docs/src/content/docs/{lang}/referenz/abdeckung.md",
+            env!("CARGO_MANIFEST_DIR")
         );
+        let doc = std::fs::read_to_string(&pfad).unwrap_or_default();
+        let (start, ende) = (
+            format!("<!-- generated:{name} -->\n"),
+            format!("<!-- /generated:{name} -->"),
+        );
+        let a = doc.find(&start).expect("start marker") + start.len();
+        let e = doc.find(&ende).expect("end marker");
+        if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
+            std::fs::write(&pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
+        } else {
+            assert_eq!(
+                &doc[a..e],
+                text,
+                "UPDATE_SNAPSHOTS=1 rewrites the section {name} of {pfad}"
+            );
+        }
     }
 }

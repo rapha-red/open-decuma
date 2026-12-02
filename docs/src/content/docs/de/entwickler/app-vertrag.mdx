@@ -1,0 +1,16 @@
+---
+title: App-Vertrag
+description: "Was die Web-App von OpenDecuma von der Instanz nutzt: jeder Command, jede Query und jede Route nach Fachbereich, mit Payload, Ergebnis, Warnungen und Ablehnungen."
+---
+
+import Contract from '../../en/entwickler/app-vertrag.md';
+
+Was die Web-App (`app/`) von der Instanz nutzt: jeder Command, jede Query und jede Route, mit Payload und Ergebnis. Die App ist ein Client der REST API und sonst nichts. Das OpenAPI-Dokument (`openapi/openapi.json`, ausgeliefert unter `/v1/openapi.json`, dargestellt als [API-Referenz](/docs/referenz/api)) ist maßgeblich für die genauen Schemas; diese Seite nennt, worauf die App sich verlässt. ADR 0023 hält die Entscheidungen dahinter fest. Transport, Routen und Listen-Queries: [REST](/docs/entwickler/rest).
+
+:::note[Auf Englisch]
+Der Vertrag ist eine technische Spezifikation mit über 1.300 Zeilen und wird in einer Sprache gepflegt, damit keine zweite Fassung abweicht. Er folgt hier auf Englisch; Begriffe des deutschen Rechts stehen darin auf Deutsch.
+:::
+
+<div lang="en">
+<Contract />
+</div>

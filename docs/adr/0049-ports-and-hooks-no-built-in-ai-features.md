@@ -10,12 +10,12 @@ ADR 0045 added a ready-made provider for any OpenAI-compatible endpoint, with it
 
 The project provides the toolbox; implementations are up to the operator.
 
-- **Shipped:** the ports as traits with typed request and result schemas (`Lesen`, `Entscheiden`, `HinweisQuelle`, with `Seite`, `Lesergebnis`, `Frage`, `Antwort`, `HinweisVorschlag`, `Verbrauch`); usage reporting through the Events `lesung.verbrauch` and `entscheidung.verbrauch`; the outbox, Events and webhooks; the hook that asks a registered decision port after the Regeln (ADR 0045), which does not exist when none is registered; the tool catalogue, dry run and Freigaberichtlinie (ADR 0044); the deterministic fakes for tests and `decuma dev` (`DECUMA_LESUNG=fake`, `DECUMA_ENTSCHEIDUNG=fake`, `DECUMA_HINWEISQUELLE=fake`); the SDKs; and `docs/ports.md`, which shows both ways to plug in a provider: implement the trait in a binary built with the open crates, or run an external service against the SDK.
+- **Shipped:** the ports as traits with typed request and result schemas (`Lesen`, `Entscheiden`, `HinweisQuelle`, with `Seite`, `Lesergebnis`, `Frage`, `Antwort`, `HinweisVorschlag`, `Verbrauch`); usage reporting through the Events `lesung.verbrauch` and `entscheidung.verbrauch`; the outbox, Events and webhooks; the hook that asks a registered decision port after the Regeln (ADR 0045), which does not exist when none is registered; the tool catalogue, dry run and Freigaberichtlinie (ADR 0044); the deterministic fakes for tests and `decuma dev` (`DECUMA_LESUNG=fake`, `DECUMA_ENTSCHEIDUNG=fake`, `DECUMA_HINWEISQUELLE=fake`); the SDKs; and `https://decuma.de/en/docs/developers/ports-hooks`, which shows both ways to plug in a provider: implement the trait in a binary built with the open crates, or run an external service against the SDK.
 - **Not shipped:** any model provider, instructions to a model, harness, agent or chat. The `http` values of `DECUMA_LESUNG` and `DECUMA_ENTSCHEIDUNG` and their variables are removed; any value other than empty, or `fake` under `decuma dev`, stops the start.
 - **The app promises nothing it does not have.** The open edition shows no line about reading or questions and no advertisement for another offer; text about a reading appears only where a reading exists (a provider registered, a Beleg read).
 
 ## Consequences
 
-- An operator who used `DECUMA_LESUNG=http` gets a refusal at start and moves to their own implementation (`docs/ports.md`).
+- An operator who used `DECUMA_LESUNG=http` gets a refusal at start and moves to their own implementation (`https://decuma.de/en/docs/developers/ports-hooks`).
 - The port contracts stay the stable surface for every implementation; changing them is a breaking change of this repository.
 - A provider is free to choose model, endpoint, instructions and threshold; none of that is recorded here.

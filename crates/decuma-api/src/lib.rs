@@ -346,7 +346,7 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
     (result, sprache)
 }
 
-/// The Idempotency-Key header: 1 to 255 visible ASCII characters (docs/sdk.md, Idempotency).
+/// The Idempotency-Key header: 1 to 255 visible ASCII characters (https://decuma.de/en/docs/developers/sdks, Idempotency).
 pub fn idempotency_key(v: &HeaderValue) -> Result<String, Error> {
     let (en, de) = match v.to_str() {
         Err(_) => (

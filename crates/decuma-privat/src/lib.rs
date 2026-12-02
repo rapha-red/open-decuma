@@ -1,6 +1,6 @@
 //! Privat 1 (issue #130, ADR 0037): the records of the Privatsphäre and the Einkommensteuererklärung
 //! as Commands and queries. The async layer only reads and writes the records; every figure comes
-//! from the pure engine `decuma-einkommensteuer`. Contract: `docs/app-contract.md`, section
+//! from the pure engine `decuma-einkommensteuer`. Contract: `https://decuma.de/en/docs/developers/app-contract`, section
 //! "Privat 1: Einkommensteuererklärung".
 
 use std::collections::BTreeMap;

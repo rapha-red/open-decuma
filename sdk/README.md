@@ -8,7 +8,7 @@ Client SDKs for the Decuma API, generated from the OpenAPI document (`../openapi
 | `python/` | `decuma` on PyPI (Python 3.11+, no dependency) | `decuma/types.py` (`generate.py`) | `decuma/__init__.py` |
 | `rust/` | `decuma-sdk` on crates.io | `src/types.rs` (`generate.py`) | `src/lib.rs` |
 
-How to build a harness with them (credentials, tools and dry run, errors, idempotency, paging, files, webhooks): `../docs/sdk.md`.
+How to build a harness with them (credentials, tools and dry run, errors, idempotency, paging, files, webhooks): `../https://decuma.de/en/docs/developers/sdks`.
 
 Each SDK has the version of the OpenAPI document. A Command or query is called by name (`command("buchung.post", payload)`) or, in Python and Rust, through its generated method (`buchung_post(payload)`); a refusal arrives as `Problem` with the stable `code` of ADR 0018.
 

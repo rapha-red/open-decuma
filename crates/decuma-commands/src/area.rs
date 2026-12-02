@@ -1,5 +1,5 @@
 //! The area of each Command and query: how an MCP client picks a part of the tool list
-//! (`/mcp?areas=books,bank`, docs/self-hosting.md). An area is a size, never a right: what a caller
+//! (`/mcp?areas=books,bank`, https://decuma.de/en/docs/self-hosting). An area is a size, never a right: what a caller
 //! may call is the Freigaberichtlinie's alone.
 
 use serde::{Deserialize, Serialize};

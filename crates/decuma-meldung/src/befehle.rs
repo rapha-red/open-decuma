@@ -1,4 +1,4 @@
-//! The Commands and queries of Filing 1 (contract: `docs/app-contract.md`, "Filing 1").
+//! The Commands and queries of Filing 1 (contract: `https://decuma.de/en/docs/developers/app-contract`, "Filing 1").
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

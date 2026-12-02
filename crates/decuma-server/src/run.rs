@@ -90,7 +90,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             if std::env::var("DECUMA_RULE_DATA_REPLACE").is_ok_and(|v| v == "1") {
                 eprintln!(
                     "WARNING: DECUMA_RULE_DATA_REPLACE=1: built-in Regelwerk versions whose content changed are replaced \
-                     (pre-release upgrade, docs/self-hosting.md). Remove the setting after this run."
+                     (pre-release upgrade, https://decuma.de/en/docs/self-hosting). Remove the setting after this run."
                 );
                 for v in decuma_regelwerk::ersetzen(&pool, &decuma_regelwerk::eingebaut(), SystemClock.now()).await? {
                     eprintln!("WARNING: Regelwerk version replaced: {v}");

@@ -23,6 +23,7 @@ export DECUMA_REQUIRE_APP=1
 (cd app && npm ci --silent && npm run build) >"$STEP_LOGS/app-build.log" 2>&1 &
 appb=$!
 step leakguard python3 scripts/leakguard.py --all
+step docs-twins python3 scripts/docs-twins.py
 # The scripts' own tests (leakguard, BMF rates); --history scans every commit (minutes): run it before a push.
 step script-tests python3 -m pytest -q tests
 step fmt cargo fmt --all --check

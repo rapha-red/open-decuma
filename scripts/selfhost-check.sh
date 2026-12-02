@@ -1,5 +1,5 @@
 #!/bin/sh
-# Self-hosting checks (issue #43, docs/self-hosting.md), local (hosted CI is not used):
+# Self-hosting checks (issue #43, https://decuma.de/en/docs/self-hosting), local (hosted CI is not used):
 #   1. the image holds no ERiC file (scripts/image-ohne-eric.sh), and the check finds a planted one;
 #   2. compose.yaml starts an instance that passes the REST smoke test (scripts/compose-smoke.py).
 # Builds the image (the first build compiles for 10 to 30 minutes). The compose project is a

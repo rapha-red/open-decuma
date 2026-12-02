@@ -3,7 +3,7 @@
 //! acts only through a [`Toolbox`] bound to its Agent on that Mandant: the tool catalogue
 //! (`access.tools`), queries, the dry run (`command.check`) and Commands, each under the
 //! Freigaberichtlinie and with a Begründung (ADR 0044). No runtime, model or instruction ships
-//! here; the open build registers none (docs/ports.md).
+//! here; the open build registers none (https://decuma.de/en/docs/developers/ports-hooks).
 
 use std::collections::HashMap;
 use std::sync::Mutex;

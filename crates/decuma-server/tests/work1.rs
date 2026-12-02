@@ -9701,7 +9701,7 @@ async fn a_member_manages_only_own_keys_and_a_key_ends_with_its_creator() {
     i.ende().await;
 }
 
-/// `event.poll` (docs/sdk.md, "Polling instead of webhooks"): the Events of the own Mandant
+/// `event.poll` (https://decuma.de/en/docs/developers/sdks, "Polling instead of webhooks"): the Events of the own Mandant
 /// after a cursor, oldest first, with the body a webhook receives; paging reads each Event once,
 /// a type filter moves the cursor past the other types, another Mandant's Events never show.
 #[tokio::test]

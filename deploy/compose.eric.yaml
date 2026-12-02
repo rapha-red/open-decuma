@@ -1,4 +1,4 @@
-# Filing with ERiC and the own certificate (docs/self-hosting.md), off by default:
+# Filing with ERiC and the own certificate (https://decuma.de/en/docs/self-hosting), off by default:
 #   COMPOSE_FILE=compose.yaml:deploy/compose.eric.yaml in .env, with the variables below.
 # The worker runs as its own user in its own container: no network of the database, no files of the
 # server, nothing but the library and the socket. The library is yours (DECUMA_ERIC_LIBRARY, the folder

@@ -1,4 +1,4 @@
-//! The hash chain of the Command-Log; format in `docs/command-log-format.md`.
+//! The hash chain of the Command-Log; format in `https://decuma.de/en/docs/developers/architecture#command-log-format-version-1`.
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};

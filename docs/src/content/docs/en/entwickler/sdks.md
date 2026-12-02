@@ -1,4 +1,7 @@
-# SDK for harness builders
+---
+title: SDKs
+description: "The SDKs for Python, TypeScript and Rust: connect, call Commands and queries, dry runs, errors, idempotency, lists, files, events and the agent loop."
+---
 
 OpenDecuma is the application layer; a harness is a program that works on it: a bookkeeping script, an integration, an agent loop around a model. It reaches the instance through the same Commands and queries as the web app, with an API-Schlüssel, and through nothing else. The SDKs in `sdk/` (Python, TypeScript, Rust; Apache-2.0, ADR 0033) are that access in three languages. Everything here is the same in all three; names follow the language (`from_env`, `fromEnv`, `from_env`).
 
@@ -16,7 +19,7 @@ From a checkout instead: `pip install ./sdk/python`, `npm install <checkout>/sdk
 
 The REST API under `/v1`, the CLI, the MCP tools and the SDKs follow [Semantic Versioning](https://semver.org): within a major version a Command, query, field or error `code` is only added, never renamed or removed, and a new optional field never changes what an existing call does. A breaking change comes with a new major version (and `/v2` for the REST API); `CHANGELOG.md` lists every release. The three SDKs carry the version of the OpenAPI document they are generated from.
 
-The examples in `sdk/*/examples/` run from the checkout without installing. A local instance to call: `decuma dev --seed muster-gmbh` prints `address` and `api-key` (`CONTRIBUTING.md`, "Build and test").
+The examples in `sdk/*/examples/` run from the checkout without installing. A local instance to call: `decuma dev --seed muster-gmbh` prints `address` and `api-key` ([Demo instance](/en/docs/start/demo)).
 
 ## Connect
 
@@ -43,7 +46,7 @@ Every schema of the document has an explicit, stable name (`BefehlPruefung`, `Jo
 
 The result of a Command or query carries `warnings` (`{code, text, next_command?}`) when there are any; they never block, and `next_command` names the Command the text points to, the same in every language. In Rust every method returns `Outcome<T>` (`value` and `warnings`).
 
-Options of a Command call: `rationale` (why; stored in the Command-Log), `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust) and `origin` `{kind, id, display_name}`: what the call comes from beyond the credential (an automation, an integration), stored with the entry, shown in the Verlauf as the subtitle of the real Actor and a filter of `history.list` (`origin_kind`, `origin_id`; docs/app-contract.md, Verlauf).
+Options of a Command call: `rationale` (why; stored in the Command-Log), `idempotency_key` (`idempotencyKey` in TypeScript, `Opts` in Rust) and `origin` `{kind, id, display_name}`: what the call comes from beyond the credential (an automation, an integration), stored with the entry, shown in the Verlauf as the subtitle of the real Actor and a filter of `history.list` (`origin_kind`, `origin_id`; [REST](/en/docs/developers/rest)).
 
 ## Tools: what may I call, would this call work
 
@@ -200,6 +203,6 @@ DECUMA_URL=http://127.0.0.1:<port> DECUMA_API_KEY=<api-key> python3 sdk/python/e
 
 `scripts/sdk.sh test` starts the instance, passes the printed address and key, and runs the three examples; each asserts its own outcomes (one refused proposal, one executed, one stop at `needs_human`, one Buchung in the Journal even after a second run) and exits non-zero otherwise.
 
-A reading or decision provider of your own plugs in the same way or as a port: `docs/ports.md`.
+A reading or decision provider of your own plugs in the same way or as a port: [Ports and hooks](/en/docs/developers/ports-hooks).
 
 What the loop leaves to you: where proposals come from, how a tool result and a `Problem` are shown to the model, how long a human may take. Those are the harness; the application layer only guarantees that nothing a harness does bypasses the Freigaberichtlinie, the Begründung, the idempotency or the log.

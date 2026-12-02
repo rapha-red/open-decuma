@@ -1,4 +1,4 @@
-//! The yearly update of the Lohnsteuer (#133 block 3, procedure in `docs/app-contract.md`, Lohn 1): a
+//! The yearly update of the Lohnsteuer (#133 block 3, procedure in `https://decuma.de/en/docs/developers/app-contract`, Lohn 1): a
 //! new version of the Programmablaufplan is added as a module of its own with its Prüftabellen, and
 //! before it is wired in, the dry run recomputes the stored cases with the old and the new version
 //! and lists every case whose result changes. A version published during a year goes the same way.

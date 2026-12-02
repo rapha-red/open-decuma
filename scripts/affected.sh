@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test levels L0 and L1 (docs/verification.md, "What runs when"), selected from what changed against
+# Test levels L0 and L1 (https://decuma.de/en/docs/developers/verification, "What runs when"), selected from what changed against
 # base (committed, uncommitted and untracked files) by scripts/affected.py, which prints the plan and why.
 #   scripts/affected.sh check    [base]   L0: fmt, clippy of the changed crates, app check if the app changed
 #   scripts/affected.sh affected [base]   L1: L0, then the tests of the changed crates and every crate that
@@ -25,6 +25,8 @@ if [ "$app" = 1 ] || { [ "$level" = affected ] && [ -n "$specs" ]; }; then
   [ -d app/node_modules ] || step npm-ci bash -c 'cd app && npm ci --silent'
 fi
 [ "$app" = 1 ] && step app-check bash -c 'cd app && npm run check'
+# The docs: every page in German and English (no build; the drift of the generated references is a server test).
+git diff --name-only "$(git merge-base "$base" HEAD)" -- docs/src | grep -q . && step docs-twins python3 scripts/docs-twins.py
 git diff --name-only "$(git merge-base "$base" HEAD)" -- scripts/affected.py scripts/affected.map | grep -q . && step affected-selftest python3 scripts/affected.py selftest "$base"
 # A Regelwerk version never changes in place (ADR 0016): against base and the merge base.
 if [ "$regel" = 1 ] || git diff --name-only "$(git merge-base "$base" HEAD)" -- scripts/regelwerk-versionen.py | grep -q .; then

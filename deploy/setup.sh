@@ -452,7 +452,7 @@ questions() {
 write_settings() {
   if [ ! -f "$DIR/.env" ]; then
     write_file "$DIR/.env" 600 <<'ENV'
-# Decuma's settings on this machine (docs/self-hosting.md). deploy/setup.sh sets its own lines and keeps every other
+# Decuma's settings on this machine (https://decuma.de/en/docs/self-hosting). deploy/setup.sh sets its own lines and keeps every other
 # line as you wrote it. Keep a copy of this file with your backups: the database cannot be opened without it.
 ENV
   fi
@@ -585,7 +585,7 @@ finish() {
     say "(The link is not made here because this output is not a terminal: a log must not hold a link that creates an account.)"
   fi
   say ""
-  say "Back up the database and the Belegablage regularly: docs/self-hosting.md, section Backups."
+  say "Back up the database and the Belegablage regularly: https://decuma.de/en/docs/self-hosting/backup."
   say "Settings: $DIR/.env    Your data: the Docker volumes ${PROJECT}_db and ${PROJECT}_ablage    Run this again to repair."
 }
 

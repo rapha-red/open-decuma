@@ -1,6 +1,6 @@
 # ADR 0036: Self-hosting setup, first access without SMTP, second factor for critical actions
 
-Status: accepted (2026-11-24). Modelled on common self-hosted installers (preflight lines, `.env` handling, one-time pairing link printed only to a terminal). Commands and screens: `docs/app-contract.md`, section "Self-hosting and first access".
+Status: accepted (2026-11-24). Modelled on common self-hosted installers (preflight lines, `.env` handling, one-time pairing link printed only to a terminal). Commands and screens: `https://decuma.de/en/docs/developers/app-contract`, section "Self-hosting and first access".
 
 ## Setup
 

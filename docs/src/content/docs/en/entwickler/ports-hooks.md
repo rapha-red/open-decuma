@@ -1,6 +1,9 @@
-# Plugging in your own provider
+---
+title: Ports and hooks
+description: "Plug in your own provider: the reading, decision, Hinweis, bank and agent-runtime ports, outbox consumers and services of your own build."
+---
 
-OpenDecuma ships no AI feature: no model provider, no prompts, no agent, no chat (ADR 0049). It ships the toolbox to build them: ports with typed request and result schemas, the Events of the outbox and webhooks, the tool catalogue with dry run and Freigaberichtlinie (docs/sdk.md), deterministic fakes for tests and `decuma dev`, and the SDKs. Without a provider every core workflow works by hand: a Beleg is stored unread and captured by typing its lines, a Kategorie is chosen by the person or a Kontierungsregel.
+OpenDecuma ships no AI feature: no model provider, no prompts, no agent, no chat (ADR 0049). It ships the toolbox to build them: ports with typed request and result schemas, the Events of the outbox and webhooks, the tool catalogue with dry run and Freigaberichtlinie ([SDKs](/en/docs/developers/sdks)), deterministic fakes for tests and `decuma dev`, and the SDKs. Without a provider every core workflow works by hand: a Beleg is stored unread and captured by typing its lines, a Kategorie is chosen by the person or a Kontierungsregel.
 
 Which model, endpoint, instructions and threshold you use is yours. Everything you send a provider leaves the installation: Belege, their content and the facts of a question go wherever your implementation sends them.
 
@@ -10,7 +13,7 @@ There are two ways in. Both see the same Commands, the same Freigaberichtlinie a
 
 | Port (trait in `decuma_ports`) | Service you register | Asked when | Answer |
 |---|---|---|---|
-| `Lesen::read_with_context(&[Seite], &MandantContext)` (default: `lesen(&[Seite])`) | `Lesung(Arc<dyn Lesen>)` | inside `beleg.deliver`, once per Beleg, with what the reader may know about the Mandant (`MandantContext`: Kleinunternehmer status today, own names, USt-IdNr.; nothing else), with all its pages; a picture as its prepared copy (ADR 0053), never one below the quality limits | `Lesergebnis { felder, verbrauch, outcome }`: `felder` in the shape of `Belegdaten.felder` (docs/app-contract.md), each field `{wert, zustand}` with `zustand` `gelesen` or `bitte_pruefen`; `None` when nothing was read. `outcome` (`ReadingOutcome`, default `filled`) is what you understood beside the fields, typed and closed: `question` (one `ReadingQuestion`: kind, field, options, proposed, free_text, and `flags` to point out beside it), `not_a_beleg` (reason: the kind of document), `recapture` (page, `CaptureProblem` code), `flagged` (`ReadingFlag` codes) |
+| `Lesen::read_with_context(&[Seite], &MandantContext)` (default: `lesen(&[Seite])`) | `Lesung(Arc<dyn Lesen>)` | inside `beleg.deliver`, once per Beleg, with what the reader may know about the Mandant (`MandantContext`: Kleinunternehmer status today, own names, USt-IdNr.; nothing else), with all its pages; a picture as its prepared copy (ADR 0053), never one below the quality limits | `Lesergebnis { felder, verbrauch, outcome }`: `felder` in the shape of `Belegdaten.felder` ([REST](/en/docs/developers/rest)), each field `{wert, zustand}` with `zustand` `gelesen` or `bitte_pruefen`; `None` when nothing was read. `outcome` (`ReadingOutcome`, default `filled`) is what you understood beside the fields, typed and closed: `question` (one `ReadingQuestion`: kind, field, options, proposed, free_text, and `flags` to point out beside it), `not_a_beleg` (reason: the kind of document), `recapture` (page, `CaptureProblem` code), `flagged` (`ReadingFlag` codes) |
 | `Entscheiden::entscheiden(&Frage)` | `Entscheidung { port, schwelle }` | after the Regeln on `case.ready`, when a read line has no Kategorie and no Kontierungsregel acted (ADR 0045) | `Antwort { wahrscheinlichkeiten, verbrauch }`: a probability per option of `Frage.optionen`, 0 to 1 |
 | `HinweisQuelle::hinweise(jahr, angaben, &[Seite])` | `Hinweisquelle(Arc<dyn HinweisQuelle>)` | `notice.create_from_beleg` | `Vec<HinweisVorschlag>`: title, norm and the proposed Angabe; the effect in euro is computed by the engine |
 
@@ -24,7 +27,7 @@ The guarantees stay above the port, whatever you implement:
 - Your outcome reaches the person only through sentences the open layer writes: a `question` becomes one Rückfrage `reading_question` (its options' texts are what the Beleg shows), answered with `question.answer` (an option key, or the typed text when `free_text`), which writes the field as the person's record and continues the case; the kinds `missing_supply_date` and `other_recipient` are questions whose answers are legal choices the open layer defines (`choices[]` with `code`, `text` and the `inputs` a choice takes, a `note` on a proposal, a `warning` that stays): `missing_supply_date` offers `deduct` (input `leistungsdatum`, the Belegdatum as proposal), `wait_for_amendment` and `without_vorsteuer` above the small-amount limit, the day only below it; `other_recipient` opens the Rückfrage `empfaenger_weicht_ab` of the capture; `question.answer` takes the code as `answer` and the values as `inputs`; `not_a_beleg` writes nothing and asks what happens with the file (Rückfrage `not_a_beleg`: `keep_as_attachment` with `buchung_id`, `close_not_relevant` with `reason`, or `is_a_beleg`); `recapture` leaves the Beleg unread with the warning `retake` naming the page; `flagged` codes are Hinweise of the case. `beleg.get` `reading_outcome` keeps what you answered.
 - `verbrauch` (`Verbrauch { einheiten, kosten, modell }`, your provider's own count) becomes the Event `reading.usage` or `decision.usage`, so you meter from the outbox exactly once.
 - Without a registered decision port its consumer does not exist: nothing is asked, nothing changes.
-- In the dry run of a Command (`dry_run: true`, docs/sdk.md) no port with an outside effect acts: `decuma_server::dry_run_services` fails closed. It keeps only the services it knows to be safe (settings, the clock zone, the Belegablage), accepts mail without sending it and hands a transmission over as by hand; every other service (the reading, decision, Hinweis, bank, USt-IdNr. and push ports, and any service it does not know) is absent. A build that registers a port of its own with an outside effect registers its own `decuma_commands::DryRunServices(fn(&Services) -> Services)` (it may call `dry_run_services` and swap its own port too); a handler that writes outside its transaction checks `ctx.dry_run`.
+- In the dry run of a Command (`dry_run: true`, [SDKs](/en/docs/developers/sdks)) no port with an outside effect acts: `decuma_server::dry_run_services` fails closed. It keeps only the services it knows to be safe (settings, the clock zone, the Belegablage), accepts mail without sending it and hands a transmission over as by hand; every other service (the reading, decision, Hinweis, bank, USt-IdNr. and push ports, and any service it does not know) is absent. A build that registers a port of its own with an outside effect registers its own `decuma_commands::DryRunServices(fn(&Services) -> Services)` (it may call `dry_run_services` and swap its own port too); a handler that writes outside its transaction checks `ctx.dry_run`.
 - A build that registers its reading port per Command instead of on the installation (behind a feature flag, a balance or a limit) registers `ReadingOffered(Arc<dyn ReadingCheck>)` (`decuma_buchhaltung::eingang`): it answers whether `beleg.read_again` would read for the caller now, which `beleg.get` reports as `can_read_again`. Without it, reading is offered when the installation has a reading port.
 
 ## Way 1: implement the trait (in process)
@@ -70,12 +73,12 @@ Test against the fakes first: `App::mit_lesung_fake()`, `App::mit_entscheidung_f
 
 ## Way 2: an external service on the SDK (out of process)
 
-A separate program with an API-Schlüssel does what a person would do in the app, through the same Commands (docs/sdk.md). It needs no Rust and no rebuild:
+A separate program with an API-Schlüssel does what a person would do in the app, through the same Commands ([SDKs](/en/docs/developers/sdks)). It needs no Rust and no rebuild:
 
 1. Find work: `inbox.list` with `zustand` `neu` (stored unread), or the Events `case.ready` and `question.opened` by webhook or `event.poll`.
 2. Read the pages: `beleg.get` for the page hashes (`seiten[].hash`), `datei(hash)` for the bytes.
 3. Write the result as a Command with a Begründung: `beleg_data.correct` with the values you read (a new Belegdaten record; the earlier stays readable; a field you leave out keeps its recorded value, `clear` removes one), or `question.answer` with one of the Rückfrage's `antworten`.
-4. Dry-run first with `command.check`, or with `dry_run: true` on the Command to see its handler's answer too (docs/sdk.md); whatever the Freigaberichtlinie of the key does not allow alone waits for a person. `command.basis` tells what stands behind a proposal (a Regel that would issue it, an identical case a person booked, the one candidate of the Abgleich), so the person is shown why it is proposed.
+4. Dry-run first with `command.check`, or with `dry_run: true` on the Command to see its handler's answer too ([SDKs](/en/docs/developers/sdks)); whatever the Freigaberichtlinie of the key does not allow alone waits for a person. `command.basis` tells what stands behind a proposal (a Regel that would issue it, an identical case a person booked, the one candidate of the Abgleich), so the person is shown why it is proposed.
 
 ```python
 from decuma import Decuma
@@ -93,7 +96,7 @@ for zeile in d.zeilen("inbox.list", {"filter": {"zustand": ["neu"]}}):
                   begruendung="read by my provider")
 ```
 
-The field names of the list and the Beleg are in `openapi/openapi.json` and the SDK types; meter your provider on your side.
+The field names of the list and the Beleg are in the [API reference](/en/docs/reference/api) and the SDK types; meter your provider on your side.
 
 ## The bank port
 
@@ -104,7 +107,7 @@ The field names of the list and the Beleg are in `openapi/openapi.json` and the 
 | `accounts()` | `Vec<BankAccountInfo>`: `{iban, name?, currency}` |
 | `statement(iban, from, to)` | `BankStatement`: `{currency, opening_balance: {date, amount}, closing_balance: {date, amount}, transactions: [BankTransaction]}`, the booked lines from `from` to `to` (inclusive); `BankTransaction` = `{booking_date, value_date?, amount, name?, iban?, reference_text?, bank_reference?, end_to_end_reference?}`, `amount` credit positive with at most two decimals, `name` and `iban` of the other side |
 
-`bank_transaction.fetch {bank_account_id, first_day, last_day}` asks the port and hands the statement to `bank_transaction.deliver`: it is kept as a Beleg, known lines are skipped, and the opening balance must continue the lines held (docs/app-contract.md, "Books 2: bank import"). A statement in another currency than EUR is refused; the port never books. `bank_connection.accounts` lists what `accounts()` gives.
+`bank_transaction.fetch {bank_account_id, first_day, last_day}` asks the port and hands the statement to `bank_transaction.deliver`: it is kept as a Beleg, known lines are skipped, and the opening balance must continue the lines held ([REST, Books 2: bank import](/en/docs/developers/app-contract#books-2-bank-import)). A statement in another currency than EUR is refused; the port never books. `bank_connection.accounts` lists what `accounts()` gives.
 
 **Without Rust: the HTTP provider.** `DECUMA_BANK=http` with `DECUMA_BANK_URL` (and optionally `DECUMA_BANK_API_KEY`, sent as `Authorization: Bearer`) asks a service you run in front of your bank:
 
@@ -138,7 +141,7 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 | `check(&ToolCall)` | the dry run (`command.check`): `Verdict::Executable`, `NeedsHuman(Refusal)` or `Refused(Refusal)`; nothing changes, nothing is logged |
 | `execute(&ToolCall)` | the Command as the Agent: `Outcome::Executed {output}`, `NeedsHuman(Refusal)` (a confirmation is queued where the Command allows) or `Refused(Refusal)` |
 
-`ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows it as the subtitle of the Agent (docs/app-contract.md, Verlauf). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
+`ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows it as the subtitle of the Agent ([REST](/en/docs/developers/rest)). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
 
 The Agent acts for an Account: `on_behalf_of` of `AgentToolbox` and `RuntimeConsumer` (in the Actor `Agent {id, on_behalf_of}`). Every call holds exactly that Account's rights on the Mandant, as a key it created would: the Inhaber's are unlimited; a team member's are those of their Zugriff, "Sieht Lohn" included (payroll queries refused, payroll rows hidden on every surface); on a Mandant the Account has no access to, every call is `not_found`. Set it to the person the run works for (the one who asked, or who set up a scheduled run). Without one (`None`) the Agent holds a team member's standard rights without "Sieht Lohn" and never reads payroll. A Regel or webhook the Agent creates acts within the same Account's rights.
 
@@ -147,7 +150,7 @@ Register it as an outbox consumer of your build, as below.
 
 What the runtime does with an Event (which Events it acts on, how it plans, which model it asks, how it avoids reacting to the Events its own Commands cause) is yours; the open build ships no runtime. Test against `AgentRuntimeFake`, which dry-runs and executes a scripted list of calls on the first Event of a type and keeps every verdict and outcome.
 
-Out of process a runtime needs no port: the same tools are reachable over the wire with an API-Schlüssel, Events by webhook or `event.poll` (docs/sdk.md, "The agent loop").
+Out of process a runtime needs no port: the same tools are reachable over the wire with an API-Schlüssel, Events by webhook or `event.poll` ([SDKs, the agent loop](/en/docs/developers/sdks#the-agent-loop)).
 
 ## Registering consumers and services at start-up
 

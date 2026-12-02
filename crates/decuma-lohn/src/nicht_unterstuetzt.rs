@@ -1,5 +1,5 @@
 //! The payroll cases the product does not settle yet, in one list: the app shows it, the query
-//! `payroll.unsupported_cases` returns it, and `docs/abdeckung.md` (the documentation
+//! `payroll.unsupported_cases` returns it, and `https://decuma.de/en/docs/reference/coverage` (the documentation
 //! for agents) is generated from it with the Kennzahlen of the Lohnsteuer-Anmeldung left empty
 //! (`regelwerk/formulardefinition-lsta-*.toml`, `typ = "nicht_unterstuetzt"`). Each case is refused
 //! where it would be settled, with a neutral next step.
@@ -199,25 +199,31 @@ fn docs_sind_aus_der_liste_erzeugt() {
     abschnitt_pruefen("lohn", &md);
 }
 
-/// The section `name` of `docs/abdeckung.md` between its markers: compared with `text`, or
-/// rewritten with it under UPDATE_SNAPSHOTS=1.
+/// The section `name` of the Abdeckung page between its markers, in both languages (the tables
+/// stay German in the English page): compared with `text`, or rewritten with it under
+/// UPDATE_SNAPSHOTS=1.
 #[cfg(test)]
 fn abschnitt_pruefen(name: &str, text: &str) {
-    let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/abdeckung.md");
-    let doc = std::fs::read_to_string(pfad).unwrap_or_default();
-    let (start, ende) = (
-        format!("<!-- generated:{name} -->\n"),
-        format!("<!-- /generated:{name} -->"),
-    );
-    let a = doc.find(&start).expect("start marker") + start.len();
-    let e = doc.find(&ende).expect("end marker");
-    if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
-        std::fs::write(pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
-    } else {
-        assert_eq!(
-            &doc[a..e],
-            text,
-            "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md"
+    for lang in ["de", "en"] {
+        let pfad = format!(
+            "{}/../../docs/src/content/docs/{lang}/referenz/abdeckung.md",
+            env!("CARGO_MANIFEST_DIR")
         );
+        let doc = std::fs::read_to_string(&pfad).unwrap_or_default();
+        let (start, ende) = (
+            format!("<!-- generated:{name} -->\n"),
+            format!("<!-- /generated:{name} -->"),
+        );
+        let a = doc.find(&start).expect("start marker") + start.len();
+        let e = doc.find(&ende).expect("end marker");
+        if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
+            std::fs::write(&pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
+        } else {
+            assert_eq!(
+                &doc[a..e],
+                text,
+                "UPDATE_SNAPSHOTS=1 rewrites the section {name} of {pfad}"
+            );
+        }
     }
 }

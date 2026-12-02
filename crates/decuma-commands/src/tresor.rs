@@ -18,7 +18,7 @@ pub struct Tresor(Option<[u8; 32]>);
 fn fehlt() -> Error {
     Error::new(
         Code::Conflict,
-        format!("this installation has no key for secrets: FIX set {VAR} (32 random bytes, base64url) in the environment of the installation and restart; docs/self-hosting.md"),
+        format!("this installation has no key for secrets: FIX set {VAR} (32 random bytes, base64url) in the environment of the installation and restart; https://decuma.de/en/docs/self-hosting"),
     )
     .de(format!("Diese Installation hat keinen Schlüssel für Geheimnisse: der Betreiber setzt {VAR} (32 zufällige Bytes, base64url) und startet neu."))
     .next("Ask the operator of the installation to set the key.")

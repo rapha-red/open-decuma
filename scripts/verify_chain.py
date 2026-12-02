@@ -1,4 +1,4 @@
-"""Verify an exported Command-Log chain without the product code (format: docs/command-log-format.md).
+"""Verify an exported Command-Log chain without the product code (format: https://decuma.de/en/docs/developers/architecture#command-log-format-version-1).
 
 Input: JSON lines on stdin, one stored entry per line, in sequence order, with the fields
   mandant_id or account_id, seq, at, actor, command, payload, result, freigabeklasse,

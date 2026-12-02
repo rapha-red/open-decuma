@@ -689,7 +689,7 @@ pub async fn laden(db: &PgPool, files: &[Datei], now: DateTime<Utc>) -> anyhow::
                 "{}: the Regelwerk version {} {} valid from {} is already loaded with other content. \
                  A loaded version never changes; a correction is a new version with its own gueltig_ab.\n\
                  FIX: an installation that loaded a pre-release version: back up, then run `decuma migrate` \
-                 once with DECUMA_RULE_DATA_REPLACE=1 (docs/self-hosting.md, Upgrade). It replaces the \
+                 once with DECUMA_RULE_DATA_REPLACE=1 (https://decuma.de/en/docs/self-hosting/updates). It replaces the \
                  version only while no Meldung was released (Freigabe) since it was loaded.",
                 v.datei,
                 v.art.as_str(),

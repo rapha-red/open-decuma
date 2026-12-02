@@ -1,5 +1,5 @@
 # A self-hosted installation: PostgreSQL 16 and decuma, Belege on a local volume or in S3.
-# `sh deploy/setup.sh` writes .env next to this file and starts it (docs/self-hosting.md); by hand:
+# `sh deploy/setup.sh` writes .env next to this file and starts it (https://decuma.de/en/docs/self-hosting); by hand:
 #   docker compose up -d --build
 # The app listens on 127.0.0.1:8080 (DECUMA_BIND, DECUMA_PORT); put a TLS reverse proxy in front of it.
 # A variable listed without a value below is passed only when .env (or the shell) sets it.
@@ -36,7 +36,7 @@ services:
     command: ["migrate"]
     environment:
       DECUMA_OWNER_DATABASE_URL: postgres://decuma_owner:${DECUMA_OWNER_PASSWORD}@db/decuma
-      # Pre-release upgrade only (docs/self-hosting.md, Upgrade): replaces changed rule data versions.
+      # Pre-release upgrade only (https://decuma.de/en/docs/self-hosting/updates): replaces changed rule data versions.
       DECUMA_RULE_DATA_REPLACE: ${DECUMA_RULE_DATA_REPLACE:-}
     depends_on:
       db: { condition: service_healthy }

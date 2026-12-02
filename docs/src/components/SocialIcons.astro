@@ -1,0 +1,23 @@
+---
+// The other language (its twin page) and the repository.
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+import { BASE, LANG, twinUrl } from '../site.mjs';
+
+const id = Astro.url.pathname.slice(BASE.length).replace(/\.html$/, '').replace(/^\/|\/$/g, '') || 'index';
+const to = LANG === 'de' ? 'en' : 'de';
+const href = new URL(twinUrl(id, to)).pathname;
+---
+
+<a class="lang" href={href} hreflang={to} lang={to}>{to === 'en' ? 'English' : 'Deutsch'}</a>
+<Default />
+
+<style>
+	.lang {
+		color: var(--sl-color-text-accent);
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+	}
+	.lang:hover {
+		text-decoration: underline;
+	}
+</style>

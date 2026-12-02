@@ -5,7 +5,7 @@ description: Which test level to run when (L0 check, L1 affected, L2 full gate, 
 
 # Test levels
 
-Run the smallest level that proves your change; a narrow change never runs the whole battery. Domain cases (TDD, case files): skill `domain-tests`. Background: `docs/verification.md`.
+Run the smallest level that proves your change; a narrow change never runs the whole battery. Domain cases (TDD, case files): skill `domain-tests`. Background: `https://decuma.de/en/docs/developers/verification`.
 
 | Level | Command | When | Takes |
 |---|---|---|---|

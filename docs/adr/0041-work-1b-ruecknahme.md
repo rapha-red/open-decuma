@@ -1,6 +1,6 @@
 # ADR 0041: Work 1b: Rücknahme of a Regel
 
-Status: accepted (2026-11-24). Builds process specification section 6a (D-272) for issue #137 on top of ADR 0030. Contract: `docs/app-contract.md`, section "Work 1b".
+Status: accepted (2026-11-24). Builds process specification section 6a (D-272) for issue #137 on top of ADR 0030. Contract: `https://decuma.de/en/docs/developers/app-contract`, section "Work 1b".
 
 - **No table.** A Rücknahme is the log entry of `regel.zuruecknehmen`; its result holds the Stornos, the returned Vorgänge and the skip list. `regel.ruecknahmen` reads it and shrinks the skip list by what was reversed since. The export of the Command-Log carries it.
 - **Source.** What a Regel did is read from the Command-Log: entries with the Regel as Actor, entries of `bestaetigung.annehmen` of its pending confirmations (a person decided: skipped), and entries of other Regeln whose Begründung names an Event of the Regel's entries (the chain, depth 5). The Buchungen of an entry are its `buchung.gebucht` Events (an Event carries the log sequence number). The version of the Regel at an entry is 1 plus the `regel.aendern` entries before it. No field on a Buchung.

@@ -1,4 +1,4 @@
-//! Commands and queries of Lohn 1 (contract `docs/app-contract.md`, section "Lohn 1"): the
+//! Commands and queries of Lohn 1 (contract `https://decuma.de/en/docs/developers/app-contract`, section "Lohn 1"): the
 //! database is read here, every calculation is the pure engine of this crate. Every name is a
 //! payroll capability (`ist_lohn`): a team member needs the right "Sieht Lohn" (Work 1).
 

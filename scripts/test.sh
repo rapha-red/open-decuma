@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local test levels (docs/verification.md):
+# Local test levels (https://decuma.de/en/docs/developers/verification):
 #   quick    pure unit tests, the case files and catalogs, coverage and invariants; no database.
 #            The loop of whoever changes domain logic: seconds once built.
 #   check [base]     L0, seconds: fmt, clippy of the changed crates, app check if the app changed.
@@ -15,7 +15,7 @@
 #   oracles  the case suite with the slow format oracles (scripts/orakel/, cached pinned artefacts; the
 #            Python tools such as Arelle from the venv of DECUMA_ORAKEL_PYTHON). An oracle that did not
 #            run prints a SKIPPED line and the level exits 3: skipped is never green.
-#   level3   the release gate of every Meldung (docs/verification.md): every record the case suite yields,
+#   level3   the release gate of every Meldung (https://decuma.de/en/docs/developers/verification): every record the case suite yields,
 #            validated by the official ELSTER library without sending, one seeded error per Datenart, the
 #            record line. Needs DECUMA_ERIC_HOME and DECUMA_ELSTER_HERSTELLER_ID, else it says so and is skipped.
 set -uo pipefail

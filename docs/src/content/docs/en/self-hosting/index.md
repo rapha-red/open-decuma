@@ -1,4 +1,7 @@
-# Self-hosting
+---
+title: "Installation"
+description: "Self-host OpenDecuma: one binary, PostgreSQL and a place for Belege, set up with Docker Compose in one command, or by hand."
+---
 
 An installation is one stateless binary (`decuma`, with the web app and the rule data embedded), one PostgreSQL 16 database and one place for Belege (a directory or an S3-compatible bucket). It calls no service of the maintainer.
 
@@ -19,7 +22,7 @@ The setup checks this machine first and changes nothing until every check passes
 
 ```
 Checking this machine...
-  ok    folder: /home/erika/decuma
+  ok    folder: /srv/decuma
   ok    Docker: 28.3.0, with Compose 2.39.1
   ok    memory: 15 GB
   FIX   Port 8080 is already in use on this machine. Stop what uses it, or choose another one with --port 8081, then run this again.
@@ -94,7 +97,7 @@ The domain needs an MX record pointing to this machine, and port 25 must be reac
 
 ### Reading Belege and decisions
 
-The open build ships no model provider and reads no Beleg by itself (ADR 0049): every Beleg is captured by typing its lines (or by an agent that reads it), and an E-Rechnung is read from its structure. To add a reading or decision step of your own, implement its port or run a service against the SDK: `docs/ports.md`.
+The open build ships no model provider and reads no Beleg by itself (ADR 0049): every Beleg is captured by typing its lines (or by an agent that reads it), and an E-Rechnung is read from its structure. To add a reading or decision step of your own, implement its port or run a service against the SDK: [Ports and hooks](/en/docs/developers/ports-hooks).
 
 ## CLI and MCP against a Compose install
 
@@ -137,7 +140,7 @@ With `DECUMA_MCP=an` the server answers MCP over Streamable HTTP at `<DECUMA_PUB
 
 **A smaller tool list.** Every Command has one area (`access.tools` names it, `access.commands` takes `areas` and answers exactly these, core only when named). `/mcp?areas=belege,bank,books` lists the tools of these areas and of `core`; without `areas` the whole list. Areas: core, belege, bank, books, reports, assets, sales, filings, year_end, payroll, company, administration. They change the size of the list and no right: a key sees only its own tools, and a call outside the set is decided by the Freigaberichtlinie as any other. A next step may name a tool that is not listed: call it by its name, or add its area (the instructions of the connection say so). An app connected over OAuth may carry `areas` in its address too.
 
-Whichever way: every Command needs a `begruendung` and is logged with the key or the connected app as actor; Commands only a person may do (the Freigabe of a Meldung) and Commands that need the second factor are never executed over MCP and answer `needs_human`.
+Whichever way: every Command needs a `rationale` and is logged with the key or the connected app as actor; Commands only a person may do (the Freigabe of a Meldung) and Commands that need the second factor are never executed over MCP and answer `needs_human`.
 
 ### Notes for some machines
 
@@ -210,7 +213,7 @@ Everything comes from the environment.
 | Variable | Used by | Meaning |
 |---|---|---|
 | `DECUMA_OWNER_DATABASE_URL` | `migrate` | Connection as `decuma_owner` |
-| `DECUMA_RULE_DATA_REPLACE` | `migrate` | `1` replaces built-in rule data versions changed since a pre-release installation loaded them (see Upgrade) |
+| `DECUMA_RULE_DATA_REPLACE` | `migrate` | `1` replaces built-in rule data versions changed since a pre-release installation loaded them (see [Updates](/en/docs/self-hosting/updates)) |
 | `DECUMA_DATABASE_URL` | `serve` | Connection as `decuma_app`; a superuser, a BYPASSRLS role or a table owner is refused at start |
 | `DECUMA_STORAGE` | `serve` | Belegablage: `file:/absolute/path` or `s3://bucket` (required) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST` | `serve` | S3 settings, only with `s3://` (path-style requests unless the last is `true`) |
@@ -239,21 +242,8 @@ Everything comes from the environment.
 | `DECUMA_CAPTURE_LIMITS` | `serve`, `dev` | Limits of the quality gate a picture must meet before it is read (ADR 0053), as `key=value` pairs separated by commas over the defaults: `min_text_height=10` (height of a line of text on the prepared page, pixels), `min_sharpness=0.2`, `min_brightness=90` (paper after the contrast step, 0 to 255), `max_glare=0.02` (share of the page), `min_fill=0.3` (share of the picture); `file.quality_limits` shows them |
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
-| `DECUMA_BANK` | `serve` | Bank connection, off by default (ADR 0051): `http` fetches accounts and statements from a service you run in front of your bank, at `DECUMA_BANK_URL` with optional `DECUMA_BANK_API_KEY` (bearer token); the JSON contract is in docs/ports.md. Without it bank lines come by file or delivery |
+| `DECUMA_BANK` | `serve` | Bank connection, off by default (ADR 0051): `http` fetches accounts and statements from a service you run in front of your bank, at `DECUMA_BANK_URL` with optional `DECUMA_BANK_API_KEY` (bearer token); the JSON contract is in [Ports and hooks](/en/docs/developers/ports-hooks#the-bank-port). Without it bank lines come by file or delivery |
 
-## Backups
-
-The state is the database and the Belegablage; back up both, at the same time, and keep them as long as the retention periods of the books require.
-
-The archives hold the books; keep them readable only by you (`umask 077`), together with `.env`.
-
-```sh
-umask 077
-docker compose exec -T db pg_dump -U postgres -Fc decuma > decuma-$(date +%F).dump
-docker compose exec -T decuma tar -czf - -C /var/lib/decuma/ablage . > ablage-$(date +%F).tgz   # or copy the mapped folder
-```
-
-Restore into a new installation whose roles and empty database exist: `pg_restore -U postgres -d decuma decuma-....dump` (keep the owners: the deletion function must stay owned by `decuma_deletion`), unpack the archive into the Ablage (`tar -xzf - -C /var/lib/decuma/ablage`), then `migrate` and `serve`. Where `DECUMA_ERIC_MODE=live` was set, read "The journal, restore and copies" below first: the journal is not restored with the database. Belege are never changed after they arrive, so the Ablage can also be copied incrementally (`rsync`). Test a restore before you rely on it.
 
 ## Filing without ERiC
 
@@ -343,12 +333,3 @@ decuma.example.com {
 
 The server takes the caller's address (for the limits on sign-in and registration) from `X-Forwarded-For` only when the request comes from this machine (loopback) or from a proxy named in `DECUMA_TRUSTED_PROXIES` (comma-separated addresses or CIDRs), and then only the last entry, the one that proxy added. Several `X-Forwarded-For` lines count as one list in their order. Under Docker the proxy on the host reaches the container from the Docker network's gateway: `DECUMA_TRUSTED_PROXIES` must name it, else every caller counts as that one address and one caller's failed sign-ins throttle everyone's. For the `domain` way in, `deploy/setup.sh` adds `deploy/compose.domain.yaml`, which gives the network the fixed subnet `172.30.80.0/24` (`DECUMA_SUBNET`, `DECUMA_GATEWAY` change it, for example for a second installation on the same machine), and sets `DECUMA_TRUSTED_PROXIES` to its gateway `172.30.80.1` only; keep `DECUMA_BIND` at 127.0.0.1 then, or callers from the network could name themselves. An installation set up before needs `docker compose down` once so the network is made anew. With another setup, set `DECUMA_TRUSTED_PROXIES` to the address your proxy connects from. A source is an IPv4 address or an IPv6 /64.
 
-## Upgrade
-
-Back up first. Then `git pull && docker compose up -d --build`: the `migrate` service applies new migrations before the server starts. Without Docker: build, `decuma migrate`, restart `decuma serve`. Migrations only go forward; a downgrade is a restore of the backup.
-
-An installation from before the first release may stop at start with "the Regelwerk version ... is already loaded with other content": rule data of 2026 were corrected in place before the release. If no Meldung was released (Freigabe) since that version was loaded, replace it once: back up, set `DECUMA_RULE_DATA_REPLACE=1` for the migrate step (Docker: `DECUMA_RULE_DATA_REPLACE=1 docker compose up -d`; without Docker: `DECUMA_RULE_DATA_REPLACE=1 decuma migrate`), and read its warnings, one line per replaced version. Then remove the setting. If a Freigabe was given since, `migrate` refuses and changes nothing: restore the backup and stay on the release that loaded the version until a correction ships as a new version (ADR 0016).
-
-## Verification
-
-What is tested before a release, which official checks have run and which have not: `docs/verification.md`.

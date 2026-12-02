@@ -101,7 +101,7 @@ pub trait Build: Send + Sync {
     fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
         vec![takt_job(app.clone()), unused_job(app.clone())]
     }
-    /// Outbox consumers of the build besides the built-in ones (docs/ports.md): run by the same
+    /// Outbox consumers of the build besides the built-in ones (https://decuma.de/en/docs/developers/ports-hooks): run by the same
     /// dispatcher, so each receives every Event at least once and in order per Mandant, with its
     /// own delivery state under its name. None in the open build.
     fn consumers(&self, _app: &App) -> Vec<Arc<dyn decuma_commands::outbox::Consumer>> {
@@ -424,7 +424,7 @@ impl App {
         policy: Arc<dyn Policy>,
         services: Services,
     ) -> Self {
-        // The dry run's ports, unless the installation brought its own (docs/ports.md).
+        // The dry run's ports, unless the installation brought its own (https://decuma.de/en/docs/developers/ports-hooks).
         let services = match services.get::<DryRunServices>() {
             Ok(_) => services,
             Err(_) => services.with(DryRunServices(dry_run_services)),
@@ -524,7 +524,7 @@ impl App {
             .with(decuma_mandant::fristen::WeitereFristen(weitere_fristen))
             .with(decuma_mandant::fristen::Fristanpassungen(fristanpassungen));
         // The model ports (ADR 0045, 0049): the open build ships no provider. An embedding build
-        // registers its own (docs/ports.md); `decuma dev` offers the fakes with DECUMA_READING=fake
+        // registers its own (https://decuma.de/en/docs/developers/ports-hooks); `decuma dev` offers the fakes with DECUMA_READING=fake
         // and DECUMA_DECISION=fake. Without a provider a Beleg is stored unread and no decision
         // is asked.
         let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
@@ -535,7 +535,7 @@ impl App {
                 services.with(Lesung(fake.clone())).with_arc(fake)
             }
             (other, _) => bail!(
-                "DECUMA_READING={other:?}: this build has no reading provider; the fake runs only under decuma dev (docs/ports.md)"
+                "DECUMA_READING={other:?}: this build has no reading provider; the fake runs only under decuma dev (https://decuma.de/en/docs/developers/ports-hooks)"
             ),
         };
         let services = match std::env::var("DECUMA_DECISION").unwrap_or_default().as_str() {
@@ -555,7 +555,7 @@ impl App {
                     .with_arc(fake)
             }
             other => bail!(
-                "DECUMA_DECISION={other:?}: this build has no decision provider; the fake runs only under decuma dev (docs/ports.md)"
+                "DECUMA_DECISION={other:?}: this build has no decision provider; the fake runs only under decuma dev (https://decuma.de/en/docs/developers/ports-hooks)"
             ),
         };
         // The bank port (ADR 0051), off by default: `http` is the generic provider for a service the
