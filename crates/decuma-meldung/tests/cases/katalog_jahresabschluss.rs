@@ -436,17 +436,9 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "ja-anlage-009" | "ja-anlage-010" => {
             let e = e.ok_or("erwartet")?;
             let re = &g["rechnung"];
-            let netto = b(re, "netto").ok_or("netto")?;
-            let steuer = b(re, "steuer").ok_or("steuer")?;
-            let ak = if s(g, "vorsteuerabzug") == Some("voll") {
-                netto
-            } else {
-                netto + steuer
-            };
-            let kosten = anlage::Kosten {
-                nettowert: netto,
-                anschaffungskosten: ak,
-            };
+            let voll = s(g, "vorsteuerabzug") == Some("voll");
+            let kosten = gebucht(r, "VST_19", b(re, "netto").ok_or("netto")?, voll, None)?;
+            let ak = kosten.anschaffungskosten;
             let beh =
                 verzeichnis::behandeln(kosten, wahl(g), Some(true), None, &grenzen).map_err(|x| format!("{x:?}"))?;
             if b(e, "anschaffungskosten") != Some(ak) {
@@ -467,16 +459,32 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             let e = e.ok_or("erwartet")?;
             for (re, ex) in arr(g, "rechnungen").iter().zip(arr(e, "ergebnis")) {
                 let nr = i(re, "nr").unwrap_or_default();
+                // What the engine books for the invoice (journal::ableiten) and the Kosten it reads
+                // from those lines (anlage::kosten_der_zeile, as asset.create does).
                 let netto = b(re, "netto").or(b(re, "gesamt")).ok_or("netto")?;
-                let steuer = b(re, "steuer")
-                    .or(b(re, "selbst_geschuldete_steuer"))
-                    .unwrap_or_default();
-                let anteil = b(re, "vorsteuerabzug_anteil").unwrap_or_default();
-                let ak = netto + steuer * (Betrag::from(100) - anteil) / Betrag::from(100);
-                let kosten = anlage::Kosten {
-                    nettowert: netto,
-                    anschaffungskosten: ak,
+                let kosten = match (s(re, "aussteller"), s(re, "art"), b(re, "vorsteuerabzug_anteil")) {
+                    (Some(_), _, _) => gebucht(r, "VST_KEINE", netto, false, b(re, "steuer"))?,
+                    (_, Some(_), _) => gebucht(r, "IGE_19", netto, false, None)?,
+                    // Part deductible: posted by hand, the deductible half as Vorsteuer.
+                    (_, _, Some(anteil)) => {
+                        let st = b(re, "steuer").ok_or("steuer")?;
+                        let ab = st * anteil / Betrag::from(100);
+                        let rolle = |x: &str| Some(x.to_string());
+                        anlage::kosten_der_zeile(
+                            &[
+                                ("0670".into(), netto, rolle("basis")),
+                                ("1406".into(), ab, rolle("vorsteuer")),
+                                ("0670".into(), st - ab, rolle("nicht_abziehbar")),
+                            ],
+                            0,
+                        )
+                    }
+                    _ => gebucht(r, "VST_19", netto, false, None)?,
                 };
+                let ak = kosten.anschaffungskosten;
+                if b(ex, "nettowert") != Some(kosten.nettowert) {
+                    diff.push(format!("{nr}: Nettowert {}", kosten.nettowert));
+                }
                 let beh = verzeichnis::behandeln(kosten, wahl(re), Some(true), None, &grenzen)
                     .map_err(|x| format!("{nr}: {x:?}"))?;
                 let name = match beh {
@@ -3640,6 +3648,58 @@ fn groesse_fall(j: &Jahr, f: &Value) -> Result<(), String> {
             }
             Ok(())
         }
+    }
+}
+
+/// The Kosten of an asset bought for `netto` under `key` as the engine books and reads it: the lines
+/// of journal::ableiten on 0670 and anlage::kosten_der_zeile; a line without a rate takes the tax
+/// the invoice shows (anlage::ohne_satz).
+fn gebucht(
+    r: &Regeln,
+    key: &str,
+    netto: Betrag,
+    abziehbar: bool,
+    gezeigt: Option<Betrag>,
+) -> Result<anlage::Kosten, String> {
+    let plan = r.plan();
+    let tag = NaiveDate::from_ymd_opt(2026, 5, 12);
+    let a = journal::ableiten(
+        &plan,
+        &journal::Basis {
+            konto: "0670".into(),
+            seite: journal::Seite::Soll,
+            betrag: netto,
+            ist_brutto: false,
+            steuer: None,
+            schluessel: key.into(),
+            vorsteuer_abziehbar: abziehbar,
+            kostenstelle_id: None,
+        },
+        &decuma_buchhaltung::regeln::Tage {
+            leistung: tag,
+            rechnung: tag,
+            erhalten: tag,
+            eingang: tag,
+        },
+    )
+    .map_err(|e| e.message)?;
+    let zeilen: Vec<_> = a
+        .zeilen
+        .into_iter()
+        .filter(|z| z.seite == journal::Seite::Soll)
+        .map(|z| (z.konto, z.betrag, z.rolle.map(|x| x.as_str().to_string())))
+        .collect();
+    let k = anlage::kosten_der_zeile(&zeilen, 0);
+    match plan.regel(key).map_err(|e| e.message)?.satz {
+        Some(_) => Ok(k),
+        None => anlage::ohne_satz(
+            k,
+            gezeigt,
+            anlage::hoechster_satz(&plan),
+            None,
+            &crate::ausgaben::grenzen(r),
+        )
+        .map_err(|x| format!("{x:?}")),
     }
 }
 
