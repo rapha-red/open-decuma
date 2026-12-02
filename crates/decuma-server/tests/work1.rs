@@ -1751,7 +1751,7 @@ async fn an_ongoing_service_is_asked_once_until_revoked() {
 /// Wirtschaftsgut bei laufenden Ausgaben": "Eine Kategorie, die ein Programm gewählt hat, zählt nicht"): a read line
 /// of 2,600.00 net, booked by a program under a Kategorie that asks nothing, under a service with a word the lists
 /// do not know, split under the limit over asking Kategorien, or posted by hand in rows under the limit, is never an
-/// expense without the person's answer.
+/// expense without the person's answer; nor does a program close the case of an open question (beleg.assign).
 #[tokio::test]
 async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
     use decuma_commands::Code;
@@ -1801,9 +1801,15 @@ async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
     assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
     // Below the limit nothing is asked.
     let b = i.beleg_gelesen(&t, &m, "PW-8", complete_invoice("PW-8", "Schreibtisch", "250.00", None)).await;
-    i.exec_als(agent.clone(), &m, "buchung.record", capture("PW-8", &b, &[("miete_mit_ust", "250.00")]))
+    let booked = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("PW-8", &b, &[("miete_mit_ust", "250.00")]))
         .await
         .unwrap();
+    // Nor does a program close the case of an open question by adding its Beleg to a Buchung.
+    let b = i.beleg_gelesen(&t, &m, "PW-9", complete_invoice("PW-9", "Schreibtisch", "2600.00", Some("buerobedarf"))).await;
+    let assign = json!({ "beleg_id": b["beleg_id"], "buchung_id": booked["buchung_id"] });
+    let e = i.exec_als(agent.clone(), &m, "beleg.assign", assign).await.unwrap_err();
+    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
     i.ende().await;
 }
 
