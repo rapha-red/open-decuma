@@ -4,7 +4,7 @@ Issues and pull requests are welcome. Bug reports, questions and missing cases g
 
 ## Licence and CLA
 
-Code is AGPL-3.0-only; `openapi/` and `sdk/` are Apache-2.0 (`docs/adr/0002-licence.md`). Every contribution needs the Contributor License Agreement (`CLA.md`), which grants [LICENSOR: company name] the rights to your contribution. You confirm it once, with your first pull request: the CLA check comments on the pull request, and you reply with the sentence it asks for.
+Code is AGPL-3.0-only; `openapi/` and `sdk/` are Apache-2.0 (`docs/adr/0002-licence.md`). Every contribution needs the Contributor License Agreement (`CLA.md`), which grants Zapiens GmbH, Hostertstraße 16, 53332 Bornheim, Germany the rights to your contribution. You confirm it once, with your first pull request: the CLA check comments on the pull request, and you reply with the sentence it asks for. <!-- leakguard: allow -->
 
 ## Principles
 

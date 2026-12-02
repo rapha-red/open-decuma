@@ -1,6 +1,6 @@
 # OpenDecuma Contributor License Agreement
 
-Thank you for contributing to OpenDecuma. This agreement is between you and [LICENSOR: company name and address] ("we"), and applies to every contribution you submit to the repositories of OpenDecuma.
+Thank you for contributing to OpenDecuma. This agreement is between you and Zapiens GmbH, Hostertstraße 16, 53332 Bornheim, Germany ("we"), and applies to every contribution you submit to the repositories of OpenDecuma. <!-- leakguard: allow -->
 
 1. **Contribution.** "Contribution" means any code, documentation or other material you submit to us, for example by pull request, issue or comment, that is intended for inclusion in OpenDecuma.
 2. **Your rights stay yours.** You keep the copyright in your Contribution. You may use it in any way you like.
