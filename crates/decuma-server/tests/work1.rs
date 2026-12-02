@@ -2067,8 +2067,8 @@ async fn a_kategorie_a_program_stores_opens_the_question_for_the_person() {
     // Read without Kategorie, the case asks for one; the key answers it.
     let v = i.vorgang(&t, &m, &b).await;
     let open = |v: &Value, kind: &str| {
-        let q = v["questions"].as_array().unwrap().iter();
-        q.filter(|q| q["state"] == "offen" && q["kind"] == kind).next().cloned()
+        let mut q = v["questions"].as_array().unwrap().iter();
+        q.find(|q| q["state"] == "offen" && q["kind"] == kind).cloned()
     };
     let k = open(&v, "kategorie_waehlen").unwrap_or_else(|| panic!("{}", v["questions"]));
     let answer = json!({ "question_id": k["question_id"], "answer": "miete_mit_ust" });
@@ -10660,12 +10660,9 @@ async fn the_kategorie_is_proposed_beside_a_question_and_the_answer_keeps_it() {
         let mut v = json!({ "belegart": f("rechnung"), "aussteller": f("Muster Papier"), "belegdatum": f("2026-03-30"),
             "rechnungsnummer": f(n), "brutto": f("1190.00"), "leistung": f("Papier"), "aussteller_anschrift": f("Musterweg 1, 10115 Berlin"), "empfaenger_anschrift": f("Musterstraße 2, 10115 Berlin"), "aussteller_steuernummer": f("Muster-Steuernummer"),
             "zeilen": [{ "netto": f("1000.00"), "steuersatz": f("19"), "steuer": f("190.00"), "brutto": f("1190.00") }] });
-        match recipient {
-            Some(r) => {
-                v["empfaenger"] = f(r);
-                v["leistungsdatum"] = f("2026-03-30");
-            }
-            None => {}
+        if let Some(r) = recipient {
+            v["empfaenger"] = f(r);
+            v["leistungsdatum"] = f("2026-03-30");
         }
         v
     };
