@@ -6247,7 +6247,9 @@ async fn mixed_cases_and_statements_without_the_right() {
         .cloned()
         .unwrap_or_default();
     pruefe(
-        z["amount"] == "119.00" && z["beleg_ids"] == json!([rechnung]) && z["question"]["question_id"] == frage.as_str(),
+        z["amount"] == "119.00"
+            && z["beleg_ids"] == json!([rechnung])
+            && z["question"]["question_id"] == frage.as_str(),
         "4 inbox.list unbooked",
         &z,
     );

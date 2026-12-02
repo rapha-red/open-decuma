@@ -2409,11 +2409,11 @@ pub(crate) fn open_question(v: Option<Value>) -> Option<OpenQuestion> {
 
 /// The SQL of [`open_question`] for the oldest open Rückfrage of the Vorgang `vorgang`, of the same
 /// instant the one with the smallest id, the question about an asset last (the recipient decides first
-/// whether the Beleg counts at all).
-pub(crate) fn open_question_sql(vorgang: &str) -> String {
+/// whether the Beleg counts at all). `hidden`: an SQL array of question ids the caller does not see.
+pub(crate) fn open_question_sql(vorgang: &str, hidden: &str) -> String {
     format!(
         "(select jsonb_build_object('id', r.id, 'art', r.art, 'antworten', r.antworten) from rueckfrage r
-           where r.vorgang_id = {vorgang} and r.zustand = 'offen' order by r.erstellt_am, r.art = 'asset_or_consumption', r.id limit 1)"
+           where r.vorgang_id = {vorgang} and r.zustand = 'offen' and not r.id = any({hidden}) order by r.erstellt_am, r.art = 'asset_or_consumption', r.id limit 1)"
     )
 }
 
@@ -2598,7 +2598,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
       and not exists (select 1 from buchung s where s.storno_von = b.id) order by b.nummer limit 1)),
            {}, {}
          from vorgang v order by v.erstellt_am desc, v.id",
-        open_question_sql("v.id"),
+        open_question_sql("v.id", "$1 || $2"),
         crate::batch::SEEN
     )))
     .bind(&verborgen)
@@ -2659,8 +2659,7 @@ async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
                     waehrung: f.waehrung.map(|w| w.wert).filter(|w| w != "EUR"),
                     erstellt_am,
                     rueckfrage_offen: offen,
-                    question: open_question(frage)
-                        .filter(|q| !auszuege.contains(&q.question_id) && !verborgen.contains(&q.question_id)),
+                    question: open_question(frage),
                     beleg_ids: belege.unwrap_or_default(),
                     erstellt_von,
                     kategorie: f
