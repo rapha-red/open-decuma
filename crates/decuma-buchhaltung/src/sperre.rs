@@ -37,6 +37,13 @@ pub enum Lage {
     Berichtigung(Uuid),
 }
 
+/// Whether `tag` lies in an open Wirtschaftsjahr, neither locked nor under a Berichtigung: a correction of a
+/// later Buchung moves nothing out of another year.
+pub(crate) async fn offen_am(ctx: &mut Ctx, betrieb: Uuid, tag: NaiveDate) -> Result<bool, Error> {
+    let m = wj_monat(ctx, tag).await?;
+    Ok(lage(ctx, betrieb, wj_jahr(tag, m)).await? == Lage::Offen)
+}
+
 /// The state of a Wirtschaftsjahr: a Berichtigung no lock row closes is open; else a lock row locks.
 pub async fn lage(ctx: &mut Ctx, betrieb: Uuid, jahr: i32) -> Result<Lage, Error> {
     let offen: Option<Uuid> = sqlx::query_scalar(

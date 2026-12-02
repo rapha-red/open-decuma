@@ -36,7 +36,7 @@ impl Seite {
             Seite::Haben => "haben",
         }
     }
-    fn parse(s: &str) -> Self {
+    pub(crate) fn parse(s: &str) -> Self {
         if s == "soll" { Seite::Soll } else { Seite::Haben }
     }
 }
@@ -1998,7 +1998,11 @@ impl Command for Korrigieren {
     async fn handle(p: KorrigierenPayload, ctx: &mut Ctx) -> Result<Korrigiert, Error> {
         let s = stornieren(ctx, p.buchung_id).await?;
         let buchung_id = match p.neu {
-            Ersatz::Buchung(m) => manuell(ctx, m, Some(p.buchung_id)).await?.buchung_id,
+            Ersatz::Buchung(m) => {
+                let neu = manuell(ctx, m, Some(p.buchung_id)).await?.buchung_id;
+                crate::zahlung::nach_korrektur(ctx, p.buchung_id, neu).await?;
+                neu
+            }
             Ersatz::Erfassung(e) => crate::erfassung::erfassen(ctx, e, Some(p.buchung_id), None, None)
                 .await
                 .map_err(|e| e.nest("erfassung").nest("neu"))?

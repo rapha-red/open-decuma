@@ -2424,6 +2424,7 @@ async fn list_queries_share_one_schema_and_export_exactly_the_filtered_rows() {
 
 #[tokio::test]
 async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_files_alone() {
+    let _batch = crate::common::SEEDED_BATCH.lock().await;
     let i = start_seed(decuma_mandant::Registrierung::Offen, false, Some("muster-gmbh")).await;
     let anmelden = json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026" });
     let (_, r) = i.cmd("session.sign_in", None, None, anmelden.clone()).await;
