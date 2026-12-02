@@ -3,7 +3,7 @@
 # net price of the line. One case per equivalence class.
 #
 # gegeben: kategorie, netto / steuersatz / steuer / brutto of the line, zeitraum (the Beleg names a
-# period for it), positionen (the amounts of the itemised positions of its rate), versand (the net
+# period of at most one year for it), positionen (the amounts of the itemised positions of its rate), versand (the net
 # shipping, assembly and other incidental costs in other lines), beschreibung (what the Beleg is for).
 # erwartet: frage, and vorschlag (the answer proposed) where there is one.
 
@@ -280,17 +280,16 @@ frage = false
 
 [[fall]]
 id = "ausgaben.wirtschaftsgut.software_mit_zeitraum"
-titel = "Software mit einem Zeitraum auf dem Beleg, 600,00 netto"
-klasse = "a period on the Beleg may be one of use, of maintenance or of the making: asked, ongoing service proposed"
+titel = "Software mit einem Zeitraum bis zu einem Jahr auf dem Beleg, 600,00 netto"
+klasse = "use of software for a period of at most one year is no asset: not asked"
 quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
-norm = "R 5.5 Abs. 1 EStR"
-norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
-herleitung = "Only \"nur ein zeitlich befristetes Recht\" is not asked; a period alone does not show that."
+norm = "§ 5 Abs. 2 EStG, R 5.7 Abs. 7 EStR"
+norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
+herleitung = "A Dauerschuldverhältnis (R 5.7 Abs. 7 EStR); a period of at most one year on the Beleg is enough for no question."
 [fall.gegeben]
 zeile = { kategorie = "software_inland", zeitraum = true, netto = "600.00", steuersatz = "19", steuer = "114.00", brutto = "714.00" }
 [fall.erwartet]
-frage = true
-vorschlag = "ongoing_service"
+frage = false
 
 [[fall]]
 id = "ausgaben.wirtschaftsgut.fremdleistung_programm"
