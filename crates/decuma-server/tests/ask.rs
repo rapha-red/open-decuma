@@ -475,7 +475,7 @@ async fn access_ends(limit: Limit) {
 }
 
 /// The places are of all Mandanten and kinds: without one a decision is refused to come again and
-/// nobody is asked; one is free once the port has answered.
+/// nobody is asked; one is free once the port has answered, before the answer is even written.
 #[tokio::test(flavor = "multi_thread")]
 async fn without_a_place_a_decision_comes_again() {
     let mut i = start().await;
@@ -486,10 +486,23 @@ async fn without_a_place_a_decision_comes_again() {
     let e = i.decide().await.unwrap_err();
     assert!(decuma_commands::ask::busy(&e), "{e:?}");
     assert_eq!(i.counts().0, 1);
+    // The answer of the reading waits to be written: its row is held.
+    let mut c = i.admin().await;
+    let mut held = c.begin().await.unwrap();
+    sqlx::query("select id from port_answer where answer is null for update")
+        .fetch_all(&mut *held)
+        .await
+        .unwrap();
     gate.add_permits(1);
-    a.await.unwrap().unwrap();
+    let mut w = i.admin().await;
+    let blocked = "select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'";
+    while sqlx::query_scalar::<_, i64>(blocked).fetch_one(&mut w).await.unwrap() < 1 {
+        tokio::task::yield_now().await;
+    }
     i.decide().await.unwrap();
     assert_eq!(i.counts().0, 2);
+    held.rollback().await.unwrap();
+    a.await.unwrap().unwrap();
     i.ende().await;
 }
 
