@@ -94,7 +94,7 @@ pub struct Auszug {
     /// The currency of the account as the file states it (camt `Acct/Ccy`, MT940 the balances);
     /// none for CSV, which states none.
     pub waehrung: Option<String>,
-    /// Read from the bank by a sync (`bank_transaction.deliver` with `source` fetch, ADR 0059): a
+    /// Read from the bank by a sync (`bank_transaction.deliver` with `source` fetch, ADR 0060): a
     /// line without bank reference is paired with held lines by counterparty, never held back.
     pub abgerufen: bool,
 }

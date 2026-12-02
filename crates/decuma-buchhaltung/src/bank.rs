@@ -851,9 +851,9 @@ fn zwei(b: Betrag) -> Betrag {
     b
 }
 
-/// The reference text as the identity reads it (ADR 0059): case folded, whitespace runs and the
+/// The reference text as the identity reads it (ADR 0060): case folded, whitespace runs and the
 /// wrap separator "; " collapsed to one space, trimmed; the same payment wrapped differently by two
-/// sources reads the same. Migration 0167 computes the same in SQL.
+/// sources reads the same. `decuma migrate` recomputes stored lines with it (`kennungen_erneuern`).
 pub fn normalisiert(text: &str) -> String {
     let eng = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     eng(&eng(&text.to_lowercase()).replace("; ", " "))
@@ -881,6 +881,152 @@ pub fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// Data step of `decuma migrate` (ADR 0060): recomputes the identity of every stored line with
+/// [`kennungen`]' rule, one transaction per Mandant as the owner (forced row-level security), the
+/// rank counted anew per Bankkonto, day, amount and normalised text in the order the lines came in.
+/// Idempotent: a line whose identity holds is not written. A collision fails the transaction at the
+/// unique key (bankkonto_id, kennung), loudly. Lines that only differ by wrapping and came by
+/// different deliveries were probably read twice before this rule: each such pair gets one Rückfrage
+/// `bankumsatz_doppelt` (once) for a person to check. Returns the number of Rückfragen opened.
+// ponytail: reads every line of a Mandant on each migrate; a done-marker when tables grow large.
+pub async fn kennungen_erneuern(owner: &sqlx::PgPool) -> Result<usize, String> {
+    let mandanten: Vec<Uuid> = sqlx::query_scalar("select id from mandant_verzeichnis order by id")
+        .fetch_all(owner)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut geoeffnet = 0;
+    for m in mandanten {
+        geoeffnet += kennungen_erneuern_fuer(owner, m)
+            .await
+            .map_err(|e| format!("Mandant {m}: {e}"))?;
+    }
+    Ok(geoeffnet)
+}
+
+async fn kennungen_erneuern_fuer(owner: &sqlx::PgPool, m: Uuid) -> Result<usize, sqlx::Error> {
+    type Row = (
+        Uuid,
+        Uuid,
+        NaiveDate,
+        Betrag,
+        String,
+        Vec<u8>,
+        Uuid,
+        Option<String>,
+        Uuid,
+    );
+    let mut geoeffnet = 0;
+    {
+        let mut tx = owner.begin().await?;
+        sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+            .bind(m.to_string())
+            .execute(&mut *tx)
+            .await?;
+        let zeilen: Vec<Row> = sqlx::query_as(
+            "select u.id, u.bankkonto_id, u.buchungstag, coalesce(u.betrag_waehrung, u.betrag), u.verwendungszweck,
+                    u.kennung, u.einlieferung_id, u.name, k.betrieb_id
+               from bankumsatz u join einlieferung e on e.id = u.einlieferung_id join bankkonto k on k.id = u.bankkonto_id
+              order by e.eingegangen_am, u.position, u.id",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut gruppen: std::collections::HashMap<(Uuid, NaiveDate, Betrag, String), Vec<usize>> = Default::default();
+        for (i, z) in zeilen.iter().enumerate() {
+            gruppen
+                .entry((z.1, z.2, zwei(z.3), normalisiert(&z.4)))
+                .or_default()
+                .push(i);
+        }
+        let mut neu: Vec<(Uuid, Vec<u8>)> = vec![];
+        let mut doppelt: Vec<(usize, usize)> = vec![];
+        for stellen in gruppen.values() {
+            let erste = &zeilen[stellen[0]];
+            for (r, &i) in stellen.iter().enumerate() {
+                let z = &zeilen[i];
+                let k = kennung(z.2, z.3, &z.4, r as u32 + 1);
+                if k != z.5 {
+                    neu.push((z.0, k));
+                }
+                if r > 0 && z.4 != erste.4 && z.6 != erste.6 {
+                    doppelt.push((stellen[0], i));
+                }
+            }
+        }
+        if !neu.is_empty() {
+            sqlx::query("alter table bankumsatz disable trigger insert_only")
+                .execute(&mut *tx)
+                .await?;
+            // A unique placeholder first, so that ranks can trade places.
+            for (id, _) in &neu {
+                sqlx::query("update bankumsatz set kennung = $2 where id = $1")
+                    .bind(id)
+                    .bind(sha256(id.as_bytes()))
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            for (id, k) in &neu {
+                sqlx::query("update bankumsatz set kennung = $2 where id = $1")
+                    .bind(id)
+                    .bind(k)
+                    .execute(&mut *tx)
+                    .await?;
+            }
+            sqlx::query("alter table bankumsatz enable trigger insert_only")
+                .execute(&mut *tx)
+                .await?;
+        }
+        for (a, b) in doppelt {
+            let (a, b) = (&zeilen[a], &zeilen[b]);
+            let gefragt: bool = sqlx::query_scalar(
+                "select exists(select 1 from rueckfrage where art = 'bankumsatz_doppelt' and bezug->>'umsatz_id' = $1)",
+            )
+            .bind(b.0.to_string())
+            .fetch_one(&mut *tx)
+            .await?;
+            if gefragt {
+                continue;
+            }
+            let v = Uuid::new_v4();
+            sqlx::query(
+                "insert into vorgang (mandant_id, id, betrieb_id, zustand, erstellt_am, erstellt_von, geaendert_am)
+                 values ($1, $2, $3, 'rueckfrage', now(), '{\"kind\": \"system\", \"name\": \"migration\"}', now())",
+            )
+            .bind(m)
+            .bind(v)
+            .bind(b.8)
+            .execute(&mut *tx)
+            .await?;
+            let wer = b.7.clone().unwrap_or_else(|| b.4.clone());
+            let (betrag, tag) = (DE.eur(zwei(b.3)), DE.tag(b.2));
+            sqlx::query(
+                "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+                 values ($1, $2, $3, 'bankumsatz_doppelt', '[\"dieselbe_zahlung\", \"zwei_zahlungen\"]', 'offen', now(), $4)",
+            )
+            .bind(m)
+            .bind(Uuid::new_v4())
+            .bind(v)
+            .bind(serde_json::json!({
+                "umsatz_id": b.0.to_string(),
+                "erster_umsatz_id": a.0.to_string(),
+                "zeile": format!("{wer}, {betrag} vom {tag}, zweimal eingelesen?"),
+                "frage_de": format!("Zwei Bankumsätze vom {tag} über {betrag} unterscheiden sich nur im Umbruch des Verwendungszwecks und kamen aus verschiedenen Einlieferungen: „{}“ und „{}“. Wurde dieselbe Zahlung zweimal eingelesen? Dann storniere die Buchung des zweiten Umsatzes und gleiche den Kontostand mit dem Kontoauszug ab; beantworte danach diese Rückfrage.", a.4, b.4),
+                "frage_en": format!("Two Bankumsätze of {} for {} differ only in how their reference text is wrapped and came by different deliveries: \"{}\" and \"{}\". Was the same payment read twice? Then reverse the Buchung of the second line and check the balance against the bank statement; then answer this question.", b.2, zwei(b.3), a.4, b.4),
+            }))
+            .execute(&mut *tx)
+            .await?;
+            sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) values ($1, $2, $3)")
+                .bind(m)
+                .bind(b.0)
+                .bind(v)
+                .execute(&mut *tx)
+                .await?;
+            geoeffnet += 1;
+        }
+        tx.commit().await?;
+    }
+    Ok(geoeffnet)
+}
+
 /// A line held for a Bankkonto.
 #[derive(Clone, Default)]
 pub struct Gehalten {
@@ -888,7 +1034,7 @@ pub struct Gehalten {
     pub betrag: Betrag,
     pub kennung: Vec<u8>,
     pub bankreferenz: Option<String>,
-    /// The counterparty, for pairing a fetched line (ADR 0059).
+    /// The counterparty, for pairing a fetched line (ADR 0060).
     pub name: Option<String>,
     pub iban: Option<String>,
 }
@@ -902,11 +1048,11 @@ pub struct Einordnung {
     /// Lines without a booking date (MT940 over several days): held for a Rückfrage; the balance
     /// check of the file counts them, the Bankkonto does not until they are dated.
     pub datum_offen: Vec<usize>,
-    /// Lines of a fetched statement known by pairing (ADR 0059), counted among the known ones.
+    /// Lines of a fetched statement known by pairing (ADR 0060), counted among the known ones.
     pub gepaart: usize,
 }
 
-/// The counterparty of a line: its IBAN, else its name (ADR 0059).
+/// The counterparty of a line: its IBAN, else its name (ADR 0060).
 fn gegenueber(iban: &Option<String>, name: &Option<String>) -> Option<String> {
     match iban {
         Some(i) => Some(i.replace(' ', "").to_uppercase()),
@@ -915,7 +1061,7 @@ fn gegenueber(iban: &Option<String>, name: &Option<String>) -> Option<String> {
 }
 
 /// Which lines of a fetched statement that neither the bank reference nor the identity knows are
-/// held already (ADR 0059): a line without bank reference with the booking day, amount and
+/// held already (ADR 0060): a line without bank reference with the booking day, amount and
 /// counterparty of held lines no other line of the statement matched, paired by rank (first with
 /// first, so two equal payments on one day stay two).
 fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>], bekannt: &[bool]) -> Vec<bool> {
@@ -1544,7 +1690,7 @@ async fn einspielen(
         let angabe = kurse.iter().find(|x| x.position as usize == pos + 1);
         neu.push(umsatz_einfuegen(ctx, k.bankkonto_id, einlieferung, beleg, position, z, &ids[pos], angabe).await?);
     }
-    // Lines before the bookkeeping start are stored and deduplicated, but open no Vorgang (ADR 0057, 0059).
+    // Lines before the bookkeeping start are stored and deduplicated, but open no Vorgang (ADR 0058, 0060).
     let im_zeitraum: Vec<Uuid> = einordnung
         .neu
         .iter()
@@ -2560,7 +2706,7 @@ mod tests {
         assert_eq!(zweit, Einordnung::default(), "known at the entry reference");
     }
 
-    // ---------- ADR 0059: dedup hardening ----------
+    // ---------- ADR 0060: dedup hardening ----------
 
     fn d(s: &str) -> NaiveDate {
         s.parse().unwrap()
@@ -2610,7 +2756,7 @@ mod tests {
         }
     }
 
-    /// ADR 0059, "Normalised reference text": the same payment with its reference text wrapped
+    /// ADR 0060, "Normalised reference text": the same payment with its reference text wrapped
     /// ("; " or a newline, as one source joins wrapped lines) and unwrapped, in other case and with
     /// other spaces, has one identity; the second read adds nothing.
     #[test]
@@ -2640,7 +2786,7 @@ mod tests {
         assert_eq!(e, Einordnung::default());
     }
 
-    /// ADR 0059, "Fetched lines are resolved silently", first with first: two equal payments on
+    /// ADR 0060, "Fetched lines are resolved silently", first with first: two equal payments on
     /// one day read from a file stay two when a fetch reads them with another reference text and
     /// without bank reference (both paired, counted); a third equal one in the fetch is new.
     #[test]
@@ -2656,7 +2802,7 @@ mod tests {
         assert_eq!((e.neu, e.gepaart), (vec![2], 2));
     }
 
-    /// ADR 0059, "Overlap": a renewal reads from 7 days before the last delivered day; the lines
+    /// ADR 0060, "Overlap": a renewal reads from 7 days before the last delivered day; the lines
     /// of the overlap are known and counted, only the days after it are new.
     #[test]
     fn a_renewal_re_reading_the_overlap_adds_only_the_new_days() {
@@ -2685,7 +2831,7 @@ mod tests {
         assert_eq!(e.neu, [8, 9], "{e:?}");
     }
 
-    /// ADR 0059: a fetched line without bank reference that matches a held line on booking day,
+    /// ADR 0060: a fetched line without bank reference that matches a held line on booking day,
     /// amount and counterparty is paired silently, though its text differs; the same line from a
     /// file without balances stays held for the person (ADR 0027).
     #[test]
@@ -2713,7 +2859,7 @@ mod tests {
         assert_eq!((e.vorgelegt, e.gepaart), (vec![0], 0));
     }
 
-    /// ADR 0059 with ADR 0027: a known bank reference with another amount is not the held line; the
+    /// ADR 0060 with ADR 0027: a known bank reference with another amount is not the held line; the
     /// statement does not continue the lines held and is refused as a Konflikt, nothing merged.
     #[test]
     fn a_changed_amount_for_a_known_bank_reference_stays_a_konflikt() {

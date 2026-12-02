@@ -1228,55 +1228,91 @@ async fn als_owner(i: &I, m: &str) -> sqlx::PgConnection {
     o
 }
 
-/// ADR 0059, the migration on held lines: lines stored with the identity of ADR 0027 (raw
-/// reference text) get the normalised one, two lines that only differed by wrapping become two
-/// ranks of one identity, and a later read with the unwrapped text knows all of them by identity
-/// (no counterparty given, so nothing is paired).
+/// Runs the data step of `decuma migrate` as the owner; returns the Rückfragen it opened.
+async fn kennungen_erneuern(i: &I) -> usize {
+    let owner = decuma_store::connect_with(i.db.owner.clone()).await.unwrap();
+    let n = decuma_buchhaltung::bank::kennungen_erneuern(&owner).await.unwrap();
+    owner.close().await;
+    n
+}
+
+/// ADR 0060, the migration on held lines: lines stored with the identity of ADR 0027 (raw
+/// reference text) get the normalised one; two lines of one delivery that only differ by wrapping
+/// become two ranks of one identity; such a pair from two deliveries (read twice before the rule)
+/// gets one Rückfrage `bankumsatz_doppelt`, once. A later read with the unwrapped text knows all of
+/// them by identity (no counterparty given, so nothing is paired).
 #[tokio::test]
 async fn the_migration_recomputes_the_identity_of_held_lines() {
     let i = start().await;
-    let (t, m) = i.gmbh("migration59@example.com").await;
+    let (t, m) = i.gmbh("migration60@example.com").await;
     let k = i.bankkonto(&t, &m, 1).await;
-    let lieferung = |texte: [&str; 3], source: &str| {
+    let lieferung = |zeilen: &[(&str, &str)], ende: &str, source: &str| {
+        let u: Vec<Value> = zeilen
+            .iter()
+            .map(|(b, text)| json!({ "posting_date": "2026-01-16", "amount": b, "remittance_info": text }))
+            .collect();
         json!({ "bank_account_id": k, "source": source,
                 "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
-                "closing_balance": { "amount": "9140.00", "date": "2026-01-16" },
-                "umsaetze": [
-                    { "posting_date": "2026-01-16", "amount": "-850.00", "remittance_info": texte[0] },
-                    { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[1] },
-                    { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[2] } ] })
+                "closing_balance": { "amount": ende, "date": "2026-01-16" }, "umsaetze": u })
     };
+    let erst = [
+        ("-850.00", "Miete Maerz;\nObjekt 12"),
+        ("-5.00", "Gebuehr; Januar"),
+        ("-5.00", "Gebuehr Januar"),
+    ];
+    let r = i
+        .ok(&t, &m, "bank_transaction.deliver", lieferung(&erst, "9140.00", "api"))
+        .await;
+    assert_eq!(r["rows_new"], 3, "{r}");
     let r = i
         .ok(
             &t,
             &m,
             "bank_transaction.deliver",
-            lieferung(["Miete Maerz;\nObjekt 12", "Gebuehr; Januar", "Gebuehr Januar"], "api"),
+            lieferung(
+                &[&erst[..], &[("-850.00", "Miete Maerz Objekt 99")]].concat(),
+                "8290.00",
+                "api",
+            ),
         )
         .await;
-    assert_eq!(r["rows_new"], 3, "{r}");
-    // Back to the identities of ADR 0027, as stored before the migration.
+    assert_eq!(r["rows_new"], 1, "{r}");
+    // As stored before the rule: the second rent the same payment unwrapped, identities of ADR 0027.
     let mut o = als_owner(&i, &m).await;
     sqlx::raw_sql(
         "alter table bankumsatz disable trigger insert_only;
+         update bankumsatz set verwendungszweck = 'MIETE Maerz Objekt 12' where verwendungszweck = 'Miete Maerz Objekt 99';
          update bankumsatz set kennung = sha256(convert_to(buchungstag::text || '|' || betrag::text || '|' || verwendungszweck || '|1', 'UTF8'));
          alter table bankumsatz enable trigger insert_only;",
     )
     .execute(&mut o)
     .await
     .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../decuma-store/migrations/0167_bank_identity_normalised.sql"
-    ))
-    .execute(&mut o)
-    .await
-    .unwrap();
+    assert_eq!(kennungen_erneuern(&i).await, 1);
+    assert_eq!(kennungen_erneuern(&i).await, 0, "idempotent, asked once");
+    let frage: Uuid = sqlx::query_scalar("select id from rueckfrage where art = 'bankumsatz_doppelt'")
+        .fetch_one(&mut o)
+        .await
+        .unwrap();
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": frage, "answer": "dieselbe_zahlung" }),
+    )
+    .await;
+    let wieder = [
+        ("-850.00", "miete maerz objekt 12"),
+        ("-5.00", "GEBUEHR  Januar"),
+        ("-5.00", "Gebuehr Januar"),
+        ("-850.00", "Miete Maerz; Objekt 12"),
+    ];
     let r = i
         .ok(
             &t,
             &m,
             "bank_transaction.deliver",
-            lieferung(["miete maerz objekt 12", "GEBUEHR  Januar", "Gebuehr Januar"], "fetch"),
+            lieferung(&wieder, "8290.00", "fetch"),
         )
         .await;
     assert_eq!(
@@ -1285,16 +1321,16 @@ async fn the_migration_recomputes_the_identity_of_held_lines() {
             r["rows_known"].as_u64(),
             r["rows_paired"].as_u64()
         ),
-        (Some(0), Some(3), Some(0)),
+        (Some(0), Some(4), Some(0)),
         "{r}"
     );
     i.ende().await;
 }
 
-/// ADR 0059 through the API: a delivery marked `source: fetch` pairs a line without bank
+/// ADR 0060 through the API: a delivery marked `source: fetch` pairs a line without bank
 /// reference with a held line of the same day, amount and counterparty silently (counted in
 /// `rows_paired`, no Rückfrage); a line before `bookkeeping_start` is stored but opens no Vorgang,
-/// a line from the start on does (ADR 0057).
+/// a line from the start on does (ADR 0058).
 #[tokio::test]
 async fn a_fetched_delivery_pairs_silently_and_lines_before_the_start_open_no_vorgang() {
     let i = start().await;
@@ -1335,4 +1371,63 @@ async fn a_fetched_delivery_pairs_silently_and_lines_before_the_start_open_no_vo
     .unwrap();
     assert_eq!(mit_vorgang, ["Parkhaus 3"]);
     i.ende().await;
+}
+
+/// Review dedup40: after the data step of `decuma migrate` a held line must carry the identity the Rust import computes,
+/// so delivering the identical lines again knows all of them. `collate_c` simulates a database whose
+/// LC_CTYPE is C (SQL lower() folds ASCII only).
+async fn rehash_then_redeliver(texte: [&str; 2], collate_c: bool) -> (u16, Value) {
+    let i = start().await;
+    let (t, m) = i.gmbh(&format!("rev0167{collate_c}@example.com")).await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let lieferung = json!({ "bank_account_id": k,
+        "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+        "closing_balance": { "amount": "9990.00", "date": "2026-01-16" },
+        "umsaetze": [
+            { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[0] },
+            { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[1] } ] });
+    let r = i.ok(&t, &m, "bank_transaction.deliver", lieferung.clone()).await;
+    assert_eq!(r["rows_new"], 2, "{r}");
+    let mut o = als_owner(&i, &m).await;
+    if collate_c {
+        sqlx::raw_sql(r#"alter table bankumsatz alter column verwendungszweck type text collate "C""#)
+            .execute(&mut o)
+            .await
+            .unwrap();
+    }
+    drop(o);
+    kennungen_erneuern(&i).await;
+    let r = i.cmd(&t, &m, "bank_transaction.deliver", lieferung).await;
+    i.ende().await;
+    r
+}
+
+#[tokio::test]
+async fn rev_migration_matches_rust_for_no_break_space() {
+    let (s, r) = rehash_then_redeliver(["Gebuehr\u{a0}Januar", "Gebuehr\u{a0}Februar"], false).await;
+    assert_eq!(
+        (s, r["rows_new"].as_u64(), r["rows_known"].as_u64()),
+        (200, Some(0), Some(2)),
+        "{r}"
+    );
+}
+
+#[tokio::test]
+async fn rev_migration_matches_rust_for_uppercase_umlaut_on_c_ctype() {
+    let (s, r) = rehash_then_redeliver(["GEBÜHR JANUAR", "GEBÜHR FEBRUAR"], true).await;
+    assert_eq!(
+        (s, r["rows_new"].as_u64(), r["rows_known"].as_u64()),
+        (200, Some(0), Some(2)),
+        "{r}"
+    );
+}
+
+#[tokio::test]
+async fn rev_migration_matches_rust_control_ascii() {
+    let (s, r) = rehash_then_redeliver(["GEBUEHR JANUAR", "GEBUEHR FEBRUAR"], true).await;
+    assert_eq!(
+        (s, r["rows_new"].as_u64(), r["rows_known"].as_u64()),
+        (200, Some(0), Some(2)),
+        "{r}"
+    );
 }
