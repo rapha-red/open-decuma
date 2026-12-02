@@ -907,7 +907,7 @@ async fn human_inhaber_only_is_refused_to_every_other_actor_even_if_the_policy_a
     for actor in [
         Actor::ApiSchluessel { id },
         Actor::Regel { id },
-        Actor::Agent { id, .. },
+        Actor::Agent { id, on_behalf_of: None },
     ] {
         let e = h
             .exec
