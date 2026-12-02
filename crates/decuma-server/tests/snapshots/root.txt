@@ -566,7 +566,7 @@ Commands:
   invitation.link
           A new link for an open invitation ("Link kopieren"), shown once; the earlier link stops working.
   invitation.register
-          Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed.
+          Register an Account through an invitation link (the invited address, fixed); the invitation is accepted when the address is confirmed with the mailed link.
   invitation.send_again
           Send an open invitation again with a new link and expiry; the earlier link stops working.
   invitation.withdraw

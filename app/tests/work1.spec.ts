@@ -77,6 +77,9 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   await b.p.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
   await a11y(b.p)
   await b.p.getByRole('button', { name: 'Konto erstellen und annehmen' }).click()
+  // The Zugriff comes with the confirmed address (the link of the newest mail to it).
+  await expect(b.p).toHaveURL(/#\/registrieren\/bestaetigen$/)
+  await b.p.goto('/' + new URL(await link(page.request, email)).hash)
   await expect(b.p).toHaveURL(/#\/startseite$/)
   await expect(b.p.locator('.als-team')).toContainText('Du arbeitest in Team Muster GmbH als Teammitglied')
   await expect(b.p.locator('.als-team')).toContainText('die Freigabe gibt der Inhaber')

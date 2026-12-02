@@ -108,5 +108,12 @@ fn setup_writes_env_keeps_foreign_lines_and_passwords() {
     assert_eq!(value(&env, "DECUMA_PUBLIC_URL"), Some("http://127.0.0.1:8090"));
     assert!(value(&env, "AWS_SECRET_ACCESS_KEY").is_none() && value(&env, "DECUMA_STORAGE").is_none());
     assert_eq!(value(&env, "DECUMA_FLAGS"), Some("eric"));
+    // Behind the documented proxy the instance sees Docker's gateway: it must trust it, or every
+    // caller is one source for the sign-in limits.
+    let env = run(&dir, &["--zugang", "domain", "--domain", "decuma.example.com"]);
+    assert_eq!(
+        value(&env, "DECUMA_TRUSTED_PROXIES"),
+        Some("172.16.0.0/12,192.168.0.0/16")
+    );
     std::fs::remove_dir_all(&dir).unwrap();
 }

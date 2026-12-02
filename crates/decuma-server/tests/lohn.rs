@@ -121,6 +121,17 @@ impl I {
         let reg = json!({ "token": token, "password": PASSWORT });
         let (s, reg) = self.post("/v1/commands/invitation.register", None, None, reg).await;
         assert_eq!(s, 200, "{reg}");
+        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        let (s, b) = self
+            .post(
+                "/v1/commands/account.confirm_email",
+                None,
+                None,
+                json!({ "token": link.split("token=").nth(1).unwrap() }),
+            )
+            .await;
+        assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
         let (_, r) = self
             .post(
                 "/v1/commands/session.sign_in",
@@ -1459,6 +1470,24 @@ async fn anmeldung_als_meldung() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
+    let post = i.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+    let link = post
+        .iter()
+        .rev()
+        .find(|n| n.an == "lohnbuero@example.org")
+        .unwrap()
+        .link
+        .clone()
+        .unwrap();
+    let (s, b) = i
+        .post(
+            "/v1/commands/account.confirm_email",
+            None,
+            None,
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+    assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
     let (_, r) = i
         .post(
             "/v1/commands/session.sign_in",

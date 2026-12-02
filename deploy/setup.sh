@@ -468,6 +468,12 @@ ENV
   set_env DECUMA_PORT "$PORT"
   set_env DECUMA_TIME_ZONE "$ZEITZONE"
   set_env COMPOSE_PROJECT_NAME "$PROJECT"
+  # Behind the reverse proxy on this machine the instance sees Docker's gateway, not the caller:
+  # trusting Docker's private address pools lets it read the caller from X-Forwarded-For (the port
+  # listens on 127.0.0.1 only), else every caller is one source for the sign-in limits.
+  if [ "$ZUGANG" = domain ] && [ -z "$(env_value DECUMA_TRUSTED_PROXIES)" ]; then
+    set_env DECUMA_TRUSTED_PROXIES "172.16.0.0/12,192.168.0.0/16"
+  fi
   write_email
   # A machine with less than 8 GB builds with two compile jobs, so the build does not run out of memory.
   if [ -n "$MEMORY_MB" ] && [ "$MEMORY_MB" -lt 8000 ] && [ -z "$(env_value DECUMA_BUILD_JOBS)" ]; then

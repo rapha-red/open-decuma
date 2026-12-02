@@ -136,8 +136,22 @@ pub(crate) fn passwort_hash(passwort: &str) -> Result<String, Error> {
         .map_err(internal)
 }
 
+#[cfg(any(test, feature = "test-hooks"))]
+thread_local! {
+    static VERIFICATIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Password verifications run on this thread so far: lets a test compare the work two answers
+/// cost instead of their wall-clock time. Only with the feature `test-hooks`.
+#[cfg(any(test, feature = "test-hooks"))]
+pub fn password_verifications() -> u64 {
+    VERIFICATIONS.get()
+}
+
 pub(crate) fn passwort_passt(passwort: &str, hash: &str) -> bool {
     use argon2::PasswordVerifier;
+    #[cfg(any(test, feature = "test-hooks"))]
+    VERIFICATIONS.set(VERIFICATIONS.get() + 1);
     argon2::PasswordHash::new(hash).is_ok_and(|h| {
         argon2::Argon2::default()
             .verify_password(passwort.as_bytes(), &h)

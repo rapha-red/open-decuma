@@ -56,7 +56,6 @@ fn key_refused() -> Error {
     .next_de("neuen Schlüssel erstellen")
 }
 
-/// The caller's address: the first hop of X-Forwarded-For as the reverse proxy sets it.
 /// The caller's address as the server's limiter layer resolved it (`ratenbegrenzung::adresse`:
 /// the peer, or the last hop a trusted proxy added); behind it the header holds only that.
 fn address(headers: &HeaderMap) -> Option<String> {

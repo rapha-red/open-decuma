@@ -1,7 +1,7 @@
 <script lang="ts" module>
   // Kept in memory only, between the password step and the code step, and for the address on
   // "Schau in dein Postfach". Never in the URL.
-  const merk = { email: '', passwort: '' }
+  export const merk = { email: '', passwort: '' }
 </script>
 
 <script lang="ts">

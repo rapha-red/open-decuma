@@ -12002,7 +12002,7 @@ class Methods:
         return self.command("invitation.link", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def invitation_register(self, payload: TeamRegistrierenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Registriert:
-        "Register an Account through an invitation link (the invited address, fixed) and accept the invitation in one step; works while general registration is closed."
+        "Register an Account through an invitation link (the invited address, fixed); the invitation is accepted when the address is confirmed with the mailed link. Works while general registration is closed."
         return self.command("invitation.register", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def invitation_send_again(self, payload: EinladungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingeladen:

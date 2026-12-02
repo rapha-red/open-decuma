@@ -421,6 +421,24 @@ async fn the_basis_of_a_bank_assignment_is_the_single_fitting_candidate() {
         )
         .await;
     assert_eq!(s, 200, "{r}");
+    let post = i.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+    let link = post
+        .iter()
+        .rev()
+        .find(|n| n.an == "basis-ohne@example.com")
+        .unwrap()
+        .link
+        .clone()
+        .unwrap();
+    let (s, b) = i
+        .post(
+            "/v1/commands/account.confirm_email",
+            None,
+            None,
+            json!({ "token": link.split("token=").nth(1).unwrap() }),
+        )
+        .await;
+    assert_eq!(s, 200, "the Zugriff comes with the confirmed address: {b}");
     let (_, r) = i
         .post(
             "/v1/commands/session.sign_in",

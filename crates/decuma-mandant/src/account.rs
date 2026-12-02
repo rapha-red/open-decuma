@@ -11,10 +11,22 @@ use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, toke
 
 /// Lifetime of a session.
 pub const SITZUNG_DAUER: Duration = Duration::days(14);
-/// Failed sign-ins tolerated per Account, and per address, inside the window.
-pub const FEHLER_PRO_ACCOUNT: i64 = 5;
+/// Failed sign-ins tolerated per source address across Accounts inside `FEHLER_FENSTER`.
 pub const FEHLER_PRO_ADRESSE: i64 = 20;
 pub const FEHLER_FENSTER: Duration = Duration::minutes(15);
+/// Failed sign-ins tolerated per e-mail address and source inside `FEHLER_FENSTER`, whether the
+/// address has an Account or not; then that source backs off until its failures leave the window.
+/// A source that is not the owner's cannot lock the owner out elsewhere, and one source guesses at
+/// most 5 passwords of an Account per 15 minutes (480 a day), 20 across addresses
+/// (`FEHLER_PRO_ADRESSE`). A source is an IPv4 address or an IPv6 /64 (`source_key`).
+pub const FAILURES_PER_SOURCE: i64 = 5;
+/// Failed sign-ins of an Account from all sources inside `CEILING_WINDOW`. Above it a source the
+/// Account never had a session from gets in only with the second factor; without one the owner
+/// resets the password by mail, and the source that completes the reset counts as theirs. Guessing
+/// spread over many sources so stays bounded at 50 an hour (1,200 a day) without the second factor.
+/// A completed password reset (link or recovery code) lifts both counts.
+pub const FAILURES_PER_ACCOUNT: i64 = 50;
+pub const CEILING_WINDOW: Duration = Duration::hours(1);
 const MIN_PASSWORT: usize = 12;
 
 /// At least 12 characters and at least one that is neither letter nor digit; the refusal names
@@ -54,8 +66,8 @@ pub(crate) fn normalise_email(e: &str) -> String {
 fn wrong() -> Error {
     Error::new(Code::NotAuthenticated, "e-mail or password wrong")
         .de("E-Mail oder Passwort stimmt nicht.")
-        .next("Check both and try again, or set a new password (account.forgot_password).")
-        .next_de("Prüfe beides und versuche es noch einmal, oder setze ein neues Passwort (account.forgot_password).")
+        .next("Check both and try again. If it keeps failing, set a new password (account.forgot_password); after that you can sign in on this device.")
+        .next_de("Prüfe beides und versuche es noch einmal. Klappt es weiter nicht, setze ein neues Passwort (account.forgot_password); danach kannst du dich auf diesem Gerät anmelden.")
 }
 
 fn code_wrong() -> Error {
@@ -124,7 +136,8 @@ pub struct AccountRef {
 
 /// Registration under the policy of the installation (`einrichtung::registrierung_pruefen`);
 /// sends the confirmation link unless an Einrichtungscode vouched for the address. A Mandant needs
-/// a confirmed address.
+/// a confirmed address. An address that has an Account gets the same answer (with an id that names
+/// nothing) and a reset link by mail.
 pub struct Registrieren;
 
 impl Command for Registrieren {
@@ -148,13 +161,29 @@ impl Command for Registrieren {
             .bind(&email)
             .fetch_one(ctx.db())
             .await?;
+        if p.einrichtungscode.is_some() {
+            // Only the operator holds an Einrichtungscode; it is not used up for nothing.
+            if taken {
+                return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists")
+                    .de("Zu dieser E-Mail-Adresse gibt es schon einen Account."));
+            }
+        } else {
+            crate::rechtstexte::check_acceptance(ctx, p.rechtstexte_angenommen)?;
+        }
+        let hash = passwort_hash(&p.passwort)?;
         if taken {
-            return Err(Error::new(Code::Conflict, "an Account with this e-mail address exists")
-                .de("Zu dieser E-Mail-Adresse gibt es schon einen Account."));
+            // Answers as for a new address, at the same cost, so the answer does not tell whether
+            // the address has an Account; its owner gets a reset link instead of a confirmation.
+            if !bestaetigt {
+                crate::email::reset_link_senden(ctx, &email).await?;
+            }
+            ctx.log = false;
+            return Ok(AccountRef {
+                account_id: AccountId::new(),
+            });
         }
         let id = AccountId::new();
         ctx.set_target(Target::Account(id)).await?;
-        let hash = passwort_hash(&p.passwort)?;
         sqlx::query(
             "insert into account (account_id, email, anzeigename, passwort_hash, erstellt_am) values ($1, $2, $3, $4, $5)",
         )
@@ -207,7 +236,29 @@ pub struct SitzungNeu {
     pub laeuft_ab_am: DateTime<Utc>,
 }
 
-async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>) {
+/// The source of `fehler_merken` when the call names none (in-process callers).
+const NO_SOURCE: &str = "-";
+
+/// The source a failed sign-in counts for: an IPv4 address, or the /64 of an IPv6 address (the
+/// prefix of one connection; privacy addresses rotate inside it); an IPv4-mapped address as IPv4.
+pub fn source_key(address: &str) -> String {
+    use std::net::IpAddr;
+    match address.trim().parse::<IpAddr>() {
+        Ok(IpAddr::V6(a)) => match a.to_ipv4_mapped() {
+            Some(v4) => v4.to_string(),
+            None => {
+                let s = a.segments();
+                format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+            }
+        },
+        Ok(a) => a.to_string(),
+        Err(_) => address.to_string(),
+    }
+}
+
+/// Records a failed sign-in for the address (by its hash) and source, and for the Account if the
+/// address has one; deletes the source rows the throttle no longer needs.
+async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>, email: &str) {
     let res = async {
         let mut tx = ctx.pool.begin().await?;
         if let Some(a) = account {
@@ -221,13 +272,17 @@ async fn fehler_merken(ctx: &Ctx, account: Option<AccountId>) {
                 .execute(&mut *tx)
                 .await?;
         }
-        if let Some(addr) = &ctx.address {
-            sqlx::query("insert into anmeldefehler_adresse (adresse, at) values ($1, $2)")
-                .bind(addr)
-                .bind(ctx.now)
-                .execute(&mut *tx)
-                .await?;
-        }
+        let source = ctx.address.as_deref().map_or(NO_SOURCE.to_string(), source_key);
+        sqlx::query("insert into anmeldefehler_adresse (adresse, at, email_hash) values ($1, $2, $3)")
+            .bind(source)
+            .bind(ctx.now)
+            .bind(sha256(email.as_bytes()))
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("delete from anmeldefehler_adresse where at < $1")
+            .bind(ctx.now - FEHLER_FENSTER)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await
     }
     .await;
@@ -262,8 +317,84 @@ async fn code_einloesen(ctx: &mut Ctx, account: AccountId, code: &str) -> Result
 fn gedrosselt() -> Error {
     Error::new(Code::NotAllowed, "too many failed sign-ins")
         .de("Zu viele fehlgeschlagene Anmeldungen.")
-        .next("Wait 15 minutes, then try again.")
-        .next_de("Warte 15 Minuten und versuche es dann noch einmal.")
+        .next("Wait 15 minutes, then try again, or set a new password (account.forgot_password).")
+        .next_de("Warte 15 Minuten und versuche es dann noch einmal, oder setze ein neues Passwort.")
+}
+
+/// What sign-in and the reset with a recovery code check before any secret, alike whether the
+/// address has an Account: the Account of the address (the transaction set to it), and whether the
+/// source backs off: 20 failures across addresses, or `FAILURES_PER_SOURCE` for this address since
+/// the window began or the last completed reset.
+async fn vorpruefen(ctx: &mut Ctx, email: &str) -> Result<(Option<AccountId>, bool), Error> {
+    let id: Option<AccountId> = sqlx::query_scalar("select account_id from login_email where email = $1")
+        .bind(email)
+        .fetch_optional(ctx.db())
+        .await?
+        .map(AccountId);
+    let fenster = ctx.now - FEHLER_FENSTER;
+    let mut seit = fenster;
+    if let Some(id) = id {
+        ctx.set_target(Target::Account(id)).await?;
+        let reset: Option<DateTime<Utc>> =
+            sqlx::query_scalar("select sign_in_failures_cleared_at from account where account_id = $1")
+                .bind(id.0)
+                .fetch_one(ctx.db())
+                .await?;
+        seit = reset.map_or(fenster, |r| r.max(fenster));
+    }
+    let source = ctx.address.as_deref().map(source_key);
+    let (alle, diese): (i64, i64) = sqlx::query_as(
+        "select count(*) filter (where at > $2), count(*) filter (where email_hash = $3 and at > $4)
+         from anmeldefehler_adresse where adresse = $1",
+    )
+    .bind(source.as_deref().unwrap_or(NO_SOURCE))
+    .bind(fenster)
+    .bind(sha256(email.as_bytes()))
+    .bind(seit)
+    .fetch_one(ctx.db())
+    .await?;
+    Ok((
+        id,
+        (source.is_some() && alle >= FEHLER_PRO_ADRESSE) || diese >= FAILURES_PER_SOURCE,
+    ))
+}
+
+/// Whether the Account is above its ceiling for the caller's source: `FAILURES_PER_ACCOUNT` within
+/// `CEILING_WINDOW` since the last completed reset, and the source is neither one the Account had a
+/// session from nor the one that completed the reset.
+async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<bool, Error> {
+    let (alle, reset_quelle): (i64, Option<String>) = sqlx::query_as(
+        "select (select count(*) from anmeldefehler f
+                 where f.account_id = $1 and f.at > greatest($2, coalesce(a.sign_in_failures_cleared_at, '-infinity'))),
+                a.sign_in_cleared_source
+         from account a where a.account_id = $1",
+    )
+    .bind(id.0)
+    .bind(ctx.now - CEILING_WINDOW)
+    .fetch_one(ctx.db())
+    .await?;
+    if alle < FAILURES_PER_ACCOUNT {
+        return Ok(false);
+    }
+    let Some(source) = ctx.address.as_deref().map(source_key) else {
+        return Ok(true);
+    };
+    if reset_quelle.as_deref() == Some(source.as_str()) {
+        return Ok(false);
+    }
+    let sitzungen: Vec<String> =
+        sqlx::query_scalar("select distinct adresse from sitzung where account_id = $1 and adresse is not null")
+            .bind(id.0)
+            .fetch_all(ctx.db())
+            .await?;
+    Ok(!sitzungen.iter().any(|a| source_key(a) == source))
+}
+
+/// An Argon2 hash of no Account's password: an unknown address costs the same verification as a
+/// known one, so the answer time does not tell whether the address has an Account.
+fn no_account_hash() -> &'static str {
+    static H: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    H.get_or_init(|| passwort_hash("no Account has this password").expect("argon2 with default parameters"))
 }
 
 pub struct Anmelden;
@@ -278,42 +409,32 @@ impl Command for Anmelden {
     type Payload = AnmeldenPayload;
     type Output = SitzungNeu;
     async fn handle(p: AnmeldenPayload, ctx: &mut Ctx) -> Result<SitzungNeu, Error> {
-        let seit = ctx.now - FEHLER_FENSTER;
-        if let Some(addr) = ctx.address.clone() {
-            let n: i64 =
-                sqlx::query_scalar("select count(*) from anmeldefehler_adresse where adresse = $1 and at > $2")
-                    .bind(addr)
-                    .bind(seit)
-                    .fetch_one(ctx.db())
-                    .await?;
-            if n >= FEHLER_PRO_ADRESSE {
-                return Err(gedrosselt());
-            }
-        }
-        let id: Option<Uuid> = sqlx::query_scalar("select account_id from login_email where email = $1")
-            .bind(normalise_email(&p.email))
-            .fetch_optional(ctx.db())
-            .await?;
-        let Some(id) = id.map(AccountId) else {
-            fehler_merken(ctx, None).await;
-            return Err(wrong());
-        };
-        ctx.set_target(Target::Account(id)).await?;
-        let n: i64 = sqlx::query_scalar("select count(*) from anmeldefehler where account_id = $1 and at > $2")
-            .bind(id.0)
-            .bind(seit)
-            .fetch_one(ctx.db())
-            .await?;
-        if n >= FEHLER_PRO_ACCOUNT {
+        let email = normalise_email(&p.email);
+        let (id, zurueck) = vorpruefen(ctx, &email).await?;
+        // Every refusal below costs one verification, as an address without an Account does.
+        if zurueck {
+            let _ = passwort_passt(&p.passwort, no_account_hash());
             return Err(gedrosselt());
         }
+        let Some(id) = id else {
+            let _ = passwort_passt(&p.passwort, no_account_hash());
+            fehler_merken(ctx, None, &email).await;
+            return Err(wrong());
+        };
+        let geschlossen = above_ceiling(ctx, id).await?;
         let (hash, totp, aktiv): (String, Option<String>, bool) =
             sqlx::query_as("select passwort_hash, totp_geheimnis, totp_aktiv from account where account_id = $1")
                 .bind(id.0)
                 .fetch_one(ctx.db())
                 .await?;
         if !passwort_passt(&p.passwort, &hash) {
-            fehler_merken(ctx, Some(id)).await;
+            fehler_merken(ctx, Some(id), &email).await;
+            return Err(wrong());
+        }
+        if geschlossen && !aktiv {
+            // Above the ceiling, without a second factor, a new source gets the answer of a wrong
+            // password, so a right guess tells nothing. The owner's way in is a reset by mail; the
+            // source that completes it counts as theirs (`zugaenge_beenden`).
             return Err(wrong());
         }
         if aktiv {
@@ -339,7 +460,7 @@ impl Command for Anmelden {
             };
             let ok = frisch || code_einloesen(ctx, id, code).await?;
             if !ok {
-                fehler_merken(ctx, Some(id)).await;
+                fehler_merken(ctx, Some(id), &email).await;
                 return Err(code_wrong());
             }
         }
@@ -383,8 +504,19 @@ pub struct PasswortMitCode;
 
 /// After a reset of the password (link or recovery code), whoever held the Account before holds
 /// nothing of it: every session ends, every API-Schlüssel the Account created (and with it every
-/// OAuth connection) is revoked, every open reset link expires. The target stays the Account.
+/// OAuth connection) is revoked, every open reset link expires, earlier failed sign-ins stop
+/// counting. The target stays the Account.
 pub(crate) async fn zugaenge_beenden(ctx: &mut Ctx, account: AccountId) -> Result<(), Error> {
+    // The reset proves the owner: earlier failed sign-ins no longer throttle the Account, and the
+    // source it was completed from counts as the owner's above the ceiling.
+    sqlx::query(
+        "update account set sign_in_failures_cleared_at = $2, sign_in_cleared_source = $3 where account_id = $1",
+    )
+    .bind(account.0)
+    .bind(ctx.now)
+    .bind(ctx.address.as_deref().map(source_key))
+    .execute(ctx.db())
+    .await?;
     sqlx::query("update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null")
         .bind(account.0)
         .bind(ctx.now)
@@ -436,37 +568,17 @@ impl Command for PasswortMitCode {
     type Output = Ok_;
     async fn handle(p: MitCodePayload, ctx: &mut Ctx) -> Result<Ok_, Error> {
         passwort_regel(&p.neues_passwort)?;
-        let seit = ctx.now - FEHLER_FENSTER;
-        if let Some(addr) = ctx.address.clone() {
-            let n: i64 =
-                sqlx::query_scalar("select count(*) from anmeldefehler_adresse where adresse = $1 and at > $2")
-                    .bind(addr)
-                    .bind(seit)
-                    .fetch_one(ctx.db())
-                    .await?;
-            if n >= FEHLER_PRO_ADRESSE {
-                return Err(gedrosselt());
-            }
-        }
-        let id: Option<Uuid> = sqlx::query_scalar("select account_id from login_email where email = $1")
-            .bind(normalise_email(&p.email))
-            .fetch_optional(ctx.db())
-            .await?;
-        let Some(id) = id.map(AccountId) else {
-            fehler_merken(ctx, None).await;
-            return Err(code_wrong());
-        };
-        ctx.set_target(Target::Account(id)).await?;
-        let n: i64 = sqlx::query_scalar("select count(*) from anmeldefehler where account_id = $1 and at > $2")
-            .bind(id.0)
-            .bind(seit)
-            .fetch_one(ctx.db())
-            .await?;
-        if n >= FEHLER_PRO_ACCOUNT {
+        let email = normalise_email(&p.email);
+        let (id, zurueck) = vorpruefen(ctx, &email).await?;
+        if zurueck {
             return Err(gedrosselt());
         }
+        let Some(id) = id else {
+            fehler_merken(ctx, None, &email).await;
+            return Err(code_wrong());
+        };
         if !code_einloesen(ctx, id, &p.code).await? {
-            fehler_merken(ctx, Some(id)).await;
+            fehler_merken(ctx, Some(id), &email).await;
             return Err(code_wrong());
         }
         sqlx::query("update account set passwort_hash = $2 where account_id = $1")

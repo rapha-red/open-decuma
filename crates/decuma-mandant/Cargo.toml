@@ -26,5 +26,9 @@ sha2 = "0.11.1"
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "uuid", "chrono", "json"] }
 tracing = "0.1.44"
 
+[features]
+# Counters tests read (password_verifications); never in a release build.
+test-hooks = []
+
 [dev-dependencies]
 toml = "1.2.2"
