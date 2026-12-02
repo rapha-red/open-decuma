@@ -460,3 +460,39 @@ norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
 zeile = { kategorie = "fremdleistung_inland", beschreibung = "Lektorat Juni", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
 [fall.erwartet]
 frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_beratung_liefervertraege"
+titel = "beratung: Prüfung der Lieferverträge, 800,00 netto"
+klasse = "a supply word only as the modifier of a compound names no supply"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "beratung", beschreibung = "Rechtsberatung: Prüfung der im Februar 2026 geschlossenen Lieferverträge", netto = "800.00", steuersatz = "19", steuer = "152.00", brutto = "952.00" }
+[fall.erwartet]
+frage = false
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_beratung_lieferung_werkbank"
+titel = "beratung: Lieferung und Montage einer Werkbank, 1.000,00 netto"
+klasse = "the supply named by the word Lieferung, of a thing not in the word list"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "beratung", beschreibung = "Lieferung und Montage einer Werkbank", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.benannt_beratung_lieferung_laptop"
+titel = "beratung: Beratung inkl. Lieferung eines Laptops, 1.000,00 netto"
+klasse = "a supply named beside the service, with an abbreviation"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "beratung", beschreibung = "Beratung inkl. Lieferung eines Laptops", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
