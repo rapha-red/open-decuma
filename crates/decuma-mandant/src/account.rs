@@ -71,8 +71,8 @@ pub(crate) fn normalise_email(e: &str) -> String {
 fn wrong() -> Error {
     Error::new(Code::NotAuthenticated, "e-mail or password wrong")
         .de("E-Mail oder Passwort stimmt nicht.")
-        .next("Check both and try again; if it keeps failing, set a new password (account.forgot_password), after that you can sign in on this device. If you registered just now, first confirm your address with the link in the mail we sent (account.request_email_confirmation sends a new one).")
-        .next_de("Prüfe beides und versuche es noch einmal; klappt es weiter nicht, setze ein neues Passwort (account.forgot_password), danach kannst du dich auf diesem Gerät anmelden. Hast du dich gerade registriert, bestätige zuerst deine E-Mail-Adresse mit dem Link aus unserer Mail (account.request_email_confirmation schickt einen neuen).")
+        .next("Check both and try again; if it keeps failing, set a new password (account.forgot_password), after that you can sign in on this device. If you registered just now, first confirm your address with the link in the confirmation mail (account.request_email_confirmation sends a new one).")
+        .next_de("Prüfe beides und versuche es noch einmal; klappt es weiter nicht, setze ein neues Passwort (account.forgot_password), danach kannst du dich auf diesem Gerät anmelden. Hast du dich gerade registriert, bestätige zuerst deine E-Mail-Adresse mit dem Link aus der Bestätigungsmail (account.request_email_confirmation schickt einen neuen).")
 }
 
 fn code_wrong() -> Error {
@@ -447,6 +447,8 @@ impl Command for Anmelden {
         // nobody whether it had an Account. The setup code and an installation without mail confirm
         // at registration.
         if !bestaetigt {
+            // Counted as a failure too, so the backoff does not tell either.
+            fehler_merken(ctx, Some(id), &email, false).await;
             return Err(wrong());
         }
         // Closed to this source: password and code in one call, and every failure reads as a

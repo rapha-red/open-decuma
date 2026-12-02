@@ -972,6 +972,29 @@ async fn an_account_is_usable_only_after_its_address_is_confirmed() {
     i.db.drop().await.unwrap();
 }
 
+/// Security review: the throttle does not tell either. Registering an address and signing in again
+/// and again with the chosen password backs off alike whether the address had an Account.
+#[tokio::test]
+async fn retrying_an_unconfirmed_sign_in_backs_off_as_a_wrong_password() {
+    let i = start().await;
+    i.account("da6@example.com").await;
+    let p = |email: &str| json!({ "email": email, "password": "Angreifer-Passwort-1!" });
+    let mut seen = vec![];
+    for (n, email) in ["da6@example.com", "frei6@example.com"].into_iter().enumerate() {
+        assert_eq!(i.cmd("account.register", None, None, p(email)).await.0, 200);
+        let mut last = None;
+        for _ in 0..=FAILURES_PER_SOURCE {
+            let vor = decuma_mandant::password_verifications();
+            let (s, r) = sign_in_from(&i, &format!("198.51.104.{n}"), &p(email)).await;
+            last = Some((s, r, decuma_mandant::password_verifications() - vor));
+        }
+        seen.push(last.unwrap());
+    }
+    assert_eq!(seen[0], seen[1]);
+    assert_eq!(seen[0].0, 403, "backed off");
+    i.db.drop().await.unwrap();
+}
+
 /// The field names of an answer, the shape a caller can compare.
 fn shape(v: &Value) -> Vec<String> {
     let mut k: Vec<String> = v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
