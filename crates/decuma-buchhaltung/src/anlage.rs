@@ -364,8 +364,11 @@ const SERVICES: [&str; 15] = [
 ];
 
 // ponytail: word lists that only ask; a fact of the reading once the port gives one.
+// A word counts when it is the head of a word of the description, its end, with an inflectional
+// ending: "Bürostuhl" and "Laserdrucker" name a thing, "Lieferverträge", "Druckerei" and
+// "Monitoring" do not (the head of a German compound is its last part).
 /// Words of a description that name a movable thing.
-const THINGS: [&str; 17] = [
+const THINGS: [&str; 19] = [
     "gerät",
     "maschine",
     "möbel",
@@ -378,36 +381,51 @@ const THINGS: [&str; 17] = [
     "drucker",
     "schreibtisch",
     "stuhl",
+    "stühle",
     "regal",
     "schrank",
+    "schränke",
     "kamera",
     "smartphone",
     "mobiltelefon",
 ];
 /// Words for making or installing something, or for a program.
-const MAKING: [&str; 13] = [
-    "herstell",
-    "anfertig",
+const MAKING: [&str; 19] = [
+    "herstellung",
+    "hergestellt",
     "fertigung",
+    "gefertigt",
     "programm",
+    "programmierung",
+    "programmiert",
     "software",
-    "entwickl",
+    "entwicklung",
+    "entwickelt",
     "einrichtung",
     "website",
     "webseite",
     "webshop",
     "homepage",
     "einbau",
+    "eingebaut",
     "montage",
+    "montiert",
 ];
+/// Words for the supply of a thing ("geliefert" ends in "liefert").
+const SUPPLY: [&str; 4] = ["lieferung", "liefert", "liefern", "lieferschein"];
 const HIRE_PURCHASE: &str = "mietkauf";
-const SUPPLY: &str = "liefer";
+const ENDINGS: [&str; 8] = ["", "e", "en", "n", "s", "es", "er", "ern"];
 
 /// Whether the description of a Beleg names what makes its line in this Kategorie a question.
 fn names_thing(category: &str, text: &str) -> bool {
-    // A printer is a thing, a printing house is none.
-    let text = text.to_lowercase().replace("druckerei", "");
-    let any = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    let text = text.to_lowercase();
+    let any = |words: &[&str]| {
+        text.split(|c: char| !c.is_alphanumeric()).any(|t| {
+            ENDINGS
+                .iter()
+                .any(|e| t.strip_suffix(e).is_some_and(|h| words.iter().any(|w| h.ends_with(w))))
+        })
+    };
     let app = || {
         text.split(|c: char| !c.is_alphanumeric())
             .any(|w| w == "app" || w == "apps")
@@ -415,9 +433,10 @@ fn names_thing(category: &str, text: &str) -> bool {
     // To rent or insure a thing is no supply of it; to carry or serve is what the Kategorie is for.
     let things = !matches!(category, "miete_ohne_ust" | "miete_mit_ust" | "versicherung");
     let supply = !matches!(category, "porto" | "bewirtung");
-    any(&[HIRE_PURCHASE])
+    // A Mietkaufvertrag names a Mietkauf too.
+    text.contains(HIRE_PURCHASE)
         || (things && any(&THINGS))
-        || (supply && any(&[SUPPLY]))
+        || (supply && any(&SUPPLY))
         || (category == ASKED_FOR_A_THING && (any(&MAKING) || app()))
 }
 
