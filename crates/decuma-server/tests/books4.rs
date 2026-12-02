@@ -3223,37 +3223,37 @@ async fn eingangsrechnung_checks_and_inputs_at_capture() {
 /// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Folgen für die Software"; § 6 Abs. 2 Satz 1, § 9b
 /// Abs. 1 EStG, R 9b Abs. 2 Satz 1 und 2 EStR): a Kleinunternehmer books a desk of 952.00 with 152.00
 /// tax shown; its Nettowert 800.00 is a GWG, written off with 952.00, in the capture and in the
-/// entry of the Anlagenverzeichnis. Without the tax shown the limit is asked, not guessed.
+/// entry of the Anlagenverzeichnis. Without the tax shown the limit is asked, not guessed; a tax
+/// above the highest rate is refused. Two desks of one capture are two entries, each by its own
+/// line; a purchase posted by hand asks the tax the same way.
 #[tokio::test(flavor = "multi_thread")]
 async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("gwg-netto@example.org", "natuerliche_person", "soll", true)
         .await;
-    let kauf = |beleg: &Value, gut: Value| {
+    let tisch = |gut: Value| json!({ "category": "buerobedarf", "brutto": "952.00", "steuerschluessel": "VST_KEINE", "wirtschaftsgut": gut });
+    let kauf = |nr: &str, beleg: &Value, rows: Value| {
         json!({ "beleg_id": beleg["beleg_id"], "paid": "noch_offen", "e_rechnung_weg": "objektiver_nachweis", "belegdaten": {
             "belegart": "rechnung", "issuer": "Muster Moebel GmbH", "belegdatum": "2026-05-12",
-            "leistungsdatum": "2026-05-12", "rechnungsnummer": "G-1", "rechnung_erhalten_am": "2026-05-12",
-            "rows": [{ "category": "buerobedarf", "brutto": "952.00", "steuerschluessel": "VST_KEINE", "wirtschaftsgut": gut }] } })
+            "leistungsdatum": "2026-05-12", "rechnungsnummer": nr, "rechnung_erhalten_am": "2026-05-12",
+            "rows": rows } })
     };
     let bel = i.beleg(&t, &m, "G-1").await;
-    let (s, r) = i
-        .cmd(
-            &t,
-            &m,
-            "buchung.record",
-            kauf(&bel, json!({ "selbstaendig_nutzbar": true })),
-        )
-        .await;
-    assert_eq!(s, 422, "{r}");
-    assert!(r["detail"].as_str().unwrap().contains("ausgewiesene Steuer"), "{r}");
+    for gut in [
+        json!({ "selbstaendig_nutzbar": true }),
+        // 152.00 is the tax at 19 percent of 952.00, the highest rate: one cent more is refused.
+        json!({ "selbstaendig_nutzbar": true, "invoice_tax": "152.01" }),
+    ] {
+        let (s, r) = i
+            .cmd(&t, &m, "buchung.record", kauf("G-1", &bel, json!([tisch(gut)])))
+            .await;
+        assert_eq!(s, 422, "{r}");
+        assert!(r["detail"].as_str().unwrap().contains("ausgewiesene Steuer"), "{r}");
+    }
+    let gut = json!({ "selbstaendig_nutzbar": true, "invoice_tax": "152.00" });
     let r = i
-        .ok(
-            &t,
-            &m,
-            "buchung.record",
-            kauf(&bel, json!({ "selbstaendig_nutzbar": true, "invoice_tax": "152.00" })),
-        )
+        .ok(&t, &m, "buchung.record", kauf("G-1", &bel, json!([tisch(gut.clone())])))
         .await;
     let a = i
         .ok(
@@ -3267,6 +3267,7 @@ async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
         .q(&t, &m, "buchung.get", json!({ "buchung_id": a["buchung_id"] }))
         .await;
     assert_eq!(zeile_auf(&bu, "0670"), Some(b("952.00")), "{bu}");
+    let gwg = |x: &Value| (x["treatment"].as_str().map(str::to_string), dec(&x["acquisition_cost"]));
     let x = i
         .ok(
             &t,
@@ -3275,11 +3276,63 @@ async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
             json!({ "buchung_id": a["buchung_id"], "name": "Schreibtisch", "lieferung": "2026-05-12", "selbstaendig_nutzbar": true }),
         )
         .await;
-    assert_eq!(
-        (x["treatment"].as_str(), dec(&x["acquisition_cost"])),
-        (Some("gwg"), b("952.00")),
-        "{x}"
-    );
+    assert_eq!(gwg(&x), (Some("gwg".into()), b("952.00")), "{x}");
+    // Two desks in one capture: two lines on 0670, two entries of 952.00 each.
+    let bel = i.beleg(&t, &m, "G-2").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.record",
+            kauf("G-2", &bel, json!([tisch(gut.clone()), tisch(gut)])),
+        )
+        .await;
+    let neu = |bid: &Value, line: Option<i64>, steuer: Option<&str>| {
+        let mut p = json!({ "buchung_id": bid, "name": "Schreibtisch", "lieferung": "2026-05-12", "selbstaendig_nutzbar": true });
+        if let Some(l) = line {
+            p["line"] = json!(l);
+        }
+        if let Some(s) = steuer {
+            p["invoice_tax"] = json!(s);
+        }
+        p
+    };
+    let (s, e) = i.cmd(&t, &m, "asset.create", neu(&r["buchung_id"], None, None)).await;
+    assert_eq!(s, 422, "{e}");
+    let l = i.q(&t, &m, "asset.list", json!({ "year": 2026 })).await;
+    let lines: Vec<i64> = l["offene_kaeufe"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|k| k["buchung_id"] == r["buchung_id"])
+        .map(|k| k["line"].as_i64().unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2, "{l}");
+    for line in lines {
+        let x = i
+            .ok(&t, &m, "asset.create", neu(&r["buchung_id"], Some(line), None))
+            .await;
+        assert_eq!(gwg(&x), (Some("gwg".into()), b("952.00")), "{x}");
+    }
+    // A desk posted by hand: the tax the invoice shows is asked, then the limit holds the net value.
+    let bel = i.beleg(&t, &m, "G-3").await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-05-12", "text": "Schreibtisch", "belege": [bel["beleg_id"]], "rows": [
+                { "konto": "0650", "side": "debit", "amount": "952.00" },
+                { "konto": "3300", "side": "credit", "amount": "952.00" }] }),
+        )
+        .await;
+    let (s, e) = i.cmd(&t, &m, "asset.create", neu(&r["buchung_id"], None, None)).await;
+    assert_eq!(s, 422, "{e}");
+    assert!(e["detail"].as_str().unwrap().contains("ausgewiesene Steuer"), "{e}");
+    let x = i
+        .ok(&t, &m, "asset.create", neu(&r["buchung_id"], None, Some("152.00")))
+        .await;
+    assert_eq!(gwg(&x), (Some("gwg".into()), b("952.00")), "{x}");
     i.ende().await;
 }
 
