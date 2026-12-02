@@ -2937,6 +2937,29 @@ async fn a_corrected_invoice_is_cleared_against_its_payments_again() {
         )
         .await;
     assert_eq!(i.posten(&t, &m, &c["buchung_id"]).await["remainder"], "0.00");
+    // Paid by bank, then corrected from the Belegdaten: the invoice is corrected, not the payment citing its Beleg.
+    let bel = i.beleg(&t, &m, "UE-11").await;
+    let record = its_invoice(&bel, "UE-11", "Andere GmbH", json!({}));
+    let id = i.ok(&t, &m, "buchung.record", record.clone()).await["buchung_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": id }], "date": "2026-06-30", "weg": "bank" }),
+    )
+    .await;
+    let mut d = record["belegdaten"].clone();
+    d["rows"][0]["netto"] = json!("210.00");
+    let c = i
+        .ok(
+            &t,
+            &m,
+            "beleg_data.correct",
+            json!({ "beleg_id": bel["beleg_id"], "belegdaten": d, "korrektur_buchen": true }),
+        )
+        .await;
+    assert!(c["buchung_id"].is_string(), "{c}");
+    assert_eq!(i.posten(&t, &m, &c["buchung_id"]).await["remainder"], "11.90");
     i.ende().await;
 }
 
