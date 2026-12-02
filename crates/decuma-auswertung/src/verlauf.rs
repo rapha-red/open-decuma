@@ -194,7 +194,7 @@ async fn eintraege(ctx: &mut Ctx, seq: Option<i64>) -> Result<Vec<(Verlaufseintr
                     None => sp.pick("a Regel", "eine Regel").to_string(),
                 },
             ),
-            Actor::Agent { id } => (Some(id.to_string()), sp.pick("an Agent", "ein Agent").to_string()),
+            Actor::Agent { id, .. } => (Some(id.to_string()), sp.pick("an Agent", "ein Agent").to_string()),
             // The internal name of the system task stays in the log, not in the sentence.
             Actor::System { .. } => (None, "System".to_string()),
             Actor::Anonymous => (None, sp.pick("anonymous", "anonym").to_string()),

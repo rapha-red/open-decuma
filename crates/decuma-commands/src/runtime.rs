@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use decuma_core::Uuid;
+use decuma_core::{AccountId, Uuid};
 use decuma_ports::runtime::{AgentRuntime, Outcome, Refusal, RuntimeEvent, ToolCall, Toolbox, Verdict};
 use serde_json::{Value, json};
 
@@ -20,17 +20,23 @@ fn refusal(e: Error) -> Refusal {
     }
 }
 
-/// The tools of the Agent `agent` on `target`.
+/// The tools of the Agent `agent` on `target`, acting for the Account `on_behalf_of`: its calls hold
+/// that Account's rights on the Mandant ("Sieht Lohn" included) and are refused `not_found` where it
+/// has no access. Without one, a team member's standard rights without "Sieht Lohn".
 pub struct AgentToolbox {
     pub exec: Executor,
     pub agent: Uuid,
+    pub on_behalf_of: Option<AccountId>,
     pub target: Target,
 }
 
 impl AgentToolbox {
     fn call(&self, name: &str, payload: Value, rationale: Option<String>, key: Option<String>) -> Call {
         Call {
-            actor: Actor::Agent { id: self.agent },
+            actor: Actor::Agent {
+                id: self.agent,
+                on_behalf_of: self.on_behalf_of,
+            },
             session: None,
             address: None,
             sprache: Sprache::En,
@@ -109,6 +115,8 @@ pub struct RuntimeConsumer {
     pub exec: Executor,
     pub runtime: Arc<dyn AgentRuntime>,
     pub agent: Uuid,
+    /// The Account the Agent acts for on every Mandant ([`AgentToolbox`]).
+    pub on_behalf_of: Option<AccountId>,
 }
 
 impl Consumer for RuntimeConsumer {
@@ -130,6 +138,7 @@ impl Consumer for RuntimeConsumer {
             let tools = AgentToolbox {
                 exec: self.exec.clone(),
                 agent: self.agent,
+                on_behalf_of: self.on_behalf_of,
                 target: event.target,
             };
             self.runtime.on_event(&e, &tools).await

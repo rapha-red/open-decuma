@@ -1039,7 +1039,7 @@ impl Policy for Richtlinie {
                 }
                 Actor::ApiSchluessel { id } => ("api_schluessel", *id),
                 Actor::Regel { id } => ("regel", *id),
-                Actor::Agent { id } => ("agent", *id),
+                Actor::Agent { id, .. } => ("agent", *id),
             };
             // Least privilege (ADR 0047): a key without Freigabeklassen (also the grant of an app
             // connected read only, ADR 0046) runs no Command at all; queries do not come here.
@@ -1150,7 +1150,7 @@ impl Policy for Richtlinie {
             let (kind, id) = match actor {
                 Actor::ApiSchluessel { id } => ("api_schluessel", *id),
                 Actor::Regel { id } => ("regel", *id),
-                Actor::Agent { id } => ("agent", *id),
+                Actor::Agent { id, .. } => ("agent", *id),
                 _ => return Ok(false),
             };
             // The row "Freigabe": entscheidung `freigabe` in the Freigabeklasse filing. The
