@@ -1239,7 +1239,7 @@ pub(crate) async fn erfassen(
         .fetch_all(ctx.db())
         .await?;
         for (n, tag) in set_off {
-            if !crate::sperre::offen_am(ctx, betrieb, tag).await? {
+            if !crate::sperre::offen_am(ctx, betrieb, tag, alt).await? {
                 set_off_kept.push((n, tag));
             }
         }
