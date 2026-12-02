@@ -2805,6 +2805,11 @@ fn its_invoice(beleg: &Value, nr: &str, issuer: &str, extra: Value) -> Value {
 
 /// The open question on the 62.00 paid more than the invoice `nr` asks.
 async fn over_payment_asked(i: &I, t: &str, m: &str, nr: &str) -> Option<Value> {
+    difference_asked(i, t, m, nr, "62,00").await
+}
+
+/// The open question on `amount` paid more than the invoice `nr` asks.
+async fn difference_asked(i: &I, t: &str, m: &str, nr: &str, amount: &str) -> Option<Value> {
     let inbox = i.q(t, m, "inbox.list", json!({})).await;
     for c in inbox["rows"].as_array().unwrap() {
         let v = i.q(t, m, "case.get", json!({ "case_id": c["case_id"] })).await;
@@ -2812,7 +2817,7 @@ async fn over_payment_asked(i: &I, t: &str, m: &str, nr: &str) -> Option<Value> 
             if q["state"] == "offen"
                 && q["question"]
                     .as_str()
-                    .is_some_and(|q| q.contains("62,00") && q.contains(nr))
+                    .is_some_and(|q| q.contains(amount) && q.contains(nr))
             {
                 return Some(q["question_id"].clone());
             }
@@ -2869,6 +2874,59 @@ async fn the_question_of_an_over_payment_leaves_the_case_booked() {
     i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": c["buchung_id"] }))
         .await;
     assert_eq!(over_payment_asked(&i, &t, &m, "UE-2").await, None);
+    i.ende().await;
+}
+
+/// A correction of a paid invoice clears against its payments again (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+/// "Ausgabe bezahlt, Rechnung folgt", 3; banking/zahlungsabgleich-und-offene-posten.md): the payment before the
+/// invoice is set off with the corrected amount and the question shows the current difference; a bank payment pays
+/// the new Buchung.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_corrected_invoice_is_cleared_against_its_payments_again() {
+    let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("korrigiert-bezahlt@example.org", "juristische_person", "soll", false)
+        .await;
+    let case = expense_to_follow(&i, &t, &m, "-300.00", "Planung Muster").await;
+    let bel = i.beleg(&t, &m, "UE-9").await;
+    let record = its_invoice(&bel, "UE-9", "Planung Muster", json!({ "case_id": case }));
+    let mut id = i.ok(&t, &m, "buchung.record", record.clone()).await["buchung_id"].clone();
+    let asked = over_payment_asked(&i, &t, &m, "UE-9").await.expect("asked");
+    // (netto, remainder, difference asked): same amounts, less, more than paid.
+    for (netto, remainder, difference) in [
+        ("200.00", "0.00", Some("62,00")),
+        ("210.00", "0.00", Some("50,10")),
+        ("260.00", "9.40", None),
+    ] {
+        let mut r = record.clone();
+        r["belegdaten"]["rows"][0]["netto"] = json!(netto);
+        id = i
+            .ok(&t, &m, "buchung.correct", json!({ "buchung_id": id, "neu": { "erfassung": r } }))
+            .await["buchung_id"]
+            .clone();
+        assert_eq!(i.posten(&t, &m, &id).await["remainder"], remainder, "{netto}");
+        // None: no open question names the invoice.
+        assert_eq!(
+            difference_asked(&i, &t, &m, "UE-9", difference.unwrap_or("")).await,
+            difference.map(|_| asked.clone()),
+            "{netto}"
+        );
+    }
+    // Paid by bank, then corrected.
+    let bel = i.beleg(&t, &m, "UE-10").await;
+    let record = its_invoice(&bel, "UE-10", "Andere GmbH", json!({}));
+    let id = i.ok(&t, &m, "buchung.record", record.clone()).await["buchung_id"].clone();
+    i.ok(
+        &t,
+        &m,
+        "payment.record",
+        json!({ "posten": [{ "open_item_id": id }], "date": "2026-06-30", "weg": "bank" }),
+    )
+    .await;
+    let c = i
+        .ok(&t, &m, "buchung.correct", json!({ "buchung_id": id, "neu": { "erfassung": record } }))
+        .await;
+    assert_eq!(i.posten(&t, &m, &c["buchung_id"]).await["remainder"], "0.00");
     i.ende().await;
 }
 
