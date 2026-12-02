@@ -521,9 +521,26 @@ async fn find(
             (n + 1, e.kategorie.clone(), read.cloned().unwrap_or(z))
         })
         .collect();
+    // A Kategorie a program chose does not count (kb "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"): a
+    // line of a Beleg in another one than a person or the reading stored for it is judged by its amount alone, and
+    // such lines merge whatever Kategorie they name; unless the Kategorie books no expense (its Konto by the
+    // Kontenrahmen), so cannot hold a movable asset.
+    let mut judged = false;
+    if let (true, Some(b)) = (by_row, beleg) {
+        judged = true;
+        let stored = stored_categories(ctx, b).await?;
+        let expense = expense_categories(ctx, betrieb, day).await?;
+        for (n, k, _) in rows.iter_mut() {
+            let books_expense = k.as_ref().is_none_or(|k| expense.as_ref().is_none_or(|e| e.contains(k)));
+            if books_expense && stored.get(*n - 1).cloned().flatten() != *k {
+                *k = None;
+            }
+        }
+    }
     if by_row && (id.is_none() || d.zeilen.len() > f.zeilen.len()) {
         rows = merged(rows);
     }
+    let forced_rows: Vec<bool> = rows.iter().map(|r| judged && r.1.is_none()).collect();
     let description_read = f.leistung.as_ref().map(|l| l.wert.as_str());
     let mut found = Found {
         lines: vec![],
@@ -543,7 +560,7 @@ async fn find(
             .filter(|(_, k, _)| k.as_deref().is_some_and(|k| INCIDENTAL.contains(&k)))
             .filter_map(|(.., z)| net(z))
             .sum();
-        let m = may_be_asset(
+        let mut m = may_be_asset(
             &AssetLine {
                 category: category.as_deref(),
                 line: z,
@@ -555,6 +572,10 @@ async fn find(
             },
             limit,
         );
+        let above = net(z).zip(to_euro).is_none_or(|(p, r)| cent((p + incidental) * r) > limit);
+        if forced_rows.get(i).copied().unwrap_or(false) && above {
+            m = MayBeAsset::Ask { proposed: None };
+        }
         let MayBeAsset::Ask { proposed } = m else { continue };
         proposals.push(proposed);
         let price = net(z).map(cent);
@@ -606,14 +627,54 @@ fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option
     out
 }
 
+/// The Kategorie of each line as a person or the reading stored it (a program's correction stores none that counts).
+async fn stored_categories(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Option<String>>, Error> {
+    let f: Option<Value> = sqlx::query_scalar(
+        "select felder from belegdaten where beleg_id = $1 and (quelle <> 'person' or actor->>'kind' = 'human')
+         order by erfasst_am desc, nr desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?;
+    let f: crate::eingang::Felder = f.and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
+    Ok(f.zeilen.into_iter().map(|z| z.kategorie.map(|k| k.wert)).collect())
+}
+
+/// The Kategorien of expenses whose Konto is one of expenses by the Kontenrahmen (kb accounting/kontenrahmen-skr04.md);
+/// none known: every one counts.
+async fn expense_categories(
+    ctx: &mut Ctx,
+    betrieb: Uuid,
+    day: chrono::NaiveDate,
+) -> Result<Option<Vec<String>>, Error> {
+    let (Ok((_, kategorien)), Ok(plan)) = (
+        crate::regeln::kategorien(ctx, day).await,
+        crate::journal::plan(ctx, betrieb, day, false).await,
+    ) else {
+        return Ok(None);
+    };
+    Ok(Some(kategorien
+        .into_iter()
+        .filter(|k| k.richtung == "ausgabe")
+        .filter(|k| {
+            let konto = plan.konto_der_regel(&k.konto).ok();
+            konto.and_then(|n| plan.konten.get(&n)).is_some_and(|k| k.art == "aufwand")
+        })
+        .map(|k| k.schluessel)
+        .collect()))
+}
+
 /// Whether the earlier lines are these: each of the same Kategorie, currency and price.
 fn covers(then: &Value, now: &[Value]) -> bool {
     let mut then: Vec<&Value> = then.as_array().into_iter().flatten().collect();
     let amount = |l: &Value, k: &str| l[k].as_str().and_then(|s| s.parse::<Betrag>().ok());
     now.iter().all(|l| {
         // A Buchung posted by hand names every Kategorie of its Konto.
+        // A line whose Kategorie a program chose counts by its price.
         let category = |t: &Value| {
-            l["category"] == t["category"] || l["categories"].as_array().is_some_and(|c| c.contains(&t["category"]))
+            l["category"] == t["category"]
+                || (l["category"].is_null() && l.get("categories").is_none())
+                || l["categories"].as_array().is_some_and(|c| c.contains(&t["category"]))
         };
         let price = |t: &Value| match (amount(l, "net"), amount(t, "net")) {
             (Some(a), Some(b)) => a == b,
@@ -724,6 +785,15 @@ pub(crate) async fn withdraw(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Uuid
         .execute(ctx.db())
         .await?;
     Ok(None)
+}
+
+/// A program does not close a case whose asset question is open (beleg.assign, recurring_expense.assign_beleg):
+/// only a person answers or withdraws it, as with question.withdraw.
+pub(crate) async fn hold_closing(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Error>, Error> {
+    if crate::reading::by_person(ctx) || matches!(ctx.actor, decuma_commands::Actor::System { .. }) {
+        return Ok(None);
+    }
+    Ok(open_question(ctx, &[vorgang]).await?.map(|_| hold_open()))
 }
 
 /// Asks about the proposal of a case with such a line: the proposal waits in the question, the case
@@ -1023,6 +1093,29 @@ pub(crate) async fn hold_manual(
             .fetch_all(ctx.db())
             .await?;
     let given = answers(ctx, &cases).await?;
+    // Summed per Beleg on every Konto of expenses (kb accounting/kontenrahmen-skr04.md): a line split into rows is
+    // still that line, and the Konto a program chose counts no more than its Kategorie.
+    let price_of = |z: &crate::journal::ZeileEingabe| match z.betrag_ist {
+        crate::journal::BetragIst::Brutto => z.betrag - z.steuer.unwrap_or_default(),
+        _ => z.betrag,
+    };
+    let mut per_beleg: std::collections::BTreeMap<Uuid, Betrag> = Default::default();
+    for z in p.zeilen.iter().filter(|z| z.seite == crate::journal::Seite::Soll) {
+        let price = price_of(z);
+        let expense = plan.konten.get(&z.konto).is_some_and(|k| k.art == "aufwand");
+        if let (true, Some(b)) = (expense, z.beleg_id.or(p.belege.first().copied()))
+            && !kept.iter().any(|(k, x)| *k == z.konto && *x == price)
+        {
+            *per_beleg.entry(b).or_default() += price;
+        }
+    }
+    for sum in per_beleg.into_values().filter(|s| cent(*s) > limit) {
+        let now = [json!({ "category": null, "net": cent(sum), "currency": "EUR" })];
+        match given.iter().find(|(_, then)| covers(then, &now)) {
+            Some((a, _)) if a != ASSET => {}
+            _ => return Ok(Some(next_step(false))),
+        }
+    }
     for z in p.zeilen.iter().filter(|z| z.seite == crate::journal::Seite::Soll) {
         // ponytail: a gross amount without its tax counts whole; the rate of the key if that asks too much.
         let price = match z.betrag_ist {

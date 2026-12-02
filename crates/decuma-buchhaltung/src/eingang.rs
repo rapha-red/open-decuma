@@ -3676,6 +3676,9 @@ pub async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<
         }
         _ => {}
     }
+    if let Some(e) = crate::anlage::hold_closing(ctx, vorgang).await? {
+        return Err(e);
+    }
     sqlx::query(
         "update vorgang set zustand = 'erledigt_ohne_buchung', erledigt_grund = $2, erledigt_notiz = $3, geaendert_am = $4 where id = $1",
     )
