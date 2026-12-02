@@ -1174,6 +1174,20 @@ pub(crate) async fn hold_manual(
     };
     // A row naming a Beleg the Buchung does not carry counts with its first one, rows without any Beleg as one; a
     // row of the corrected Buchung is used up once kept.
+    // Only a Konto that can take a thing bought: one of an Ausgabe-Kategorie, or of § 275 Abs. 2 Nr. 5 or 8 HGB
+    // (Material, sonstige betriebliche Aufwendungen; kb accounting/kontenrahmen-skr04.md); not wages, depreciation,
+    // interest or taxes. A Konto a person's Regel names is her choice.
+    let of_kategorie: Vec<String> = kategorien
+        .iter()
+        .filter(|k| k.richtung == "ausgabe")
+        .filter_map(|k| plan.konto_der_regel(&k.konto).ok())
+        .collect();
+    let hers = persons_regel_categories(ctx).await?;
+    let can_take = |konto: &String| {
+        let position = plan.konten.get(konto).and_then(|k| k.position.as_deref());
+        let nr = |n: &str| position.is_some_and(|p| p == n || p.starts_with(&format!("{n}.")));
+        !hers.contains(konto) && (of_kategorie.contains(konto) || nr("guv.5") || nr("guv.8"))
+    };
     let mut per_beleg: std::collections::BTreeMap<Option<Uuid>, Betrag> = Default::default();
     let mut unused = kept.clone();
     for z in p.zeilen.iter().filter(|z| z.seite == crate::journal::Seite::Soll) {
@@ -1182,7 +1196,7 @@ pub(crate) async fn hold_manual(
             unused.remove(i);
             continue;
         }
-        if plan.konten.get(&z.konto).is_some_and(|k| k.art == "aufwand") {
+        if plan.konten.get(&z.konto).is_some_and(|k| k.art == "aufwand") && can_take(&z.konto) {
             let b = z
                 .beleg_id
                 .filter(|b| p.belege.contains(b))
