@@ -3270,7 +3270,9 @@ fn fruehere_kategorie_fall(r: &Regeln, g: &Value, e: &Value) -> Result<(), Strin
             ) != decuma_buchhaltung::anlage::MayBeAsset::No;
         let soll_asked = nr(e, n)?.get("frage_wirtschaftsgut").and_then(Value::as_bool) == Some(true);
         if asked != soll_asked {
-            return Err(format!("Beleg {n}: asked about an asset {asked}, expected {soll_asked}"));
+            return Err(format!(
+                "Beleg {n}: asked about an asset {asked}, expected {soll_asked}"
+            ));
         }
     }
     Ok(())
