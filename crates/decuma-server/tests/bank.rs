@@ -1904,15 +1904,29 @@ mod bankzugang {
             |typ: &'static str| sqlx::query_scalar::<_, i64>("select count(*) from event where type = $1").bind(typ);
         assert_eq!(events("bank_connection.failing").fetch_one(&mut db).await.unwrap(), 1);
 
-        // A success resets the run; reminders 14 and 7 days before valid_until, each once.
-        let c = i.connection(&t, &m, &id).await;
-        assert_eq!(c["valid_until"], "2026-08-01T09:00:00Z", "{c}");
+        // A success resets the run; reminders 14 and 7 days before valid_until, each once. (The
+        // session of the test has expired by now: the rows are read directly.)
+        let health = sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+            "select valid_until from bank_connection where id = $1",
+        )
+        .bind(Uuid::parse_str(&id).unwrap());
+        assert_eq!(
+            health.fetch_one(&mut db).await.unwrap(),
+            "2026-08-01T09:00:00Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap()
+        );
         for time in ["2026-07-18T09:00:00Z", "2026-07-19T09:00:00Z", "2026-07-25T09:00:00Z"] {
             at(time);
             assert_eq!(round().await.unwrap(), 1, "{time}");
         }
         assert_eq!(events("bank_connection.expiring").fetch_one(&mut db).await.unwrap(), 2);
-        assert_eq!(i.connection(&t, &m, &id).await["failure_count"], 0);
+        assert_eq!(
+            sqlx::query_scalar::<_, i32>("select failure_count from bank_connection where id = $1")
+                .bind(Uuid::parse_str(&id).unwrap())
+                .fetch_one(&mut db)
+                .await
+                .unwrap(),
+            0
+        );
         let d = Dispatcher::new(
             i.app.exec.pool.clone(),
             i.clock.clone(),

@@ -7123,7 +7123,15 @@ async fn an_open_question_sends_no_mail_unless_switched_on() {
         .filter(|k| k["email"] == true)
         .map(|k| k["occasion"].as_str().unwrap())
         .collect();
-    assert_eq!(an, ["frist_naht", "uebermittlung_bestaetigt"]);
+    assert_eq!(
+        an,
+        [
+            "frist_naht",
+            "uebermittlung_bestaetigt",
+            "bank_connection.expiring",
+            "bank_connection.failing"
+        ]
+    );
     let b = decuma_arbeit::benachrichtigung::Benachrichtiger {
         exec: i.app.exec.clone(),
     };
