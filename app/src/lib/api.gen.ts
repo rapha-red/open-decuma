@@ -22622,7 +22622,10 @@ export interface components {
             access_id: string;
             /** Format: uuid */
             account_id: string;
-            /** @description Always false: the address is confirmed with the link mailed to it. */
+            /**
+             * @description False: the address is confirmed with the link mailed to it, and only then can the Account
+             *     sign in. True on an installation that mails nothing (the address counts as confirmed).
+             */
             email_bestaetigt: boolean;
             /** Format: uuid */
             mandant_id: string;

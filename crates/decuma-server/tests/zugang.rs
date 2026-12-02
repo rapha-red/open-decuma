@@ -363,6 +363,16 @@ async fn cli_path_from_registration_to_a_key_query() {
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
+    // Stops the instance also when an assertion fails before the end of the test.
+    struct Stoppen(u32);
+    impl Drop for Stoppen {
+        fn drop(&mut self) {
+            let _ = std::process::Command::new("kill")
+                .args(["-INT", &self.0.to_string()])
+                .status();
+        }
+    }
+    let _stoppen = Stoppen(dev.id());
     let mut lines = std::io::BufRead::lines(std::io::BufReader::new(dev.stdout.take().unwrap()));
     let url = lines
         .find_map(|l| l.ok()?.strip_prefix("address ").map(String::from))
@@ -405,35 +415,27 @@ async fn cli_path_from_registration_to_a_key_query() {
         None,
         None,
     );
-    run(
-        &["login", "--email", "cli@example.com", "--password-stdin"],
-        Some(&format!("{PASSWORT}\n")),
-        None,
-    );
-    // Unconfirmed: refused with the next step, in German under a German LANG.
-    let refused = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
-        .args([
-            "mandant.create",
-            "--display-name",
-            "Beispiel UG",
-            "--mandantenart",
-            "juristische_person",
-            "--rechtsform",
-            "gmbh",
-        ])
-        .args(["--output", "text"])
+    // Unconfirmed: no sign-in, refused as a wrong password with the next step.
+    let mut login = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"));
+    login
+        .args(["login", "--email", "cli@example.com", "--password-stdin"])
         .env("DECUMA_URL", &url)
         .env("XDG_CONFIG_HOME", &home)
-        .env("LANG", "de_DE.UTF-8")
         .env_remove("DECUMA_API_KEY")
-        .output()
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let mut child = login.spawn().unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{PASSWORT}\n").as_bytes())
         .unwrap();
-    assert_eq!(refused.status.code(), Some(5), "not allowed");
-    let stderr = String::from_utf8_lossy(&refused.stderr);
-    assert!(
-        stderr.contains("next: E-Mail-Adresse bestätigen; Link erneut senden"),
-        "{stderr}"
-    );
+    let refused = child.wait_with_output().unwrap();
+    assert!(!refused.status.success());
+    let out = String::from_utf8_lossy(&refused.stderr).to_string() + &String::from_utf8_lossy(&refused.stdout);
+    assert!(out.contains("first confirm your address"), "{out}");
     // The confirmation link from the mail sink of the dev instance.
     let post: Value = reqwest::get(format!("{url}/dev/post"))
         .await
@@ -929,6 +931,44 @@ async fn a_password_reset_lifts_the_throttle() {
         let (s, r) = sign_in_from(&i, source, &neu).await;
         assert_eq!(s, 200, "{source}: {r}");
     }
+    i.db.drop().await.unwrap();
+}
+
+/// Owner decision 2026-12-02: an Account is usable only once its address is confirmed by the
+/// mailed link. Registering an address and signing in with the chosen password then reads the
+/// same whether the address had an Account, and as for an address without one.
+#[tokio::test]
+async fn an_account_is_usable_only_after_its_address_is_confirmed() {
+    let i = start().await;
+    i.account("da5@example.com").await;
+    let p = |email: &str| json!({ "email": email, "password": "Angreifer-Passwort-1!" });
+    let mut seen = vec![];
+    for (n, email) in ["da5@example.com", "frei5@example.com", "niemand5@example.com"]
+        .into_iter()
+        .enumerate()
+    {
+        let registriert = if n < 2 {
+            i.cmd("account.register", None, None, p(email)).await.0
+        } else {
+            200
+        };
+        let vor = decuma_mandant::password_verifications();
+        let (s, r) = sign_in_from(&i, &format!("198.51.103.{n}"), &p(email)).await;
+        seen.push((registriert, s, r, decuma_mandant::password_verifications() - vor));
+    }
+    assert_eq!(seen[0], seen[1], "an address with an Account and a new one");
+    assert_eq!(seen[1], seen[2], "a new, unconfirmed one and one without an Account");
+    let link = post(&i)
+        .into_iter()
+        .rev()
+        .find(|n| n.an == "frei5@example.com")
+        .unwrap();
+    let (s, r) = i
+        .cmd("account.confirm_email", None, None, json!({ "token": token_of(&link) }))
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = sign_in_from(&i, "198.51.103.9", &p("frei5@example.com")).await;
+    assert_eq!(s, 200, "confirmed: {r}");
     i.db.drop().await.unwrap();
 }
 
@@ -2281,7 +2321,7 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         assert_eq!(s, 422);
         assert!(r["detail"].as_str().unwrap().contains(missing), "{r}");
     }
-    // An unconfirmed address may not create a Mandant; the next step leads to a new link.
+    // An unconfirmed address does not sign in; the next step leads to the confirmation, in German.
     i.cmd(
         "account.register",
         None,
@@ -2289,26 +2329,31 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         json!({ "email": "offen@example.com", "password": PASSWORT }),
     )
     .await;
-    let (_, r) = i
-        .cmd(
-            "session.sign_in",
-            None,
-            None,
-            json!({ "email": "offen@example.com", "password": PASSWORT }),
-        )
-        .await;
-    let t = r["token"].as_str().unwrap().to_string();
-    let anlegen = json!({ "display_name": "Offen GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" });
-    let bearer = format!("Bearer {t}");
+    let anmelden = json!({ "email": "offen@example.com", "password": PASSWORT });
     let (s, _, r) = raw(
         &i,
-        "/v1/commands/mandant.create",
-        &[("authorization", &bearer), ("accept-language", "de")],
-        anlegen.clone(),
+        "/v1/commands/session.sign_in",
+        &[("accept-language", "de")],
+        anmelden.clone(),
     )
     .await;
-    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")));
-    assert_eq!(r["next_step"], "E-Mail-Adresse bestätigen; Link erneut senden");
+    assert_eq!((s, r["code"].as_str()), (401, Some("not_authenticated")));
+    assert!(
+        r["next_step"]
+            .as_str()
+            .unwrap()
+            .contains("bestätige zuerst deine E-Mail-Adresse"),
+        "{r}"
+    );
+    let link = post(&i)
+        .into_iter()
+        .rev()
+        .find(|n| n.an == "offen@example.com")
+        .unwrap();
+    i.cmd("account.confirm_email", None, None, json!({ "token": token_of(&link) }))
+        .await;
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
+    let t = r["token"].as_str().unwrap().to_string();
     // Without Accept-Language the Account's stored language applies.
     let (s, _) = i
         .cmd("account.set_data", Some(&t), None, json!({ "language": "de" }))
@@ -2325,8 +2370,6 @@ async fn refusals_and_warnings_come_in_the_callers_language() {
         .cmd("account.set_usage", Some(&t), None, json!({ "usage": "alles" }))
         .await;
     assert_eq!(s, 422);
-    let (_, r) = i.cmd("mandant.create", Some(&t), None, anlegen).await;
-    assert_eq!(r["detail"], "Bestätige zuerst deine E-Mail-Adresse, dann legst du los.");
 
     // gilt_ab_in_der_vergangenheit: only when a value that exists is changed from a past date.
     let (_, t) = i.account("inhaber@example.com").await;

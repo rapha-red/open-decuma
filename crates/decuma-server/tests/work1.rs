@@ -625,8 +625,14 @@ async fn invitation_register_leaves_the_address_unconfirmed() {
         )
         .await;
     assert_eq!((s, r["email_bestaetigt"].as_bool()), (200, Some(false)), "{r}");
-    let tm = i.anmelden("neu@example.com").await;
-    assert_eq!(i.q(&tm, "", "account.get", json!({})).await["email_bestaetigt"], false);
+    let (s, _) = i
+        .anon(
+            "commands",
+            "session.sign_in",
+            json!({ "email": "neu@example.com", "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 401, "no sign-in before the address is confirmed");
     let link = i.post_an("neu@example.com").last().unwrap().link.clone().unwrap();
     let token = link.split("token=").nth(1).unwrap();
     assert_eq!(
@@ -635,6 +641,7 @@ async fn invitation_register_leaves_the_address_unconfirmed() {
             .0,
         200
     );
+    let tm = i.anmelden("neu@example.com").await;
     assert_eq!(i.q(&tm, "", "account.get", json!({})).await["email_bestaetigt"], true);
     i.ende().await;
 }

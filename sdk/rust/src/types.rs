@@ -13622,7 +13622,8 @@ pub struct Registriert {
     /// (at once on an installation that mails nothing).
     pub access_id: uuid::Uuid,
     pub account_id: uuid::Uuid,
-    /// Always false: the address is confirmed with the link mailed to it.
+    /// False: the address is confirmed with the link mailed to it, and only then can the Account
+    /// sign in. True on an installation that mails nothing (the address counts as confirmed).
     pub email_bestaetigt: bool,
     pub mandant_id: uuid::Uuid,
 }

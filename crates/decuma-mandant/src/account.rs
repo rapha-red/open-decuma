@@ -71,8 +71,8 @@ pub(crate) fn normalise_email(e: &str) -> String {
 fn wrong() -> Error {
     Error::new(Code::NotAuthenticated, "e-mail or password wrong")
         .de("E-Mail oder Passwort stimmt nicht.")
-        .next("Check both and try again. If it keeps failing, set a new password (account.forgot_password); after that you can sign in on this device.")
-        .next_de("Prüfe beides und versuche es noch einmal. Klappt es weiter nicht, setze ein neues Passwort (account.forgot_password); danach kannst du dich auf diesem Gerät anmelden.")
+        .next("Check both and try again; if it keeps failing, set a new password (account.forgot_password), after that you can sign in on this device. If you registered just now, first confirm your address with the link in the mail we sent (account.request_email_confirmation sends a new one).")
+        .next_de("Prüfe beides und versuche es noch einmal; klappt es weiter nicht, setze ein neues Passwort (account.forgot_password), danach kannst du dich auf diesem Gerät anmelden. Hast du dich gerade registriert, bestätige zuerst deine E-Mail-Adresse mit dem Link aus unserer Mail (account.request_email_confirmation schickt einen neuen).")
 }
 
 fn code_wrong() -> Error {
@@ -141,8 +141,8 @@ pub struct AccountRef {
 
 /// Registration under the policy of the installation (`einrichtung::registrierung_pruefen`);
 /// sends the confirmation link unless an Einrichtungscode vouched for the address. A Mandant needs
-/// a confirmed address. An address that has an Account gets the same answer (with an id that names
-/// nothing) and a reset link by mail.
+/// a confirmed address, and so does signing in. An address that has an Account gets the same answer
+/// (with an id that names nothing) and a reset link by mail.
 pub struct Registrieren;
 
 impl Command for Registrieren {
@@ -432,13 +432,21 @@ impl Command for Anmelden {
             return Err(wrong());
         };
         let (geschlossen, codes_aus) = above_ceiling(ctx, id).await?;
-        let (hash, totp, aktiv): (String, Option<String>, bool) =
-            sqlx::query_as("select passwort_hash, totp_geheimnis, totp_aktiv from account where account_id = $1")
-                .bind(id.0)
-                .fetch_one(ctx.db())
-                .await?;
+        let (hash, totp, aktiv, bestaetigt): (String, Option<String>, bool, bool) = sqlx::query_as(
+            "select passwort_hash, totp_geheimnis, totp_aktiv, email_bestaetigt_am is not null from account where account_id = $1",
+        )
+        .bind(id.0)
+        .fetch_one(ctx.db())
+        .await?;
         if !passwort_passt(&p.passwort, &hash) {
             fehler_merken(ctx, Some(id), &email, false).await;
+            return Err(wrong());
+        }
+        // No usable Account before its address is confirmed (owner decision 2026-12-02): the answer
+        // of a wrong password, at the same cost, so registering an address and signing in tells
+        // nobody whether it had an Account. The setup code and an installation without mail confirm
+        // at registration.
+        if !bestaetigt {
             return Err(wrong());
         }
         // Closed to this source: password and code in one call, and every failure reads as a
