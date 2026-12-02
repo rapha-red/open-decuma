@@ -1398,7 +1398,13 @@ async fn run_by_is_enforced_by_the_executor() {
         .map(|e| e.name)
         .collect();
     for name in namen {
-        for actor in [Actor::ApiSchluessel { id: key }, Actor::Agent { id: Uuid::new_v4() }] {
+        for actor in [
+            Actor::ApiSchluessel { id: key },
+            Actor::Agent {
+                id: Uuid::new_v4(),
+                on_behalf_of: None,
+            },
+        ] {
             let e = exec(&i, actor, mid, name).await.expect_err(name);
             assert!(
                 e.message.contains("needs a person of the Mandant")
@@ -1565,7 +1571,10 @@ async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_
     let actors = [
         Actor::ApiSchluessel { id: key },
         Actor::Regel { id: Uuid::new_v4() },
-        Actor::Agent { id: Uuid::new_v4() },
+        Actor::Agent {
+            id: Uuid::new_v4(),
+            on_behalf_of: None,
+        },
     ];
     let klassen = ["ledger_write", "filing", "money", "external_communication"];
     for actor in &actors {
@@ -1574,7 +1583,7 @@ async fn no_policy_lets_a_key_a_regel_or_the_agent_execute_a_human_inhaber_only_
                 // One generated policy: this row for the Actor kind and for the specific Actor.
                 let mut regeln =
                     vec![json!({ "actor_kind": actor.kind(), "approval_class": klasse, "entscheidung": entscheidung })];
-                if let Actor::ApiSchluessel { id } | Actor::Regel { id } | Actor::Agent { id } = actor {
+                if let Actor::ApiSchluessel { id } | Actor::Regel { id } | Actor::Agent { id, .. } = actor {
                     regeln.push(json!({ "actor_kind": actor.kind(), "actor_id": id, "approval_class": klasse, "entscheidung": entscheidung }));
                 }
                 let (s, r) = i
@@ -1615,10 +1624,18 @@ async fn shipped_default_policy() {
     };
     assert!(exec(&i, human, mid, "beispiel.buchen").await.is_ok());
     assert_eq!(
-        exec(&i, Actor::Agent { id: Uuid::new_v4() }, mid, "beispiel.buchen")
-            .await
-            .unwrap_err()
-            .code,
+        exec(
+            &i,
+            Actor::Agent {
+                id: Uuid::new_v4(),
+                on_behalf_of: None
+            },
+            mid,
+            "beispiel.buchen"
+        )
+        .await
+        .unwrap_err()
+        .code,
         Code::NeedsHuman
     );
     let regel = Actor::Regel { id: Uuid::new_v4() };

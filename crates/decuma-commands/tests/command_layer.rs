@@ -462,7 +462,13 @@ async fn idempotency_key_runs_the_handler_once_and_refuses_another_payload() {
 async fn idempotency_replay_comes_after_the_policy() {
     let mut h = setup(Arc::new(AllowAll)).await;
     let mut c = buchen(A, "100.00");
-    (c.actor, c.idempotency_key) = (Actor::Agent { id: Uuid::new_v4() }, Some("k1".into()));
+    (c.actor, c.idempotency_key) = (
+        Actor::Agent {
+            id: Uuid::new_v4(),
+            on_behalf_of: None,
+        },
+        Some("k1".into()),
+    );
     h.exec.execute(c.clone()).await.unwrap();
     h.exec.policy = Arc::new(HumansOnly);
     assert_eq!(h.exec.execute(c).await.unwrap_err().code, Code::NeedsHuman);
@@ -634,7 +640,13 @@ async fn a_replay_passes_the_limit_and_nothing_else_does() {
 async fn a_replay_passes_no_access_refusal() {
     let mut h = setup(kontingent(AllowAll, 9)).await;
     let mut c = buchen(A, "100.00");
-    (c.actor, c.idempotency_key) = (Actor::Agent { id: Uuid::new_v4() }, Some("k1".into()));
+    (c.actor, c.idempotency_key) = (
+        Actor::Agent {
+            id: Uuid::new_v4(),
+            on_behalf_of: None,
+        },
+        Some("k1".into()),
+    );
     h.exec.execute(c.clone()).await.unwrap();
     for (policy, code) in [
         (kontingent(Fremd, 9), Code::NotFound),
@@ -769,7 +781,10 @@ async fn dry_run_hands_out_no_output_of_a_read_only_or_held_command() {
         .unwrap_err();
     assert_eq!(e.code, Code::Validation, "{e:?}");
     assert!(!e.next_step(Default::default()).is_empty());
-    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let agent = Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    };
     let mut c = buchen(A, "100.00");
     c.actor = agent;
     let p = h.exec.dry_run(c).await.unwrap();
@@ -889,7 +904,11 @@ async fn run_by_holds_for_a_query() {
 async fn human_inhaber_only_is_refused_to_every_other_actor_even_if_the_policy_allows() {
     let mut h = setup(Arc::new(AllowAll)).await;
     let id = Uuid::new_v4();
-    for actor in [Actor::ApiSchluessel { id }, Actor::Regel { id }, Actor::Agent { id }] {
+    for actor in [
+        Actor::ApiSchluessel { id },
+        Actor::Regel { id },
+        Actor::Agent { id, on_behalf_of: None },
+    ] {
         let e = h
             .exec
             .execute(call(actor, Target::Mandant(A), "beispiel.vertraulich", json!({})))
@@ -1325,7 +1344,10 @@ async fn failing_consumer_ends_in_dead_letters_without_blocking_another() {
 #[tokio::test]
 async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
     let mut h = setup(Arc::new(HumansOnly)).await;
-    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let agent = Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    };
     let a = Target::Mandant(A);
     let katalog = h
         .exec
@@ -1390,7 +1412,10 @@ async fn tool_catalogue_and_dry_run_answer_like_execution_and_change_nothing() {
 #[tokio::test]
 async fn an_agent_write_without_begruendung_is_refused() {
     let mut h = setup(Arc::new(AllowAll)).await;
-    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let agent = Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    };
     let mut c = buchen(A, "100.00");
     (c.actor, c.begruendung) = (agent, Some("  ".into()));
     let e = h.exec.execute(c.clone()).await.unwrap_err();
@@ -1446,6 +1471,7 @@ async fn a_replay_at_the_limit_is_decided_with_its_origin() {
     let mut c = call(
         Actor::Agent {
             id: Uuid::from_u128(0xa6),
+            on_behalf_of: None,
         },
         Target::Mandant(A),
         "beispiel.buchen",
@@ -1488,6 +1514,7 @@ async fn the_policy_decides_with_the_origin_of_the_call() {
     };
     let agent = Actor::Agent {
         id: Uuid::from_u128(0xa6),
+        on_behalf_of: None,
     };
     let payload = json!({ "amount": "10.00", "text": "Büromaterial" });
     let mut c = call(agent.clone(), Target::Mandant(A), "beispiel.buchen", payload.clone());
@@ -1512,6 +1539,7 @@ async fn the_policy_decides_with_the_origin_of_the_call() {
     let toolbox = decuma_commands::runtime::AgentToolbox {
         exec: h.exec.clone(),
         agent: Uuid::from_u128(0xa6),
+        on_behalf_of: None,
         target: Target::Mandant(A),
     };
     let tool = ToolCall {
@@ -1570,6 +1598,7 @@ async fn an_agent_runtime_acts_on_an_event_only_through_the_toolbox_of_its_agent
         exec: h.exec.clone(),
         runtime: fake.clone(),
         agent: Uuid::from_u128(0xa6),
+        on_behalf_of: None,
     };
     Dispatcher::new(h.exec.pool.clone(), h.clock.clone(), vec![Arc::new(consumer)])
         .run_once()

@@ -505,7 +505,13 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
             .unwrap()
             .contains("#/steuern/ustva-2026-03/freigabe")
     );
-    for actor in [Actor::Regel { id: Uuid::new_v4() }, Actor::Agent { id: Uuid::new_v4() }] {
+    for actor in [
+        Actor::Regel { id: Uuid::new_v4() },
+        Actor::Agent {
+            id: Uuid::new_v4(),
+            on_behalf_of: None,
+        },
+    ] {
         let e = i
             .app
             .exec

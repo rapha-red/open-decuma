@@ -140,6 +140,8 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 
 `ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows it as the subtitle of the Agent (docs/app-contract.md, Verlauf). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
 
+The Agent acts for an Account: `on_behalf_of` of `AgentToolbox` and `RuntimeConsumer` (in the Actor `Agent {id, on_behalf_of}`). Every call holds exactly that Account's rights on the Mandant, as a key it created would: the Inhaber's are unlimited; a team member's are those of their Zugriff, "Sieht Lohn" included (payroll queries refused, payroll rows hidden on every surface); on a Mandant the Account has no access to, every call is `not_found`. Set it to the person the run works for (the one who asked, or who set up a scheduled run). Without one (`None`) the Agent holds a team member's standard rights without "Sieht Lohn" and never reads payroll. A Regel or webhook the Agent creates acts within the same Account's rights.
+
 Register it as an outbox consumer of your build, as below.
 
 
@@ -171,6 +173,8 @@ use decuma_server::{App, Build, Open};
 struct MyBuild {
     runtime: Arc<dyn AgentRuntime>,
     agent: decuma_core::Uuid,
+    /// The Account the Agent acts for: its rights, "Sieht Lohn" included, on every Mandant.
+    on_behalf_of: Option<decuma_core::AccountId>,
 }
 
 impl Build for MyBuild {
@@ -180,6 +184,7 @@ impl Build for MyBuild {
             exec: app.exec.clone(),
             runtime: self.runtime.clone(),
             agent: self.agent,
+            on_behalf_of: self.on_behalf_of,
         })]
     }
     // Everything else as the open build has it.

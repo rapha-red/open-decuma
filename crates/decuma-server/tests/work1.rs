@@ -667,7 +667,10 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
     for actor in [
         Actor::ApiSchluessel { id: key_id },
         Actor::Regel { id: freigabe },
-        Actor::Agent { id: freigabe },
+        Actor::Agent {
+            id: freigabe,
+            on_behalf_of: None,
+        },
     ] {
         let e = i
             .exec_als(actor.clone(), &m, "filing.release", payload.clone())
@@ -683,7 +686,15 @@ async fn only_a_human_of_the_mandant_gives_a_freigabe() {
         .await
         .unwrap();
     let e = i
-        .exec_als(Actor::Agent { id: freigabe }, &m, "filing.release", payload.clone())
+        .exec_als(
+            Actor::Agent {
+                id: freigabe,
+                on_behalf_of: None,
+            },
+            &m,
+            "filing.release",
+            payload.clone(),
+        )
         .await
         .unwrap_err();
     assert_ne!(
@@ -2156,7 +2167,10 @@ async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() 
     assert!(r.is_ok(), "{r:?}");
     let e = i
         .exec_als(
-            Actor::Agent { id: Uuid::new_v4() },
+            Actor::Agent {
+                id: Uuid::new_v4(),
+                on_behalf_of: None,
+            },
             &m,
             "buchung.post",
             post("BH-6815", "6815", "2600.00").await,
@@ -2606,7 +2620,10 @@ async fn agent_darf_buchen(i: &I, t: &str, m: &str) -> Actor {
         json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "darf_allein" }),
     )
     .await;
-    Actor::Agent { id: Uuid::new_v4() }
+    Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    }
 }
 
 #[tokio::test]
@@ -7614,7 +7631,10 @@ async fn an_amount_limit_binds_the_lines_of_a_capture() {
             ),
         ),
     ];
-    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let agent = Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    };
     for actor in [
         Actor::ApiSchluessel { id: key },
         Actor::Regel { id: regel },
@@ -10045,7 +10065,10 @@ async fn a_batch_runs_each_item_with_the_senders_own_rights() {
             }
         }
     };
-    let agent = Actor::Agent { id: Uuid::new_v4() };
+    let agent = Actor::Agent {
+        id: Uuid::new_v4(),
+        on_behalf_of: None,
+    };
     let v = send(agent.clone(), false).await.unwrap();
     assert_eq!(
         first(&v),
@@ -10222,7 +10245,10 @@ async fn a_batch_confirms_proposals_of_one_regel_and_nothing_that_leaves_the_boo
     let call = json!({ "command": "confirmation.accept", "items": items });
     let target = Target::Mandant(MandantId(m.parse().unwrap()));
     let agent = als(
-        Actor::Agent { id: Uuid::new_v4() },
+        Actor::Agent {
+            id: Uuid::new_v4(),
+            on_behalf_of: None,
+        },
         target,
         "command.batch",
         call.clone(),

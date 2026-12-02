@@ -201,7 +201,7 @@ DECUMA_OWNER_DATABASE_URL=postgres://decuma_owner:...@localhost/decuma decuma mi
 DECUMA_DATABASE_URL=postgres://decuma_app:...@localhost/decuma DECUMA_STORAGE=file:/var/lib/decuma/ablage decuma serve
 ```
 
-`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. Never run `serve` as the owner or a superuser. Both connect to PostgreSQL directly or through a pooler that keeps a connection per session; one that hands them out per transaction or statement (PgBouncer `transaction`) is not supported: `migrate` holds a lock of its session, and statements are prepared per connection. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
+`migrate` runs as the owner of the schema; `serve` runs as `decuma_app`, which owns nothing and cannot bypass row-level security. `serve`, `setup-link` and `reset-access` refuse to start when their role can read past row-level security: a superuser, a role with BYPASSRLS (also one it is a member of), or the owner of a table (who can switch the policies off). The error names the reason; point `DECUMA_DATABASE_URL` at `decuma_app` and start again. There is no switch to override it: `decuma dev` and the tests already connect as `decuma_app`. Both connect to PostgreSQL directly or through a pooler that keeps a connection per session; one that hands them out per transaction or statement (PgBouncer `transaction`) is not supported: `migrate` holds a lock of its session, and statements are prepared per connection. The first account: `decuma setup-link` with the same `DECUMA_DATABASE_URL` and `DECUMA_STORAGE` as `serve`.
 
 ## Configuration
 
@@ -211,7 +211,7 @@ Everything comes from the environment.
 |---|---|---|
 | `DECUMA_OWNER_DATABASE_URL` | `migrate` | Connection as `decuma_owner` |
 | `DECUMA_RULE_DATA_REPLACE` | `migrate` | `1` replaces built-in rule data versions changed since a pre-release installation loaded them (see Upgrade) |
-| `DECUMA_DATABASE_URL` | `serve` | Connection as `decuma_app` |
+| `DECUMA_DATABASE_URL` | `serve` | Connection as `decuma_app`; a superuser, a BYPASSRLS role or a table owner is refused at start |
 | `DECUMA_STORAGE` | `serve` | Belegablage: `file:/absolute/path` or `s3://bucket` (required) |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ENDPOINT_URL`, `AWS_ALLOW_HTTP`, `AWS_VIRTUAL_HOSTED_STYLE_REQUEST` | `serve` | S3 settings, only with `s3://` (path-style requests unless the last is `true`) |
 | `DECUMA_LISTEN` | `serve` | Address and port, default `127.0.0.1:8080` |

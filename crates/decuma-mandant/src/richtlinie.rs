@@ -315,13 +315,18 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
 
 /// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
 /// created the API-Schlüssel (none when revoked), or those a Regel acts for
-/// ([`eigentuemer_rechte`]). None when nothing limits it: the Inhaber, his keys and Regeln, the
-/// Agent, the installation.
+/// ([`eigentuemer_rechte`]), or those of the Account an Agent acts for (a team member's standard
+/// rights without "Sieht Lohn" when it acts for none: fails closed). None when nothing limits it: the
+/// Inhaber, his keys, Regeln and Agents, the installation.
 async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
     let account = match actor {
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } if matches!(target, Target::Mandant(_)) => schluessel(db, *id).await?.2,
         Actor::Regel { id } if matches!(target, Target::Mandant(_)) => return regel_rechte(db, *id, target).await,
+        Actor::Agent { on_behalf_of, .. } if matches!(target, Target::Mandant(_)) => match on_behalf_of {
+            Some(a) => Some(a.0),
+            None => return Ok(Some(Rechte::STANDARD)),
+        },
         _ => None,
     };
     rechte_von(db, account, target).await
@@ -367,11 +372,13 @@ async fn regel_rechte(db: &mut PgConnection, regel: Uuid, target: Target) -> Res
 }
 
 /// The Account the Actor of the context acts for, stored with what it creates or changes for
-/// later (a Regel, a webhook): a person, or the creator of an API-Schlüssel; none otherwise.
+/// later (a Regel, a webhook): a person, the creator of an API-Schlüssel, or the Account an Agent
+/// acts for; none otherwise.
 pub async fn handelnder(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
     Ok(match ctx.actor.clone() {
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } => schluessel(ctx.db(), id).await?.2,
+        Actor::Agent { on_behalf_of, .. } => on_behalf_of.map(|a| a.0),
         _ => None,
     })
 }
@@ -953,7 +960,22 @@ impl Policy for Richtlinie {
                         Err(not_found())
                     }
                 }
-                (Actor::Regel { .. } | Actor::Agent { .. }, Target::Mandant(_)) => Ok(Access::Other),
+                (Actor::Regel { .. } | Actor::Agent { on_behalf_of: None, .. }, Target::Mandant(_)) => {
+                    Ok(Access::Other)
+                }
+                // An Agent enters only where the Account it acts for does (its rights: `grenze`).
+                (
+                    Actor::Agent {
+                        on_behalf_of: Some(a), ..
+                    },
+                    Target::Mandant(m),
+                ) => {
+                    if ist_inhaber(db, m.0, a.0).await? || zugriff_rechte(db, a.0).await?.is_some() {
+                        Ok(Access::Other)
+                    } else {
+                        Err(not_found())
+                    }
+                }
                 (Actor::System { .. }, _) => Ok(Access::Other),
                 (Actor::Anonymous, Target::Account(_) | Target::Installation) => Ok(Access::Other),
                 (_, Target::Installation) => Ok(Access::Other),
@@ -1039,7 +1061,7 @@ impl Policy for Richtlinie {
                 }
                 Actor::ApiSchluessel { id } => ("api_schluessel", *id),
                 Actor::Regel { id } => ("regel", *id),
-                Actor::Agent { id } => ("agent", *id),
+                Actor::Agent { id, .. } => ("agent", *id),
             };
             // Least privilege (ADR 0047): a key without Freigabeklassen (also the grant of an app
             // connected read only, ADR 0046) runs no Command at all; queries do not come here.
@@ -1059,11 +1081,12 @@ impl Policy for Richtlinie {
                     }
                 }
             }
-            // A Regel acts within the rights of those it acts for, as a key does.
-            let rechte = if kind == "regel" {
-                regel_rechte(db, id, target).await?
-            } else {
-                None
+            // A Regel acts within the rights of those it acts for, as a key does; an Agent within those
+            // of the Account it acts for.
+            let rechte = match kind {
+                "regel" => regel_rechte(db, id, target).await?,
+                "agent" => grenze(db, actor, target).await?,
+                _ => None,
             };
             if let Some(rechte) = rechte {
                 recht_pruefen(entry, &rechte)?;
@@ -1150,7 +1173,7 @@ impl Policy for Richtlinie {
             let (kind, id) = match actor {
                 Actor::ApiSchluessel { id } => ("api_schluessel", *id),
                 Actor::Regel { id } => ("regel", *id),
-                Actor::Agent { id } => ("agent", *id),
+                Actor::Agent { id, .. } => ("agent", *id),
                 _ => return Ok(false),
             };
             // The row "Freigabe": entscheidung `freigabe` in the Freigabeklasse filing. The
