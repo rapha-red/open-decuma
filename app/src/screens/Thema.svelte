@@ -2,6 +2,7 @@
   // One topic of the questionnaire as a sheet with its own route. Nothing is stored before
   // "Speichern". Values that change from a date ask "Gilt ab" and show the earlier value below.
   import { command, query, type Schemas, type Warnung } from '../lib/api'
+  import { flag } from '../lib/app.svelte'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { FORMEN, heute, type Gruppe, type MandantInfo, type Rechtsform, type Stand, type Thema } from '../lib/mandant'
@@ -79,6 +80,10 @@
 
   // master data changed in place
   let f = $state(a.f)
+  // The registered name and the short name for ELSTER (master data from today on); only with a way to ELSTER.
+  const namen = $derived(thema === 'firma' && flag('eric'))
+  let legal = $state(stand?.legal_name ?? '')
+  let kurz = $state(stand?.short_name ?? '')
   let vorname = $state('')
   let nachname = $state('')
   let betrieb = $state('')
@@ -226,6 +231,12 @@
           await command('person.create', { first_name: vorname.trim(), last_name: nachname.trim() })
           vorname = nachname = ''
         }
+        if (namen) {
+          const p: Parameters<typeof command<'master_data.set_from'>>[1] = { valid_from: heute() }
+          if (legal.trim() && legal.trim() !== (stand?.legal_name ?? '')) p.legal_name = legal.trim()
+          if (kurz.trim() && kurz.trim() !== (stand?.short_name ?? '')) p.short_name = kurz.trim()
+          if (Object.keys(p).length > 1) await command('master_data.set_from', p)
+        }
         const vorher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? info.display_name : ((info as Record<string, unknown>)[api(k)] ?? null)]))
         const nachher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
@@ -339,6 +350,16 @@
           <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
         </div>
       {/each}
+      {#if namen}
+        <div class="field" data-flag="eric">
+          <label for="f-legal" use:tip={t('feld.legal_name.tip')}>{t('feld.legal_name')}</label>
+          <input id="f-legal" bind:value={legal} autocomplete="off" placeholder={f.anzeigename} />
+        </div>
+        <div class="field" data-flag="eric">
+          <label for="f-kurz" use:tip={t('feld.short_name.tip')}>{t('feld.short_name')}</label>
+          <input id="f-kurz" bind:value={kurz} autocomplete="off" maxlength="45" />
+        </div>
+      {/if}
       {#if identitaetGeaendert || idnrKorrektur}
         <div class="field">
           <label for="id-grund" use:tip={t('id.grund.tip')}>{t('id.grund')}</label>

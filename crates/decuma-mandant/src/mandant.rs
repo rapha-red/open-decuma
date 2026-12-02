@@ -1057,6 +1057,15 @@ pub struct AbPayload {
     #[serde(default)]
     #[schemars(length(max = 25))]
     pub business_kind: Option<String>,
+    /// The registered name the Mandant files with directly to ELSTER (Firma as registered), from
+    /// this date on; without one the display name. Invoices keep their own name.
+    #[serde(default)]
+    #[schemars(length(max = 256))]
+    pub legal_name: Option<String>,
+    /// The name for ELSTER fields too short for the registered name, at most 45 characters.
+    #[serde(default)]
+    #[schemars(length(max = 45))]
+    pub short_name: Option<String>,
 }
 
 // kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8.
@@ -1242,6 +1251,16 @@ impl Command for StammdatenAbSetzen {
                         .next("Shorten it to a few words.")
                         .next_de("Kürze sie auf wenige Wörter."),
                 );
+            }
+        }
+        for (k, max) in [(&p.legal_name, 256), (&p.short_name, 45)] {
+            if let Some(k) = k.as_deref().map(str::trim)
+                && (k.is_empty() || k.chars().count() > max || k.chars().any(char::is_control))
+            {
+                return Err(Error::new(Code::Validation, format!("a name here has 1 to {max} characters"))
+                    .de(format!("Ein Name hat hier 1 bis {max} Zeichen."))
+                    .next("Shorten it, or set a short name for the short fields.")
+                    .next_de("Kürze ihn oder gib einen Kurznamen an."));
             }
         }
         let jahresanfang = (p.gueltig_ab.month(), p.gueltig_ab.day()) == (1, 1);
@@ -1512,6 +1531,8 @@ impl Command for StammdatenAbSetzen {
             ("erwerbsschwelle", json!(p.erwerbsschwelle)),
             ("exempt_turnover", json!(p.exempt_turnover)),
             ("business_kind", json!(p.business_kind.as_deref().map(str::trim))),
+            ("legal_name", json!(p.legal_name.as_deref().map(str::trim))),
+            ("short_name", json!(p.short_name.as_deref().map(str::trim))),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;
@@ -1655,6 +1676,9 @@ pub struct StammdatenAmTag {
     pub berater_fuer_erklaerungen: Option<bool>,
     pub steuer_vorjahr: Option<decuma_core::Betrag>,
     pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
+    /// The registered name and the short name for ELSTER valid on the date.
+    pub legal_name: Option<String>,
+    pub short_name: Option<String>,
     /// The Wirtschaftsjahr containing `datum`, and the one before it (its start by the master data
     /// valid then, so a change of the Wirtschaftsjahr shows as a shorter year).
     pub fiscal_year: DateRange,
@@ -1738,6 +1762,8 @@ impl Command for StammdatenGueltig {
             berater_fuer_erklaerungen: serde_json::from_value(get("berater_fuer_erklaerungen")).map_err(internal)?,
             steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
             gesamtumsatz_vorjahr: serde_json::from_value(get("gesamtumsatz_vorjahr")).map_err(internal)?,
+            legal_name: serde_json::from_value(get("legal_name")).map_err(internal)?,
+            short_name: serde_json::from_value(get("short_name")).map_err(internal)?,
             fiscal_year,
             previous_fiscal_year,
         })
