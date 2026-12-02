@@ -39230,7 +39230,7 @@
             "type": "string"
           },
           "email_bestaetigt": {
-            "description": "Always false: the address is confirmed with the link mailed to it.",
+            "description": "False: the address is confirmed with the link mailed to it, and only then can the Account\nsign in. True on an installation that mails nothing (the address counts as confirmed).",
             "type": "boolean"
           },
           "mandant_id": {

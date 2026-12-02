@@ -80,6 +80,10 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   // The Zugriff comes with the confirmed address (the link of the newest mail to it).
   await expect(b.p).toHaveURL(/#\/registrieren\/bestaetigen$/)
   await b.p.goto('/' + new URL(await link(page.request, email)).hash)
+  await expect(b.p).toHaveURL(/#\/anmelden\?/)
+  await b.p.getByLabel('E-Mail-Adresse').fill(email)
+  await b.p.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
+  await b.p.getByRole('button', { name: 'Anmelden', exact: true }).click()
   await expect(b.p).toHaveURL(/#\/startseite$/)
   await expect(b.p.locator('.als-team')).toContainText('Du arbeitest in Team Muster GmbH als Teammitglied')
   await expect(b.p.locator('.als-team')).toContainText('die Freigabe gibt der Inhaber')

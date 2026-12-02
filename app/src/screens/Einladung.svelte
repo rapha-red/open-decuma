@@ -106,13 +106,13 @@
     e.preventDefault()
     return run(async () => {
       const r = await command('invitation.register', { token, password: passwort, display_name: anzeigename.trim() || undefined, rechtstexte_angenommen: agb, ...mitBeruf() })
-      // Without mail the invitation is accepted at once; otherwise when the address is confirmed,
-      // and the screen reads the same whether the address had an Account before.
+      // Without mail the invitation is accepted at once; otherwise when the address is confirmed
+      // (only then can the Account sign in), and the screen reads the same whether the address
+      // had an Account before.
       if (app.links.dispatch === 'protokoll') {
         await command('session.sign_in', { email: info!.email, password: passwort })
         return drin(r.mandant_id)
       }
-      await command('session.sign_in', { email: info!.email, password: passwort }).catch(() => {})
       merk.email = info!.email
       go('/registrieren/bestaetigen')
     })

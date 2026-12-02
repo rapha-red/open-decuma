@@ -1465,7 +1465,8 @@ pub struct Registriert {
     /// (at once on an installation that mails nothing).
     #[serde(rename = "access_id")]
     pub zugriff_id: Uuid,
-    /// Always false: the address is confirmed with the link mailed to it.
+    /// False: the address is confirmed with the link mailed to it, and only then can the Account
+    /// sign in. True on an installation that mails nothing (the address counts as confirmed).
     pub email_bestaetigt: bool,
 }
 
@@ -1508,7 +1509,7 @@ impl Command for EinladungRegistrieren {
                 account_id: AccountId::new(),
                 mandant_id: g.mandant,
                 zugriff_id,
-                email_bestaetigt: false,
+                email_bestaetigt: !mailt,
             });
         }
         let account = AccountId::new();
@@ -1547,7 +1548,9 @@ impl Command for EinladungRegistrieren {
             .await?;
         } else {
             // No mail reaches the address on this installation, so nobody could ever confirm it:
-            // the Zugriff comes at once, as for an Account the operator's open registration counts.
+            // the address counts as confirmed and the Zugriff comes at once, as for an Account the
+            // operator's open registration counts.
+            crate::email::bestaetigt_setzen(ctx, account).await?;
             ctx.actor = Actor::Human { account_id: account };
             annehmen(ctx, account, &email, p.anzeigename, g, beruf, zugriff_id).await?;
         }
@@ -1555,7 +1558,7 @@ impl Command for EinladungRegistrieren {
             account_id: account,
             mandant_id,
             zugriff_id,
-            email_bestaetigt: false,
+            email_bestaetigt: !mailt,
         })
     }
 }
