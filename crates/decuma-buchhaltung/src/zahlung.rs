@@ -1463,9 +1463,10 @@ pub(crate) async fn nach_korrektur(ctx: &mut Ctx, alt: Uuid, neu: Uuid) -> Resul
     .fetch_all(ctx.db())
     .await?;
     let mut skipped = vec![];
+    let betrieb = betrieb(ctx, None).await?;
     for (id, nummer, datum, text, taxed) in rows {
-        if taxed {
-            skipped.push(nummer.to_string());
+        if taxed || !crate::sperre::offen_am(ctx, betrieb, datum).await? {
+            skipped.push((nummer, datum));
             continue;
         }
         let storno = journal::stornieren_zum(ctx, id, datum).await?.storno_id;
@@ -1487,7 +1488,6 @@ pub(crate) async fn nach_korrektur(ctx: &mut Ctx, alt: Uuid, neu: Uuid) -> Resul
                 .copied()
                 .collect::<Vec<_>>(),
         );
-        let betrieb = betrieb(ctx, None).await?;
         let plan = journal::plan(ctx, betrieb, datum, true).await?;
         let (neu_zahlung, _) = journal::buchen(
             ctx,
@@ -1552,21 +1552,26 @@ pub(crate) async fn nach_korrektur(ctx: &mut Ctx, alt: Uuid, neu: Uuid) -> Resul
         .execute(ctx.db())
         .await?;
     }
-    if !skipped.is_empty() {
-        let n = skipped.join(", ");
+    not_moved(ctx, &skipped, p.nummer);
+    Ok(())
+}
+
+/// The payments a correction leaves with the Buchung it replaces (number, day): they carry its tax, or their year is
+/// closed. Recorded again on their own day the tax stays in its period (kb umsatzsteuer/storno-und-14c.md).
+pub(crate) fn not_moved(ctx: &mut Ctx, payments: &[(i64, NaiveDate)], neu: i64) {
+    for (n, day) in payments {
         ctx.warn(
             "payment_record_again",
             &format!(
-                "The payment Buchung {n} carries tax of the replaced Buchung: reverse it and record the payment of Buchung {} again.",
-                p.nummer
+                "Payment Buchung {n} of {day} still pays the replaced Buchung (it carries its tax, or its year is closed): reverse it and record the payment of Buchung {neu} again on its own day, {day}; in a closed year through the year's Berichtigung."
             ),
             &format!(
-                "Die Zahlungsbuchung {n} trägt Steuer der ersetzten Buchung: Storniere sie und erfasse die Zahlung zu Buchung {} neu.",
-                p.nummer
+                "Die Zahlungsbuchung {n} vom {} zahlt noch die ersetzte Buchung (sie trägt deren Steuer, oder ihr Jahr ist abgeschlossen): Storniere sie und erfasse die Zahlung zu Buchung {neu} mit ihrem eigenen Datum, dem {}, neu; in einem abgeschlossenen Jahr über dessen Berichtigung.",
+                DE.tag(*day),
+                DE.tag(*day)
             ),
         );
     }
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

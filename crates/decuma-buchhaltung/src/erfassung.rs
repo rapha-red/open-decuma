@@ -1222,10 +1222,31 @@ pub(crate) async fn erfassen(
             .flatten(),
         _ => None,
     };
-    let vorab = match vorab {
+    let mut vorab = match vorab {
         Some(v) => crate::anzahlung::vorab(ctx, v).await?,
         None => None,
     };
+    // A set-off in a closed year stays: then the correction does not set off again (as a payment there, zahlung).
+    let mut set_off_kept: Vec<(i64, NaiveDate)> = vec![];
+    if let (Some(alt), Some(v)) = (korrektur_von, &vorab) {
+        let set_off: Vec<(i64, NaiveDate)> = sqlx::query_as(
+            "select b.nummer, z.datum from zahlung z join buchung b on b.id = z.buchung_id
+             where z.posten_id = $1 and z.konto = $2 and z.buchung_id <> z.posten_id
+               and not exists (select 1 from buchung s where s.storno_von = z.buchung_id)",
+        )
+        .bind(alt)
+        .bind(&v.konto)
+        .fetch_all(ctx.db())
+        .await?;
+        for (n, tag) in set_off {
+            if !crate::sperre::offen_am(ctx, betrieb, tag).await? {
+                set_off_kept.push((n, tag));
+            }
+        }
+        if !set_off_kept.is_empty() {
+            vorab = None;
+        }
+    }
     if let Some(v) = &vorab {
         e.prepayment_for = e.prepayment_for.or(v.kind);
         e.bezahlt = Some(Bezahlt::NochOffen);
@@ -2918,6 +2939,7 @@ pub(crate) async fn erfassen(
             }
         }
         zahlung::nach_korrektur(ctx, alt, buchung_id).await?;
+        zahlung::not_moved(ctx, &set_off_kept, nummer);
     }
     if let Some(v) = vorab {
         let p = zahlung::einer(ctx, buchung_id).await?;
@@ -2966,11 +2988,15 @@ pub(crate) async fn erfassen(
                 DE.eur(more)
             ),
         );
-        // The same difference answered before is not asked again.
+        // The same difference answered for a Buchung this one corrects is not asked again.
         let answered: bool = sqlx::query_scalar(
-            "select exists(select 1 from rueckfrage where zustand = 'beantwortet' and bezug ? 'over_payment_of' and bezug->>'frage_de' = $1)",
+            "with recursive kette(id) as (select korrektur_von from buchung where id = $2 and korrektur_von is not null
+               union select b.korrektur_von from buchung b join kette k on b.id = k.id where b.korrektur_von is not null)
+             select exists(select 1 from rueckfrage where zustand = 'beantwortet' and bezug->>'frage_de' = $1
+               and bezug->>'over_payment_of' in (select id::text from kette))",
         )
         .bind(&de)
+        .bind(buchung_id)
         .fetch_one(ctx.db())
         .await?;
         let ask = v.kind.is_none() && more > Betrag::ZERO;
