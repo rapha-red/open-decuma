@@ -51,7 +51,11 @@ impl Eintrag {
         let weg = a.behandlung() != Behandlung::Sammelposten && a.abgang.is_some_and(|t| t <= stichtag);
         Eintrag {
             konto: a.konto_am(stichtag).into(),
-            aufwand: a.afa_konto.clone().unwrap_or_else(|| aufwand.into()),
+            // A GWG or Sammelposten is written off on its own expense Konto, whatever its kind.
+            aufwand: match a.behandlung() {
+                Behandlung::Gwg | Behandlung::Sammelposten => aufwand.into(),
+                _ => a.afa_konto.clone().unwrap_or_else(|| aufwand.into()),
+            },
             buchwert: if weg {
                 Betrag::ZERO
             } else {
