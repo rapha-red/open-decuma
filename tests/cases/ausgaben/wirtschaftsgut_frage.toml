@@ -651,3 +651,15 @@ norm_url = "https://www.gesetze-im-internet.de/estg/__5.html"
 zeile = { kategorie = "software_inland", beschreibung = "Softwarelizenz, zahlbar innerhalb eines Monats", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
 [fall.erwartet]
 frage = true
+
+[[fall]]
+id = "ausgaben.wirtschaftsgut.werbung_kauf_und_miete"
+titel = "werbung: Messestand Kauf, Standmiete Halle 3, 1.000,00 netto"
+klasse = "a stand bought beside the rent of a space: the purchase is asked"
+quelle_kb = "buchfuehrung/hardware-gwg-nutzungsdauer.md#Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"
+norm = "§ 6 Abs. 2 Satz 1 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__6.html"
+[fall.gegeben]
+zeile = { kategorie = "werbung", beschreibung = "Messestand Kauf, Standmiete Halle 3", netto = "1000.00", steuersatz = "19", steuer = "190.00", brutto = "1190.00" }
+[fall.erwartet]
+frage = true
