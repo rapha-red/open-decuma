@@ -3491,14 +3491,17 @@ async fn gwg_with_its_kind_is_entered_on_the_gwg_konto() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     for (wahl, konto) in [("sofortabzug", "0670"), ("sammelposten", "0675")] {
         let (t, m) = i
-            .mandant(&format!("gwg-art-{wahl}@example.org"), "juristische_person", "soll", false)
+            .mandant(
+                &format!("gwg-art-{wahl}@example.org"),
+                "juristische_person",
+                "soll",
+                false,
+            )
             .await;
         let bel = i.beleg(&t, &m, "G-4").await;
         let row = json!({ "category": "buerobedarf", "netto": "600.00", "steuersatz": "19",
             "wirtschaftsgut": { "selbstaendig_nutzbar": true, "kind": "computerhardware" } });
-        let r = i
-            .ok(&t, &m, "buchung.record", kauf("G-4", &bel, json!([row])))
-            .await;
+        let r = i.ok(&t, &m, "buchung.record", kauf("G-4", &bel, json!([row]))).await;
         let a = i
             .ok(
                 &t,
