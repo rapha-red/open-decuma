@@ -129,7 +129,7 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 
 ## The agent-runtime port
 
-`decuma_ports::runtime::AgentRuntime` (ADR 0051) is for a runtime that runs in the same process. The installation calls `on_event(event, toolbox)` for each Event of a Mandant (`RuntimeEvent {mandant_id, id, type, data, at}`, the body a webhook receives), at least once and in order. The `Toolbox` is bound to the runtime's Agent on that Mandant and is its only way in:
+`decuma_ports::runtime::AgentRuntime` (ADR 0051) is for a runtime that runs in the same process. The installation calls `on_event(event, toolbox)` for each Event of a Mandant that its Agent may read (`RuntimeEvent {mandant_id, id, type, data, at}`, the body a webhook receives), at least once and in order: none of a Mandant the Account it acts for has no access to, and, without "Sieht Lohn", none naming a payroll row, as `event.poll` decides (`Policy::event_visible`). The `Toolbox` is bound to the runtime's Agent on that Mandant and is its only way in:
 
 | Method | What it is |
 |---|---|
@@ -141,6 +141,8 @@ Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{accoun
 `ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` is the Begründung stored in the Verlauf, and a Command without one is refused. `origin` `{kind, id, display_name}` names what the call comes from (your automation): it is logged with the entry and the Verlauf shows it as the subtitle of the Agent (docs/app-contract.md, Verlauf). `Refusal` = `{code, detail, next_step?}`. Every call passes the Freigaberichtlinie of the Agent and lands in the Command-Log like a call over REST or MCP.
 
 The Agent acts for an Account: `on_behalf_of` of `AgentToolbox` and `RuntimeConsumer` (in the Actor `Agent {id, on_behalf_of}`). Every call holds exactly that Account's rights on the Mandant, as a key it created would: the Inhaber's are unlimited; a team member's are those of their Zugriff, "Sieht Lohn" included (payroll queries refused, payroll rows hidden on every surface); on a Mandant the Account has no access to, every call is `not_found`. Set it to the person the run works for (the one who asked, or who set up a scheduled run). Without one (`None`) the Agent holds a team member's standard rights without "Sieht Lohn" and never reads payroll. A Regel or webhook the Agent creates acts within the same Account's rights.
+
+`without_payroll` (on `AgentToolbox`, `RuntimeConsumer` and the Actor) takes "Sieht Lohn" away from those rights and changes nothing else, also for the Inhaber: payroll queries are refused (`not_allowed`), payroll rows hidden on every surface (queries, files, exports, history, `event.poll`) and Commands naming one `not_found`, as for a team member without the right. Set it for a run no person watches whose results every member of the Mandant sees (a scheduled run acting for the Inhaber); leave it off for a run a person started and reads themselves. Such an Agent sets up no Regel and no webhook (`not_allowed`): they would act later with the Account's full rights. A Regel a person set up earlier keeps acting with its owners' rights as they are, also when a Command of this Agent sets it off; the Agent sees its outcome only through its own reads, without payroll. The Command-Log stores the switch with the Actor (`"without_payroll": true`), and replays are keyed by it.
 
 Register it as an outbox consumer of your build, as below.
 
@@ -185,6 +187,8 @@ impl Build for MyBuild {
             runtime: self.runtime.clone(),
             agent: self.agent,
             on_behalf_of: self.on_behalf_of,
+            // True for a run no person watches whose results every member sees.
+            without_payroll: false,
         })]
     }
     // Everything else as the open build has it.

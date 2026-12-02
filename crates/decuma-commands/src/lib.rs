@@ -131,10 +131,14 @@ pub enum Actor {
     /// A program of the installation's agent runtime (ADR 0051). It acts for the Account
     /// `on_behalf_of` and holds exactly that Account's rights on the Mandant, "Sieht Lohn" included;
     /// without one it holds a team member's standard rights without "Sieht Lohn" (fails closed).
+    /// `without_payroll` takes "Sieht Lohn" away from those rights and nothing else: for a run no
+    /// person watches whose results every member of the Mandant sees.
     Agent {
         id: Uuid,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on_behalf_of: Option<AccountId>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        without_payroll: bool,
     },
     /// A caller without credentials; admitted only to Commands and queries marked public.
     Anonymous,
@@ -1548,6 +1552,17 @@ pub trait Policy: Send + Sync {
         let _ = (db, actor, target, entry);
         Box::pin(async { Ok(()) })
     }
+    /// Whether an Event of the target, with this payload, may reach the Actor (one the Actor is
+    /// admitted to): the agent runtime gets only what the same Actor reads with `event.poll`.
+    /// Required, so that a policy around another one hands it on rather than letting every Event
+    /// through.
+    fn event_visible<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        payload: &'a Value,
+    ) -> BoxFuture<'a, Result<bool, Error>>;
     /// Of these entries, the names the Actor could ever execute on the target; a Command that
     /// only needs a human's confirmation stays visible. Filters the MCP tools. One call per list,
     /// so an implementation reads what it needs once.
@@ -1601,6 +1616,15 @@ impl Policy for HumansOnly {
             Decision::AskHuman
         };
         Box::pin(async move { Ok(d) })
+    }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
     }
     fn limit<'a>(
         &'a self,
