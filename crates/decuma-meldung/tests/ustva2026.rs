@@ -71,19 +71,20 @@ fn every_kennzahl_has_a_source_and_every_form_line_is_covered_or_listed() {
             )
         })
         .collect();
-    let text = format!(
-        "# Umsatzsteuer-Voranmeldung 2026: lines not supported\n\nGenerated from `regelwerk/formulardefinition-ustva-2026-01-01.toml` by `crates/decuma-meldung/tests/ustva2026.rs` (UPDATE_SNAPSHOTS=1 rewrites it). A Meldung with Buchungen for these lines cannot be computed by the product.\n\n| Kennzahl | Zeile | Reason |\n|---|---|---|\n{liste}"
-    );
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs/ustva-2026-nicht-unterstuetzt.md"
-    );
+    abschnitt_pruefen("ustva", &format!("| Kennzahl | Zeile | Grund |\n|---|---|---|\n{liste}"));
+}
+
+/// The section `name` of `docs/abdeckung.md` between its markers: compared with `text`, or
+/// rewritten with it under UPDATE_SNAPSHOTS=1.
+fn abschnitt_pruefen(name: &str, text: &str) {
+    let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/abdeckung.md");
+    let doc = std::fs::read_to_string(pfad).unwrap_or_default();
+    let (start, ende) = (format!("<!-- generated:{name} -->\n"), format!("<!-- /generated:{name} -->"));
+    let a = doc.find(&start).expect("start marker") + start.len();
+    let e = doc.find(&ende).expect("end marker");
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
-        std::fs::write(path, &text).unwrap();
+        std::fs::write(pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
+    } else {
+        assert_eq!(&doc[a..e], text, "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md");
     }
-    assert_eq!(
-        std::fs::read_to_string(path).unwrap_or_default(),
-        text,
-        "UPDATE_SNAPSHOTS=1 rewrites it"
-    );
 }

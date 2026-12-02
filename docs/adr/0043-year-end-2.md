@@ -39,7 +39,7 @@ The Anlagenspiegel of Finanzanlagen, Grundstücke and Anlagen im Bau, and a Hand
 - Anlage GK Zeile 82 is shown beside the Solidaritätszuschlag only in a year without credited Kapitalertragsteuer: the line also asks for the credited Solidaritätszuschlag on it, so the booked one is not its value (kb koerperschaftsteuer-erklaerung.md, "Zeilen für die Übertragung", Zeile 82 und Kapitalertragsteuer; ja-steuer-040). GewSt 1 A Zeile 39 (`gewst.gewinn`) is in `abschluss-formularzeilen_nachtrag_1`; `ohne_formularzeilen` stays.
 - Catch-all rows by Regel 6 for every Posten of the Gliederung whose taxonomy subtree has a catch-all position, not only GuV 1 and GuV 4 (replaces that limit above): GuV 8 (`otherCost.misc`), Aktiva B. II. 1. (`receiv.trade.misc`), Aktiva B. II. 4. (`receiv.other.misc`), 7451 in GuV 4; Passiva D. is one position without children and maps there exactly (rule data `abschluss-ebilanz_nachtrag_4`, cases `jahresabschluss.ebilanz_bereich.*`). Other Posten keep the refusal "Konto zuordnen".
 - The Anlagenspiegel of Grundstücke, Anlagen im Bau and Finanzanlagen is built (Books 6 and 7): an Anlage im Bau completed is an Umbuchung (minus in its row, plus in the row of its kind, sum zero), `gross.movements` in the E-Bilanz; no Abschreibung moves with it, so `accDepr.movements` stays NIL (ja-anlage-053 to -058).
-- The cases left out are listed in `docs/jahreserklaerung-nicht-unterstuetzt.md`, among them the Feststellungserklärung (announced at `#/steuern/feststellung-<jahr>`).
+- The cases left out are listed in `docs/abdeckung.md`, among them the Feststellungserklärung (announced at `#/steuern/feststellung-<jahr>`).
 
 ## Amendment (year-end4, 2026-11-27, #132)
 

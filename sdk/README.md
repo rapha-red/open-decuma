@@ -4,9 +4,9 @@ Client SDKs for the Decuma API, generated from the OpenAPI document (`../openapi
 
 | Directory | Package | Generated part | Core |
 |---|---|---|---|
-| `typescript/` | `@decuma/sdk` (Node 22.18+, browsers) | `src/api.gen.ts` (openapi-typescript) | `src/index.ts` |
-| `python/` | `decuma` (Python 3.11+, no dependency) | `decuma/types.py` (`generate.py`) | `decuma/__init__.py` |
-| `rust/` | `decuma-sdk` | `src/types.rs` (`generate.py`) | `src/lib.rs` |
+| `typescript/` | `decuma-sdk` on npm (Node 22.18+, browsers) | `src/api.gen.ts` (openapi-typescript) | `src/index.ts` |
+| `python/` | `decuma` on PyPI (Python 3.11+, no dependency) | `decuma/types.py` (`generate.py`) | `decuma/__init__.py` |
+| `rust/` | `decuma-sdk` on crates.io | `src/types.rs` (`generate.py`) | `src/lib.rs` |
 
 How to build a harness with them (credentials, tools and dry run, errors, idempotency, paging, files, webhooks): `../docs/sdk.md`.
 

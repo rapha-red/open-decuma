@@ -1,10 +1,14 @@
 [package]
 name = "decuma-sdk"
 description = "Client for the Decuma API, generated from its OpenAPI document"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 license = "Apache-2.0"
-publish = false
+repository = "https://github.com/rapha-red/open-decuma"
+homepage = "https://decuma.de/docs/entwickler"
+readme = "README.md"
+keywords = ["decuma", "bookkeeping", "accounting", "germany", "api"]
+categories = ["api-bindings"]
 
 [dependencies]
 chrono = { version = "0.4.45", default-features = false, features = ["serde"] }

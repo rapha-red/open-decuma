@@ -710,7 +710,9 @@ input[type='file']::file-selector-button {
   display: none;
 }
 .start {
-  max-width: 760px;
+  /* the content column of the prototype's Startseite (800px), centred in the main column */
+  max-width: calc(800px + 2 * var(--s7));
+  margin-inline: auto;
 }
 
 /* tabs */

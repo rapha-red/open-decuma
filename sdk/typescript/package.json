@@ -1,8 +1,11 @@
 {
-  "name": "@decuma/sdk",
+  "name": "decuma-sdk",
   "description": "Client for the Decuma API, generated from its OpenAPI document",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "license": "Apache-2.0",
+  "homepage": "https://decuma.de/docs/entwickler",
+  "repository": { "type": "git", "url": "git+https://github.com/rapha-red/open-decuma.git", "directory": "sdk/typescript" },
+  "keywords": ["decuma", "buchhaltung", "bookkeeping", "accounting", "germany", "ustva", "elster", "api-client"],
   "type": "module",
   "exports": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",

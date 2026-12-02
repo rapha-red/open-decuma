@@ -1,6 +1,6 @@
 # ADR 0048: English public names
 
-Status: accepted (2026-11-26). Refines the vocabulary rule of `CLAUDE.md`. Pre-alpha: no compatibility layer, old names are not accepted.
+Status: accepted (2026-11-26). Refines the vocabulary rule of `CLAUDE.md`. Before 1.0: no compatibility layer, old names are not accepted.
 
 ## Context
 
@@ -12,7 +12,7 @@ Command names, fields, event types, codes, env vars and CLI flags were German th
 - **German stays for terms of German law, tax and bookkeeping** without a precise English equivalent, and when in doubt: Mandant, Beleg, Buchung, Storno, Voranmeldung, Kennzahl, Kontenrahmen, Steuerschlüssel, Bescheid, Frist, Einspruch, Antrag, Betrieb, Konto, Gesellschafter, Jahresabschluss, Festschreibung, Kleinunternehmer, Abschlussbuchung, every tax name and form name (`zusammenfassende_meldung`, `lohnsteuer_anmeldung`, `ebilanz`, `euer`). A payload field is renamed only when every word of it is a generic technical word; a field with a domain word keeps its name (`beleg_id`, `kennzahl`, `belegdatum`).
 - **Concepts Decuma invented are English**: Vorgang `case`, Eingang `inbox`, Rückfrage `question`, Vorschlag `proposal`, Freigabe `release`, Regel `rule`, Meldung `filing`, Übermittlung `transmission`, Einreichung `submission`, Freigaberichtlinie `approval_policy`.
 - **Mechanism**: `scripts/rename/map.json` is the single source; `scripts/rename/apply.py` applies it (dotted names, env vars, codes, and field names through `#[serde(rename)]` on derived types plus JSON key positions); OpenAPI, SDK types and the app client are regenerated. Rust identifiers, DB tables and columns, rule-data keys, enum values other than the approval classes, OpenAPI type names, actor kinds and the hashed formats (Command-Log entry, Meldungsstand) are unchanged; they may follow later.
-- **Persisted names**: migrations are edited in place (pre-alpha, the production database is recreated).
+- **Persisted names**: migrations are edited in place (before 1.0, the production database was recreated).
 - **Texts are not names**: German UI texts and German `detail`/`next_step` texts stay German; a text that quotes a name quotes the new one.
 
 ## Addendum 2026-11-27 (api-run findings L1)

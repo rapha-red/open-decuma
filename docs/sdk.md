@@ -4,15 +4,19 @@ OpenDecuma is the application layer; a harness is a program that works on it: a 
 
 ## Install
 
-From a checkout (the SDKs are not on a package index yet):
-
 | Language | Install | First call |
 |---|---|---|
-| Python 3.11+ | `pip install ./sdk/python` (no dependency) | `Decuma.from_env().journal_list({"per_page": 5})` |
-| TypeScript, Node 22.18+ | `(cd sdk/typescript && npm ci)` builds `dist/`, then `npm install <checkout>/sdk/typescript` | `await Decuma.fromEnv().query('journal.list', { pro_seite: 5 })` |
-| Rust | `decuma-sdk = { path = "<checkout>/sdk/rust" }` | `Client::from_env()?.journal_list(&params).await?` |
+| Python 3.11+ | `pip install decuma` (no dependency) | `Decuma.from_env().journal_list({"per_page": 5})` |
+| TypeScript, Node 22.18+ | `npm install decuma-sdk` | `await Decuma.fromEnv().query('journal.list', { pro_seite: 5 })` |
+| Rust | `cargo add decuma-sdk` | `Client::from_env()?.journal_list(&params).await?` |
 
-The examples in `sdk/*/examples/` run from the checkout without installing. A local instance to call: `decuma dev --seed muster-gmbh` prints `address` and `api-key` (README, "Build on it").
+From a checkout instead: `pip install ./sdk/python`, `npm install <checkout>/sdk/typescript` (after `(cd sdk/typescript && npm ci)`), `decuma-sdk = { path = "<checkout>/sdk/rust" }`.
+
+## Versioning
+
+The REST API under `/v1`, the CLI, the MCP tools and the SDKs follow [Semantic Versioning](https://semver.org): within a major version a Command, query, field or error `code` is only added, never renamed or removed, and a new optional field never changes what an existing call does. A breaking change comes with a new major version (and `/v2` for the REST API); `CHANGELOG.md` lists every release. The three SDKs carry the version of the OpenAPI document they are generated from.
+
+The examples in `sdk/*/examples/` run from the checkout without installing. A local instance to call: `decuma dev --seed muster-gmbh` prints `address` and `api-key` (`CONTRIBUTING.md`, "Build and test").
 
 ## Connect
 

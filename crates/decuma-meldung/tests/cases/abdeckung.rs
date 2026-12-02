@@ -114,7 +114,7 @@ pub fn matrix(r: &Regeln, gedeckt: &BTreeMap<String, Vec<String>>) -> (String, V
     for i in &unterstuetzt_nicht {
         erlaubt.insert(
             i,
-            "no rule yet: refused, not omitted (no key leads to it; docs/ustva-2026-nicht-unterstuetzt.md)",
+            "no rule yet: refused, not omitted (no key leads to it; docs/abdeckung.md)",
         );
     }
     let items = items(r);

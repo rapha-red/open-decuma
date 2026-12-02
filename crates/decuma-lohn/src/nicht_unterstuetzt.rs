@@ -1,5 +1,5 @@
 //! The payroll cases the product does not settle yet, in one list: the app shows it, the query
-//! `payroll.unsupported_cases` returns it, and `docs/lohn-nicht-unterstuetzt.md` (the documentation
+//! `payroll.unsupported_cases` returns it, and `docs/abdeckung.md` (the documentation
 //! for agents) is generated from it with the Kennzahlen of the Lohnsteuer-Anmeldung left empty
 //! (`regelwerk/formulardefinition-lsta-*.toml`, `typ = "nicht_unterstuetzt"`). Each case is refused
 //! where it would be settled, with a neutral next step.
@@ -148,14 +148,12 @@ pub fn liste(formular: &[Value], sp: Sprache) -> Vec<UnsupportedCase> {
 
 /// The generated documentation (German, as the kb and the forms are).
 pub fn markdown(formular: &[Value]) -> String {
-    let mut s = String::from(
-        "# Lohn: Fälle, die das Produkt nicht abrechnet\n\nGenerated from `crates/decuma-lohn/src/nicht_unterstuetzt.rs` and `regelwerk/formulardefinition-lsta-2026-01-01.toml` by `cargo test -p decuma-lohn` (UPDATE_SNAPSHOTS=1 rewrites it); the query `payroll.unsupported_cases` and the Lohn screen show the same list. Each case is refused where it occurs, with a next step; an agent settles it outside the product and does not work around the refusal. An agent never operates the SV-Meldeportal: it may be filled by hand only (Nutzungsbedingungen des Portals); the prepared reports are for a person to type in.\n\n## Fälle\n\n| Schlüssel | Fall |\n|---|---|\n",
-    );
+    let mut s = String::from("### Fälle\n\n| Schlüssel | Fall |\n|---|---|\n");
     for x in liste(formular, Sprache::De).iter().filter(|x| x.kind == "case") {
         s.push_str(&format!("| {} | {} |\n", x.key, x.text));
     }
     s.push_str(
-        "\n## Lohnsteuer-Anmeldung 2026: Kennzahlen, die leer bleiben\n\n| Kennzahl | Zeile und Grund |\n|---|---|\n",
+        "\n### Lohnsteuer-Anmeldung 2026: Kennzahlen, die leer bleiben\n\n| Kennzahl | Zeile und Grund |\n|---|---|\n",
     );
     for x in liste(formular, Sprache::De).iter().filter(|x| x.kind == "kennzahl") {
         s.push_str(&format!("| {} | {} |\n", x.key, x.text));
@@ -198,13 +196,21 @@ fn docs_sind_aus_der_liste_erzeugt() {
         .expect("Formulardefinition LStA");
     let md = markdown(f.3.as_array().unwrap());
     assert!(md.contains("| 41 |"), "an empty Kennzahl is listed: {md}");
-    let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/lohn-nicht-unterstuetzt.md");
+    abschnitt_pruefen("lohn", &md);
+}
+
+/// The section `name` of `docs/abdeckung.md` between its markers: compared with `text`, or
+/// rewritten with it under UPDATE_SNAPSHOTS=1.
+#[cfg(test)]
+fn abschnitt_pruefen(name: &str, text: &str) {
+    let pfad = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/abdeckung.md");
+    let doc = std::fs::read_to_string(pfad).unwrap_or_default();
+    let (start, ende) = (format!("<!-- generated:{name} -->\n"), format!("<!-- /generated:{name} -->"));
+    let a = doc.find(&start).expect("start marker") + start.len();
+    let e = doc.find(&ende).expect("end marker");
     if std::env::var("UPDATE_SNAPSHOTS").is_ok() {
-        std::fs::write(pfad, &md).unwrap();
+        std::fs::write(pfad, format!("{}{text}{}", &doc[..a], &doc[e..])).unwrap();
+    } else {
+        assert_eq!(&doc[a..e], text, "UPDATE_SNAPSHOTS=1 rewrites the section {name} of docs/abdeckung.md");
     }
-    assert_eq!(
-        std::fs::read_to_string(pfad).unwrap_or_default(),
-        md,
-        "UPDATE_SNAPSHOTS=1 rewrites docs/lohn-nicht-unterstuetzt.md"
-    );
 }

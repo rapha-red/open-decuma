@@ -1,9 +1,11 @@
 [project]
 name = "decuma"
 description = "Client for the Decuma API, generated from its OpenAPI document"
-version = "0.1.0"
+version = "1.0.0"
 license = "Apache-2.0"
 requires-python = ">=3.11"
+readme = "README.md"
+keywords = ["decuma", "buchhaltung", "bookkeeping", "accounting", "germany", "ustva", "elster"]
 dependencies = []
 
 [build-system]
@@ -15,3 +17,7 @@ packages = ["decuma"]
 
 [tool.setuptools.package-data]
 decuma = ["py.typed"]
+
+[project.urls]
+Homepage = "https://decuma.de/docs/entwickler"
+Repository = "https://github.com/rapha-red/open-decuma"

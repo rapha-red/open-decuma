@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to OpenDecuma are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html): the REST API under `/v1`, the CLI, the MCP tools and the SDKs change incompatibly only with a new major version.
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-02
+
+First stable release.
+
+### Added
+
+- Bookkeeping: Journal on SKR03 and SKR04, Belege, bank import (camt.053, MT940, CSV) and reconciliation, Kassenbuch, foreign currency, rules, Fixkosten.
+- Invoices: invoices, quotes, recurring invoices, dunning, E-Rechnung with XRechnung and ZUGFeRD.
+- Tax: Umsatzsteuer-Voranmeldung, Zusammenfassende Meldung, Lohnsteuer-Anmeldung and the annual returns, each computed from the Journal and released bound to the hash of the values shown.
+- Year end: Jahresabschluss, E-Bilanz data, reports, DATEV export, data for the tax audit.
+- Payroll: monthly payroll and prepared social insurance reports.
+- Team: roles, access for Steuerberater, webhooks, approval policy.
+- Developers: REST API with OpenAPI 3.1 under `/v1`, CLI, MCP server (stdio and Streamable HTTP), SDKs for Rust (`decuma-sdk` on crates.io), TypeScript (`decuma-sdk` on npm) and Python (`decuma` on PyPI).
+- Self-hosting: one binary with PostgreSQL, Docker Compose and a setup script (`deploy/setup.sh`).
+
+[Unreleased]: https://github.com/rapha-red/open-decuma/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/rapha-red/open-decuma/releases/tag/v1.0.0
