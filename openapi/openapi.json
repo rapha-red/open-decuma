@@ -144,6 +144,15 @@
               "null"
             ]
           },
+          "legal_name": {
+            "default": null,
+            "description": "The registered name the Mandant files with directly to ELSTER (Firma as registered), from\nthis date on; without one the display name. Invoices keep their own name.",
+            "maxLength": 256,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "requested_returns": {
             "default": null,
             "description": "The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1\nNr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the\nlimits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.",
@@ -152,6 +161,15 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "short_name": {
+            "default": null,
+            "description": "The name for ELSTER fields too short for the registered name, at most 45 characters.",
+            "maxLength": 45,
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -41294,8 +41312,21 @@
               "null"
             ]
           },
+          "legal_name": {
+            "description": "The registered name and the short name for ELSTER valid on the date.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "previous_fiscal_year": {
             "$ref": "#/components/schemas/DateRange"
+          },
+          "short_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "steuer_vorjahr": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",

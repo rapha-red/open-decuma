@@ -31,6 +31,8 @@
     wj: String(stand?.wirtschaftsjahr_beginn_monat ?? 1),
     person: info.persons[0]?.id ?? '',
     form: (info.rechtsform ?? '') as Rechtsform | '',
+    legal: stand?.legal_name ?? '',
+    kurz: stand?.short_name ?? '',
     f: {
       anzeigename: info.display_name,
       steuernummer: info.steuernummer ?? '',
@@ -82,8 +84,8 @@
   let f = $state(a.f)
   // The registered name and the short name for ELSTER (master data from today on); only with a way to ELSTER.
   const namen = $derived(thema === 'firma' && flag('eric'))
-  let legal = $state(stand?.legal_name ?? '')
-  let kurz = $state(stand?.short_name ?? '')
+  let legal = $state(a.legal)
+  let kurz = $state(a.kurz)
   let vorname = $state('')
   let nachname = $state('')
   let betrieb = $state('')

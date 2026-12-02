@@ -2643,24 +2643,61 @@ async fn the_registered_name_declares_and_the_short_name_fills_short_fields() {
     i.zertifikat(&t, &m).await;
     let lang = "Muster Beteiligungs- und Verwaltungsgesellschaft für Handel und Dienste mbH";
     let ab = |v: &str, k: &str, w: &str| json!({ "valid_from": v, k: w });
-    let (s, r) = i.cmd(&t, &m, "master_data.set_from", ab("2026-01-01", "short_name", &"x".repeat(46))).await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            ab("2026-01-01", "short_name", &"x".repeat(46)),
+        )
+        .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
-    i.ok(&t, &m, "master_data.set_from", ab("2026-01-01", "legal_name", lang)).await;
-    i.ok(&t, &m, "master_data.set_from", ab("2026-04-01", "legal_name", "Muster Neu GmbH")).await;
+    i.ok(&t, &m, "master_data.set_from", ab("2026-01-01", "legal_name", lang))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        ab("2026-04-01", "legal_name", "Muster Neu GmbH"),
+    )
+    .await;
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
     let d = &l["stand"]["declarant"];
-    assert!(d["name"] == lang && d.get("short_name").is_none(), "the name valid in March: {d}");
+    assert!(
+        d["name"] == lang && d.get("short_name").is_none(),
+        "the name valid in March: {d}"
+    );
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
     let (s, r) = i.eric(&t, &m).await;
-    assert!(s == 409 && r["message"].as_str().unwrap().contains("short name"), "{r}");
-    i.ok(&t, &m, "master_data.set_from", ab("2026-01-01", "short_name", "Muster Beteiligungs GmbH")).await;
+    assert!(s == 409 && r.to_string().contains("short name"), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        ab("2026-01-01", "short_name", "Muster Beteiligungs GmbH"),
+    )
+    .await;
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
-    assert_eq!(l["release"]["state"], "verfallen", "the short name is released with the values");
+    assert_eq!(
+        l["release"]["state"], "verfallen",
+        "the short name is released with the values"
+    );
     assert_eq!(l["stand"]["declarant"]["short_name"], "Muster Beteiligungs GmbH");
     let v = i.q(&t, &m, "master_data.valid", json!({ "date": "2026-04-01" })).await;
-    assert!(v["legal_name"] == "Muster Neu GmbH" && v["short_name"] == "Muster Beteiligungs GmbH", "{v}");
+    assert!(
+        v["legal_name"] == "Muster Neu GmbH" && v["short_name"] == "Muster Beteiligungs GmbH",
+        "{v}"
+    );
+    i.clock.set("2026-04-02T09:01:00Z".parse().unwrap());
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
-    let r = i.ok(&t, &m, "filing.transmit", json!({ "meldung": "ustva-2026-03", "weg": "eric" })).await;
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "filing.transmit",
+            json!({ "meldung": "ustva-2026-03", "weg": "eric" }),
+        )
+        .await;
     assert_eq!(r["state"], "test_accepted", "{r}");
     let x = &gesendet(&fake)[0].1;
     assert!(

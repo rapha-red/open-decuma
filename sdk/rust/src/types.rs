@@ -69,11 +69,18 @@ pub struct AbPayload {
     /// `kleinunternehmer: false` from that day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
+    /// The registered name the Mandant files with directly to ELSTER (Firma as registered), from
+    /// this date on; without one the display name. Invoices keep their own name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_name: Option<String>,
     /// The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
     /// Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
     /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested_returns: Option<Vec<String>>,
+    /// The name for ELSTER fields too short for the registered name, at most 45 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_name: Option<String>,
     /// The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
     /// activity began in it), valid from 1 January of the year it decides the period of
     /// (§ 18 Abs. 2 UStG).
@@ -14332,7 +14339,12 @@ pub struct StammdatenAmTag {
     pub kleinunternehmer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
+    /// The registered name and the short name for ELSTER valid on the date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_name: Option<String>,
     pub previous_fiscal_year: DateRange,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer_vorjahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -1257,10 +1257,12 @@ impl Command for StammdatenAbSetzen {
             if let Some(k) = k.as_deref().map(str::trim)
                 && (k.is_empty() || k.chars().count() > max || k.chars().any(char::is_control))
             {
-                return Err(Error::new(Code::Validation, format!("a name here has 1 to {max} characters"))
-                    .de(format!("Ein Name hat hier 1 bis {max} Zeichen."))
-                    .next("Shorten it, or set a short name for the short fields.")
-                    .next_de("Kürze ihn oder gib einen Kurznamen an."));
+                return Err(
+                    Error::new(Code::Validation, format!("a name here has 1 to {max} characters"))
+                        .de(format!("Ein Name hat hier 1 bis {max} Zeichen."))
+                        .next("Shorten it, or set a short name for the short fields.")
+                        .next_de("Kürze ihn oder gib einen Kurznamen an."),
+                );
             }
         }
         let jahresanfang = (p.gueltig_ab.month(), p.gueltig_ab.day()) == (1, 1);
