@@ -14,8 +14,9 @@ use sqlx::{Connection, PgConnection, PgPool};
 
 use crate::common;
 
-/// The statements of one delivery that is read, at most (what it costs today).
-const MAX_STATEMENTS: usize = 56;
+/// The statements of one delivery that is read, at most (what it costs today; the base reads the own
+/// names of the Mandant in more statements since the question about them).
+const MAX_STATEMENTS: usize = 62;
 /// What a delivery costs more that waited for its turn: it looks for an answer and runs once more.
 const MAX_WAITING: usize = 35;
 

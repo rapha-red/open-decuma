@@ -1075,11 +1075,20 @@ async fn a_kept_answer_held_by_two_commands_is_used_once() {
         tokio::spawn(async move { e.execute(fragen("twice", false)).await })
     };
     let (a, b) = (run(), run());
-    // Both wait to look for a kept answer, then, with it, for their second run.
+    // Both wait to look for a kept answer, then, with it, for their second run: one for the chain lock,
+    // the other for the turn of this process before it, once both looked (no claim left).
     wartend(&mut h, &claim, 2).await;
     sqlx::query(lock).bind(&chain).execute(&mut gate).await.unwrap();
     sqlx::query(release).bind(&claim).execute(&mut gate).await.unwrap();
-    wartend(&mut h, &chain, 2).await;
+    wartend(&mut h, &chain, 1).await;
+    let claims = format!(
+        "select count(*) from pg_locks l join pg_database d on d.oid = l.database
+         where d.datname = current_database() and l.locktype = 'advisory'
+           and (l.classid::bigint << 32) | l.objid::bigint = hashtextextended('{claim}', 0)"
+    );
+    while count(&mut h, &claims).await > 0 {
+        tokio::task::yield_now().await;
+    }
     sqlx::query(release).bind(&chain).execute(&mut gate).await.unwrap();
     a.await.unwrap().unwrap();
     b.await.unwrap().unwrap();
@@ -1589,8 +1598,8 @@ async fn a_lease_keeps_a_second_dispatcher_away_until_it_is_over() {
     let mut h = setup(Arc::new(HumansOnly)).await;
     h.exec.execute(buchen(A, "1.00")).await.unwrap();
     let langsam = Arc::new(Langsam {
-        // Blocks; fails for the second dispatcher; ok; blocks (and dies); ok.
-        script: Mutex::new([None, Some(Err("busy".into())), Some(Ok(())), None, Some(Ok(()))].into()),
+        // Blocks; fails for the second dispatcher (not as busy, which is no failure); ok; blocks (and dies); ok.
+        script: Mutex::new([None, Some(Err("failed".into())), Some(Ok(())), None, Some(Ok(()))].into()),
         deliveries: Mutex::new(0),
         gate: tokio::sync::Semaphore::new(0),
     });
