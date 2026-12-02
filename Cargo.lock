@@ -893,6 +893,7 @@ dependencies = [
  "sqlx",
  "toml",
  "tracing",
+ "unicode-normalization",
 ]
 
 [[package]]

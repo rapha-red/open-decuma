@@ -1057,6 +1057,17 @@ pub struct AbPayload {
     #[serde(default)]
     #[schemars(length(max = 25))]
     pub business_kind: Option<String>,
+    /// The registered name the Mandant files with directly to ELSTER (Firma as registered), from
+    /// this date on; the first one also for every earlier period; without one the display name; an
+    /// empty one takes it back. Invoices keep their own name.
+    #[serde(default)]
+    #[schemars(length(max = 256))]
+    pub legal_name: Option<String>,
+    /// The name for ELSTER fields too short for the registered name, at most 45 characters; the
+    /// first one also for every earlier period; an empty one takes it back.
+    #[serde(default)]
+    #[schemars(length(max = 45))]
+    pub short_name: Option<String>,
 }
 
 // kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 8.
@@ -1212,7 +1223,7 @@ impl Command for StammdatenAbSetzen {
     const NAME: &'static str = "master_data.set_from";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.";
+    const DESCRIPTION: &'static str = "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates.";
     type Payload = AbPayload;
     type Output = AbPayload;
     async fn handle(p: AbPayload, ctx: &mut Ctx) -> Result<AbPayload, Error> {
@@ -1242,6 +1253,17 @@ impl Command for StammdatenAbSetzen {
                         .next("Shorten it to a few words.")
                         .next_de("Kürze sie auf wenige Wörter."),
                 );
+            }
+        }
+        // An empty name takes the earlier one back; edge spaces go, the rest is refused, never changed.
+        for (field, k, max) in [("legal_name", &p.legal_name, 256), ("short_name", &p.short_name, 45)] {
+            if let Some(e) = k
+                .as_deref()
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+                .and_then(|k| crate::elster_name::refusal(field, k, max))
+            {
+                return Err(e);
             }
         }
         let jahresanfang = (p.gueltig_ab.month(), p.gueltig_ab.day()) == (1, 1);
@@ -1512,6 +1534,8 @@ impl Command for StammdatenAbSetzen {
             ("erwerbsschwelle", json!(p.erwerbsschwelle)),
             ("exempt_turnover", json!(p.exempt_turnover)),
             ("business_kind", json!(p.business_kind.as_deref().map(str::trim))),
+            ("legal_name", json!(p.legal_name.as_deref().map(str::trim))),
+            ("short_name", json!(p.short_name.as_deref().map(str::trim))),
         ];
         let mut any = false;
         let mut frueher_geaendert = false;
@@ -1570,7 +1594,7 @@ pub struct StammdatenVerlauf;
 
 impl Command for StammdatenVerlauf {
     const NAME: &'static str = "master_data.history";
-    const DESCRIPTION: &'static str = "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.";
+    const DESCRIPTION: &'static str = "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = Vec<Verlaufseintrag>;
@@ -1655,6 +1679,9 @@ pub struct StammdatenAmTag {
     pub berater_fuer_erklaerungen: Option<bool>,
     pub steuer_vorjahr: Option<decuma_core::Betrag>,
     pub gesamtumsatz_vorjahr: Option<decuma_core::Betrag>,
+    /// The registered name and the short name for ELSTER valid on the date.
+    pub legal_name: Option<String>,
+    pub short_name: Option<String>,
     /// The Wirtschaftsjahr containing `datum`, and the one before it (its start by the master data
     /// valid then, so a change of the Wirtschaftsjahr shows as a shorter year).
     pub fiscal_year: DateRange,
@@ -1688,11 +1715,25 @@ async fn wj_monat(ctx: &mut Ctx, tag: NaiveDate) -> Result<u32, Error> {
     Ok(v.and_then(|v| v.as_u64()).filter(|m| (1..=12).contains(m)).unwrap_or(1) as u32)
 }
 
+/// The registered name or short name for ELSTER valid on `am`: the newest from a day up to it, else
+/// the first one (it counts for every earlier period); an empty one is none.
+pub async fn elster_name_am(ctx: &mut Ctx, feld: &str, am: NaiveDate) -> Result<Option<String>, Error> {
+    let w: Option<Value> = sqlx::query_scalar(
+        "select wert from stammdaten_stand where feld = $1
+           order by gueltig_ab <= $2 desc, case when gueltig_ab <= $2 then gueltig_ab end desc, gueltig_ab limit 1",
+    )
+    .bind(feld)
+    .bind(am)
+    .fetch_optional(ctx.db())
+    .await?;
+    Ok(w.and_then(|v| v.as_str().map(str::to_string)).filter(|s| !s.is_empty()))
+}
+
 pub struct StammdatenGueltig;
 
 impl Command for StammdatenGueltig {
     const NAME: &'static str = "master_data.valid";
-    const DESCRIPTION: &'static str = "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.";
+    const DESCRIPTION: &'static str = "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date.";
     const KIND: Kind = Kind::Query;
     type Payload = Datum;
     type Output = StammdatenAmTag;
@@ -1738,6 +1779,8 @@ impl Command for StammdatenGueltig {
             berater_fuer_erklaerungen: serde_json::from_value(get("berater_fuer_erklaerungen")).map_err(internal)?,
             steuer_vorjahr: serde_json::from_value(get("steuer_vorjahr")).map_err(internal)?,
             gesamtumsatz_vorjahr: serde_json::from_value(get("gesamtumsatz_vorjahr")).map_err(internal)?,
+            legal_name: elster_name_am(ctx, "legal_name", p.datum).await?,
+            short_name: elster_name_am(ctx, "short_name", p.datum).await?,
             fiscal_year,
             previous_fiscal_year,
         })

@@ -1,7 +1,9 @@
 <script lang="ts">
   // One topic of the questionnaire as a sheet with its own route. Nothing is stored before
   // "Speichern". Values that change from a date ask "Gilt ab" and show the earlier value below.
-  import { command, query, type Schemas, type Warnung } from '../lib/api'
+  import { command, query, Problem, type Schemas, type Warnung } from '../lib/api'
+  import { meldungListe } from '../lib/steuern'
+  import { flag } from '../lib/app.svelte'
   import { t, datum, monat } from '../lib/i18n.svelte'
   import { go } from '../lib/router.svelte'
   import { FORMEN, heute, type Gruppe, type MandantInfo, type Rechtsform, type Stand, type Thema } from '../lib/mandant'
@@ -30,6 +32,8 @@
     wj: String(stand?.wirtschaftsjahr_beginn_monat ?? 1),
     person: info.persons[0]?.id ?? '',
     form: (info.rechtsform ?? '') as Rechtsform | '',
+    legal: stand?.legal_name ?? '',
+    kurz: stand?.short_name ?? '',
     f: {
       anzeigename: info.display_name,
       steuernummer: info.steuernummer ?? '',
@@ -79,6 +83,23 @@
 
   // master data changed in place
   let f = $state(a.f)
+  // The registered name and the short name for ELSTER (master data from today on); only with a way to ELSTER.
+  const namen = $derived(thema === 'firma' && flag('eric'))
+  let legal = $state(a.legal)
+  let kurz = $state(a.kurz)
+  // The first names count for every period; a change asks from when, by default the start of the
+  // oldest period not transmitted yet (it is the one that goes out next).
+  const namenGesetzt = !!(a.legal || a.kurz)
+  let namenAb = $state(heute())
+  const namenAbLaden = () =>
+    thema === 'firma' &&
+    flag('eric') &&
+    meldungListe().then(
+      (r) => (namenAb = r.rows.filter((z) => z.state !== 'uebermittelt' && z.state !== 'entfaellt').map((z) => z.von).sort()[0] ?? heute()),
+      () => {},
+    )
+  namenAbLaden()
+  const namenGeaendert = $derived(legal.trim() !== a.legal || kurz.trim() !== a.kurz)
   let vorname = $state('')
   let nachname = $state('')
   let betrieb = $state('')
@@ -131,6 +152,8 @@
   }
 
   let error = $state<unknown>(null)
+  /** The spelling a refusal proposes for a name, to take over with one click (never applied silently). */
+  const vorschlag = $derived(error instanceof Problem ? (error.retry_payload as { legal_name?: string; short_name?: string } | undefined) : undefined)
   let warnungen = $state<Warnung[] | undefined>()
   let busy = $state(false)
 
@@ -225,6 +248,13 @@
         if (thema === 'personen' && vorname.trim()) {
           await command('person.create', { first_name: vorname.trim(), last_name: nachname.trim() })
           vorname = nachname = ''
+        }
+        if (namen) {
+          // An emptied name takes the earlier one back.
+          const p: Parameters<typeof command<'master_data.set_from'>>[1] = { valid_from: namenGesetzt ? namenAb : heute() }
+          if (legal.trim() !== a.legal) p.legal_name = legal.trim()
+          if (kurz.trim() !== a.kurz) p.short_name = kurz.trim()
+          if (Object.keys(p).length > 1) await command('master_data.set_from', p)
         }
         const vorher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? info.display_name : ((info as Record<string, unknown>)[api(k)] ?? null)]))
         const nachher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
@@ -339,6 +369,25 @@
           <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
         </div>
       {/each}
+      {#if namen}
+        <div class="field" data-flag="eric">
+          <label for="f-legal" use:tip={t('feld.legal_name.tip')}>{t('feld.legal_name')}</label>
+          <input id="f-legal" bind:value={legal} autocomplete="off" placeholder={f.anzeigename} />
+        </div>
+        <div class="field" data-flag="eric">
+          <label for="f-kurz" use:tip={t('feld.short_name.tip')}>{t('feld.short_name')}</label>
+          <input id="f-kurz" bind:value={kurz} autocomplete="off" maxlength="45" />
+        </div>
+        {#if namenGesetzt && namenGeaendert}
+          <div class="field" data-flag="eric">
+            <label for="f-namen-ab" use:tip={t('feld.namen_ab.tip')}>{t('feld.gilt_ab')}</label>
+            <input id="f-namen-ab" type="date" bind:value={namenAb} required />
+          </div>
+        {/if}
+        {#if vorschlag?.legal_name || vorschlag?.short_name}
+          <p class="actions left"><button type="button" class="link-btn" onclick={() => (vorschlag?.legal_name ? (legal = vorschlag.legal_name) : (kurz = vorschlag?.short_name ?? kurz), (error = null))}>{t('feld.name_vorschlag', { name: vorschlag.legal_name ?? vorschlag.short_name ?? '' })}</button></p>
+        {/if}
+      {/if}
       {#if identitaetGeaendert || idnrKorrektur}
         <div class="field">
           <label for="id-grund" use:tip={t('id.grund.tip')}>{t('id.grund')}</label>

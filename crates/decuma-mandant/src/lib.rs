@@ -10,6 +10,7 @@ pub mod account;
 pub mod auth;
 pub mod bereitschaft;
 pub mod einrichtung;
+pub mod elster_name;
 pub mod email;
 pub mod fristen;
 pub mod konto;
