@@ -1,7 +1,7 @@
 [project]
 name = "decuma"
 description = "Client for the Decuma API, generated from its OpenAPI document"
-version = "1.0.0"
+version = "1.0.1"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 readme = "README.md"
