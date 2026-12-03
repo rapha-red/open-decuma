@@ -2,7 +2,7 @@
 // per Bankzugang, and the counts of a read. Shared by the bank picker, the callback page, the Bank
 // sheet, the Bankumsatz table and the Kontoblatt of a Bankkonto.
 import type { Schemas } from './api'
-import { app } from './app.svelte'
+import { app, verwaltet } from './app.svelte'
 import { t, datum } from './i18n.svelte'
 import { heute } from './mandant'
 import type { Key } from './strings'
@@ -71,10 +71,12 @@ export const standText = (z: Zugang) => t(`bzg.s.${stand(z)}` as Key, { datum: d
 export function zeile(z: Zugang): string {
   const s = stand(z)
   const naechster = z.next_attempt_at ? datum(z.next_attempt_at, true) : ''
-  if (s === 'abgelaufen') return t('bzg.z.abgelaufen', { datum: datum(z.ended_at ?? z.valid_until) })
-  if (s === 'fehler') return naechster ? t('bzg.z.fehler', { naechster }) : t('bzg.z.fehler.jetzt')
+  // "Verbinde neu" only to a person the app offers "Neu verbinden" to.
+  const neu = startbar() && verwaltet()
+  if (s === 'abgelaufen') return t(neu ? 'bzg.z.abgelaufen' : 'bzg.z.abgelaufen.info', { datum: datum(z.ended_at ?? z.valid_until) })
+  if (s === 'fehler') return naechster ? t('bzg.z.fehler', { naechster }) : t(neu ? 'bzg.z.fehler.jetzt' : 'bzg.z.fehler.jetzt.info')
   const abruf = z.last_success_at ? t('bzg.z.abruf', { letzter: datum(z.last_success_at, true), naechster }) : t('bzg.z.abruf.erster', { naechster })
-  return s === 'laeuftab' && z.valid_until ? `${t('bzg.z.laeuftab', { n: tage(z.valid_until) })} ${abruf}` : abruf
+  return s === 'laeuftab' && z.valid_until ? `${t(neu ? 'bzg.z.laeuftab' : 'bzg.z.laeuftab.info', { n: tage(z.valid_until) })} ${abruf}` : abruf
 }
 
 /** The counts of a read over every account: neu, bekannt, vor Buchhaltungsbeginn (the new lines

@@ -24,6 +24,10 @@ export const BANKZUGANG = {
   'bzg.z.abgelaufen': { de: 'Seit {datum} kommen keine Umsätze. Verbinde neu, dann holt Decuma die fehlenden Tage nach, soweit deine Bank sie noch liefert.', en: 'No transactions since {datum}. Reconnect and Decuma fetches the missing days, as far as your bank still provides them.' },
   'bzg.z.fehler': { de: 'Der letzte Abruf hat nicht geklappt. Decuma versucht es am {naechster} wieder, oder du rufst jetzt ab.', en: 'The last fetch did not work. Decuma tries again on {naechster}, or you fetch now.' },
   'bzg.z.fehler.jetzt': { de: 'Der letzte Abruf hat nicht geklappt. Ruf jetzt ab, oder verbinde neu, wenn es wieder nicht klappt.', en: 'The last fetch did not work. Fetch now, or reconnect if it fails again.' },
+  // the same lines for a person to whom the app offers no "Neu verbinden": facts, no instruction
+  'bzg.z.laeuftab.info': { de: 'Die Zustimmung bei der Bank endet in {n} {n?Tag|Tagen}.', en: 'The consent at the bank ends in {n} {n?day|days}.' },
+  'bzg.z.abgelaufen.info': { de: 'Seit {datum} kommen über diesen Bankzugang keine Umsätze.', en: 'No transactions through this bank access since {datum}.' },
+  'bzg.z.fehler.jetzt.info': { de: 'Der letzte Abruf hat nicht geklappt.', en: 'The last fetch did not work.' },
   'bzg.konten': { de: 'Liest: {konten}', en: 'Reads: {konten}' },
   'bzg.art.business': { de: 'Geschäftskonto', en: 'Business account' },
   'bzg.art.personal': { de: 'Privatkonto', en: 'Personal account' },

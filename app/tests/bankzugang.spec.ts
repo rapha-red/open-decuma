@@ -135,6 +135,9 @@ test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten 
   await page.goto('/#/ausgaben/zahlungen')
   const zeile = page.getByTestId('bankzugang')
   await expect(zeile).toContainText('Läuft ab am')
+  // The line tells the fact, not "Verbinde neu", which this person cannot do here.
+  await expect(zeile).toContainText('Die Zustimmung bei der Bank endet in')
+  await expect(zeile).not.toContainText('Verbinde neu')
   await expect(zeile.getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible()
   const verbinden = page.getByRole('link', { name: /^(Bank verbinden|Neu verbinden)$/ })
   await expect(verbinden).toHaveCount(0)
