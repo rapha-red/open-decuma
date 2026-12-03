@@ -1532,25 +1532,32 @@ mod bankzugang {
                 .fetch_one(&mut db)
                 .await
                 .unwrap();
-            self.app
-                .exec
-                .execute(Call {
-                    actor: Actor::Agent {
-                        id: Uuid::new_v4(),
-                        on_behalf_of: Some(AccountId(inhaber)),
-                        without_payroll: false,
-                    },
-                    session: None,
-                    address: None,
-                    sprache: Default::default(),
-                    target: Target::Mandant(MandantId(m.parse().unwrap())),
-                    name: name.into(),
-                    payload: p,
-                    idempotency_key: None,
-                    begruendung: Some("Test".into()),
-                    origin: None,
-                })
-                .await
+            let call = Call {
+                actor: Actor::Agent {
+                    id: Uuid::new_v4(),
+                    on_behalf_of: Some(AccountId(inhaber)),
+                    without_payroll: false,
+                },
+                session: None,
+                address: None,
+                sprache: Default::default(),
+                target: Target::Mandant(MandantId(m.parse().unwrap())),
+                name: name.into(),
+                payload: p,
+                idempotency_key: None,
+                begruendung: Some("Test".into()),
+                origin: None,
+            };
+            let exec = &self.app.exec;
+            if exec
+                .registry
+                .get(name)
+                .is_some_and(|e| e.kind == decuma_commands::Kind::Query)
+            {
+                exec.query(call).await
+            } else {
+                exec.execute(call).await
+            }
         }
     }
 
