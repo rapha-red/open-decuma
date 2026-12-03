@@ -86,7 +86,7 @@
       {#each ['business', 'personal'] as const as a (a)}<button type="button" class="btn" aria-pressed={art === a} onclick={() => (art = a)}>{t(a === 'business' ? 'bzg.art.business' : 'bzg.art.personal')}</button>{/each}
     </div>
     {#if banken && treffer.length}
-      <ul class="banken" aria-label={t('bzg.w.suche')}>
+      <ul class="banken">
         {#each treffer as b (b.name)}
           <li><button type="button" class="bank" onclick={() => (gewaehlt = b)}>{@render logo(b)}<span>{b.name}</span></button></li>
         {/each}

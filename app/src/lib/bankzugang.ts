@@ -26,6 +26,8 @@ export function rueckkehrLesen() {
   const q = new URLSearchParams(location.search)
   antwort = { state: q.get('state') ?? undefined, code: q.get('code') ?? undefined, error: q.get('error') ?? undefined }
   history.replaceState(null, '', '/#/bank/callback')
+  // The router read the address when it was imported (before this ran): it follows the new hash.
+  dispatchEvent(new HashChangeEvent('hashchange'))
 }
 
 /** The answer of the bank, once: a second call (a remount, a reload) finds none. */
