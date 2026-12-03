@@ -147,7 +147,12 @@ impl EnableBanking {
             base: API.into(),
             app_id: app_id.trim().into(),
             key,
-            http: reqwest::Client::new(),
+            // No redirects: every request goes to the route built here and nowhere else. A proxy
+            // from the environment (HTTPS_PROXY) is honoured.
+            http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .map_err(|_| "no HTTP client")?,
             clock,
             aspsps: Mutex::default(),
         })
@@ -429,7 +434,7 @@ impl BankConsent for EnableBanking {
                 balances: Vec<BalanceResource>,
             }
             let b: Balances = self.get(Call::Balances(account_uid), &[], &headers).await?;
-            let booked = booked_balance(&b.balances, &account.currency);
+            let booked = booked_balance(&b.balances, &account.currency, self.today());
             let query = match range {
                 StatementRange::Longest => vec![("strategy", "longest".to_string())],
                 StatementRange::Days { from, to } => vec![
@@ -745,24 +750,32 @@ fn map_line(t: &EbTransaction, own_iban: Option<&str>, currency: &str) -> Line {
 
 /// The booked balance: `CLBD`, else `ITBD`, in the account's currency; never a balance with pending
 /// or available amounts (`XPCD`, `CLAV`, `ITAV`, ...). The day defaults to today.
-fn booked_balance(balances: &[BalanceResource], currency: &str) -> Option<(Option<NaiveDate>, Decimal)> {
+fn booked_balance(balances: &[BalanceResource], currency: &str, today: NaiveDate) -> Option<(NaiveDate, Decimal)> {
     ["CLBD", "ITBD"].iter().find_map(|kind| {
         balances.iter().find_map(|b| {
             let m = b.balance_amount.as_ref()?;
-            (b.balance_type.as_deref() == Some(*kind) && m.currency.as_deref() == Some(currency))
-                .then(|| amount(m).map(|a| (b.reference_date, a)))
-                .flatten()
+            if b.balance_type.as_deref() != Some(*kind) || m.currency.as_deref() != Some(currency) {
+                return None;
+            }
+            // A closing balance is the end of an earlier day: without its date it cannot be placed.
+            // An interim balance without a date is the balance now.
+            let day = match *kind {
+                "CLBD" => b.reference_date?,
+                _ => b.reference_date.unwrap_or(today),
+            };
+            amount(m).map(|a| (day, a))
         })
     })
 }
 
 /// Maps the lines and walks the booked balance to the range: the closing balance on the range's
 /// last day is the booked balance plus the lines booked after its day; the opening balance on the
-/// day before the first is the closing balance minus every line of the range. When the balance's
-/// day is after the range's end the lines in between are unknown, so there is no balance.
+/// day before the first is the closing balance minus every line of the range. A balance dated
+/// outside the range (from the day before its first day to its last day) cannot be walked with the
+/// lines read, so there is no balance.
 fn statement(
     lines: Vec<EbTransaction>,
-    booked: Option<(Option<NaiveDate>, Decimal)>,
+    booked: Option<(NaiveDate, Decimal)>,
     range: StatementRange,
     today: NaiveDate,
     own_iban: Option<&str>,
@@ -787,9 +800,9 @@ fn statement(
     };
     s.transactions.retain(|t| (from..=to).contains(&t.booking_date));
     s.transactions.sort_by_key(|t| t.booking_date);
+    let before_first = from.pred_opt().unwrap_or(from);
     if let Some((day, amount)) = booked {
-        let day = day.unwrap_or(today);
-        if day <= to {
+        if (before_first..=to).contains(&day) {
             let after: Decimal = s
                 .transactions
                 .iter()
@@ -803,7 +816,7 @@ fn statement(
                 amount: closing,
             });
             s.opening_balance = Some(BankBalance {
-                date: from.pred_opt().unwrap_or(from),
+                date: before_first,
                 amount: closing - all,
             });
         }
@@ -954,8 +967,8 @@ mod tests {
     fn the_booked_balance_is_clbd_else_itbd_never_one_with_pending_amounts() {
         let all: Vec<BalanceResource> = serde_json::from_value(fixture()["balances"]["balances"].clone()).unwrap();
         assert_eq!(
-            booked_balance(&all, "EUR"),
-            Some((Some(d("2026-12-01")), dec("8000.00")))
+            booked_balance(&all, "EUR", d("2026-12-02")),
+            Some((d("2026-12-01"), dec("8000.00")))
         );
         let no_clbd: Vec<BalanceResource> = serde_json::from_value(
             fixture()["balances"]["balances"]
@@ -968,8 +981,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            booked_balance(&no_clbd, "EUR"),
-            Some((Some(d("2026-12-02")), dec("7000.00")))
+            booked_balance(&no_clbd, "EUR", d("2026-12-02")),
+            Some((d("2026-12-02"), dec("7000.00")))
         );
         let pending_only: Vec<BalanceResource> = serde_json::from_value(
             fixture()["balances"]["balances"]
@@ -981,7 +994,7 @@ mod tests {
                 .collect(),
         )
         .unwrap();
-        assert_eq!(booked_balance(&pending_only, "EUR"), None);
+        assert_eq!(booked_balance(&pending_only, "EUR", d("2026-12-02")), None);
     }
 
     #[test]
@@ -1010,7 +1023,7 @@ mod tests {
         // 8000 booked at the end of 1 Dec; 10 booked on 2 Dec; the line of 10 Nov is outside.
         let s = statement(
             lines(),
-            Some((Some(d("2026-12-01")), dec("8000.00"))),
+            Some((d("2026-12-01"), dec("8000.00"))),
             range,
             d("2026-12-02"),
             Some(&own()),
@@ -1034,7 +1047,7 @@ mod tests {
         // The first sync starts at the earliest line.
         let s = statement(
             lines(),
-            Some((None, dec("8010.00"))),
+            Some((d("2026-12-02"), dec("8010.00"))),
             StatementRange::Longest,
             d("2026-12-02"),
             Some(&own()),
@@ -1058,8 +1071,18 @@ mod tests {
         };
         let s = statement(
             lines(),
-            Some((Some(d("2026-12-01")), dec("1.00"))),
+            Some((d("2026-12-01"), dec("1.00"))),
             early,
+            d("2026-12-02"),
+            Some(&own()),
+            "EUR",
+        );
+        assert_eq!((s.opening_balance, s.closing_balance), (None, None));
+        // One before the range: the lines between it and the range were not read.
+        let s = statement(
+            lines(),
+            Some((d("2026-11-01"), dec("1.00"))),
+            range,
             d("2026-12-02"),
             Some(&own()),
             "EUR",
@@ -1495,5 +1518,40 @@ mod tests {
         let (p, _) = provider("http://127.0.0.1:9");
         let e = p.status("sess-1").await.unwrap_err();
         assert_eq!(e, ConsentError::new("UNREACHABLE"));
+    }
+
+    /// A CLBD without reference_date is the balance at the end of an earlier day, not today; walked
+    /// as today, the lines of today would be missing from the closing balance (review of eb39).
+    #[test]
+    fn a_clbd_without_reference_date_is_not_walked_as_today() {
+        let b: Vec<BalanceResource> = serde_json::from_value(json!([
+            { "balance_type": "CLBD", "balance_amount": { "currency": "EUR", "amount": "8000.00" } }
+        ]))
+        .unwrap();
+        let t = |day: &str, a: &str| EbTransaction {
+            status: Some("BOOK".into()),
+            credit_debit_indicator: Some("CRDT".into()),
+            transaction_amount: Some(AmountType {
+                currency: Some("EUR".into()),
+                amount: Some(a.into()),
+            }),
+            booking_date: Some(d(day)),
+            ..Default::default()
+        };
+        let range = StatementRange::Days {
+            from: d("2026-11-25"),
+            to: d("2026-12-02"),
+        };
+        // 8000 at the end of 1 Dec (it holds the 100 of 1 Dec); 10 booked today, 2 Dec.
+        let s = statement(
+            vec![t("2026-12-01", "100.00"), t("2026-12-02", "10.00")],
+            booked_balance(&b, "EUR", d("2026-12-02")),
+            range,
+            d("2026-12-02"),
+            Some(&own()),
+            "EUR",
+        );
+        let ok = s.closing_balance.as_ref().is_none_or(|c| c.amount == dec("8010.00"));
+        assert!(ok, "closing walked from a CLBD read as today: {:?}", s.closing_balance);
     }
 }
