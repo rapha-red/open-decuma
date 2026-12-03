@@ -4,6 +4,10 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Security
+
+- SECURITY DEFINER functions set an explicit search_path ending in pg_temp (hardening).
+
 ## [1.0.1] - 2026-12-03
 
 ### Fixed
