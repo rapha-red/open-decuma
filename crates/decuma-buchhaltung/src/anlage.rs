@@ -442,6 +442,39 @@ const ADVERTISING_ASSETS: [&str; 17] = [
     "urheberrecht",
     "logo",
 ];
+/// The Kategorie of books and periodicals: a line whose positions are each a complete book within
+/// the expense limit is not asked (kb same section, rule of the product on books; H 5.5, H 6.13 EStH).
+const BOOKS: &str = "fachliteratur";
+/// Stems, anywhere in the text, of what is no complete printed book: a volume of a multi-volume work,
+/// a series or set, a Loseblattwerk and its supplements, a periodical, a subscription, an electronic
+/// title or access (kb same rule).
+const NO_BOOK_STEMS: [&str; 20] = [
+    "loseblatt",
+    "ergänzungsliefer",
+    "grundwerk",
+    "gesamtwerk",
+    "gesamtausgabe",
+    "mehrbändig",
+    "fortsetzung",
+    "schriftenreihe",
+    "zeitschrift",
+    "zeitung",
+    "magazin",
+    "jahrgang",
+    "abonnement",
+    "e-book",
+    "ebook",
+    "epub",
+    "datenbank",
+    "lizenz",
+    "zugang",
+    "download",
+];
+/// Whole words of the same.
+const NO_BOOK_WORDS: [&str; 22] = [
+    "abo", "band", "bände", "bänden", "bd", "bde", "vol", "volume", "teil", "set", "satz", "paket", "bundle", "reihe",
+    "serie", "heft", "hefte", "pdf", "digital", "digitale", "online", "app",
+];
 /// Words for renting: the rent of a stand or carrier is expense for a time (H 5.6 EStH).
 const RENT: [&str; 4] = ["miete", "gemietet", "anmietung", "leihe"];
 /// Stems for buying software outright, anywhere in the text, asked whatever period the Beleg names.
@@ -511,6 +544,16 @@ fn names_thing(category: &str, text: &str) -> bool {
         || (category == ASKED_FOR_A_THING && (MAKING.iter().any(|w| text.contains(w)) || word(&["app", "apps"])))
         // A Briefmarke is no Marke.
         || (advertising && things && (any(&ADVERTISING_ASSETS) || word(&["marke", "marken"])))
+}
+
+// ponytail: word lists that only ask; a mark of the position once the reading gives one.
+/// Whether the text names something that is no complete printed book, or a thing.
+fn names_no_book(text: &str) -> bool {
+    let text = text.to_lowercase();
+    NO_BOOK_STEMS.iter().any(|w| text.contains(w))
+        || text
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|t| NO_BOOK_WORDS.contains(&t) || headed_by(t, &THINGS))
 }
 
 /// Whether a software line is only used for a time of at most one year: a period read from the
@@ -650,10 +693,19 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     if euro(net + l.incidental) <= limit {
         return MayBeAsset::No;
     }
-    let single = itemised(l.line, l.positions).is_some_and(|amounts| {
-        let sum: Betrag = amounts.iter().sum();
-        amounts.iter().all(|a| euro(*a * net / sum) <= limit)
-    });
+    // Each position's net share, with all incidental costs of the delivery when `with_incidental`.
+    let within = |with_incidental: bool| {
+        itemised(l.line, l.positions).is_some_and(|amounts| {
+            let sum: Betrag = amounts.iter().sum();
+            let extra = if with_incidental { l.incidental } else { Betrag::ZERO };
+            amounts.iter().all(|a| euro(*a * net / sum + extra) <= limit)
+        })
+    };
+    // Complete books, each within the limit with all incidental costs (their split is not ruled).
+    if category == BOOKS && within(true) && !names_no_book(&described()) {
+        return MayBeAsset::No;
+    }
+    let single = within(false);
     MayBeAsset::Ask {
         proposed: (single && l.incidental.is_zero()).then_some(CONSUMPTION),
     }
