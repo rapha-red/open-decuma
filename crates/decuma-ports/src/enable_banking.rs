@@ -801,25 +801,23 @@ fn statement(
     s.transactions.retain(|t| (from..=to).contains(&t.booking_date));
     s.transactions.sort_by_key(|t| t.booking_date);
     let before_first = from.pred_opt().unwrap_or(from);
-    if let Some((day, amount)) = booked {
-        if (before_first..=to).contains(&day) {
-            let after: Decimal = s
-                .transactions
-                .iter()
-                .filter(|t| t.booking_date > day)
-                .map(|t| t.amount)
-                .sum();
-            let all: Decimal = s.transactions.iter().map(|t| t.amount).sum();
-            let closing = amount + after;
-            s.closing_balance = Some(BankBalance {
-                date: to,
-                amount: closing,
-            });
-            s.opening_balance = Some(BankBalance {
-                date: before_first,
-                amount: closing - all,
-            });
-        }
+    if let Some((day, amount)) = booked.filter(|(day, _)| (before_first..=to).contains(day)) {
+        let after: Decimal = s
+            .transactions
+            .iter()
+            .filter(|t| t.booking_date > day)
+            .map(|t| t.amount)
+            .sum();
+        let all: Decimal = s.transactions.iter().map(|t| t.amount).sum();
+        let closing = amount + after;
+        s.closing_balance = Some(BankBalance {
+            date: to,
+            amount: closing,
+        });
+        s.opening_balance = Some(BankBalance {
+            date: before_first,
+            amount: closing - all,
+        });
     }
     s
 }
