@@ -1,7 +1,7 @@
 {
   "name": "decuma-sdk",
   "description": "Client for the Decuma API, generated from its OpenAPI document",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "Apache-2.0",
   "homepage": "https://decuma.de/docs/entwickler",
   "repository": { "type": "git", "url": "git+https://github.com/rapha-red/open-decuma.git", "directory": "sdk/typescript" },
