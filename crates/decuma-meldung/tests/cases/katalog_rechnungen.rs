@@ -56,42 +56,70 @@ fn soll<T: PartialEq + std::fmt::Debug>(was: &str, ist: T, soll: T) -> Result<()
     }
 }
 
-/// The keys of an expectation (`erwartet`, at every depth) that no runner of this file names: a key
-/// no runner reads is never compared, so the case would pass whatever the engine does.
-fn unread_keys(v: &Value, out: &mut Vec<String>) {
-    const RUNNERS: &str = include_str!("katalog_rechnungen.rs");
-    match v {
+/// Every leaf of an expectation (`erwartet`, at every depth) with its path, changed one at a time:
+/// a leaf the case still passes with is never compared, so the case would pass whatever the engine
+/// does. Array items share one path (`[]`); a leaf counts as compared only if every item's does.
+fn mutants(v: &Value, path: &str, at: Vec<Step>, out: &mut Vec<(String, Vec<Step>, Value)>) {
+    let sub = |k: &str| format!("{path}{}{k}", if path.is_empty() { "" } else { "." });
+    let neu = match v {
         Value::Table(t) => {
             for (k, x) in t {
-                if !RUNNERS.contains(&format!("\"{k}\"")) {
-                    out.push(k.clone());
-                }
-                unread_keys(x, out);
+                mutants(x, &sub(k), [at.clone(), vec![Step::Key(k.clone())]].concat(), out);
             }
+            return;
         }
-        Value::Array(a) => a.iter().for_each(|x| unread_keys(x, out)),
-        _ => {}
-    }
+        Value::Array(a) if !a.is_empty() => {
+            for (n, x) in a.iter().enumerate() {
+                mutants(x, &format!("{path}[]"), [at.clone(), vec![Step::Item(n)]].concat(), out);
+            }
+            return;
+        }
+        Value::Array(_) => Value::Array(vec![Value::String("MUTIERT".into())]),
+        Value::String(x) if x == "MUTIERT" => Value::String("MUTIERT2".into()),
+        Value::Integer(i) => Value::Integer(i + 1000),
+        Value::Float(x) => Value::Float(x + 1000.5),
+        Value::Boolean(b) => Value::Boolean(!b),
+        _ => Value::String("MUTIERT".into()),
+    };
+    out.push((path.to_string(), at, neu));
 }
 
-/// The keys an expectation of one runner may hold, each compared or named here as proved
-/// elsewhere: anything else fails the case.
-fn only_keys(v: &Value, known: &[&str]) -> Result<(), String> {
-    let mut extra: Vec<&str> = v
-        .as_table()
-        .into_iter()
-        .flat_map(|t| t.keys())
-        .map(String::as_str)
-        .filter(|k| !known.contains(k))
-        .collect();
-    extra.dedup();
-    match extra.is_empty() {
-        true => Ok(()),
-        false => Err(format!(
-            "expected keys this runner does not compare: {}",
-            extra.join(", ")
-        )),
+#[derive(Clone)]
+enum Step {
+    Key(String),
+    Item(usize),
+}
+
+/// The paths of `erwartet` the case passes with whatever they hold.
+fn uncompared(r: &Regeln, f: &Value) -> Vec<String> {
+    let mut ms = vec![];
+    if let Some(e) = f.get("erwartet") {
+        mutants(e, "", vec![], &mut ms);
     }
+    let hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+    let mut out = vec![];
+    for (path, at, neu) in ms {
+        let mut g = f.clone();
+        let mut x = g.get_mut("erwartet").expect("erwartet");
+        for st in &at {
+            x = match st {
+                Step::Key(k) => x.get_mut(k.as_str()),
+                Step::Item(n) => x.get_mut(*n),
+            }
+            .expect("path");
+        }
+        *x = neu;
+        let passes =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fall_lauf(r, &g))).is_ok_and(|x| x.is_ok());
+        if passes {
+            out.push(path);
+        }
+    }
+    std::panic::set_hook(hook);
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// The catalog's tax case -> the Kategorie of the rule data.
@@ -3331,15 +3359,10 @@ fn ware_fall(g: &Value, e: &Value) -> Result<(), String> {
 }
 
 pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
+    fall_lauf(r, f)?;
     let id = s(f, "id").unwrap_or_default();
-    let g = f.get("gegeben").cloned().unwrap_or(Value::Table(Default::default()));
-    let leer = Value::Table(Default::default());
-    let e = f.get("erwartet").unwrap_or(&leer);
-    let mut unread = vec![];
-    unread_keys(e, &mut unread);
-    unread.sort();
-    unread.dedup();
-    // The gaps known today are listed; a new one, or a listed one read by now, fails.
+    let unread = uncompared(r, f);
+    // The gaps known today are listed; a new one, or a listed one compared by now, fails.
     let listed: Vec<String> = toml::from_str::<toml::Table>(include_str!("katalog_rechnungen_ungeprueft.toml"))
         .expect("katalog_rechnungen_ungeprueft.toml")
         .get(id)
@@ -3353,7 +3376,10 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .map(String::as_str)
         .collect();
     if !new.is_empty() {
-        return Err(format!("{id}: expected keys no runner reads: {}", new.join(", ")));
+        return Err(format!(
+            "{id}: expected values the case passes without: {}",
+            new.join(", ")
+        ));
     }
     let stale: Vec<&str> = listed
         .iter()
@@ -3362,10 +3388,18 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         .collect();
     if !stale.is_empty() {
         return Err(format!(
-            "{id}: read by a runner now, remove from katalog_rechnungen_ungeprueft.toml: {}",
+            "{id}: compared now, remove from katalog_rechnungen_ungeprueft.toml: {}",
             stale.join(", ")
         ));
     }
+    Ok(())
+}
+
+fn fall_lauf(r: &Regeln, f: &Value) -> Result<(), String> {
+    let id = s(f, "id").unwrap_or_default();
+    let g = f.get("gegeben").cloned().unwrap_or(Value::Table(Default::default()));
+    let leer = Value::Table(Default::default());
+    let e = f.get("erwartet").unwrap_or(&leer);
     let gruppe = id.split('-').nth(1).unwrap_or_default();
     match gruppe {
         "ausgang" => ausgang_fall(r, id, &g, e),
@@ -3534,34 +3568,6 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
     for (i, b) in belege.iter().enumerate() {
         let n = b.get("nr").and_then(Value::as_integer).unwrap_or(i as i64 + 1);
         let y = if einzeln { e } else { nr(e, n)? };
-        // `kennzahlen` are not compared here (listed in katalog_rechnungen_ungeprueft.toml; the
-        // Kennzahl 84 of re-lesen-026 is proved by the books in work1.rs); `herkunft` after the
-        // answer by the person's record there.
-        const KENNZAHLEN: &str = "kennzahlen";
-        only_keys(
-            y,
-            &[
-                "nr",
-                "rueckfrage_belegdatum",
-                "vorschlag",
-                "lesarten_in_der_frage",
-                "bis_zur_antwort",
-                "nach_der_antwort",
-                "belegdatum",
-                "herkunft",
-                "zeitraum",
-                KENNZAHLEN,
-            ],
-        )?;
-        if let Some(bis) = y.get("bis_zur_antwort") {
-            only_keys(bis, &["gebucht", "angehalten"])?;
-        }
-        for a in liste(y, "nach_der_antwort") {
-            only_keys(a, &["nr", "belegdatum", "herkunft", "zeitraum", KENNZAHLEN])?;
-        }
-        for l in liste(y, "lesarten_in_der_frage") {
-            only_keys(l, &["datum", "zeitraum"])?;
-        }
         let mandant = b.get("mandant").or_else(|| g.get("mandant")).ok_or("mandant")?;
         let rc = s(g, "behandlung").is_some_and(|x| x.contains("13b"));
         let x = DateFacts {
