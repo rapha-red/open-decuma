@@ -9858,6 +9858,81 @@ async fn a_team_members_key_lists_only_commands_its_creator_may_still_run() {
     i.ende().await;
 }
 
+/// The same for a person: access.commands (and MCP tools/list) names for a team member only what
+/// its rights let it run; without Verwalten neither `bank_connection.start` nor `master_data.set`.
+#[tokio::test]
+async fn a_team_member_lists_only_commands_its_rights_allow() {
+    let i = start().await;
+    let (t, m) = i.gmbh("chefin@example.com").await;
+    let (ohne, _) = i
+        .mitglied(&t, &m, "ohne@example.com", json!({ "verwalten": false }))
+        .await;
+    let (mit, _) = i
+        .mitglied(&t, &m, "mit@example.com", json!({ "verwalten": true }))
+        .await;
+    let names = async |tm: &str| -> [bool; 2] {
+        let l: Vec<String> = serde_json::from_value(i.q(tm, &m, "access.commands", json!({})).await).unwrap();
+        ["bank_connection.start", "master_data.set"].map(|n| l.iter().any(|x| x == n))
+    };
+    assert_eq!(names(&ohne).await, [false, false]);
+    assert_eq!(names(&mit).await, [true, true]);
+    let (s, r) = i
+        .cmd(&ohne, &m, "master_data.set", json!({ "display_name": "X" }))
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    i.ende().await;
+}
+
+/// Drift guard: for every Command, the open policy lists it to a team member (with and without
+/// Verwalten) exactly when the call is not refused whatever its payload: the executor's fixed marks
+/// (run by, "human Inhaber only") and `decide` on an empty payload. A refusal that depends on the
+/// payload (a payroll id named in it) stays visible.
+#[tokio::test]
+async fn the_policy_lists_a_command_exactly_when_it_allows_it() {
+    let i = start().await;
+    let (t, m) = i.gmbh("drift@example.com").await;
+    let target = Target::Mandant(MandantId(m.parse().unwrap()));
+    let policy = i.app.exec.policy.clone();
+    let befehle: Vec<&decuma_commands::Entry> = i
+        .app
+        .exec
+        .registry
+        .iter()
+        .filter(|e| e.kind == decuma_commands::Kind::Command && e.scope == decuma_commands::Scope::Mandant)
+        .collect();
+    let mut db = i.admin().await;
+    for (email, verwalten) in [("ohne@example.com", false), ("mit@example.com", true)] {
+        let (_, z) = i.mitglied(&t, &m, email, json!({ "verwalten": verwalten })).await;
+        let account: Uuid = sqlx::query_scalar("select mitglied from zugriff where id = $1::uuid")
+            .bind(&z)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        let actor = Actor::Human {
+            account_id: decuma_core::AccountId(account),
+        };
+        let access = policy.admit(&mut db, &actor, target).await.unwrap();
+        let gelistet = policy.visible(&mut db, &actor, target, befehle.clone()).await;
+        let mut abweichend = vec![];
+        for e in &befehle {
+            let erlaubt = e.run_by.admits(&actor)
+                && (!e.human_inhaber_only || access.human_inhaber_only_passes(&actor, e))
+                && policy
+                    .decide(&mut db, &actor, target, e, &json!({}), None)
+                    .await
+                    .is_ok();
+            if erlaubt != gelistet.contains(&e.name) {
+                abweichend.push((e.name, erlaubt));
+            }
+        }
+        assert!(
+            abweichend.is_empty(),
+            "verwalten {verwalten}: (Command, allowed) {abweichend:?}"
+        );
+    }
+    i.ende().await;
+}
+
 /// command.basis (od-ext 1): a proposal an active Regel would issue itself names that Regel; the
 /// capture a person booked earlier with the same Aussteller, Kategorie and Steuersatz is its
 /// precedent; another Kategorie has neither. Without "Sieht Lohn" a precedent that is a payroll

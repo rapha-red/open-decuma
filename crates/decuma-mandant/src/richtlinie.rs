@@ -1258,18 +1258,21 @@ impl Policy for Richtlinie {
                 }
                 _ => (None, grenze(db, actor, target).await.ok().flatten()),
             };
+            let access = self.admit(db, actor, target).await.ok();
             entries
                 .into_iter()
                 .filter(|e| {
-                    match (&klassen, &grenze) {
-                        // A key acts within its creator's rights as they are now (like decide).
-                        (Some(_), Some(r)) if recht_pruefen(e, r).is_err() => return false,
-                        // Payroll is no tool of a person without "Sieht Lohn".
-                        (None, Some(r)) if ist_lohn(e.name) && !r.lohn => return false,
-                        _ => {}
+                    // Within the rights that limit the Actor, as decide checks them: a team
+                    // member's, a key's creator's as they are now, those a Regel or an Agent acts for.
+                    if grenze.is_some_and(|r| recht_pruefen(e, &r).is_err()) {
+                        return false;
+                    }
+                    // "Human Inhaber only" as the executor checks it: never a program.
+                    if e.human_inhaber_only && !access.is_some_and(|a| a.human_inhaber_only_passes(actor, e)) {
+                        return false;
                     }
                     // FUER_TEAM Commands are for persons (their handlers refuse programs).
-                    if (e.human_inhaber_only || e.fuer_team) && !matches!(actor, Actor::Human { .. }) {
+                    if e.fuer_team && !matches!(actor, Actor::Human { .. }) {
                         return false;
                     }
                     if !e.run_by.admits(actor) {
