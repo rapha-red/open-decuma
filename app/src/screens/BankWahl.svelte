@@ -2,7 +2,7 @@
   // The bank picker (#42, ADR 0058/0059), a sheet over the screen it was opened from
   // (`#/konto/unternehmen/bank/verbinden`, `?renews=<id>` for a new consent of an earlier
   // Bankzugang): search by name, country (Germany preselected), business or personal, the logos the
-  // provider gives. The chosen bank leads to one step with what happens next and the place where an
+  // provider gives (shown as initials until the CSP allows them). The chosen bank leads to one step with what happens next and the place where an
   // extension of the installation may add a block before the bank (`bank_connection.start`, may hold
   // the step back); then the account holder goes to the bank, which sends them to /bank/callback.
   import { command, query, type Schemas } from '../lib/api'
@@ -68,7 +68,8 @@
 </script>
 
 {#snippet logo(b: Bank)}
-  {#if b.logo}<img class="logo" src={b.logo} alt="" width="36" height="36" referrerpolicy="no-referrer" />{:else}<span class="logo" aria-hidden="true">{kuerzel(b.name)}</span>{/if}
+  <!-- ponytail: initials only; the provider's logo (b.logo) needs its origin allowed by the CSP or a same-origin copy -->
+  <span class="logo" aria-hidden="true">{kuerzel(b.name)}</span>
 {/snippet}
 
 <Sheet title={t(renews ? 'bzg.w.renew' : 'bzg.w.titel')} sub={t('bzg.w.zeile')} close={schliessen} trail={[[t('bank.titel'), schliessen]]}>
@@ -151,7 +152,6 @@
     background: var(--chrome);
     font-size: var(--fs-sm);
     font-weight: var(--fw-semibold);
-    object-fit: contain;
   }
   @media (max-width: 760px) {
     .filter {
