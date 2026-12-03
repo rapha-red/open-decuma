@@ -1809,7 +1809,8 @@ async fn confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
         &t,
         &m,
         "question.answer",
-        json!({ "question_id": v["questions"][0]["question_id"], "answer": "buerobedarf" }),
+        // Beside the date question, created in the same step: found by its option, not its place.
+        json!({ "question_id": v["questions"].as_array().unwrap().iter().find(|q| q.to_string().contains("buerobedarf")).unwrap()["question_id"], "answer": "buerobedarf" }),
     )
     .await;
     let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;

@@ -8,6 +8,12 @@ import { test, expect, a11y, api, konto, keinQuerscrollen, png, pdf, einliefern,
 
 type Kat = { schluessel: string; satz: string; direction: string; konto: string; steuerschluessel: Record<string, string> }
 const heute = () => new Date().toLocaleDateString('sv-SE')
+// A past day whose day and month read only one way (day over 12): a doubt on it is not about their order.
+const tagMitEinerLesart = () => {
+  const d = new Date()
+  if (d.getDate() <= 12) d.setMonth(d.getMonth() - 1, 13)
+  return d.toLocaleDateString('sv-SE')
+}
 
 /** Two Kategorien of expenses with different rates (19 and 7 percent), from the rule data. */
 async function zweiSaetze(page: Page): Promise<[Kat, string, Kat, string]> {
@@ -107,7 +113,7 @@ test('Lesung mit "bitte prüfen": Karte und Vorgang zeigen das Feld, "Passt, buc
   const bild = png()
   await lesung(page.request, bild, {
     aussteller: { wert: 'Hosting Muster GmbH', zustand: 'gelesen' },
-    belegdatum: { wert: heute(), zustand: 'bitte_pruefen' },
+    belegdatum: { wert: tagMitEinerLesart(), zustand: 'bitte_pruefen' },
     leistungsdatum: { wert: heute(), zustand: 'gelesen' },
     brutto: { wert: '59.50', zustand: 'gelesen' },
     zeilen: [{ kategorie: { wert: a.schluessel, zustand: 'gelesen' }, steuersatz: { wert: sa, zustand: 'gelesen' }, brutto: { wert: '59.50', zustand: 'gelesen' } }],
