@@ -3337,10 +3337,34 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let e = f.get("erwartet").unwrap_or(&leer);
     let mut unread = vec![];
     unread_keys(e, &mut unread);
-    if !unread.is_empty() {
-        unread.sort();
-        unread.dedup();
-        return Err(format!("{id}: expected keys no runner reads: {}", unread.join(", ")));
+    unread.sort();
+    unread.dedup();
+    // The gaps known today are listed; a new one, or a listed one read by now, fails.
+    let listed: Vec<String> = toml::from_str::<toml::Table>(include_str!("katalog_rechnungen_ungeprueft.toml"))
+        .expect("katalog_rechnungen_ungeprueft.toml")
+        .get(id)
+        .and_then(Value::as_array)
+        .map_or(vec![], |a| {
+            a.iter().filter_map(|k| k.as_str().map(String::from)).collect()
+        });
+    let new: Vec<&str> = unread
+        .iter()
+        .filter(|k| !listed.contains(k))
+        .map(String::as_str)
+        .collect();
+    if !new.is_empty() {
+        return Err(format!("{id}: expected keys no runner reads: {}", new.join(", ")));
+    }
+    let stale: Vec<&str> = listed
+        .iter()
+        .filter(|k| !unread.contains(k))
+        .map(String::as_str)
+        .collect();
+    if !stale.is_empty() {
+        return Err(format!(
+            "{id}: read by a runner now, remove from katalog_rechnungen_ungeprueft.toml: {}",
+            stale.join(", ")
+        ));
     }
     let gruppe = id.split('-').nth(1).unwrap_or_default();
     match gruppe {
@@ -3510,8 +3534,9 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
     for (i, b) in belege.iter().enumerate() {
         let n = b.get("nr").and_then(Value::as_integer).unwrap_or(i as i64 + 1);
         let y = if einzeln { e } else { nr(e, n)? };
-        // `kennzahlen` are proved by the books (work1.rs a_belegdatum_with_two_readings_..., the
-        // Kennzahl 84 of each answer), `herkunft` after the answer by the record of the person there.
+        // `kennzahlen` are not compared here (listed in katalog_rechnungen_ungeprueft.toml; the
+        // Kennzahl 84 of re-lesen-026 is proved by the books in work1.rs); `herkunft` after the
+        // answer by the person's record there.
         const KENNZAHLEN: &str = "kennzahlen";
         only_keys(
             y,

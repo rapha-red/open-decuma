@@ -10658,11 +10658,88 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
     )
     .await;
     let v = i.vorgang(&t, &m, &b).await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
     assert!(
-        open(&v).is_none() && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-04-03",
+        open(&v).is_none()
+            && g["belegdaten"]["felder"]["belegdatum"] == json!({ "wert": "2026-04-03", "zustand": "gelesen" }),
+        "{v} {g}"
+    );
+    let codes = |q: &Value| -> Vec<String> {
+        q["antworten"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["code"].as_str().unwrap().to_string())
+            .collect()
+    };
+    let open_any = |v: &Value| -> Vec<Value> {
+        v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|q| q["state"] == "offen")
+            .cloned()
+            .collect()
+    };
+    // "Leistungsdatum entspricht Rechnungsdatum": the day of the supply follows the answered
+    // Belegdatum, no second question on the day read before.
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let mut f = beleg("LA-5", "2026-02-28", doubt("2026-03-02"));
+    f.as_object_mut().unwrap().remove("leistungsdatum");
+    f["supply_date_as_invoice_date"] = json!({ "wert": true, "zustand": "gelesen" });
+    let b = i.beleg_gelesen(&t, &m, "LA-5", f).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open(&v).unwrap_or_else(|| panic!("no question on the date: {v}"));
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "2026-02-03" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert!(
+        open_any(&v).is_empty()
+            && g["belegdaten"]["felder"]["leistungsdatum"] == json!({ "wert": "2026-02-03", "zustand": "gelesen" }),
+        "{v} {g}"
+    );
+    // Both dates read two ways: the Belegdatum is asked first, the day of the supply after its
+    // answer (01.05. or 05.01.: February or March with the Belegdatum 02.03.).
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let mut f = beleg("LA-6", "2026-01-05", doubt("2026-03-02"));
+    f["leistungsdatum"] = doubt("2026-01-05");
+    let b = i.beleg_gelesen(&t, &m, "LA-6", f).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open(&v).unwrap_or_else(|| panic!("no question on the date: {v}"));
+    assert_eq!(open_any(&v).len(), 1, "{v}");
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "2026-03-02" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let next = open_any(&v);
+    assert!(
+        next.len() == 1 && codes(&next[0]) == ["2026-01-05", "2026-05-01"] && date_holds_any(&i, &t, &m).await,
         "{v}"
     );
     i.ende().await;
+}
+
+/// Whether any Voranmeldung of February or March 2026 waits for a date.
+async fn date_holds_any(i: &I, t: &str, m: &str) -> bool {
+    let mut any = false;
+    for p in ["ustva-2026-02", "ustva-2026-03"] {
+        any |= i
+            .q(t, m, "filing.get", json!({ "meldung": p }))
+            .await
+            .to_string()
+            .contains("date_reading_open");
+    }
+    any
 }
 
 /// An invoice without German tax from an issuer abroad is offered the Kategorien of his seat whose
@@ -11836,6 +11913,7 @@ async fn a_reader_question_keeps_the_date_question_and_its_hold() {
     let v = i.vorgang(&t, &m, &b).await;
     assert!(
         open_questions(&v).iter().any(|q| q["question"] == ISSUE_DATE)
+            && v["state"] == "rueckfrage"
             && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"].is_null(),
         "{v}"
     );
