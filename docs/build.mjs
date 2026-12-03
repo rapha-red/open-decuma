@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { DESCRIPTIONS } from './src/site.mjs';
+import { BASES, DESCRIPTIONS, pageId } from './src/site.mjs';
 
 const astro = join('node_modules', '.bin', 'astro');
 rmSync('dist', { recursive: true, force: true });
@@ -38,13 +38,17 @@ const pages = files('dist')
 		const html = readFileSync(f, 'utf8').replace(/<script(?![^>]*\bsrc=)(?![^>]*application\/ld\+json)[^>]*>[\s\S]*?<\/script>/g, '');
 		writeFileSync(f, html);
 		const path = '/' + relative('dist', f).replace(/(\/index)?\.html$/, '');
+		const lang = attr(html, /<html lang="([^"]+)"/);
 		return {
 			path,
-			lang: attr(html, /<html lang="([^"]+)"/),
+			lang,
 			title: attr(html, /<meta property="og:title" content="([^"]*)"/),
 			// a page's own description; the site-wide one means it has none
-			description: ((d, l) => (d === DESCRIPTIONS[l] ? '' : d))(attr(html, /<meta name="description" content="([^"]*)"/), attr(html, /<html lang="([^"]+)"/)),
-			eyebrow: attr(html, /<details[^>]*open[^>]*>\s*<summary[^>]*>[\s\S]*?<span class="large[^"]*">([^<]+)<\/span>/) || 'Docs',
+			description: ((d) => (d === DESCRIPTIONS[lang] ? '' : d))(attr(html, /<meta name="description" content="([^"]*)"/)),
+			// the sidebar group that holds the page's link (every group is open, so the one with aria-current)
+			eyebrow: html.split('<details').find((g) => g.includes('aria-current="page"'))?.match(/<span class="large"[^>]*>([^<]+)<\/span>/)?.[1]
+				// the API reference's operation pages sit below its one sidebar link
+				?? (path.startsWith(`${BASES[lang]}/${pageId('referenz/api', lang)}`) ? (lang === 'en' ? 'Reference' : 'Referenz') : 'Docs'),
 			alternates: Object.fromEntries([...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((m) => [m[1], m[2]])),
 		};
 	})
