@@ -256,6 +256,78 @@ async fn deletion_procedure_removes_one_mandant_and_nothing_else() {
     db.drop().await.unwrap();
 }
 
+/// A SECURITY DEFINER function resolves its relations in the schema, never in the caller's
+/// temporary tables of the same name.
+#[tokio::test]
+async fn security_definer_functions_ignore_temporary_tables_of_the_caller() {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let mut admin = PgConnection::connect_with(&db.admin).await.unwrap();
+    admin
+        .execute(sqlx::AssertSqlSafe(format!(
+            "insert into mandant (mandant_id, anzeigename, erstellt_am, mandantenart)
+               values ('{MUSTER}', 'Muster GmbH', now(), 'juristische_person');
+             insert into pending_event (scope, id) values ('mandant', '{MUSTER}');"
+        )))
+        .await
+        .unwrap();
+
+    let mut app = PgConnection::connect_with(&db.app).await.unwrap();
+    app.execute(
+        "create temp table mandant_verzeichnis (id uuid);
+         create temp table pending_event (scope text, id uuid);
+         create temp table tombstone (id uuid default gen_random_uuid(), scope text, subject_id uuid,
+           deleted_at timestamptz, actor text, row_counts jsonb, last_chain_hash bytea);
+         grant all on mandant_verzeichnis, pending_event, tombstone to public;",
+    )
+    .await
+    .unwrap();
+    let mut tx = app.begin().await.unwrap();
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(MUSTER)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    // The deletion runs decuma_delete and, through the trigger on mandant, decuma_mandant_verzeichnis.
+    sqlx::query("select decuma_delete('mandant', $1::uuid, 'test', '2026-05-01T00:00:00Z')")
+        .bind(MUSTER)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let left: (i64, i64, i64) = sqlx::query_as(
+        "select (select count(*) from public.mandant_verzeichnis where id = $1::uuid),
+                (select count(*) from public.pending_event where id = $1::uuid),
+                (select count(*) from public.tombstone where subject_id = $1::uuid)",
+    )
+    .bind(MUSTER)
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    assert_eq!(left, (0, 0, 1), "verzeichnis, pending, tombstone");
+    db.drop().await.unwrap();
+}
+
+/// Every SECURITY DEFINER function sets a search_path that ends in pg_temp.
+#[tokio::test]
+async fn security_definer_functions_search_pg_temp_last() {
+    let db = DevDatabase::create(&admin_url()).await.unwrap();
+    let mut admin = PgConnection::connect_with(&db.admin).await.unwrap();
+    let offending: Vec<String> = sqlx::query_scalar(
+        "select p.oid::regprocedure::text from pg_proc p
+         where p.prosecdef
+           and p.pronamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+           and not exists (select 1 from unnest(p.proconfig) c
+             where c like 'search_path=%' and trim(regexp_replace(c, '^.*[,=]', '')) = 'pg_temp')
+         order by 1",
+    )
+    .fetch_all(&mut admin)
+    .await
+    .unwrap();
+    assert_eq!(offending, Vec::<String>::new());
+    db.drop().await.unwrap();
+}
+
 #[tokio::test]
 async fn health_shows_the_newest_migration_of_the_build() {
     let db = DevDatabase::create(&admin_url()).await.unwrap();
