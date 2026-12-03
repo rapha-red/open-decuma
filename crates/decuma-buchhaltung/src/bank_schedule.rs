@@ -12,6 +12,8 @@ use decuma_commands::{
 use decuma_core::{MandantId, Uuid};
 use serde_json::json;
 
+/// The name of the runner's actor (`Actor::System`).
+const RUNNER: &str = "bank_sync";
 /// One unattended read a day.
 const DAILY: Duration = Duration::hours(24);
 /// No unattended read sooner than this after the last attempt, failed ones included (the bank
@@ -254,9 +256,7 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
 /// `bank_connection.sync` of one Bankzugang as the installation.
 fn sync(target: Target, id: Uuid, begruendung: &str) -> Call {
     Call {
-        actor: Actor::System {
-            name: "bank_sync".into(),
-        },
+        actor: Actor::System { name: RUNNER.into() },
         session: None,
         address: None,
         sprache: Sprache::De,
@@ -270,9 +270,10 @@ fn sync(target: Target, id: Uuid, begruendung: &str) -> Call {
 }
 
 /// The executor that ends a Bankzugang past `valid_until` whose reads the installation's policy
-/// refuses: the policy lets `bank_connection.sync` pass, and without the consent port that Command
-/// can only end it (no read, no call to the provider). Logged and with its Event like any expiry.
-fn ending(exec: &Executor) -> Executor {
+/// refuses: without the consent port, `bank_connection.sync` can only end it (no read, no call to
+/// the provider), logged and with its Event like any expiry. Public for its guard test only.
+#[doc(hidden)]
+pub fn ending(exec: &Executor) -> Executor {
     Executor {
         policy: Arc::new(Ending(exec.policy.clone())),
         services: Arc::new((*exec.services).clone().without::<decuma_ports::bank::Consent>()),
@@ -280,7 +281,19 @@ fn ending(exec: &Executor) -> Executor {
     }
 }
 
+/// The policy of [`ending`]. It exists because an expiry is a change of the record that the
+/// installation must make even where its policy refuses bank reads, and a Command is the only way
+/// to write it with its log entry and Event. It must never allow anything but `bank_connection.sync`
+/// by the runner (`Actor::System` named `bank_sync`): every other Command, every query and every
+/// other actor is refused here, never handed to the installation's policy, and no tool list names
+/// anything. Its executor has no consent port, so even that sync cannot read (the handler refuses
+/// after the expiry branch). Guarded by `the_ending_executor_allows_only_the_runners_sync`.
 struct Ending(Arc<dyn Policy>);
+
+fn only_the_runners_sync() -> Error {
+    Error::new(Code::NotAllowed, "this executor only ends an expired Bankzugang")
+        .de("Hier wird nur ein abgelaufener Bankzugang beendet.")
+}
 
 impl Policy for Ending {
     fn admit<'a>(
@@ -293,17 +306,20 @@ impl Policy for Ending {
     }
     fn decide<'a>(
         &'a self,
-        db: &'a mut sqlx::PgConnection,
+        _: &'a mut sqlx::PgConnection,
         actor: &'a Actor,
-        target: Target,
+        _: Target,
         entry: &'a Entry,
-        payload: &'a serde_json::Value,
-        origin: Option<&'a Origin>,
+        _: &'a serde_json::Value,
+        _: Option<&'a Origin>,
     ) -> BoxFuture<'a, Result<Decision, Error>> {
-        if entry.name == "bank_connection.sync" {
-            return Box::pin(async { Ok(Decision::Allow) });
-        }
-        self.0.decide(db, actor, target, entry, payload, origin)
+        let runner = matches!(actor, Actor::System { name } if name == RUNNER);
+        let r = if runner && entry.kind == decuma_commands::Kind::Command && entry.name == "bank_connection.sync" {
+            Ok(Decision::Allow)
+        } else {
+            Err(only_the_runners_sync())
+        };
+        Box::pin(async move { r })
     }
     fn limit<'a>(
         &'a self,
@@ -315,14 +331,32 @@ impl Policy for Ending {
     ) -> BoxFuture<'a, Result<(), Error>> {
         self.0.limit(db, actor, target, entry, payload)
     }
+    fn abfrage_erlaubt<'a>(
+        &'a self,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Err(only_the_runners_sync()) })
+    }
     fn event_visible<'a>(
         &'a self,
-        db: &'a mut sqlx::PgConnection,
-        actor: &'a Actor,
-        target: Target,
-        payload: &'a serde_json::Value,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a serde_json::Value,
     ) -> BoxFuture<'a, Result<bool, Error>> {
-        self.0.event_visible(db, actor, target, payload)
+        Box::pin(async { Ok(false) })
+    }
+    fn visible<'a>(
+        &'a self,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: Vec<&'a Entry>,
+    ) -> BoxFuture<'a, Vec<&'static str>> {
+        Box::pin(async { vec![] })
     }
 }
 

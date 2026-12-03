@@ -2421,4 +2421,109 @@ mod bankzugang {
         );
         i.ende().await;
     }
+
+    /// The executor that ends an expired Bankzugang past a refusing policy lets exactly one call
+    /// through: `bank_connection.sync` by the installation's runner. Over the whole catalogue, every
+    /// other Command and query, and that sync for any other actor, is refused.
+    #[tokio::test]
+    async fn the_ending_executor_allows_only_the_runners_sync() {
+        let i = start().await;
+        let (_, m) = i.gmbh("nur-ablauf@example.com").await;
+        let target = Target::Mandant(MandantId(m.parse().unwrap()));
+        let ending = decuma_buchhaltung::bank_schedule::ending(&i.app.exec);
+        let actors = [
+            Actor::System {
+                name: "bank_sync".into(),
+            },
+            Actor::System { name: "other".into() },
+            Actor::Human {
+                account_id: AccountId(Uuid::new_v4()),
+            },
+            Actor::ApiSchluessel { id: Uuid::new_v4() },
+            Actor::Regel { id: Uuid::new_v4() },
+            Actor::Agent {
+                id: Uuid::new_v4(),
+                on_behalf_of: None,
+                without_payroll: false,
+            },
+            Actor::Anonymous,
+        ];
+        let mut db = i.admin().await;
+        let all = decuma_server::entries();
+        let mut passed = vec![];
+        for e in &all {
+            for a in &actors {
+                let ok = match e.kind {
+                    decuma_commands::Kind::Command => ending
+                        .policy
+                        .decide(&mut db, a, target, e, &Value::Null, None)
+                        .await
+                        .is_ok(),
+                    decuma_commands::Kind::Query => ending.policy.abfrage_erlaubt(&mut db, a, target, e).await.is_ok(),
+                };
+                if ok {
+                    passed.push(format!("{} by {a:?}", e.name));
+                }
+            }
+        }
+        assert_eq!(passed, [r#"bank_connection.sync by System { name: "bank_sync" }"#]);
+        let listed = ending
+            .policy
+            .visible(&mut db, &actors[0], target, all.iter().collect())
+            .await;
+        assert!(listed.is_empty(), "{listed:?}");
+        i.ende().await;
+    }
+
+    /// Without the consent port, the sync handler goes no further than the expiry: for a Bankzugang
+    /// whose consent runs on it refuses before the provider or the secret store, and changes nothing.
+    #[tokio::test]
+    async fn without_the_consent_port_sync_only_ends_an_expired_bankzugang() {
+        let i = start().await;
+        let (id, _, _) = sync_refused(&i, "kein-anbieter@example.com").await;
+        let ending = decuma_buchhaltung::bank_schedule::ending(&i.app.exec);
+        let mut db = i.admin().await;
+        let state = async |db: &mut PgConnection| -> (Value, i64, i64, i64) {
+            sqlx::query_as(
+                "select (select to_jsonb(b) from bank_connection b where id = $1),
+                        (select count(*) from event), (select count(*) from command_log),
+                        (select count(*) from geheimnis where art = 'bank_session' and ref_id = $1)",
+            )
+            .bind(id)
+            .fetch_one(db)
+            .await
+            .unwrap()
+        };
+        let before = state(&mut db).await;
+        let (reads, sessions) = (i.consent.reads().len(), i.consent.sessions());
+        let mandant: Uuid = sqlx::query_scalar("select mandant_id from bank_connection where id = $1")
+            .bind(id)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        for at in ["2026-02-02T09:10:00Z", "2026-02-03T09:00:00Z"] {
+            // Not due yet, then due: refused either way.
+            i.clock.set(at.parse().unwrap());
+            let r = ending
+                .execute(Call {
+                    actor: Actor::System {
+                        name: "bank_sync".into(),
+                    },
+                    session: None,
+                    address: None,
+                    sprache: Default::default(),
+                    target: Target::Mandant(MandantId(mandant)),
+                    name: "bank_connection.sync".into(),
+                    payload: json!({ "id": id }),
+                    idempotency_key: None,
+                    begruendung: Some("Test".into()),
+                    origin: None,
+                })
+                .await;
+            assert_eq!(r.map_err(|e| e.code), Err(Code::NotAllowed), "{at}");
+        }
+        assert_eq!(state(&mut db).await, before);
+        assert_eq!((i.consent.reads().len(), i.consent.sessions()), (reads, sessions));
+        i.ende().await;
+    }
 }

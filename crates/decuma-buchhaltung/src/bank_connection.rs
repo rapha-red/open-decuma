@@ -1039,6 +1039,11 @@ impl Command for BankConnectionSync {
                 unbound: vec![],
             });
         }
+        // Without the provider nothing goes further than the expiry above.
+        let consent = match consent {
+            Some(c) => c,
+            None => port(ctx)?,
+        };
         let health = crate::bank_schedule::health(ctx.db(), row.id).await?;
         if matches!(ctx.actor, Actor::System { .. }) {
             // The runner of the installation: due once more under the row lock, so a read a
@@ -1071,10 +1076,6 @@ impl Command for BankConnectionSync {
                 "Ruf in {min} Min. erneut ab; die bisher abgerufenen Umsätze siehst du schon jetzt."
             )));
         }
-        let consent = match consent {
-            Some(c) => c,
-            None => port(ctx)?,
-        };
         let s = session(ctx, row.id).await?;
         let headers = psu(ctx);
         let r = sync(ctx, &*consent, row.id, &s, None, headers.as_ref()).await?;
