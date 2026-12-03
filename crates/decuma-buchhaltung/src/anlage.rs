@@ -487,8 +487,9 @@ const NO_BOOK_STEMS: [&str; 34] = [
     "e-paper",
 ];
 /// Heads of a word (also the last part of a compound: Jahresabo, Buchpaket, Bücherset, Buchreihe).
-const NO_BOOK_HEADS: [&str; 13] = [
-    "abo", "band", "bände", "volume", "teil", "set", "satz", "paket", "bundle", "reihe", "serie", "series", "heft",
+const NO_BOOK_HEADS: [&str; 14] = [
+    "pack", "abo", "band", "bände", "volume", "teil", "set", "satz", "paket", "bundle", "reihe", "serie", "series",
+    "heft",
 ];
 /// Whole words only: abbreviations of volumes and supplements (Bd., Vol., 45. EL, Erg.-Lfg.) and
 /// Roman volume numbers.
@@ -498,7 +499,7 @@ const NO_BOOK_WORDS: [&str; 26] = [
 ];
 /// Words of a position or row for the incidental costs of a delivery (§ 255 Abs. 1 Satz 2 HGB),
 /// anywhere in a word.
-const INCIDENTAL_WORDS: [&str; 15] = [
+const INCIDENTAL_WORDS: [&str; 28] = [
     "versand",
     "porto",
     "fracht",
@@ -514,7 +515,22 @@ const INCIDENTAL_WORDS: [&str; 15] = [
     "handling",
     "delivery",
     "packaging",
+    "transport",
+    "zuschlag",
+    "gebühr",
+    "gebuehr",
+    "pauschale",
+    "express",
+    "montage",
+    "aufbau",
+    "zoll",
+    "bearbeitung",
+    "s&h",
+    "s/h",
+    "charge",
 ];
+/// Whole words of the same: a supplement (Ergänzungslieferung, Nachlieferung) is no delivery cost.
+const INCIDENTAL_TOKENS: [&str; 2] = ["lieferung", "fee"];
 /// Words for renting: the rent of a stand or carrier is expense for a time (H 5.6 EStH).
 const RENT: [&str; 4] = ["miete", "gemietet", "anmietung", "leihe"];
 /// Stems for buying software outright, anywhere in the text, asked whatever period the Beleg names.
@@ -590,7 +606,14 @@ fn names_thing(category: &str, text: &str) -> bool {
 /// Whether the text names something that is no complete printed book, or a thing.
 fn names_no_book(text: &str) -> bool {
     let text = text.to_lowercase();
-    NO_BOOK_STEMS.iter().any(|w| text.contains(w))
+    // The issue of a periodical, "3/2026" (a span of years as "2025/2026" names an edition).
+    let issue = text.match_indices('/').any(|(i, _)| {
+        let before = text[..i].chars().rev().take_while(char::is_ascii_digit).count();
+        let after = text[i + 1..].chars().take_while(char::is_ascii_digit).count();
+        (1..=2).contains(&before) && after == 4
+    });
+    issue
+        || NO_BOOK_STEMS.iter().any(|w| text.contains(w))
         || text
             .split(|c: char| !c.is_alphanumeric())
             .any(|t| NO_BOOK_WORDS.contains(&t) || headed_by(t, &NO_BOOK_HEADS) || headed_by(t, &THINGS))
@@ -600,6 +623,9 @@ fn names_no_book(text: &str) -> bool {
 fn names_incidental(text: &str) -> bool {
     let text = text.to_lowercase();
     INCIDENTAL_WORDS.iter().any(|w| text.contains(w))
+        || text
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|t| INCIDENTAL_TOKENS.contains(&t))
 }
 
 /// Whether a software line is only used for a time of at most one year: a period read from the
