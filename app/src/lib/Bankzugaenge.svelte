@@ -10,7 +10,7 @@
   import { t } from './i18n.svelte'
   import { href } from './router.svelte'
   import { toast } from './toast.svelte'
-  import { sichtbar, stand, standText, zeile, ergebnis, verfuegbar, type Zugang } from './bankzugang'
+  import { sichtbar, stand, standText, zeile, ergebnis, startbar, type Zugang } from './bankzugang'
   import Confirm from './Confirm.svelte'
   import Refusal from './Refusal.svelte'
 
@@ -55,13 +55,13 @@
 {#snippet aktionen(z: Zugang)}
   {@const s = stand(z)}
   {#if verwaltet()}
-    {#if s === 'laeuftab' || s === 'abgelaufen'}<a class="btn" class:primary={s === 'abgelaufen'} href={verbinden(z.bank_connection_id)}>{t('bzg.neu')}</a>{/if}
+    {#if startbar() && (s === 'laeuftab' || s === 'abgelaufen')}<a class="btn" class:primary={s === 'abgelaufen'} href={verbinden(z.bank_connection_id)}>{t('bzg.neu')}</a>{/if}
     {#if s !== 'abgelaufen'}<button type="button" class="btn" disabled={busy === z.bank_connection_id} onclick={() => abrufen(z)}>{t('bzg.abruf')}</button>{/if}
   {/if}
 {/snippet}
 
 {#if kompakt}
-  {#if liste && !gezeigt.length && verfuegbar() && verwaltet()}
+  {#if liste && !gezeigt.length && startbar() && verwaltet()}
     <div class="naechster" data-testid="bank-cta">
       {#if leer}
         <p><strong>{t('bzg.leer.titel')}</strong><br />{t('bzg.leer.text')}</p>
@@ -101,7 +101,7 @@
     {/each}
   </ul>
   <Refusal {error} />
-  {#if verfuegbar() && verwaltet()}<p><a class="btn" href={verbinden()}>{t('bzg.verbinden')}</a></p>{/if}
+  {#if startbar() && verwaltet()}<p><a class="btn" href={verbinden()}>{t('bzg.verbinden')}</a></p>{/if}
 {/if}
 
 <Confirm bind:open={frage} title={t('bzg.trennen.frage', { bank: trennen?.aspsp_name ?? '' })} action={t('bzg.trennen')} onconfirm={getrennt}>

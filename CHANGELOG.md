@@ -4,6 +4,10 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Fixed
+
+- The app offered "Bank verbinden", the bank picker and "Neu verbinden" whenever a consent provider was configured, also on a Mandant where the installation's policy refuses `bank_connection.start`. It now offers them only where `access.commands` names `bank_connection.start` for the caller on the current Mandant. Reading, "Jetzt abrufen" and "Trennen" keep their rules.
+
 ## [1.0.1] - 2026-12-03
 
 ### Fixed

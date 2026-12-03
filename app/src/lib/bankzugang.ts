@@ -13,6 +13,9 @@ type Gelesen = { rows_new: number; rows_known: number; rows_before_start: number
 
 /** Whether the installation has a provider of the consent port: otherwise no "Bank verbinden". */
 export const verfuegbar = () => !!app.links.bank_connection
+/** Whether the app offers a way into the bank picker ("Bank verbinden", "Neu verbinden"): a
+ * provider exists and the installation's policy lets the caller start on this Mandant. */
+export const startbar = () => verfuegbar() && app.bankStart
 
 // ---- the callback: read once before the app mounts (main.ts), then gone from the address ----
 

@@ -2188,4 +2188,90 @@ mod bankzugang {
         assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
         i.ende().await;
     }
+
+    /// An installation's policy that keeps `bank_connection.start` from one Mandant and hands
+    /// everything else to the open policy.
+    struct OhneStart(Arc<dyn decuma_commands::Policy>, MandantId);
+
+    impl decuma_commands::Policy for OhneStart {
+        fn admit<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+        ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Access, decuma_commands::Error>> {
+            self.0.admit(db, actor, target)
+        }
+        fn decide<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+            entry: &'a decuma_commands::Entry,
+            payload: &'a Value,
+            origin: Option<&'a decuma_commands::Origin>,
+        ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
+            if entry.name == "bank_connection.start" && target == Target::Mandant(self.1) {
+                return Box::pin(async { Err(decuma_commands::Error::new(Code::NotAllowed, "not on this Mandant")) });
+            }
+            self.0.decide(db, actor, target, entry, payload, origin)
+        }
+        fn limit<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+            entry: &'a decuma_commands::Entry,
+            payload: &'a Value,
+        ) -> decuma_commands::BoxFuture<'a, Result<(), decuma_commands::Error>> {
+            self.0.limit(db, actor, target, entry, payload)
+        }
+        fn event_visible<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+            payload: &'a Value,
+        ) -> decuma_commands::BoxFuture<'a, Result<bool, decuma_commands::Error>> {
+            self.0.event_visible(db, actor, target, payload)
+        }
+        fn visible<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+            entries: Vec<&'a decuma_commands::Entry>,
+        ) -> decuma_commands::BoxFuture<'a, Vec<&'static str>> {
+            Box::pin(async move {
+                let mut v = self.0.visible(db, actor, target, entries).await;
+                if target == Target::Mandant(self.1) {
+                    v.retain(|n| *n != "bank_connection.start");
+                }
+                v
+            })
+        }
+    }
+
+    /// The app offers "Bank verbinden" only where `access.commands` (area bank) names
+    /// `bank_connection.start`: the installation's policy answers per Mandant.
+    #[tokio::test]
+    async fn access_commands_names_the_start_only_where_the_policy_allows_it() {
+        let mut i = start().await;
+        let (t1, m1) = i.gmbh("ohne-start@example.com").await;
+        let (t2, m2) = i.gmbh("mit-start@example.com").await;
+        let mut app = i.app.clone();
+        app.exec.policy = Arc::new(OhneStart(app.exec.policy.clone(), MandantId(m1.parse().unwrap())));
+        i.url = crate::common::serve(&app).await;
+        let bank = async |t: &str, m: &str| -> Vec<String> {
+            serde_json::from_value(i.q(t, m, "access.commands", json!({ "areas": ["bank"] })).await).unwrap()
+        };
+        let has = |l: &[String], n: &str| l.iter().any(|x| x == n);
+        let ohne = bank(&t1, &m1).await;
+        assert!(
+            has(&ohne, "bank_connection.list") && !has(&ohne, "bank_connection.start"),
+            "{ohne:?}"
+        );
+        assert!(has(&bank(&t2, &m2).await, "bank_connection.start"));
+        i.ende().await;
+    }
 }
