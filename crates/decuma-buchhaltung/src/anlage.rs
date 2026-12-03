@@ -596,8 +596,8 @@ const INCIDENTAL: [&str; 2] = ["porto", ASKED_FOR_A_THING];
 pub enum MayBeAsset {
     No,
     /// Asked, with the answer proposed if any, which a person confirms: `consumption` when the
-    /// itemised positions show no single price above the limit (they may still be parts of one
-    /// asset).
+    /// itemised positions show no single price above the limit, each with all incidental costs (they
+    /// may still be parts of one asset).
     Ask {
         proposed: Option<&'static str>,
     },
@@ -693,21 +693,18 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     if euro(net + l.incidental) <= limit {
         return MayBeAsset::No;
     }
-    // Each position's net share, with all incidental costs of the delivery when `with_incidental`.
-    let within = |with_incidental: bool| {
-        itemised(l.line, l.positions).is_some_and(|amounts| {
-            let sum: Betrag = amounts.iter().sum();
-            let extra = if with_incidental { l.incidental } else { Betrag::ZERO };
-            amounts.iter().all(|a| euro(*a * net / sum + extra) <= limit)
-        })
-    };
-    // Complete books, each within the limit with all incidental costs (their split is not ruled).
-    if category == BOOKS && within(true) && !names_no_book(&described()) {
+    // Each position's net share with all incidental costs of the delivery within the limit: their
+    // split over several assets is not ruled, the whole is the upper bound (§ 255 Abs. 1 Satz 2 HGB).
+    let within = itemised(l.line, l.positions).is_some_and(|amounts| {
+        let sum: Betrag = amounts.iter().sum();
+        amounts.iter().all(|a| euro(*a * net / sum + l.incidental) <= limit)
+    });
+    // Complete books are not asked.
+    if within && category == BOOKS && !names_no_book(&described()) {
         return MayBeAsset::No;
     }
-    let single = within(false);
     MayBeAsset::Ask {
-        proposed: (single && l.incidental.is_zero()).then_some(CONSUMPTION),
+        proposed: within.then_some(CONSUMPTION),
     }
 }
 
