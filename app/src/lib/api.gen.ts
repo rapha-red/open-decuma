@@ -6294,6 +6294,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/bank_connection.banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one. */
+        post: operations["bank_connection.banks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bank_connection.list": {
         parameters: {
             query?: never;
@@ -7680,7 +7697,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival. */
+        /** What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival, whether Bankzugänge can be started. */
         post: operations["installation.links"];
         delete?: never;
         options?: never;
@@ -10151,7 +10168,7 @@ export interface components {
             outcome: string;
             /**
              * Format: uint
-             * @description Lines before the bookkeeping start: stored for reference, no Vorgang.
+             * @description Of `rows_new`: lines before the bookkeeping start, stored for reference, no Vorgang.
              */
             rows_before_start: number;
             /** Format: uint */
@@ -11765,6 +11782,18 @@ export interface components {
             amount: string | number;
             bank_reference?: string | null;
         };
+        /** @description A bank the account holder can choose in the bank picker, as the provider lists it. */
+        BankInfo: {
+            /** @description ISO 3166-1 alpha-2. */
+            country: string;
+            /**
+             * @description Address of the bank's logo at the provider, when it gives one.
+             * @default null
+             */
+            logo?: string | null;
+            /** @description The bank name `bank_connection.start` takes as `aspsp_name`. */
+            name: string;
+        };
         /** @description What the deterministic Abgleich says about a proposed `bank_transaction.assign`. */
         BankMatch: {
             /**
@@ -11938,6 +11967,15 @@ export interface components {
             profile: components["schemas"]["Profil"];
             /** Format: uuid */
             profile_id: string;
+        };
+        Banks: {
+            /** @description ISO 3166-1 alpha-2, such as DE. */
+            country: string;
+            /**
+             * @description Only the banks for this kind of account holder.
+             * @default null
+             */
+            psu_type?: components["schemas"]["PsuType"] | null;
         };
         Bankumsatz: {
             /** @description Credit positive, debit negative. */
@@ -17742,6 +17780,11 @@ export interface components {
             agb?: string | null;
             /** @description The data processing agreement (`DECUMA_LINK_AVV`). */
             avv?: string | null;
+            /**
+             * @description Whether a provider of the consent port is configured: Bankzugänge can be started
+             *     (`bank_connection.*`); without one the app offers only the file import.
+             */
+            bank_connection: boolean;
             datenschutz?: string | null;
             dispatch: components["schemas"]["EinrichtungZustellung"];
             /** @description Whether any Account exists; false means the first one needs an Einrichtungslink. */
@@ -44438,6 +44481,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankConnectionAccount"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.banks": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Banks"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankInfo"][];
                 };
             };
             /** @description Problem */

@@ -1964,7 +1964,7 @@
             "type": "string"
           },
           "rows_before_start": {
-            "description": "Lines before the bookkeeping start: stored for reference, no Vorgang.",
+            "description": "Of `rows_new`: lines before the bookkeeping start, stored for reference, no Vorgang.",
             "format": "uint",
             "minimum": 0,
             "type": "integer"
@@ -6591,6 +6591,32 @@
         ],
         "type": "object"
       },
+      "BankInfo": {
+        "description": "A bank the account holder can choose in the bank picker, as the provider lists it.",
+        "properties": {
+          "country": {
+            "description": "ISO 3166-1 alpha-2.",
+            "type": "string"
+          },
+          "logo": {
+            "default": null,
+            "description": "Address of the bank's logo at the provider, when it gives one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "The bank name `bank_connection.start` takes as `aspsp_name`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "country"
+        ],
+        "type": "object"
+      },
       "BankMatch": {
         "description": "What the deterministic Abgleich says about a proposed `bank_transaction.assign`.",
         "properties": {
@@ -7010,6 +7036,31 @@
           "name",
           "example",
           "profile"
+        ],
+        "type": "object"
+      },
+      "Banks": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "description": "ISO 3166-1 alpha-2, such as DE.",
+            "type": "string"
+          },
+          "psu_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PsuType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Only the banks for this kind of account holder."
+          }
+        },
+        "required": [
+          "country"
         ],
         "type": "object"
       },
@@ -24157,6 +24208,10 @@
               "null"
             ]
           },
+          "bank_connection": {
+            "description": "Whether a provider of the consent port is configured: Bankzugänge can be started\n(`bank_connection.*`); without one the app offers only the file import.",
+            "type": "boolean"
+          },
           "datenschutz": {
             "type": [
               "string",
@@ -24219,6 +24274,7 @@
           "eingerichtet",
           "gehostet",
           "lesung",
+          "bank_connection",
           "mcp",
           "nicht_angeboten",
           "rechtstexte"
@@ -86666,6 +86722,92 @@
         }
       }
     },
+    "/v1/queries/bank_connection.banks": {
+      "post": {
+        "operationId": "bank_connection.banks",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Banks"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BankInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one.",
+        "tags": [
+          "bank_connection"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/bank_connection.list": {
       "post": {
         "operationId": "bank_connection.list",
@@ -93420,7 +93562,7 @@
             "cookie": []
           }
         ],
-        "summary": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.",
+        "summary": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival, whether Bankzugänge can be started.",
         "tags": [
           "installation"
         ],

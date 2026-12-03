@@ -1288,6 +1288,13 @@ class BankEintrag(TypedDict):
     bank_reference: NotRequired[str | None]
 
 
+class BankInfo(TypedDict):
+    "A bank the account holder can choose in the bank picker, as the provider lists it."
+    country: str
+    logo: NotRequired[str | None]
+    name: str
+
+
 class BankMatch(TypedDict):
     "What the deterministic Abgleich says about a proposed `bank_transaction.assign`."
     candidates: int
@@ -1371,6 +1378,11 @@ class Bankprofil(TypedDict):
     name: str
     profile: Profil
     profile_id: str
+
+
+class Banks(TypedDict):
+    country: str
+    psu_type: NotRequired[PsuType | None]
 
 
 class Bankumsatz(TypedDict):
@@ -4721,6 +4733,7 @@ class Installation(TypedDict):
     "The legal documents of the installation; unset ones are null and hidden by the app."
     agb: NotRequired[str | None]
     avv: NotRequired[str | None]
+    bank_connection: bool
     datenschutz: NotRequired[str | None]
     dispatch: EinrichtungZustellung
     eingerichtet: bool
@@ -11045,6 +11058,8 @@ BankAccountListPayload = Leer
 BankAccountListOutput = Bankkonten
 BankConnectionAccountsPayload = Leer
 BankConnectionAccountsOutput = list[BankConnectionAccount]
+BankConnectionBanksPayload = Banks
+BankConnectionBanksOutput = list[BankInfo]
 BankConnectionListPayload = Leer
 BankConnectionListOutput = list[BankConnection]
 BankProfileListPayload = Leer
@@ -12894,6 +12909,10 @@ class Methods:
         "List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch."
         return self.query("bank_connection.accounts", payload)
 
+    def bank_connection_banks(self, payload: Banks) -> list[BankInfo]:
+        "The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one."
+        return self.query("bank_connection.banks", payload)
+
     def bank_connection_list(self, payload: Leer | None = None) -> list[BankConnection]:
         "Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten."
         return self.query("bank_connection.list", payload)
@@ -13219,7 +13238,7 @@ class Methods:
         return self.query("installation.get_setup_code", payload)
 
     def installation_links(self, payload: Leer | None = None) -> Installation:
-        "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival."
+        "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival, whether Bankzugänge can be started."
         return self.query("installation.links", payload)
 
     def invitation_get(self, payload: TeamTokenPayload) -> EinladungInfo:

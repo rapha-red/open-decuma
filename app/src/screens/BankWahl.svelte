@@ -1,0 +1,164 @@
+<script lang="ts">
+  // The bank picker (#42, ADR 0058/0059), a sheet over the screen it was opened from
+  // (`#/konto/unternehmen/bank/verbinden`, `?renews=<id>` for a new consent of an earlier
+  // Bankzugang): search by name, country (Germany preselected), business or personal, the logos the
+  // provider gives (shown as initials until the CSP allows them). The chosen bank leads to one step with what happens next and the place where an
+  // extension of the installation may add a block before the bank (`bank_connection.start`, may hold
+  // the step back); then the account holder goes to the bank, which sends them to /bank/callback.
+  import { command, query, type Schemas } from '../lib/api'
+  import { t, lang } from '../lib/i18n.svelte'
+  import { route } from '../lib/router.svelte'
+  import { zurueck } from '../lib/buch'
+  import Sheet from '../lib/Sheet.svelte'
+  import Refusal from '../lib/Refusal.svelte'
+  import ErweiterungEinschub from '../lib/ErweiterungEinschub.svelte'
+
+  type Bank = Schemas['BankInfo']
+  type Art = 'business' | 'personal'
+  // ponytail: a fixed list of the countries of the EEA; the provider answers an empty list for a country
+  // its application does not cover. Read it from the provider when one needs it.
+  const LAENDER = ['DE', 'AT', 'BE', 'BG', 'CY', 'CZ', 'DK', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK']
+  const namen = $derived(new Intl.DisplayNames([lang()], { type: 'region' }))
+  const laender = $derived([LAENDER[0], ...LAENDER.slice(1).sort((a, b) => (namen.of(a) ?? a).localeCompare(namen.of(b) ?? b, lang()))])
+
+  const schliessen = $derived(zurueck('/konto/unternehmen/bank'))
+  const renews = route.query.renews || undefined
+  let land = $state('DE')
+  let art = $state<Art>('business')
+  let suche = $state('')
+  let banken = $state<Bank[] | null>(null)
+  let gewaehlt = $state<Bank | null>(null)
+  let frei = $state(true)
+  let busy = $state(false)
+  let error = $state<unknown>(null)
+
+  // A renewal goes to the bank of the Bankzugang it renews, with its country and kind of account.
+  if (renews)
+    query('bank_connection.list', {}).then((l) => {
+      const alt = l.find((z) => z.bank_connection_id === renews)
+      if (!alt) return
+      land = alt.aspsp_country
+      art = alt.psu_type === 'personal' ? 'personal' : 'business'
+      gewaehlt = { name: alt.aspsp_name, country: alt.aspsp_country, logo: null }
+    }, (e) => (error = e))
+
+  // The banks of the country and kind; the provider caches them for the day.
+  $effect(() => {
+    const [l, a] = [land, art]
+    banken = null
+    error = null
+    query('bank_connection.banks', { country: l, psu_type: a }).then((b) => land === l && art === a && (banken = b), (e) => (error = e))
+  })
+  const treffer = $derived((banken ?? []).filter((b) => b.name.toLowerCase().includes(suche.trim().toLowerCase())))
+  const kuerzel = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+
+  async function weiter() {
+    if (!gewaehlt) return
+    busy = true
+    error = null
+    try {
+      const r = await command('bank_connection.start', { aspsp_name: gewaehlt.name, aspsp_country: gewaehlt.country, psu_type: art, renews })
+      // The bank's page; it sends the account holder back to /bank/callback.
+      location.href = r.url
+    } catch (e) {
+      error = e
+      busy = false
+    }
+  }
+</script>
+
+{#snippet logo(b: Bank)}
+  <!-- ponytail: initials only; the provider's logo (b.logo) needs its origin allowed by the CSP or a same-origin copy -->
+  <span class="logo" aria-hidden="true">{kuerzel(b.name)}</span>
+{/snippet}
+
+<Sheet title={t(renews ? 'bzg.w.renew' : 'bzg.w.titel')} sub={t('bzg.w.zeile')} close={schliessen} trail={[[t('bank.titel'), schliessen]]}>
+  {#if gewaehlt}
+    <div class="kopf">{@render logo(gewaehlt)}<strong>{gewaehlt.name}</strong></div>
+    <p>{t('bzg.w.weg', { bank: gewaehlt.name })}</p>
+    <ErweiterungEinschub ort="bank_connection.start" daten={{ aspsp_name: gewaehlt.name, aspsp_country: gewaehlt.country, psu_type: art, renews: renews ?? null }} bind:frei />
+  {:else}
+    <div class="filter">
+      <label class="field such"><span>{t('bzg.w.suche')}</span><input type="search" bind:value={suche} placeholder={t('bzg.w.suche.ph')} autocomplete="off" /></label>
+      <label class="field"><span>{t('bzg.w.land')}</span><select bind:value={land}>{#each laender as l (l)}<option value={l}>{namen.of(l)}</option>{/each}</select></label>
+    </div>
+    <div class="actions left" role="group" aria-label={t('bzg.w.art')}>
+      {#each ['business', 'personal'] as const as a (a)}<button type="button" class="btn" aria-pressed={art === a} onclick={() => (art = a)}>{t(a === 'business' ? 'bzg.art.business' : 'bzg.art.personal')}</button>{/each}
+    </div>
+    {#if banken && treffer.length}
+      <ul class="banken">
+        {#each treffer as b (b.name)}
+          <li><button type="button" class="bank" onclick={() => (gewaehlt = b)}>{@render logo(b)}<span>{b.name}</span></button></li>
+        {/each}
+      </ul>
+    {:else if banken}
+      <p class="quiet keine">{t('bzg.w.keine')} <a href="#/eingang/import">{t('bzg.datei')}</a></p>
+    {/if}
+  {/if}
+  <Refusal {error} />
+
+  {#snippet foot()}
+    {#if gewaehlt}
+      {#if !renews}<button type="button" class="btn" onclick={() => (gewaehlt = null)}>{t('aktion.zurueck')}</button>{/if}
+      <button type="button" class="btn primary" disabled={busy || !frei} onclick={weiter}>{t('bzg.w.weiter', { bank: gewaehlt.name })}</button>
+    {:else}
+      <a class="btn" href={schliessen}>{t('aktion.abbrechen')}</a>
+    {/if}
+  {/snippet}
+</Sheet>
+
+<style>
+  .filter {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12rem;
+    gap: var(--s3);
+  }
+  .banken {
+    list-style: none;
+    margin: var(--s3) 0 0;
+    padding: 0;
+    border-top: var(--hairline);
+  }
+  .bank {
+    all: unset;
+    box-sizing: border-box;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    padding: var(--s2) var(--s1);
+    border-bottom: var(--hairline);
+    cursor: pointer;
+  }
+  .bank:hover,
+  .bank:focus-visible {
+    background: var(--chrome);
+  }
+  .bank:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .keine {
+    margin: var(--s3) 0 0;
+  }
+  .kopf {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+  }
+  .logo {
+    display: inline-grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    border-radius: var(--r);
+    background: var(--chrome);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+  }
+  @media (max-width: 760px) {
+    .filter {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

@@ -1,0 +1,109 @@
+// Bankzugang (#42, ADR 0058) in the browser against the consent fake of `decuma dev`, whose bank
+// sends the account holder straight back to /bank/callback: connect from the Bankumsatz table
+// through the bank picker, the counts of the first read with the bank's answer gone from the
+// address, the status on the Bank sheet, "Jetzt abrufen" within and after 5 minutes, the end of
+// the consent approaching with "Neu verbinden", and "Trennen" with its confirmation. The instance
+// of this file runs with its clock set and without the unattended runner.
+import { test as basis, expect, a11y, api, konto, PASSWORT } from './hilfe'
+import { starte } from './instanz'
+
+const START = '2026-03-02T09:00:00Z'
+
+const test = basis.extend<object, { instanz: string }>({
+  instanz: [
+    async ({}, use) => {
+      const i = await starte(['--clock', START], { DECUMA_BANK_CONSENT: 'fake', DECUMA_BANK_SYNC: 'off' })
+      await use(i.url)
+      await i.stop()
+    },
+    { scope: 'worker' },
+  ],
+  baseURL: async ({ instanz }, use) => use(instanz),
+})
+
+/** An obviously invented IBAN (check digits 00), built at runtime. */
+const iban = (n: number) => `DE00${String(n).padStart(18, '0')}`
+
+test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen, Status, Jetzt abrufen, Neu verbinden, Trennen @desktop', async ({ page }) => {
+  await page.request.put('/dev/clock', { data: { time: START } })
+  const { email, mandant } = await konto(page, { mandant: 'Muster GmbH' })
+  const h = { 'Decuma-Mandant': mandant! }
+  // The bank's account: one line before the bookkeeping start (2026-01-01), one after.
+  const konto1 = {
+    account: { identification_hash: 'hash-1', uid: 'uid-1', iban: iban(1), currency: 'EUR', name: 'Geschäftskonto', cash_account_type: 'CACC' },
+    opening_balance: { date: '2025-12-01', amount: '1000.00' },
+    transactions: [
+      { booking_date: '2025-12-15', amount: '-50.00', name: 'Beispiel AG', reference_text: 'Vor dem Beginn', bank_reference: 'R1' },
+      { booking_date: '2026-02-10', amount: '119.00', name: 'Kunde Muster', reference_text: 'Rechnung 1', bank_reference: 'R2' },
+    ],
+  }
+  expect((await page.request.put('/dev/bank_consent', { data: konto1 })).status()).toBe(200)
+
+  // The empty Bankumsatz table leads to the picker; Germany and Geschäftskonto are preselected.
+  await page.goto('/#/ausgaben/zahlungen')
+  await page.getByTestId('bank-cta').getByRole('link', { name: 'Bank verbinden' }).click()
+  const wahl = page.getByRole('dialog', { name: 'Bank verbinden' })
+  await expect(wahl.getByLabel('Land')).toHaveValue('DE')
+  await expect(wahl.getByRole('button', { name: 'Geschäftskonto' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(wahl.getByRole('button', { name: 'Geschäftsbank Muster', exact: true })).toBeVisible()
+  await expect(wahl.getByRole('button', { name: 'Privatbank Beispiel', exact: true })).toHaveCount(0)
+  await wahl.getByLabel('Bank suchen').fill('muster')
+  await expect(wahl.getByRole('button', { name: 'Beispielbank', exact: true })).toHaveCount(0)
+  await wahl.getByRole('button', { name: 'Musterbank', exact: true }).click()
+  await expect(wahl.getByText('Decuma schickt dich jetzt zu Musterbank.')).toBeVisible()
+  await a11y(page)
+
+  // The fake bank sends the account holder back at once: code and state leave the address.
+  await wahl.getByRole('button', { name: 'Weiter zu Musterbank' }).click()
+  await expect(page.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible()
+  expect(new URL(page.url()).search).toBe('')
+  expect(page.url()).toMatch(/\/#\/bank\/callback$/)
+  await expect(page.getByTestId('bank-ergebnis')).toHaveText('1 neu, 0 bekannt, 1 vor Buchhaltungsbeginn')
+  await expect(page.getByText(/fake-code|state=/)).toHaveCount(0)
+  await a11y(page)
+  // A reload completes nothing twice.
+  await page.reload()
+  await expect(page.getByText('Gerade liegt keine Antwort einer Bank vor.', { exact: false })).toBeVisible()
+
+  // The Bank sheet: Aktiv with the last and the next fetch; a second read within 5 minutes waits.
+  await page.getByRole('link', { name: 'Zu den Bankkonten' }).click()
+  const bank = page.getByRole('dialog', { name: 'Bank', exact: true })
+  const zugang = bank.getByTestId('bankzugang')
+  await expect(zugang).toContainText('Musterbank')
+  await expect(zugang).toContainText('Aktiv')
+  await expect(zugang).toContainText('Letzter Abruf')
+  await zugang.getByRole('button', { name: 'Jetzt abrufen' }).click()
+  await expect(bank.getByRole('alert')).toContainText('vor weniger als 5 Minuten')
+  expect((await page.request.put('/dev/clock', { data: { time: '2026-03-02T09:10:00Z' } })).status()).toBe(200)
+  await zugang.getByRole('button', { name: 'Jetzt abrufen' }).click()
+  await expect(page.locator('.toast-region')).toContainText('Abgerufen: 0 neu')
+  await expect(bank.getByRole('alert')).toHaveCount(0)
+
+  // 172 days later the consent ends within 14 days: "Läuft ab am", one click to renew.
+  await page.goto('about:blank')
+  expect((await page.request.put('/dev/clock', { data: { time: '2026-08-21T09:00:00Z' } })).status()).toBe(200)
+  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).toBe(200)
+  await page.goto('/#/ausgaben/zahlungen')
+  const zeile = page.getByTestId('bankzugang')
+  await expect(zeile).toContainText('Läuft ab am')
+  await expect(zeile).toContainText('Verbinde neu')
+  await zeile.getByRole('link', { name: 'Neu verbinden' }).click()
+  const neu = page.getByRole('dialog', { name: 'Bankzugang neu verbinden' })
+  await neu.getByRole('button', { name: 'Weiter zu Musterbank' }).click()
+  await expect(page.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible()
+  await expect(page.getByText('Abruf seit dem letzten Mal')).toBeVisible()
+
+  // Trennen asks first; the Bankkonto and its Bankumsätze stay, the table offers "Bank verbinden" again.
+  await page.getByRole('link', { name: 'Zu den Bankkonten' }).click()
+  await expect(bank.getByTestId('bankzugang')).toHaveCount(1)
+  await bank.getByTestId('bankzugang').getByRole('button', { name: /Trennen/ }).click()
+  const frage = page.getByRole('dialog', { name: 'Bankzugang zu Musterbank trennen?' })
+  await expect(frage).toContainText('Deine Bankkonten und alle bisherigen Umsätze bleiben.')
+  await frage.getByRole('button', { name: 'Trennen' }).click()
+  await expect(page.locator('.toast-region')).toContainText('Bankzugang zu Musterbank getrennt.')
+  await expect(bank.getByTestId('bankzugang')).toHaveCount(0)
+  const umsaetze = await api(page.request, 'queries', 'bank_transaction.list', {}, h)
+  expect(umsaetze.body.rows.length).toBeGreaterThan(0)
+  await page.goto('/#/ausgaben/zahlungen')
+  await expect(page.getByTestId('bank-cta')).toBeVisible()
+})

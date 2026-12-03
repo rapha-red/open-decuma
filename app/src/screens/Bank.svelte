@@ -1,7 +1,8 @@
 <script lang="ts">
   // Konto > Unternehmen > Bank: the ways bank data arrives in this build, exactly as the instance
-  // names them (file import and the API; no connection that does not exist), and the Bankkonten
-  // with Konto, balance and the remembered profile: add, change, close.
+  // names them (file import and the API; no connection that does not exist), the Bankzugänge where
+  // the installation has a provider for them (#42), and the Bankkonten with Konto, balance and the
+  // remembered profile: add, change, close.
   import { command, query, type Schemas, type Warnung } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -13,6 +14,8 @@
   import Refusal from '../lib/Refusal.svelte'
   import Confirm from '../lib/Confirm.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
+  import Bankzugaenge from '../lib/Bankzugaenge.svelte'
+  import { verfuegbar } from '../lib/bankzugang'
 
   const zurueck = '#/konto/unternehmen'
   let konten = $state<Bankkonto[]>([])
@@ -102,6 +105,11 @@
       </li>
     {/each}
   </ul>
+
+  {#if verfuegbar()}
+    <h3 class="list-head">{t('bzg.titel.mehrere')}</h3>
+    <Bankzugaenge geaendert={laden} />
+  {/if}
 
   <h3 class="list-head">{t('bank.konten')}</h3>
   <ul class="rows">

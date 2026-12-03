@@ -20,6 +20,12 @@ app/src/screens/lohn/LstaFreigabe.svelte lohn
 app/src/screens/Auth.svelte zugang einrichtung
 app/src/screens/Onboarding.svelte einrichtung mandant
 app/src/lib/Glosse.svelte zugang
+# Bankzugang (#42): the picker, the callback page, the status component and its helpers.
+app/src/screens/BankWahl.svelte bankzugang
+app/src/screens/BankRueckkehr.svelte bankzugang
+app/src/lib/Bankzugaenge.svelte bankzugang
+app/src/lib/bankzugang.ts bankzugang
+app/src/lib/strings/bankzugang.ts bankzugang
 # The shell: navigation, routing, the no-Mandant guard (the sweep over every route is in mandant).
 app/src/App.svelte shell mandant
 app/src/main.ts *

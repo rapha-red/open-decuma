@@ -362,6 +362,9 @@ pub struct Installation {
     // Internal: ADR 0045
     /// Whether a reading port for Belege is configured: Belege are read on arrival.
     pub lesung: bool,
+    /// Whether a provider of the consent port is configured: Bankzugänge can be started
+    /// (`bank_connection.*`); without one the app offers only the file import.
+    pub bank_connection: bool,
     /// The remote MCP endpoint `/mcp`: aus, an (API-Schlüssel) or oauth (also connected apps).
     pub mcp: crate::Mcp,
     /// Address of an ES module that adds pages to the app (a build with more crates serves it);
@@ -387,7 +390,7 @@ pub struct InstallationLesen;
 
 impl Command for InstallationLesen {
     const NAME: &'static str = "installation.links";
-    const DESCRIPTION: &'static str = "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.";
+    const DESCRIPTION: &'static str = "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival, whether Bankzugänge can be started.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Installation;
     const PUBLIC: bool = true;
@@ -404,6 +407,7 @@ impl Command for InstallationLesen {
         };
         let gehostet = s.get::<Einstellungen>().is_ok_and(|e| e.gehostet);
         let lesung = s.get::<decuma_ports::Lesung>().is_ok();
+        let bank_connection = s.get::<decuma_ports::bank::Consent>().is_ok();
         let mcp = s.get::<crate::Mcp>().map_or(crate::Mcp::Aus, |m| *m);
         let erweiterung = s.get::<Erweiterung>().ok().map(|e| e.0.clone());
         let nicht_angeboten = s.get::<NichtAngeboten>().map(|n| n.0.clone()).unwrap_or_default();
@@ -418,6 +422,7 @@ impl Command for InstallationLesen {
             eingerichtet: eingerichtet(ctx).await?,
             gehostet,
             lesung,
+            bank_connection,
             mcp,
             erweiterung,
             nicht_angeboten,

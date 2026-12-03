@@ -36,6 +36,7 @@ Die Abschnitte unten sind, worauf die Web-App sich verlässt; sie ist ein Client
 | Route | Zweck |
 |---|---|
 | `GET /` und statische Dateien | die eingebettete App (`app/dist`); `Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`; Dateien unter `assets/` werden als unveränderlich gecacht, alles andere `no-cache`; ohne Build der App ist `/` ein einzeiliger Platzhalter |
+| `GET /bank/callback` | die App (`index.html`), wohin eine Bank den Kontoinhaber mit `state` und `code` oder `error` zurückschickt (ADR 0058). Die App liest die Query einmal, entfernt sie aus der Adresse (`history.replaceState`), zeigt oder protokolliert sie nie und ruft `bank_connection.complete` auf |
 | `GET /health` | `{status, time}` |
 | `GET /v1/openapi.json` | das OpenAPI-Dokument dieser Instanz |
 | `GET /v1/files/{ref}` | Download einer Dateireferenz (`download_url` von `mandant.export`). Dieselben Zugangsdaten und Header wie eine Query des Mandanten (`X-Decuma-Client: web`, das Cookie, `Decuma-Mandant`); die App holt sie und speichert den Blob. An die Sitzung oder den Schlüssel gebunden, der sie angefragt hat; läuft zu `gueltig_bis` ab. |

@@ -2695,7 +2695,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
         (s, r),
         (
             200,
-            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "dispatch": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "lesung": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
+            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "dispatch": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "lesung": false, "bank_connection": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
         )
     );
     // The hosted edition says so; the app then shows no command of a self-hosted installation.
@@ -3138,6 +3138,17 @@ async fn the_app_is_served_at_the_root_from_the_instance_only() {
     assert_eq!(r.status().as_u16(), 200);
     let csp = r.headers()["content-security-policy"].to_str().unwrap().to_string();
     assert!(csp.starts_with("default-src 'self'"), "{csp}");
+    assert!(r.text().await.unwrap().contains("<html"));
+    // Where the bank sends the account holder back (ADR 0058): the app, which reads the query.
+    let r = i
+        .http
+        .get(format!("{}/bank/callback?state=s&code=c", i.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    // Its asset requests must not carry code and state as Referer.
+    assert_eq!(r.headers()["referrer-policy"], "no-referrer");
     assert!(r.text().await.unwrap().contains("<html"));
     assert_eq!(
         i.http

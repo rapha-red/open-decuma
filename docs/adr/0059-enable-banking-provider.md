@@ -1,6 +1,6 @@
 # ADR 0059: Enable Banking as an open provider of the consent port
 
-Status: accepted (2026-12-02), built (#39): `decuma_ports::enable_banking::EnableBanking`, wired as `DECUMA_BANK_CONSENT=enable_banking` (https://decuma.de/en/docs/developers/ports-hooks, "Enable Banking"). The bank list `aspsps(country, psu_type?)` exists on the provider; no Command or screen of the bank picker uses it yet. Implements the consent port of ADR 0058.
+Status: accepted (2026-12-02), built (#39): `decuma_ports::enable_banking::EnableBanking`, wired as `DECUMA_BANK_CONSENT=enable_banking` (https://decuma.de/en/docs/developers/ports-hooks, "Enable Banking"). The bank list `aspsps(country, psu_type?)` reaches the bank picker through the port method `banks` and the query `bank_connection.banks` (#42). Implements the consent port of ADR 0058.
 
 ## Context
 
