@@ -51,7 +51,12 @@ pub const TYPEN: &[Typ] = &[
         typ: "beleg.reading_outcome",
         beschreibung: "ein Lesedienst neben den Feldern etwas gemeldet hat (Rückfrage, kein Beleg, neu aufnehmen, Hinweise)",
         beschreibung_en: "a reading provider reported something beside the fields (question, no Beleg, capture again, flags)",
-        felder: &[("beleg_id", Id), ("vorgang_id", Id), ("outcome", Text)],
+        felder: &[
+            ("beleg_id", Id),
+            ("vorgang_id", Id),
+            ("outcome", Text),
+            ("date_order", Text),
+        ],
     },
     Typ {
         typ: "reading.usage",

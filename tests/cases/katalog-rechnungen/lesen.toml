@@ -197,3 +197,10 @@ quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Dat
 norm = "Festlegung des Produkts (Punkte als Tag.Monat.Jahr, DIN 5008 als Konvention, keine Rechtsquelle); § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 15.2 Abs. 2 UStAE"
 gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", vorsteuerabzug = "voll" }, beleg = { aussteller_anschrift = "Deutschland", art = "Rechnung", netto = "100.00", steuersatz = "19", steuer = "19.00", belegdatum_gedruckt = "03.04.2026", leistungszeitpunkt_auf_dem_beleg = "03.04.2026", eingang = "2026-04-06", bezahlt = false, e_rechnung = false }, behandlung = "Vorsteuer aus Rechnung" }
 erwartet = { rueckfrage_belegdatum = false, belegdatum = "2026-04-03", herkunft = "laut Beleg", zeitraum = "2026-04", kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "19.00" }] }
+
+[[fall]]
+id = "re-lesen-029"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Datum, dessen Lesart der Beleg nicht festlegt“ (Nummer 7, mit Nummer 1 und 5)"
+norm = "Festlegung des Produkts (Frage mit einer Option als Vorschlag; keine gelesene Quelle regelt es); § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG (keine Rechnung vor der Ausstellung)"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", vorsteuerabzug = "voll" }, beleg = { aussteller_anschrift = "Deutschland", art = "Rechnung", netto = "100.00", steuersatz = "19", steuer = "19.00", belegdatum_gedruckt = "03.04.2026", leistungszeitpunkt_auf_dem_beleg = "keiner", eingang = "2026-04-02", bezahlt = false, e_rechnung = false }, behandlung = "Vorsteuer aus Rechnung", antworten_der_person = [{ nr = 1, belegdatum = "2026-04-03" }] }
+erwartet = { rueckfrage_belegdatum = true, vorschlag = "2026-04-03", lesarten_in_der_frage = [{ datum = "2026-04-03", zeitraum = "2026-04" }], bis_zur_antwort = { gebucht = false }, nach_der_antwort = [{ nr = 1, belegdatum = "2026-04-03", herkunft = "Antwort der Person", zeitraum = "2026-04", kennzahlen = [{ kz = "66", zeile = 38, gemeldet = "19.00" }] }] }

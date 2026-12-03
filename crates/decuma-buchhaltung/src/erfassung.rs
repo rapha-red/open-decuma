@@ -674,7 +674,7 @@ impl BelegdatenEingabe {
             if let (None, Some(r)) = (mine, read)
                 && r.zustand == Zustand::BittePruefen
             {
-                return Err(validation(
+                let refused = validation(
                     format!("{field} was read as {} and needs a look before it is booked", r.wert),
                     format!(
                         "{} wurde als {} gelesen und braucht einen Blick auf den Beleg, bevor gebucht wird.",
@@ -686,9 +686,16 @@ impl BelegdatenEingabe {
                         DE.tag(r.wert)
                     ),
                 )
-                .next("Check it on the Beleg and send it (retry_payload holds the value read).")
-                .next_de("Prüfe es am Beleg und bestätige oder ändere es.")
-                .retry(serde_json::json!({ "belegdaten": { (field): r.wert } })));
+                .next(
+                    "Check it on the Beleg and send it (retry_payload holds the value read, unless it reads two ways).",
+                )
+                .next_de("Prüfe es am Beleg und bestätige oder ändere es.");
+                // ponytail: "reads two ways" from the digits alone, also for a doubt of a check on
+                // such a day (then no value either); the kept reader marks would be exact.
+                return Err(match crate::reading::readings(r.wert).len() {
+                    1 => refused.retry(serde_json::json!({ "belegdaten": { (field): r.wert } })),
+                    _ => refused,
+                });
             }
         }
         macro_rules! text {
@@ -3392,6 +3399,21 @@ impl Command for Erfassen {
         if read.is_none() {
             p.belegdaten.keep_printed(None);
         }
+        // A date in doubt is answered by a person looking at the Beleg, not booked past by a program
+        // (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt").
+        if let Some(b) = p.beleg_id
+            && !crate::reading::by_person(ctx)
+            && let Some((_, bezug)) = crate::reading::open_date_question_of(ctx, b).await?
+            && bezug[crate::reading::DATE_READINGS].as_u64().is_some_and(|n| n > 0)
+        {
+            return Err(Error::new(
+                decuma_commands::Code::NeedsHuman,
+                "a date of this Beleg is in doubt; a person answers its question first",
+            )
+            .de("Ein Datum dieses Belegs ist zweifelhaft; zuerst beantwortet ein Mensch die Frage dazu.")
+            .next("Ask a person of the Mandant to look at the Beleg and answer the question on its date.")
+            .next_de("Bitte eine Person, auf den Beleg zu schauen und die Frage nach dem Datum zu beantworten."));
+        }
         if let Some(b) = p.beleg_id
             && let Some(f) = read
         {
@@ -3708,6 +3730,27 @@ impl Command for BelegdatenKorrigieren {
         let belegdaten_id =
             eingang::belegdaten_schreiben(ctx, p.beleg_id, "person", &felder, begruendung.as_deref()).await?;
         crate::reading::holds_after_correction(ctx, p.beleg_id, &felder, vorher.and_then(|f| f.belegart)).await?;
+        // The day the correction states answers the open question on that date (as question.answer).
+        if let Some((q, bezug)) = crate::reading::open_date_question_of(ctx, p.beleg_id).await?
+            && let Some(day) = match bezug["field"].as_str() {
+                Some("belegdatum") => p.belegdaten.belegdatum,
+                Some("leistungsdatum") => p.belegdaten.leistungsdatum,
+                _ => None,
+            }
+            && let Some(vorgang) = sqlx::query_scalar::<_, Uuid>("select vorgang_id from rueckfrage where id = $1")
+                .bind(q)
+                .fetch_optional(ctx.db())
+                .await?
+        {
+            crate::reading::answer(ctx, q, vorgang, &day.to_string(), &Default::default()).await?;
+            if aktiv.is_none() {
+                return Ok(Korrigiert {
+                    belegdaten_id,
+                    storno_id: None,
+                    buchung_id: None,
+                });
+            }
+        }
         let Some((alt, erfassung, vorgang)) = aktiv.filter(|_| !von_hand) else {
             vorschlag_nach_korrektur(ctx, p.beleg_id, &felder).await?;
             return Ok(Korrigiert {

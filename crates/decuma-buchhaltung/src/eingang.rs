@@ -851,6 +851,7 @@ pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(),
         Q::Category,
         Q::MissingSupplyDate,
         Q::DocumentKind,
+        Q::IssueDate,
     ]
     .iter()
     .filter_map(|q| json!(q).as_str().map(String::from))
@@ -1170,8 +1171,13 @@ async fn struktur_abschliessen(
     let own = crate::rechnungspruefung::own_signs(ctx).await?;
     crate::rechnungspruefung::own_number_is_recipients(&mut felder, &own);
     let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
-    belegdaten_schreiben(ctx, beleg, "struktur", &felder, None).await?;
+    let step =
+        crate::reading::date_step(ctx, beleg, &mut felder, &gesperrt, kein_vorschlag, Some((false, false))).await?;
+    belegdaten_schreiben(ctx, beleg, "struktur", &felder, step.note.as_deref()).await?;
     if let Some(v) = vorgang {
+        if let Some(a) = &step.ask {
+            crate::reading::open_date_question(ctx, v, beleg, a, &felder).await?;
+        }
         abschliessen(ctx, beleg, v, &felder, gesperrt, kein_vorschlag, &[]).await?;
         if felder.belegart.as_ref().map(|b| b.wert) == Some(Belegart::CreditNote) {
             gutschrift_fragen(ctx, v, beleg, &felder).await?;
@@ -1357,7 +1363,8 @@ pub(crate) async fn mit_port_lesen(
     if let Some(o) = &outcome {
         ctx.emit(
             "beleg.reading_outcome",
-            json!({ "beleg_id": beleg, "vorgang_id": vorgang, "outcome": o }),
+            json!({ "beleg_id": beleg, "vorgang_id": vorgang, "outcome": o,
+                "date_order": felder.as_ref().map(crate::reading::reader_marks).unwrap_or_default() }),
         );
     }
     use crate::reading::ReadingOutcome as O;
@@ -1426,11 +1433,9 @@ pub(crate) async fn mit_port_lesen(
     let gesperrt = [kept.clone(), gesperrt].concat();
     // A day read in doubt: settled where both readings give one result, else asked (stored with
     // the record, so the Vorschlag carries a settled day).
-    let date_ask = match kein_vorschlag {
-        true => None,
-        false => crate::reading::settle_dates(ctx, beleg, &mut felder, order).await?,
-    };
-    belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
+    let step = crate::reading::date_step(ctx, beleg, &mut felder, &gesperrt, kein_vorschlag, Some(order)).await?;
+    let date_ask = step.ask;
+    belegdaten_schreiben(ctx, beleg, "port", &felder, step.note.as_deref()).await?;
     if let Some(v) = vorgang {
         if gesperrt
             .iter()
@@ -1498,6 +1503,11 @@ pub(crate) async fn mit_port_lesen(
             crate::reading::Applied::Ask(p) => (None, p),
         };
         let recipient_owed_day = recipient_owed_day && issuer_answer.is_none();
+        // Opened before the case is concluded, beside a question of the reader: it holds the case
+        // and the Voranmeldung of its earliest reading whatever else is asked (kb Nummer 5).
+        if let Some(a) = &date_ask {
+            crate::reading::open_date_question(ctx, v, beleg, a, &felder).await?;
+        }
         if issuer_answer.is_some() {
             belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
         }
@@ -1543,10 +1553,8 @@ pub(crate) async fn mit_port_lesen(
             // A day of the Beleg read in doubt that decides the booking: asked before anything is
             // proposed (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht
             // festlegt", Nummer 5); a Kategorie is still proposed beside the question.
-            _ if let Some(a) = &date_ask => {
-                zustand_setzen(ctx, v, "gelesen").await?;
+            _ if date_ask.is_some() => {
                 set_held(ctx, v, &[gesperrt, vec!["reading_question".into()]].concat()).await?;
-                crate::reading::open_date_question(ctx, v, beleg, a, &felder).await?;
             }
             // The month of the supply without its year: asked (kb, Nummer 3a), where the day decides.
             _ if !ohne_vorsteuer
@@ -1901,6 +1909,11 @@ pub(crate) async fn abschliessen(
     if let Some(andere) = inhaltsdublette(ctx, beleg, felder).await? {
         rueckfrage_dublette(ctx, v, andere).await?;
         held.push("duplicate".into());
+    }
+    // A question of the date step holds the case until a person answers it (kb Nummer 5).
+    if crate::reading::open_date_question_of(ctx, beleg).await?.is_some() {
+        held.push(crate::reading::QUESTION.into());
+        zustand_setzen(ctx, v, "rueckfrage").await?;
     }
     held.sort();
     held.dedup();

@@ -56,6 +56,44 @@ fn soll<T: PartialEq + std::fmt::Debug>(was: &str, ist: T, soll: T) -> Result<()
     }
 }
 
+/// The keys of an expectation (`erwartet`, at every depth) that no runner of this file names: a key
+/// no runner reads is never compared, so the case would pass whatever the engine does.
+fn unread_keys(v: &Value, out: &mut Vec<String>) {
+    const RUNNERS: &str = include_str!("katalog_rechnungen.rs");
+    match v {
+        Value::Table(t) => {
+            for (k, x) in t {
+                if !RUNNERS.contains(&format!("\"{k}\"")) {
+                    out.push(k.clone());
+                }
+                unread_keys(x, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| unread_keys(x, out)),
+        _ => {}
+    }
+}
+
+/// The keys an expectation of one runner may hold, each compared or named here as proved
+/// elsewhere: anything else fails the case.
+fn only_keys(v: &Value, known: &[&str]) -> Result<(), String> {
+    let mut extra: Vec<&str> = v
+        .as_table()
+        .into_iter()
+        .flat_map(|t| t.keys())
+        .map(String::as_str)
+        .filter(|k| !known.contains(k))
+        .collect();
+    extra.dedup();
+    match extra.is_empty() {
+        true => Ok(()),
+        false => Err(format!(
+            "expected keys this runner does not compare: {}",
+            extra.join(", ")
+        )),
+    }
+}
+
 /// The catalog's tax case -> the Kategorie of the rule data.
 fn kategorie_von(steuerfall: &str) -> Result<&'static str, String> {
     Ok(match steuerfall {
@@ -3297,6 +3335,13 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
     let g = f.get("gegeben").cloned().unwrap_or(Value::Table(Default::default()));
     let leer = Value::Table(Default::default());
     let e = f.get("erwartet").unwrap_or(&leer);
+    let mut unread = vec![];
+    unread_keys(e, &mut unread);
+    if !unread.is_empty() {
+        unread.sort();
+        unread.dedup();
+        return Err(format!("{id}: expected keys no runner reads: {}", unread.join(", ")));
+    }
     let gruppe = id.split('-').nth(1).unwrap_or_default();
     match gruppe {
         "ausgang" => ausgang_fall(r, id, &g, e),
@@ -3384,19 +3429,20 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         "lesen" if id == "re-lesen-022" || id == "re-lesen-024" => ware_fall(&g, e),
         "lesen" if id == "re-lesen-025" => fruehere_kategorie_fall(r, &g, e),
-        "lesen" if ["re-lesen-026", "re-lesen-027", "re-lesen-028"].contains(&id) => datum_fall(&g, e),
+        "lesen" if ["re-lesen-026", "re-lesen-027", "re-lesen-028", "re-lesen-029"].contains(&id) => datum_fall(&g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }
 }
 
-/// re-lesen-026 to -028: a date printed in digits with two readings (reading::date_doubt). The
+/// re-lesen-026 to -029: a date printed in digits with two readings (reading::date_doubt), or with
+/// one reading in doubt for another reason (a Belegdatum after the Beleg came in, -029). The
 /// reader of the port is modelled by its contract (reading::readings): a date with slashes by the
 /// issuer's country, month first in the United States, in doubt unless another date of the Beleg in
 /// the same notation fixes the order; a date with dots is day first and certain. The Kennzahlen of
 /// a § 13b booking are proved by the books (work1.rs); here the period they fall in.
 fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
     use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand, vorschlag_aus};
-    use decuma_buchhaltung::reading::{DateDoubt, DateFacts, Doubt, date_doubt, date_result, holds_from};
+    use decuma_buchhaltung::reading::{DateDoubt, DateFacts, Doubt, date_doubt, date_result, doubt_of, holds_from};
     let monat = |m: &str| {
         [
             "Januar",
@@ -3416,10 +3462,13 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
         .position(|x| *x == m)
         .map(|i| i as u32 + 1)
     };
-    // The printed day of the supply: a date with dots, or a month (its last day).
-    let leistung = |x: &str| -> Result<NaiveDate, String> {
+    // The printed day of the supply: a date with dots, or a month (its last day), or none.
+    let leistung = |x: &str| -> Result<Option<NaiveDate>, String> {
+        if x == "keiner" {
+            return Ok(None);
+        }
         if let Ok(d) = NaiveDate::parse_from_str(x, "%d.%m.%Y") {
-            return Ok(d);
+            return Ok(Some(d));
         }
         let (m, y) = x.split_once(' ').ok_or("leistung")?;
         let first =
@@ -3427,6 +3476,7 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
         first
             .checked_add_months(chrono::Months::new(1))
             .and_then(|d| d.pred_opt())
+            .map(Some)
             .ok_or_else(|| "day".to_string())
     };
     // The reader: (day, in doubt).
@@ -3460,6 +3510,33 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
     for (i, b) in belege.iter().enumerate() {
         let n = b.get("nr").and_then(Value::as_integer).unwrap_or(i as i64 + 1);
         let y = if einzeln { e } else { nr(e, n)? };
+        // `kennzahlen` are proved by the books (work1.rs a_belegdatum_with_two_readings_..., the
+        // Kennzahl 84 of each answer), `herkunft` after the answer by the record of the person there.
+        const KENNZAHLEN: &str = "kennzahlen";
+        only_keys(
+            y,
+            &[
+                "nr",
+                "rueckfrage_belegdatum",
+                "vorschlag",
+                "lesarten_in_der_frage",
+                "bis_zur_antwort",
+                "nach_der_antwort",
+                "belegdatum",
+                "herkunft",
+                "zeitraum",
+                KENNZAHLEN,
+            ],
+        )?;
+        if let Some(bis) = y.get("bis_zur_antwort") {
+            only_keys(bis, &["gebucht", "angehalten"])?;
+        }
+        for a in liste(y, "nach_der_antwort") {
+            only_keys(a, &["nr", "belegdatum", "herkunft", "zeitraum", KENNZAHLEN])?;
+        }
+        for l in liste(y, "lesarten_in_der_frage") {
+            only_keys(l, &["datum", "zeitraum"])?;
+        }
         let mandant = b.get("mandant").or_else(|| g.get("mandant")).ok_or("mandant")?;
         let rc = s(g, "behandlung").is_some_and(|x| x.contains("13b"));
         let x = DateFacts {
@@ -3471,6 +3548,8 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
                 _ => "monat".into(),
             },
             foreign: false,
+            own_tax: false,
+            wj_monat: 1,
         };
         let supply = leistung(s(b, "leistungszeitpunkt_auf_dem_beleg").ok_or("leistungszeitpunkt")?)?;
         let us = s(b, "aussteller_anschrift") == Some("Vereinigte Staaten");
@@ -3480,12 +3559,10 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
             s(b, "weitere_daten_auf_dem_beleg").unwrap_or_default(),
         )?;
         let was = |k: &str| format!("Beleg {n}: {k}");
-        let period = |d: NaiveDate| date_result(d, Some(supply), d, &x).period;
-        let (asked, day, herkunft) = match date_doubt(
-            (read, if doubt { Doubt::Order } else { Doubt::No }),
-            Some((supply, Doubt::No)),
-            &x,
-        ) {
+        let period = |d: NaiveDate| date_result(d, supply, d, &x).period;
+        // The reader's mark is the order's; the engine adds the doubt of a day after the inbox.
+        let doubt = doubt_of(read, doubt, false, x.received);
+        let (asked, day, herkunft) = match date_doubt((read, doubt), supply.map(|s| (s, Doubt::No)), &x) {
             None => (None, read, "laut Beleg"),
             Some((_, DateDoubt::Settled { day, assumed: true })) => (None, day, "angenommen"),
             Some((_, DateDoubt::Settled { day, .. })) => (None, day, "einzige mögliche Lesart"),
@@ -3512,10 +3589,14 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
             )?;
             continue;
         };
-        // The question: both readings with their period, nothing proposed.
+        // The question: both readings with their period, nothing proposed; one reading is the proposal.
         soll(
             &was("vorschlag"),
-            if r.len() == 1 { "Lesart" } else { "keiner" },
+            match r.as_slice() {
+                [one] => one.day.to_string(),
+                _ => "keiner".into(),
+            }
+            .as_str(),
             s(y, "vorschlag").ok_or("vorschlag")?,
         )?;
         let lesarten: Vec<(String, String)> = r.iter().map(|r| (r.day.to_string(), r.period.clone())).collect();
@@ -3536,8 +3617,8 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
                 wert: read,
                 zustand: Zustand::BittePruefen,
             }),
-            leistungsdatum: Some(Feld {
-                wert: supply,
+            leistungsdatum: supply.map(|wert| Feld {
+                wert,
                 zustand: Zustand::Gelesen,
             }),
             zeilen: vec![ZeileFelder {
@@ -3574,7 +3655,7 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
             let d = tag(a, "belegdatum")?;
             soll(
                 &was("nach der Antwort"),
-                date_doubt((d, Doubt::No), Some((supply, Doubt::No)), &x),
+                date_doubt((d, Doubt::No), supply.map(|s| (s, Doubt::No)), &x),
                 None,
             )?;
             soll(

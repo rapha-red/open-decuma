@@ -1837,6 +1837,39 @@ async fn confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
     i.ende().await;
 }
 
+/// An own invoice whose Belegdatum reads two ways in two periods: the tax is the Mandant's own, so
+/// the date is asked and the Voranmeldung of the earlier reading held until the answer (kb
+/// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt",
+/// Nummer 5: "eigene Rechnung").
+#[tokio::test]
+async fn an_own_invoice_read_two_ways_holds_the_earlier_voranmeldung() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("eigene-lesart@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat" }),
+    )
+    .await;
+    let mut f = rechnung("Muster GmbH", None, "19.00");
+    f["leistungsdatum"] = Value::Null;
+    f["belegdatum"] = json!({ "wert": "2026-03-02", "zustand": "bitte_pruefen" });
+    let b = gelesen_mit(&i, &t, &m, "el1", Some(f), json!({ "outcome": "filled" })).await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    assert!(
+        v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|q| q["state"] == "offen" && q["question"] == "An welchem Tag wurde der Beleg ausgestellt?"),
+        "{v}"
+    );
+    let va = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-02" })).await;
+    assert!(va.to_string().contains("date_reading_open"), "{va}");
+    i.ende().await;
+}
+
 /// A reading question becomes one Rückfrage of the case (no `case.ready` yet); answering it with
 /// an option, or with typed text, writes the field as the person's record and continues the case.
 #[tokio::test]

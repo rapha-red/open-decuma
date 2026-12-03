@@ -2387,6 +2387,13 @@ pub struct DateFacts {
     /// The amounts are in another currency: the month of the supply decides the rate (§ 16 Abs. 6
     /// Satz 1 UStG).
     pub foreign: bool,
+    /// The Mandant issued the Beleg and owes its tax under Sollversteuerung: it arises with the
+    /// supply (§ 13 Abs. 1 Nr. 1 Buchst. a UStG), the Belegdatum standing in for a day of the supply
+    /// the invoice does not name (kb "Eigene Rechnung als Beleg", Nummer 8).
+    pub own_tax: bool,
+    /// The month the Wirtschaftsjahr begins with: the Buchung is dated with the Belegdatum, so its
+    /// Wirtschaftsjahr is a result too (Nummer 3).
+    pub wj_monat: u32,
 }
 
 /// One reading of a date and what follows from it.
@@ -2399,6 +2406,8 @@ pub struct DateReading {
     pub rate_month: Option<String>,
     /// The day the tax counts on.
     pub tax_day: NaiveDate,
+    /// The Wirtschaftsjahr of the Buchung (named by the year of its Stichtag).
+    pub wirtschaftsjahr: i32,
 }
 
 /// What a date read in doubt comes to.
@@ -2440,11 +2449,13 @@ pub fn date_result(belegdatum: NaiveDate, supply: Option<NaiveDate>, day: NaiveD
                 .unwrap_or(s),
         ),
         Some(s) if x.vorsteuer => belegdatum.max(s),
+        Some(s) if x.own_tax => s,
         _ => belegdatum,
     };
     DateReading {
         day,
-        period: match x.recipient_owes || x.vorsteuer {
+        wirtschaftsjahr: crate::sperre::wj_jahr(belegdatum, x.wj_monat),
+        period: match x.recipient_owes || x.vorsteuer || x.own_tax {
             true => crate::rechnungsbesitz::kennung(&x.vaz, tax_day),
             false => tax_day.year().to_string(),
         },
@@ -2464,6 +2475,18 @@ pub enum Doubt {
     /// A check of the reading named it (`date_out_of_range`): the date as read is asked, without
     /// the reading with day and month swapped.
     Other,
+}
+
+/// The doubt on a date as the reading left it (Nummer 1 and 7): the reader's mark is the order's;
+/// a check's mark (`date_out_of_range`), or a Belegdatum after the day the Beleg was there
+/// (`received`, given for the Belegdatum of a first reading only: a Leistungsdatum after it is not
+/// doubtful), is another doubt.
+pub fn doubt_of(day: NaiveDate, reader: bool, check: bool, received: Option<NaiveDate>) -> Doubt {
+    match (reader, check || received.is_some_and(|r| day > r)) {
+        (true, _) => Doubt::Order,
+        (false, true) => Doubt::Other,
+        (false, false) => Doubt::No,
+    }
 }
 
 /// The readings of a date by its doubt.
@@ -2493,6 +2516,8 @@ pub fn date_doubt(
         .copied()
         .filter(|d| x.received.is_none_or(|r| *d <= r))
         .collect();
+    // Every reading after the day the Beleg was there: in doubt whatever the result (Nummer 7).
+    let none_fits = fitting.is_empty() && x.received.is_some();
     let bs = if fitting.is_empty() { all_b.clone() } else { fitting };
     let ss: Vec<Option<NaiveDate>> = match supply {
         Some((s, k)) => readings_of(s, k).into_iter().map(Some).collect(),
@@ -2508,7 +2533,7 @@ pub fn date_doubt(
                 .collect(),
         ),
     };
-    if all == 1 {
+    if all == 1 || (field == "belegdatum" && none_fits) {
         return Some((field, DateDoubt::Ask(mine)));
     }
     if let [one] = mine.as_slice() {
@@ -2520,7 +2545,7 @@ pub fn date_doubt(
             },
         ));
     }
-    let result = |r: &DateReading| (r.period.clone(), r.rate_month.clone());
+    let result = |r: &DateReading| (r.period.clone(), r.rate_month.clone(), r.wirtschaftsjahr);
     let first = result(&mine[0]);
     let same = bs
         .iter()
@@ -2540,7 +2565,7 @@ pub fn date_doubt(
 
 /// The question on a date of the Beleg, with the time its tax holds the Voranmeldung from.
 #[derive(Clone, Debug)]
-pub(crate) struct DateAsk {
+pub struct DateAsk {
     pub question: ReadingQuestion,
     /// The tax is the Mandant's own (§ 13b UStG): the Voranmeldung of the earliest period of the
     /// readings is held until the answer (Nummer 5).
@@ -2551,25 +2576,96 @@ pub(crate) struct DateAsk {
 /// readings, when the tax is the Mandant's own (Nummer 5); Vorsteuer alone is in no Voranmeldung
 /// until the answer.
 pub fn holds_from(r: &[DateReading], x: &DateFacts) -> Option<NaiveDate> {
-    r.iter().map(|r| r.tax_day).min().filter(|_| x.recipient_owes)
+    r.iter()
+        .map(|r| r.tax_day)
+        .min()
+        .filter(|_| x.recipient_owes || x.own_tax)
 }
 
 /// The mark of [`DateAsk::holds_from`] in the bezug of the question.
 pub const DATE_HOLDS_FROM: &str = "date_holds_from";
 
-/// Works the dates of a Beleg that would be booked through (`date_doubt`): settles in `f` what
-/// needs no question and returns the question for the rest. `order` is whether the reader marked
-/// the Belegdatum and the day of the supply (before the checks): only those have two readings. An
-/// invoice without a Belegdatum is asked too (§ 14 Abs. 4 Satz 1 Nr. 3 UStG; GoBD Rz. 77).
-pub(crate) async fn settle_dates(
+/// What the date step of a case did: the question to open, and the note for the record of a date
+/// settled without one (kb Nummer 4: "angenommen", stored with the record).
+#[derive(Clone, Debug, Default)]
+pub struct DateStep {
+    pub ask: Option<DateAsk>,
+    pub note: Option<String>,
+}
+
+/// The bezug key of a question of the date step: the number of readings it offers (0 for a
+/// Belegdatum the Beleg does not show).
+pub const DATE_READINGS: &str = "date_readings";
+
+/// The open question of the date step on a Beleg, if any.
+pub(crate) async fn open_date_question_of(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<(Uuid, Value)>, Error> {
+    Ok(sqlx::query_as(
+        "select id, bezug from rueckfrage where art = $1 and zustand = 'offen' and bezug->>'beleg_id' = $2::text
+           and bezug ? $3 order by erstellt_am limit 1",
+    )
+    .bind(QUESTION)
+    .bind(beleg)
+    .bind(DATE_READINGS)
+    .fetch_optional(ctx.db())
+    .await?)
+}
+
+/// The dates the reader itself marked in doubt (`bitte_pruefen` in its answer, before the checks):
+/// kept with the Event `beleg.reading_outcome` as `date_order`, only these have two readings.
+pub(crate) fn reader_marks(f: &Felder) -> Vec<&'static str> {
+    let marked = |x: &Option<Feld<NaiveDate>>| x.as_ref().is_some_and(|x| x.zustand == Zustand::BittePruefen);
+    [
+        ("belegdatum", marked(&f.belegdatum)),
+        ("leistungsdatum", marked(&f.leistungsdatum)),
+    ]
+    .into_iter()
+    .filter_map(|(k, m)| m.then_some(k))
+    .collect()
+}
+
+async fn stored_reader_marks(ctx: &mut Ctx, beleg: Uuid) -> Result<(bool, bool), Error> {
+    let marks: Option<Value> = sqlx::query_scalar(
+        "select payload->'date_order' from event where type = 'beleg.reading_outcome' and payload->>'beleg_id' = $1::text
+         order by seq desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?
+    .flatten();
+    let has = |k: &str| {
+        marks
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.contains(&json!(k)))
+    };
+    Ok((has("belegdatum"), has("leistungsdatum")))
+}
+
+/// The date step every path of a case takes before it is concluded (a reading, a structured
+/// Beleg, the answer to a question): works the dates of a Beleg that would be booked through
+/// (`date_doubt`), settles in `f` what needs no question and returns the question for the rest.
+/// `reader` is what the reader marked, given at a reading (then a Belegdatum after the day the
+/// Beleg came in is doubtful too, Nummer 7); later the marks kept with the reading count, and a
+/// date a person answered is in no doubt. Nothing while a question of the step is open (it holds
+/// the case, `eingang::abschliessen`). An own invoice is worked too (Nummer 5: the Mandant owes its
+/// tax); no other Beleg without a Vorschlag. An invoice without a Belegdatum is asked too (§ 14
+/// Abs. 4 Satz 1 Nr. 3 UStG; GoBD Rz. 77).
+pub(crate) async fn date_step(
     ctx: &mut Ctx,
     beleg: Uuid,
     f: &mut Felder,
-    order: (bool, bool),
-) -> Result<Option<DateAsk>, Error> {
+    held: &[String],
+    kein_vorschlag: bool,
+    reader: Option<(bool, bool)>,
+) -> Result<DateStep, Error> {
+    let own = held.iter().any(|h| h == FindingCode::IssuerIsMandant.as_str());
     let art = f.belegart.as_ref().map(|b| b.wert);
-    if f.zeilen.is_empty() || crate::eingang::keine_buchung(art) {
-        return Ok(None);
+    if (kein_vorschlag && !own)
+        || f.zeilen.is_empty()
+        || crate::eingang::keine_buchung(art)
+        || open_date_question_of(ctx, beleg).await?.is_some()
+    {
+        return Ok(DateStep::default());
     }
     if f.belegdatum.is_none() {
         let invoice = matches!(
@@ -2578,61 +2674,107 @@ pub(crate) async fn settle_dates(
                 Belegart::Rechnung | Belegart::Kleinbetragsrechnung | Belegart::Fahrausweis | Belegart::BewirtungBeleg
             )
         );
-        return Ok(invoice.then(|| DateAsk {
-            question: date_question(QuestionKind::IssueDate, "belegdatum", &[]),
-            holds_from: None,
-        }));
+        return Ok(DateStep {
+            ask: invoice.then(|| DateAsk {
+                question: date_question(QuestionKind::IssueDate, "belegdatum", &[]),
+                holds_from: None,
+            }),
+            note: None,
+        });
     }
-    let doubt = |x: &Feld<NaiveDate>| x.zustand == Zustand::BittePruefen;
-    if !f.belegdatum.as_ref().is_some_and(doubt) && !f.leistungsdatum.as_ref().is_some_and(doubt) {
-        return Ok(None);
-    }
-    let tag = crate::rechnungspruefung::pruef_tag(f, ctx.heute());
-    let ku = crate::regeln::status(ctx, tag).await.is_ok_and(|s| s.kleinunternehmer);
+    let first = reader.is_some();
+    let reader = match reader {
+        Some(r) => r,
+        None => stored_reader_marks(ctx, beleg).await?,
+    };
     let received: Option<chrono::DateTime<chrono::Utc>> =
         sqlx::query_scalar("select eingang_am from beleg where id = $1")
             .bind(beleg)
             .fetch_optional(ctx.db())
             .await?;
+    let received = received.map(|r| ctx.zeitzone().tag(r));
+    let marked = |x: &Feld<NaiveDate>| x.zustand == Zustand::BittePruefen;
+    let doubt_b = |f: &Felder| {
+        f.belegdatum.as_ref().map_or(Doubt::No, |b| {
+            let reader = reader.0 && marked(b);
+            doubt_of(b.wert, reader, marked(b) && !reader, received.filter(|_| first))
+        })
+    };
+    let doubt_s = |f: &Felder| {
+        f.leistungsdatum.as_ref().map_or(Doubt::No, |s| {
+            let reader = reader.1 && marked(s);
+            doubt_of(s.wert, reader, marked(s) && !reader, None)
+        })
+    };
+    if doubt_b(f) == Doubt::No && doubt_s(f) == Doubt::No {
+        return Ok(DateStep::default());
+    }
+    let tag = crate::rechnungspruefung::pruef_tag(f, ctx.heute());
+    let st = crate::regeln::status(ctx, tag).await?;
     let x = DateFacts {
-        received: received.map(|r| ctx.zeitzone().tag(r)),
+        received,
         recipient_owes: recipient_may_owe(ctx, f).await?,
-        vorsteuer: crate::supply_date::vorsteuer_possible(f, ku),
+        vorsteuer: !own && crate::supply_date::vorsteuer_possible(f, st.kleinunternehmer),
         vaz: crate::rechnungsbesitz::vaz(ctx, tag).await?,
         foreign: f.waehrung.as_ref().is_some_and(|w| w.wert != "EUR"),
+        own_tax: own && !st.ist && !st.kleinunternehmer,
+        wj_monat: crate::sperre::wj_monat(ctx, tag).await?,
     };
+    let mut note = None;
     // The Belegdatum first, then the day of the supply with the Belegdatum settled.
     for _ in 0..2 {
         let Some(b) = f.belegdatum.clone() else { break };
-        let kind = |x: &Feld<NaiveDate>, order: bool| match (doubt(x), order) {
-            (false, _) => Doubt::No,
-            (true, true) => Doubt::Order,
-            (true, false) => Doubt::Other,
-        };
-        let supply = f.leistungsdatum.as_ref().map(|s| (s.wert, kind(s, order.1)));
-        let Some((field, d)) = date_doubt((b.wert, kind(&b, order.0)), supply, &x) else {
+        let (kind_b, kind_s) = (doubt_b(f), doubt_s(f));
+        // A doubt of its own on a date read without one: not booked with it (eingang::vorschlag_aus).
+        if kind_b == Doubt::Other {
+            f.belegdatum = Some(Feld {
+                wert: b.wert,
+                zustand: Zustand::BittePruefen,
+            });
+        }
+        let supply = f.leistungsdatum.as_ref().map(|s| (s.wert, kind_s));
+        let Some((field, d)) = date_doubt((b.wert, kind_b), supply, &x) else {
             break;
         };
-        // Without tax from the Beleg its day of the supply decides no period: not asked (kb
-        // "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4).
+        // Without tax from the Beleg its day of the supply decides no period: two readings of it
+        // are not asked (kb "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4); a check's
+        // doubt on it stays for the person to look at, without a question.
         let d = match d {
-            DateDoubt::Ask(r) if field == "leistungsdatum" && !x.vorsteuer && !x.recipient_owes => DateDoubt::Settled {
-                day: r[0].day,
-                assumed: true,
-            },
+            DateDoubt::Ask(r) if field == "leistungsdatum" && !x.vorsteuer && !x.recipient_owes && !x.own_tax => {
+                match kind_s {
+                    Doubt::Order => DateDoubt::Settled {
+                        day: r[0].day,
+                        assumed: true,
+                    },
+                    _ => break,
+                }
+            }
             d => d,
         };
         match d {
             DateDoubt::Settled { day, assumed } => {
+                let other = match readings(day).as_slice() {
+                    [_, o] => Some(*o),
+                    _ => None,
+                };
+                let what = if field == "belegdatum" {
+                    "Belegdatum"
+                } else {
+                    "Leistungsdatum"
+                };
                 let slot = if field == "belegdatum" {
                     &mut f.belegdatum
                 } else {
                     &mut f.leistungsdatum
                 };
+                let read = slot.as_ref().map(|x| x.wert).unwrap_or(day);
                 *slot = Some(Feld {
                     wert: day,
                     zustand: Zustand::Gelesen,
                 });
+                if field == "belegdatum" {
+                    follow_invoice_date(f);
+                }
                 let (en, de) = match assumed {
                     true => (
                         format!("The date {day} can be read two ways; both give the same result. Assumed: {day}."),
@@ -2651,20 +2793,50 @@ pub(crate) async fn settle_dates(
                     ),
                 };
                 ctx.warn("date_reading_settled", &en, &de);
+                // Kept with the record: the reading taken and the one it was read as (Nummer 4).
+                let n = format!(
+                    "{what} {}: {} (gelesen als {}{})",
+                    crate::DE.tag(day),
+                    if assumed {
+                        "angenommen, beide Lesarten ergeben dasselbe"
+                    } else {
+                        "einzige Lesart vor dem Eingang"
+                    },
+                    read,
+                    other.map(|o| format!(", auch lesbar als {o}")).unwrap_or_default()
+                );
+                note = Some(match note {
+                    Some(m) => format!("{m}; {n}"),
+                    None => n,
+                });
             }
             DateDoubt::Ask(r) => {
                 let kind = match field {
                     "belegdatum" => QuestionKind::IssueDate,
                     _ => QuestionKind::SupplyDate,
                 };
-                return Ok(Some(DateAsk {
-                    question: date_question(kind, field, &r),
-                    holds_from: holds_from(&r, &x),
-                }));
+                return Ok(DateStep {
+                    ask: Some(DateAsk {
+                        question: date_question(kind, field, &r),
+                        holds_from: holds_from(&r, &x),
+                    }),
+                    note,
+                });
             }
         }
     }
-    Ok(None)
+    Ok(DateStep { ask: None, note })
+}
+
+/// A Beleg whose day of the supply is its invoice date (`supply_date_as_invoice_date`): the
+/// Leistungsdatum follows the Belegdatum settled or answered (supply_date::from_reading).
+pub(crate) fn follow_invoice_date(f: &mut Felder) {
+    if f.supply_date_as_invoice_date.as_ref().is_some_and(|s| s.wert)
+        && f.supply_period.is_none()
+        && let Some(b) = &f.belegdatum
+    {
+        f.leistungsdatum = Some(b.clone());
+    }
 }
 
 /// The question on a date: each reading with its result as an option, the read day proposed only
@@ -2697,7 +2869,7 @@ fn date_question(kind: QuestionKind, field: &str, r: &[DateReading]) -> ReadingQ
     }
 }
 
-/// Opens the question of [`settle_dates`] on the case.
+/// Opens the question of [`date_step`] on the case.
 pub(crate) async fn open_date_question(
     ctx: &mut Ctx,
     vorgang: Uuid,
@@ -2706,13 +2878,12 @@ pub(crate) async fn open_date_question(
     f: &Felder,
 ) -> Result<Uuid, Error> {
     let id = open_question(ctx, vorgang, beleg, &a.question, f).await?;
-    if let Some(d) = a.holds_from {
-        sqlx::query("update rueckfrage set bezug = bezug || $2 where id = $1")
-            .bind(id)
-            .bind(json!({ DATE_HOLDS_FROM: d }))
-            .execute(ctx.db())
-            .await?;
-    }
+    sqlx::query("update rueckfrage set bezug = bezug || $2 || $3 where id = $1")
+        .bind(id)
+        .bind(json!({ DATE_READINGS: a.question.options.len() }))
+        .bind(a.holds_from.map_or(json!({}), |d| json!({ DATE_HOLDS_FROM: d })))
+        .execute(ctx.db())
+        .await?;
     Ok(id)
 }
 
@@ -3344,6 +3515,18 @@ pub(crate) async fn answer(
         );
         return Ok(());
     }
+    // A date in doubt is what the Beleg says: a person looks and answers, a program never picks
+    // the reading (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht
+    // festlegt", Nummer 5 and 7).
+    if bezug[DATE_READINGS].as_u64().is_some_and(|n| n > 0) && !by_person(ctx) {
+        return Err(Error::new(
+            decuma_commands::Code::NeedsHuman,
+            "a person answers the question on a date in doubt",
+        )
+        .de("Die Frage nach einem zweifelhaften Datum beantwortet ein Mensch mit Blick auf den Beleg.")
+        .next("Ask a person of the Mandant to look at the Beleg and answer it.")
+        .next_de("Bitte eine Person, auf den Beleg zu schauen und sie zu beantworten."));
+    }
     if bezug[RECORD_ONLY] == json!(true) {
         if !by_person(ctx) {
             return Err(
@@ -3386,6 +3569,10 @@ pub(crate) async fn answer(
         Some(field) => set_field(&alt, field, antwort.trim())?,
         None => alt,
     };
+    let date_answer = bezug.get(DATE_READINGS).is_some();
+    if date_answer && bezug["field"] == "belegdatum" {
+        follow_invoice_date(&mut felder);
+    }
     if bezug[TIP_RECIPIENT] == json!(true) && antwort == CORRECTED_DOCUMENT {
         let corrected: Option<Uuid> = inputs.get(CORRECTED_BELEG).and_then(|i| i.trim().parse().ok());
         let there: bool =
@@ -3467,14 +3654,35 @@ pub(crate) async fn answer(
             .execute(ctx.db())
             .await?;
     }
-    let (gesperrt, mut kein_vorschlag) = apply(ctx, &mut felder).await?;
+    let (mut gesperrt, mut kein_vorschlag) = apply(ctx, &mut felder).await?;
+    // The day a person answered stands: the range check does not put it in doubt again.
+    if date_answer && let Some(field) = bezug["field"].as_str() {
+        let day = match field {
+            "belegdatum" => felder.belegdatum.as_mut(),
+            "leistungsdatum" => felder.leistungsdatum.as_mut(),
+            _ => None,
+        };
+        if let Some(d) = day {
+            d.zustand = Zustand::Gelesen;
+            gesperrt.retain(|h| h != FindingCode::DateOutOfRange.as_str());
+        }
+    }
     if issuer_answer == Some(IssuerAnswer::PrepaidOther) {
         kein_vorschlag = true;
         prepaid_other_hint(ctx);
     }
-    let begruendung = ctx.begruendung().map(str::to_owned);
+    // The next date in doubt (the day of the supply after the Belegdatum), on this record.
+    let step = date_step(ctx, beleg, &mut felder, &gesperrt, kein_vorschlag, None).await?;
+    let begruendung = [ctx.begruendung().map(str::to_owned), step.note]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>();
+    let begruendung = (!begruendung.is_empty()).then(|| begruendung.join("; "));
     crate::eingang::belegdaten_schreiben(ctx, beleg, "person", &felder, begruendung.as_deref()).await?;
     let flags = stored_flags(ctx, beleg).await?;
+    if let Some(a) = &step.ask {
+        open_date_question(ctx, vorgang, beleg, a, &felder).await?;
+    }
     crate::eingang::abschliessen(ctx, beleg, vorgang, &felder, gesperrt, kein_vorschlag, &flags).await?;
     if bezug[HANDWRITTEN] == json!(true)
         && let Some((code, _, _, en, de)) = HANDWRITTEN_ANSWERS.iter().find(|a| a.0 == antwort)
@@ -3532,6 +3740,26 @@ pub(crate) fn net_proved_by_the_printed_amounts(f: &mut Felder) {
 
 #[cfg(test)]
 mod tests {
+    /// Without tax from the Beleg, two readings in one calendar year but in two Wirtschaftsjahre
+    /// (beginning in April) give different results: asked (kb belegfunktion-und-aufbewahrung.md,
+    /// "Datum, dessen Lesart der Beleg nicht festlegt", Nummer 3: the Geschäftsjahr is a result).
+    #[test]
+    fn readings_in_two_wirtschaftsjahre_are_asked() {
+        use super::{DateDoubt, DateFacts, Doubt, date_doubt};
+        let d = |s: &str| s.parse::<chrono::NaiveDate>().unwrap();
+        let x = |wj_monat| DateFacts {
+            received: Some(d("2026-05-01")),
+            recipient_owes: false,
+            vorsteuer: false,
+            vaz: "monat".into(),
+            foreign: false,
+            own_tax: false,
+            wj_monat,
+        };
+        let asked = |wj| matches!(date_doubt((d("2026-03-04"), Doubt::Order), None, &x(wj)), Some((_, DateDoubt::Ask(r))) if r.len() == 2);
+        assert!(!asked(1) && asked(4));
+    }
+
     #[test]
     fn a_handwritten_amount_gates_and_a_handwritten_note_does_not() {
         let o = |field: &str| -> super::ReadingOutcome {

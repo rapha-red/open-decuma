@@ -10577,6 +10577,9 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
             && e["belegdaten"]["rows"][0]["category"] == "software_drittland",
         "{v}"
     );
+    // The answer is the person's record (Herkunft "Antwort der Person", Nummer 5).
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert_eq!(g["belegdaten"]["quelle"], "person", "{g}");
     e["paid"] = json!("noch_offen");
     i.ok(&t, &m, "buchung.record", e).await;
     assert_eq!(
@@ -10598,6 +10601,14 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
             && v["state"] == "vorgeschlagen"
             && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-03-02",
         "{v}"
+    );
+    // Kept with the record: assumed, and the other reading (Nummer 4).
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert!(
+        g["belegdaten"]["rationale"]
+            .as_str()
+            .is_some_and(|r| r.contains("angenommen") && r.contains("2026-02-03")),
+        "{g}"
     );
     // Read without doubt: proposed as before, no question (no hands-off case is lost).
     i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
@@ -10636,6 +10647,19 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
         a == ["2026-04-03"]
             && q["proposed_answer"].to_string().contains("2026-04-03")
             && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"].is_null(),
+        "{v}"
+    );
+    // Answered with the proposed day it stands: not put in doubt again by the range check.
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "2026-04-03" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        open(&v).is_none() && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-04-03",
         "{v}"
     );
     i.ende().await;
@@ -11731,5 +11755,175 @@ async fn money_back_without_a_correction_is_asked() {
     // The payment itself came back (failed, or paid twice): all lines in proportion.
     answer("payment").await;
     assert_eq!(lines().await, ("1810.62".into(), "235.38".into(), vec![]));
+    i.ende().await;
+}
+
+// A Belegdatum read two ways with different periods of a § 13b tax, on every path of the case (kb
+// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt",
+// Nummer 5): beside a question of the reader, booked or corrected with a day, answered by a program.
+async fn date_setup(i: &I, mail: &str) -> (String, String) {
+    let (t, m) = i.gmbh(mail).await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    (t, m)
+}
+
+/// Supply 28.02.2026, Belegdatum 02.03. or 03.02.: March or February.
+fn us_hosting_read_two_ways(n: &str) -> Value {
+    let mut f = without_german_tax(
+        n,
+        "Beispiel Hosting",
+        "Hosting",
+        "100.00",
+        json!({ "issuer_country": "US", "leistungsdatum": "2026-02-28" }),
+    );
+    f["reverse_charge_note"] = json!({ "wert": true, "zustand": "gelesen" });
+    f["belegdatum"] = json!({ "wert": "2026-03-02", "zustand": "bitte_pruefen" });
+    f
+}
+
+async fn date_holds(i: &I, t: &str, m: &str, meldung: &str) -> bool {
+    i.q(t, m, "filing.get", json!({ "meldung": meldung }))
+        .await
+        .to_string()
+        .contains("date_reading_open")
+}
+
+const ISSUE_DATE: &str = "An welchem Tag wurde der Beleg ausgestellt?";
+
+fn open_questions(v: &Value) -> Vec<Value> {
+    v["questions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|q| q["state"] == "offen")
+        .cloned()
+        .collect()
+}
+
+/// The reader asks for the Kategorie: the date question stands beside it, the earlier Voranmeldung
+/// is held, also after the Kategorie is answered.
+#[tokio::test]
+async fn a_reader_question_keeps_the_date_question_and_its_hold() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-a@example.com").await;
+    let b = i
+        .beleg_mit(&t, &m, "LB-A", us_hosting_read_two_ways("LB-A"), json!({ "outcome": "question", "kind": "category", "field": "zeilen[0].kategorie",
+            "proposed": "software_drittland", "options": [{ "key": "software_drittland", "text_de": "Software", "text_en": "Software" }] }))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let open = open_questions(&v);
+    assert!(
+        open.len() == 2 && open.iter().any(|q| q["question"] == ISSUE_DATE),
+        "{v}"
+    );
+    assert!(date_holds(&i, &t, &m, "ustva-2026-02").await, "{v}");
+    let q = open.iter().find(|q| q["question"] != ISSUE_DATE).unwrap();
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "software_drittland" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        open_questions(&v).iter().any(|q| q["question"] == ISSUE_DATE)
+            && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"].is_null(),
+        "{v}"
+    );
+    assert!(
+        date_holds(&i, &t, &m, "ustva-2026-02").await,
+        "Voranmeldung 2026-02 not held while the date is open: {v}"
+    );
+    i.ende().await;
+}
+
+/// The person books with the day: the date question is answered by it, the hold ends.
+#[tokio::test]
+async fn booking_with_the_day_answers_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-b@example.com").await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-B", us_hosting_read_two_ways("LB-B")).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(date_holds(&i, &t, &m, "ustva-2026-02").await, "{v}");
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["paid"] = json!("noch_offen");
+    e["belegdaten"]["belegdatum"] = json!("2026-03-02");
+    let r = i.ok(&t, &m, "buchung.record", e).await;
+    assert!(!r["buchung_id"].is_null(), "{r}");
+    assert_eq!(i.kz(&t, &m, "ustva-2026-03", "84").await, Some("100".into()));
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(open_questions(&v).is_empty(), "{v}");
+    assert!(
+        !date_holds(&i, &t, &m, "ustva-2026-02").await,
+        "the booked Beleg still holds Voranmeldung 2026-02"
+    );
+    i.ende().await;
+}
+
+/// A correction of the Belegdaten that states the day answers the date question as the person's.
+#[tokio::test]
+async fn a_correction_with_the_day_answers_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-d@example.com").await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-D", us_hosting_read_two_ways("LB-D")).await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegdatum": "2026-02-03" } }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        open_questions(&v).is_empty() && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-02-03",
+        "{v}"
+    );
+    assert!(!date_holds(&i, &t, &m, "ustva-2026-02").await, "{v}");
+    i.ende().await;
+}
+
+/// A program (an agent that may book alone) neither answers the date question nor books past it
+/// (kb table "Wer löst auf": the answer of a person).
+#[tokio::test]
+async fn a_program_cannot_pick_a_reading() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-c@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-C", us_hosting_read_two_ways("LB-C")).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open_questions(&v)
+        .into_iter()
+        .find(|q| q["question"] == ISSUE_DATE)
+        .unwrap();
+    let r = i
+        .exec_als(
+            agent.clone(),
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "2026-02-03" }),
+        )
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        r.is_err() && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"].is_null(),
+        "a program chose the reading 2026-02-03: {r:?} {v}"
+    );
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["paid"] = json!("noch_offen");
+    e["belegdaten"]["belegdatum"] = json!("2026-02-03");
+    let r = i.exec_als(agent, &m, "buchung.record", e).await;
+    assert!(r.is_err(), "a program booked past the date question: {r:?}");
     i.ende().await;
 }
