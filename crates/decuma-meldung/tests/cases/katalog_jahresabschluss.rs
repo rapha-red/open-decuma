@@ -473,14 +473,17 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         // A Fachliteratur line of complete books, each at most the limit with all incidental costs, is
-        // not asked; volumes of a work, a Loseblattwerk or an e-book keep the rule on positions
-        // (anlage::may_be_asset).
-        "ja-anlage-064" => {
+        // not asked; volumes of a work, a Loseblattwerk or an e-book keep the rule on positions (064).
+        // The proposal of the rule on positions counts all incidental costs against each position
+        // (065). Both anlage::may_be_asset.
+        "ja-anlage-064" | "ja-anlage-065" => {
             use decuma_buchhaltung::eingang::{Feld, PositionFelder, ZeileFelder, Zustand};
             let e = e.ok_or("erwartet")?;
-            if s(g, "kategorie") != Some("Fachliteratur") {
-                return Err("kategorie".into());
-            }
+            let category = match s(g, "kategorie") {
+                Some("Fachliteratur") => "fachliteratur",
+                Some("Bürobedarf") => "buerobedarf",
+                x => return Err(format!("no Kategorie for {x:?}")),
+            };
             let feld = |wert| Feld {
                 wert,
                 zustand: Zustand::Gelesen,
@@ -504,7 +507,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     .collect();
                 let asked = anlage::may_be_asset(
                     &anlage::AssetLine {
-                        category: Some("fachliteratur"),
+                        category: Some(category),
                         line: &line,
                         positions: &positions,
                         incidental: b(z, "versand_andere_zeile").unwrap_or_default(),
