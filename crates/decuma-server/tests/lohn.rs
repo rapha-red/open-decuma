@@ -5743,36 +5743,41 @@ async fn every_query_hides_payroll_without_the_right() {
         konto("erika.muster@example.com").await,
     );
     let mid = decuma_core::MandantId(m.parse().unwrap());
-    let agent =
-        |fuer: Option<decuma_core::AccountId>, name: &str, mandant: bool, payload: Value| decuma_commands::Call {
-            actor: decuma_commands::Actor::Agent {
-                id: decuma_core::Uuid::from_u128(0xa6),
-                on_behalf_of: fuer,
-            },
-            session: None,
-            address: None,
-            sprache: decuma_commands::Sprache::De,
-            target: if mandant {
-                decuma_commands::Target::Mandant(mid)
-            } else {
-                decuma_commands::Target::Account(fuer.unwrap_or(mitglied))
-            },
-            name: name.into(),
-            payload,
-            idempotency_key: None,
-            begruendung: None,
-            origin: None,
-        };
+    // `(account, without payroll)`: an unattended run whose results every member sees reads without
+    // "Sieht Lohn", also for the Inhaber.
+    let agent = |(fuer, without_payroll): (Option<decuma_core::AccountId>, bool),
+                 name: &str,
+                 mandant: bool,
+                 payload: Value| decuma_commands::Call {
+        actor: decuma_commands::Actor::Agent {
+            id: decuma_core::Uuid::from_u128(0xa6),
+            on_behalf_of: fuer,
+            without_payroll,
+        },
+        session: None,
+        address: None,
+        sprache: decuma_commands::Sprache::De,
+        target: if mandant {
+            decuma_commands::Target::Mandant(mid)
+        } else {
+            decuma_commands::Target::Account(fuer.unwrap_or(mitglied))
+        },
+        name: name.into(),
+        payload,
+        idempotency_key: None,
+        begruendung: None,
+        origin: None,
+    };
     // Payroll itself: the Agent acting for the Inhaber reads it; for the member, or for nobody, it is
     // refused as the member's own call is.
     let namen = |v: &Value| geheim.iter().any(|g| v.to_string().contains(g.as_str()));
     let v = i
         .app
         .exec
-        .query(agent(Some(inhaberin), "employee.list", true, json!({})))
+        .query(agent((Some(inhaberin), false), "employee.list", true, json!({})))
         .await;
     assert!(v.as_ref().is_ok_and(namen), "{v:?}");
-    for fuer in [Some(mitglied), None] {
+    for fuer in [(Some(mitglied), false), (None, false), (Some(inhaberin), true)] {
         let e = i.app.exec.query(agent(fuer, "employee.list", true, json!({}))).await;
         assert_eq!(
             e.err().map(|e| e.code),
@@ -5782,7 +5787,11 @@ async fn every_query_hides_payroll_without_the_right() {
     }
     // For an Account without access to the Mandant it is admitted nowhere, as that Account is not.
     let fremd = Some(decuma_core::AccountId(decuma_core::Uuid::new_v4()));
-    let e = i.app.exec.query(agent(fremd, "employee.list", true, json!({}))).await;
+    let e = i
+        .app
+        .exec
+        .query(agent((fremd, false), "employee.list", true, json!({})))
+        .await;
     assert_eq!(e.err().map(|e| e.code), Some(decuma_commands::Code::NotFound));
     let (mut gezaehlt, mut aufrufe) = (0, 0);
     let registry = i.app.exec.registry.clone();
@@ -5852,8 +5861,9 @@ async fn every_query_hides_payroll_without_the_right() {
                 erreicht = i.post(&path, Some(&t), auf, p.clone()).await.0 == 200;
             }
             // The key reads within the member's rights: one call per query shows it. The Agent acting
-            // for the member holds the member's rights (rev91a M3): every call.
-            for wer in ["member", "key", "agent"]
+            // for the member holds the member's rights (rev91a M3), and one acting for the Inhaber without
+            // payroll reads as the member does: every call.
+            for wer in ["member", "key", "agent", "bot"]
                 .into_iter()
                 .filter(|w| nr == 0 || *w != "key")
             {
@@ -5864,7 +5874,16 @@ async fn every_query_hides_payroll_without_the_right() {
                     _ => match i
                         .app
                         .exec
-                        .query(agent(Some(mitglied), e.name, auf.is_some(), p.clone()))
+                        .query(agent(
+                            if wer == "bot" {
+                                (Some(inhaberin), true)
+                            } else {
+                                (Some(mitglied), false)
+                            },
+                            e.name,
+                            auf.is_some(),
+                            p.clone(),
+                        ))
                         .await
                     {
                         Ok(v) => (200, v),
@@ -6522,5 +6541,95 @@ async fn mixed_cases_and_statements_without_the_right() {
     let (s, r) = i.cmd(&ohne, &m, "beleg.deliver", json!({ "pages": [andere] })).await;
     pruefe(s == 200, "6 an own page", &r);
     assert!(fehler.is_empty(), "{} findings\n{}", fehler.len(), fehler.join("\n"));
+    i.ende().await;
+}
+
+/// The Events an agent runtime receives are those its Agent may read, as `event.poll` and webhooks
+/// give them: none naming a payroll row for an Agent acting for a member without "Sieht Lohn", or for
+/// the Inhaber without payroll; all of them for the Inhaber's Agent with payroll. An Agent acting for
+/// an Account without access to the Mandant receives none.
+#[tokio::test]
+async fn an_agent_runtime_receives_only_the_events_its_agent_may_read() {
+    #[derive(Default)]
+    struct Rec(std::sync::Mutex<Vec<decuma_ports::runtime::RuntimeEvent>>);
+    impl decuma_ports::runtime::AgentRuntime for Rec {
+        fn on_event<'a>(
+            &'a self,
+            e: &'a decuma_ports::runtime::RuntimeEvent,
+            _: &'a dyn decuma_ports::runtime::Toolbox,
+        ) -> decuma_ports::BoxFuture<'a, Result<(), String>> {
+            self.0.lock().unwrap().push(e.clone());
+            Box::pin(async { Ok(()) })
+        }
+    }
+    let (i, t, m, pool) = lohn_seed().await;
+    i.mitglied(&t, &m, "ohne.lohn@example.org", false).await;
+    let konto = |email: &'static str| {
+        let pool = pool.clone();
+        async move {
+            decuma_core::AccountId(
+                sqlx::query_scalar("select account_id from account where email = $1")
+                    .bind(email)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap(),
+            )
+        }
+    };
+    let (mitglied, inhaberin) = (
+        konto("ohne.lohn@example.org").await,
+        konto("erika.muster@example.com").await,
+    );
+    let fremd = decuma_core::AccountId(decuma_core::Uuid::new_v4());
+    let laeufe = [
+        ("member", Some(mitglied), false),
+        ("nobody", None, false),
+        ("inhaber_without_payroll", Some(inhaberin), true),
+        ("inhaber", Some(inhaberin), false),
+        ("foreign", Some(fremd), false),
+    ];
+    let recs: Vec<std::sync::Arc<Rec>> = laeufe.iter().map(|_| Default::default()).collect();
+    let consumers = laeufe
+        .iter()
+        .zip(&recs)
+        .zip(["r_member", "r_nobody", "r_masked", "r_inhaber", "r_foreign"])
+        .map(|(((_, fuer, ohne), rec), name)| {
+            std::sync::Arc::new(decuma_commands::runtime::RuntimeConsumer {
+                name,
+                exec: i.app.exec.clone(),
+                runtime: rec.clone(),
+                agent: decuma_core::Uuid::from_u128(0xa6),
+                on_behalf_of: *fuer,
+                without_payroll: *ohne,
+            }) as std::sync::Arc<dyn decuma_commands::outbox::Consumer>
+        })
+        .collect();
+    let d = decuma_commands::outbox::Dispatcher::new(i.app.exec.pool.clone(), i.app.exec.clock.clone(), consumers);
+    while d.run_once().await.unwrap() > 0 {}
+    let mid = decuma_core::MandantId(m.parse().unwrap());
+    let mut tx = decuma_commands::begin(&pool, decuma_commands::Target::Mandant(mid))
+        .await
+        .unwrap();
+    let v = decuma_mandant::richtlinie::lohn_zeilen(&mut tx).await.unwrap();
+    let a = decuma_mandant::richtlinie::auszuege(&mut tx).await.unwrap();
+    drop(tx);
+    let mut zahlen = vec![];
+    for ((wer, ..), rec) in laeufe.iter().zip(&recs) {
+        let got = rec.0.lock().unwrap().clone();
+        let hier: Vec<_> = got.iter().filter(|e| e.mandant_id == m).collect();
+        let verborgen = hier
+            .iter()
+            .filter(|e| decuma_mandant::richtlinie::ereignis_verborgen(&e.data, &v, &a))
+            .count();
+        zahlen.push((*wer, hier.len(), verborgen));
+    }
+    println!("runtime events (who, of the Mandant, payroll): {zahlen:?}");
+    for (wer, alle, verborgen) in &zahlen {
+        match *wer {
+            "inhaber" => assert!(*verborgen > 0 && *alle > *verborgen, "{zahlen:?}"),
+            "foreign" => assert_eq!(*alle, 0, "{zahlen:?}"),
+            _ => assert!(*verborgen == 0 && *alle > 0, "{zahlen:?}"),
+        }
+    }
     i.ende().await;
 }

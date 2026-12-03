@@ -3,12 +3,15 @@
 //! `bank_transaction.deliver` (known lines, balance continuity, kept as a Beleg); the port never
 //! books. Providers: the fake of `decuma dev` and the tests, and the generic HTTP provider
 //! ([`HttpBank`]) for a service the operator runs. No bank protocol is built in.
+//!
+//! Next to it the consent port (ADR 0058, [`BankConsent`]): live read access per Mandant through a
+//! consent the account holder gives at the bank, with its fake ([`ConsentFake`]).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -185,6 +188,393 @@ impl BankData for HttpBank {
             }
             self.get(&format!("/accounts/{iban}/statement?from={from}&to={to}"))
                 .await
+        })
+    }
+}
+
+// ---------- Consent port (ADR 0058) ----------
+
+/// Whether the account holder is a business or a person, as the provider asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PsuType {
+    Business,
+    Personal,
+}
+
+impl PsuType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PsuType::Business => "business",
+            PsuType::Personal => "personal",
+        }
+    }
+}
+
+/// The bank (ASPSP) as the provider names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Aspsp {
+    pub name: String,
+    /// ISO 3166-1 alpha-2.
+    pub country: String,
+}
+
+/// One account a consent session offers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConsentAccount {
+    /// The provider's identity of the account, stable across sessions: the binding key.
+    pub identification_hash: String,
+    /// The id of the account inside this session (for `statement`); never stored as identity.
+    pub uid: String,
+    #[serde(default)]
+    pub iban: Option<String>,
+    /// ISO 4217.
+    pub currency: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    /// As the provider states it (such as `CACC`, `CARD`, `LOAN`); cards and loans are never bound.
+    #[serde(default)]
+    pub cash_account_type: Option<String>,
+}
+
+/// A session opened by `complete`. `session_id` is a secret: it goes to the secret store only, and
+/// `Debug` prints it as `***`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ConsentSession {
+    pub session_id: String,
+    pub accounts: Vec<ConsentAccount>,
+    /// The end of the consent as granted.
+    pub valid_until: DateTime<Utc>,
+}
+
+impl std::fmt::Debug for ConsentSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConsentSession")
+            .field("session_id", &"***")
+            .field("accounts", &self.accounts)
+            .field("valid_until", &self.valid_until)
+            .finish()
+    }
+}
+
+/// The booked lines of one account as the consent port reads them. A bank that states no
+/// balance gives none (the lines are then delivered without a balance check); lines the provider
+/// could not take over (no booking day, another currency, incomplete) are counted, not passed on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConsentStatement {
+    /// ISO 4217 of every amount.
+    pub currency: String,
+    pub opening_balance: Option<BankBalance>,
+    pub closing_balance: Option<BankBalance>,
+    pub transactions: Vec<BankTransaction>,
+    /// Lines the provider left out because it could not read them.
+    pub rows_refused: usize,
+}
+
+/// The days a statement covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatementRange {
+    /// All history the provider gives (the first read of an account).
+    Longest,
+    /// Booking days from `from` to `to`, both inclusive.
+    Days { from: NaiveDate, to: NaiveDate },
+}
+
+/// The status of a session at the provider, read after a failed read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SessionStatus {
+    Active,
+    Expired,
+    /// Closed or invalid: counts as expired.
+    Closed,
+    /// Revoked by the account holder at the bank.
+    Revoked,
+}
+
+/// Headers about the person in front of the screen, sent only on a read a person started.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PsuHeaders(pub Vec<(String, String)>);
+
+/// A refusal or failure of the provider, reduced to its code and HTTP status: never a response
+/// body, a session id, a code or a token (they would reach logs and error texts).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConsentError {
+    pub code: String,
+    pub http_status: Option<u16>,
+    /// The provider or the bank limits the number of reads: try again hours later.
+    pub rate_limited: bool,
+}
+
+impl ConsentError {
+    pub fn new(code: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            http_status: None,
+            rate_limited: false,
+        }
+    }
+}
+
+impl std::fmt::Display for ConsentError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.http_status {
+            Some(s) => write!(f, "{} (HTTP {s})", self.code),
+            None => write!(f, "{}", self.code),
+        }
+    }
+}
+
+/// The consent port: live read access to the accounts of one Mandant, granted by the account
+/// holder at the bank for a limited time. Read only: no implementation calls a payment endpoint.
+/// A provider is wrapped by another implementation that delegates (steps before `start` or after
+/// `revoke`); that is the extension point.
+pub trait BankConsent: Send + Sync {
+    /// The provider key stored with each Bankzugang.
+    fn provider(&self) -> &str;
+    /// Opens a consent at the bank; the URL the account holder opens. The bank sends them back to
+    /// `redirect_url` with `state` and a `code` (or an `error`). `valid_until` is the longest
+    /// validity asked for; the provider grants at most what the bank allows.
+    fn start<'a>(
+        &'a self,
+        aspsp: &'a Aspsp,
+        psu_type: PsuType,
+        redirect_url: &'a str,
+        valid_until: DateTime<Utc>,
+        state: &'a str,
+    ) -> BoxFuture<'a, Result<String, ConsentError>>;
+    /// Exchanges the callback code for a session.
+    fn complete<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<ConsentSession, ConsentError>>;
+    fn accounts<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<Vec<ConsentAccount>, ConsentError>>;
+    /// The booked lines of one account (`uid` of this session) with the balances around them.
+    fn statement<'a>(
+        &'a self,
+        session_id: &'a str,
+        account_uid: &'a str,
+        range: StatementRange,
+        psu: Option<&'a PsuHeaders>,
+    ) -> BoxFuture<'a, Result<ConsentStatement, ConsentError>>;
+    fn status<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<SessionStatus, ConsentError>>;
+    /// Ends the session at the provider.
+    fn revoke<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), ConsentError>>;
+}
+
+/// The consent port of the installation, as a service of the command layer.
+#[derive(Clone)]
+pub struct Consent(pub Arc<dyn BankConsent>);
+
+/// One account of the consent fake: what a session offers, its booked lines and the balance
+/// before the first of them.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FakeAccount {
+    pub account: ConsentAccount,
+    pub opening_balance: BankBalance,
+    #[serde(default)]
+    pub transactions: Vec<BankTransaction>,
+    /// The bank states no balance: statements come without one.
+    #[serde(default)]
+    pub without_balance: bool,
+    /// Lines the provider could not read, counted on each statement.
+    #[serde(default)]
+    pub rows_refused: usize,
+}
+
+#[derive(Default)]
+struct FakeState {
+    accounts: Vec<FakeAccount>,
+    sessions: HashMap<String, SessionStatus>,
+    issued: u32,
+    /// The next call of `statement` and `accounts` fails with this code.
+    failing: Option<String>,
+    reads: Vec<StatementRange>,
+}
+
+/// The fake of `decuma dev` and the tests (`PUT /dev/bank_consent`): `start` answers the redirect
+/// URL itself with `state` and a fake `code`, so the flow runs without a bank; every session offers
+/// the accounts set; a statement holds the lines set within its range.
+#[derive(Default)]
+pub struct ConsentFake(Mutex<FakeState>);
+
+impl ConsentFake {
+    /// Offers this account (replacing one with the same identification hash).
+    pub fn set(&self, a: FakeAccount) {
+        let mut s = self.0.lock().expect("fake lock");
+        s.accounts
+            .retain(|x| x.account.identification_hash != a.account.identification_hash);
+        s.accounts.push(a);
+    }
+    /// Drops an account from every session (closed at the bank).
+    pub fn remove(&self, identification_hash: &str) {
+        let mut s = self.0.lock().expect("fake lock");
+        s.accounts
+            .retain(|x| x.account.identification_hash != identification_hash);
+    }
+    /// The status every session reports from now on (`Revoked`: revoked at the bank).
+    pub fn set_status(&self, status: SessionStatus) {
+        let mut s = self.0.lock().expect("fake lock");
+        for v in s.sessions.values_mut() {
+            *v = status;
+        }
+    }
+    /// The next read fails with `code` (a transient error unless the status says otherwise).
+    pub fn fail_next(&self, code: &str) {
+        self.0.lock().expect("fake lock").failing = Some(code.into());
+    }
+    /// The session ids issued and their status: the tests look for them where no secret may be.
+    pub fn sessions(&self) -> Vec<(String, SessionStatus)> {
+        let s = self.0.lock().expect("fake lock");
+        let mut v: Vec<_> = s.sessions.iter().map(|(k, v)| (k.clone(), *v)).collect();
+        v.sort();
+        v
+    }
+    /// The ranges read so far.
+    pub fn reads(&self) -> Vec<StatementRange> {
+        self.0.lock().expect("fake lock").reads.clone()
+    }
+    fn session(&self, id: &str) -> Result<(), ConsentError> {
+        match self.0.lock().expect("fake lock").sessions.get(id) {
+            Some(SessionStatus::Active) => Ok(()),
+            Some(_) => Err(ConsentError {
+                code: "SESSION_NOT_AUTHORIZED".into(),
+                http_status: Some(401),
+                rate_limited: false,
+            }),
+            None => Err(ConsentError::new("UNKNOWN_SESSION")),
+        }
+    }
+    fn failing(&self) -> Result<(), ConsentError> {
+        match self.0.lock().expect("fake lock").failing.take() {
+            Some(code) => Err(ConsentError {
+                code,
+                http_status: Some(503),
+                rate_limited: false,
+            }),
+            None => Ok(()),
+        }
+    }
+}
+
+impl BankConsent for ConsentFake {
+    fn provider(&self) -> &str {
+        "fake"
+    }
+    fn start<'a>(
+        &'a self,
+        _: &'a Aspsp,
+        _: PsuType,
+        redirect_url: &'a str,
+        _: DateTime<Utc>,
+        state: &'a str,
+    ) -> BoxFuture<'a, Result<String, ConsentError>> {
+        let n = {
+            let mut s = self.0.lock().expect("fake lock");
+            s.issued += 1;
+            s.issued
+        };
+        Box::pin(async move { Ok(format!("{redirect_url}?state={state}&code=fake-code-{n}")) })
+    }
+    fn complete<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<ConsentSession, ConsentError>> {
+        Box::pin(async move {
+            let Some(n) = code.strip_prefix("fake-code-") else {
+                return Err(ConsentError {
+                    code: "AUTHORIZATION_CODE_INVALID".into(),
+                    http_status: Some(422),
+                    rate_limited: false,
+                });
+            };
+            let mut s = self.0.lock().expect("fake lock");
+            let id = format!("fake-session-{n}-{}", s.sessions.len() + 1);
+            s.sessions.insert(id.clone(), SessionStatus::Active);
+            Ok(ConsentSession {
+                session_id: id,
+                accounts: s.accounts.iter().map(|a| a.account.clone()).collect(),
+                // A fixed end far ahead: the fake knows no clock (the Command caps it).
+                valid_until: DateTime::<Utc>::MAX_UTC,
+            })
+        })
+    }
+    fn accounts<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<Vec<ConsentAccount>, ConsentError>> {
+        Box::pin(async move {
+            self.session(session_id)?;
+            self.failing()?;
+            let s = self.0.lock().expect("fake lock");
+            Ok(s.accounts.iter().map(|a| a.account.clone()).collect())
+        })
+    }
+    fn statement<'a>(
+        &'a self,
+        session_id: &'a str,
+        account_uid: &'a str,
+        range: StatementRange,
+        _: Option<&'a PsuHeaders>,
+    ) -> BoxFuture<'a, Result<ConsentStatement, ConsentError>> {
+        Box::pin(async move {
+            self.session(session_id)?;
+            self.failing()?;
+            let mut s = self.0.lock().expect("fake lock");
+            s.reads.push(range);
+            let a = s
+                .accounts
+                .iter()
+                .find(|a| a.account.uid == account_uid)
+                .cloned()
+                .ok_or_else(|| ConsentError::new("ACCOUNT_NOT_FOUND"))?;
+            let last = a
+                .transactions
+                .iter()
+                .map(|t| t.booking_date)
+                .max()
+                .unwrap_or(a.opening_balance.date);
+            let (from, to) = match range {
+                StatementRange::Longest => (
+                    a.opening_balance.date.succ_opt().unwrap_or(a.opening_balance.date),
+                    last,
+                ),
+                StatementRange::Days { from, to } => (from, to),
+            };
+            let before: Decimal = a
+                .transactions
+                .iter()
+                .filter(|t| t.booking_date < from)
+                .map(|t| t.amount)
+                .sum();
+            let lines: Vec<BankTransaction> = a
+                .transactions
+                .iter()
+                .filter(|t| t.booking_date >= from && t.booking_date <= to)
+                .cloned()
+                .collect();
+            let opening = a.opening_balance.amount + before;
+            let closing = opening + lines.iter().map(|t| t.amount).sum::<Decimal>();
+            let balance = |b| (!a.without_balance).then_some(b);
+            Ok(ConsentStatement {
+                currency: a.account.currency.clone(),
+                opening_balance: balance(BankBalance {
+                    date: from.pred_opt().unwrap_or(from),
+                    amount: opening,
+                }),
+                closing_balance: balance(BankBalance {
+                    date: to,
+                    amount: closing,
+                }),
+                transactions: lines,
+                rows_refused: a.rows_refused,
+            })
+        })
+    }
+    fn status<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<SessionStatus, ConsentError>> {
+        let s = self.0.lock().expect("fake lock").sessions.get(session_id).copied();
+        Box::pin(async move { s.ok_or_else(|| ConsentError::new("UNKNOWN_SESSION")) })
+    }
+    fn revoke<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<(), ConsentError>> {
+        Box::pin(async move {
+            let mut s = self.0.lock().expect("fake lock");
+            match s.sessions.get_mut(session_id) {
+                Some(v) => {
+                    *v = SessionStatus::Closed;
+                    Ok(())
+                }
+                None => Err(ConsentError::new("UNKNOWN_SESSION")),
+            }
         })
     }
 }

@@ -4462,6 +4462,7 @@ impl Command for RueckfrageBeantworten {
             || art == "serie_unvollstaendig"
             || art == "zahlung_vor_mahnung"
             || art == "anfangssaldo"
+            || art == "bankumsatz_doppelt"
         {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
         } else if art == crate::reading::NOT_A_BELEG && p.antwort == crate::reading::CLOSE_NOT_RELEVANT {

@@ -86,6 +86,12 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
         Builtin::Migrate { owner_database_url } => {
             let pool = decuma_store::connect(&owner_database_url).await?;
             decuma_store::migrate_with(&pool, &build.migrator()).await?;
+            let doppelt = decuma_buchhaltung::bank::kennungen_erneuern(&pool).await.map_err(|e| {
+                anyhow::anyhow!("recomputing the identity of Bankumsätze failed, nothing of this Mandant changed: {e}")
+            })?;
+            if doppelt > 0 {
+                eprintln!("{doppelt} Bankumsätze may have been read twice: each has a Rückfrage bankumsatz_doppelt");
+            }
             println!("migrated");
             if std::env::var("DECUMA_RULE_DATA_REPLACE").is_ok_and(|v| v == "1") {
                 eprintln!(

@@ -131,10 +131,14 @@ pub enum Actor {
     /// A program of the installation's agent runtime (ADR 0051). It acts for the Account
     /// `on_behalf_of` and holds exactly that Account's rights on the Mandant, "Sieht Lohn" included;
     /// without one it holds a team member's standard rights without "Sieht Lohn" (fails closed).
+    /// `without_payroll` takes "Sieht Lohn" away from those rights and nothing else: for a run no
+    /// person watches whose results every member of the Mandant sees.
     Agent {
         id: Uuid,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         on_behalf_of: Option<AccountId>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        without_payroll: bool,
     },
     /// A caller without credentials; admitted only to Commands and queries marked public.
     Anonymous,
@@ -1279,6 +1283,24 @@ impl Ctx {
         let v = serde_json::to_value(payload).expect("event payload serialises");
         self.events.push((event_type.to_string(), v));
     }
+    /// The number of Events emitted so far in this run: a mark for the two methods below.
+    pub fn event_count(&self) -> usize {
+        self.events.len()
+    }
+    /// Drops the Events emitted after the mark `n` (their writes were rolled back to a savepoint).
+    pub fn truncate_events(&mut self, n: usize) {
+        self.events.truncate(n);
+    }
+    /// Sets `key` in the payload of every Event of `event_type` emitted after the mark `n`.
+    pub fn annotate_events_since(&mut self, n: usize, event_type: &str, key: &str, value: Value) {
+        for (t, p) in self.events.iter_mut().skip(n) {
+            if t == event_type
+                && let Value::Object(m) = p
+            {
+                m.insert(key.into(), value.clone());
+            }
+        }
+    }
     /// The payloads of the Events of this type emitted so far in this run.
     pub fn emitted<'a>(&'a self, event_type: &'a str) -> impl Iterator<Item = &'a Value> {
         self.events.iter().filter(move |e| e.0 == event_type).map(|e| &e.1)
@@ -1548,6 +1570,17 @@ pub trait Policy: Send + Sync {
         let _ = (db, actor, target, entry);
         Box::pin(async { Ok(()) })
     }
+    /// Whether an Event of the target, with this payload, may reach the Actor (one the Actor is
+    /// admitted to): the agent runtime gets only what the same Actor reads with `event.poll`.
+    /// Required, so that a policy around another one hands it on rather than letting every Event
+    /// through.
+    fn event_visible<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        payload: &'a Value,
+    ) -> BoxFuture<'a, Result<bool, Error>>;
     /// Of these entries, the names the Actor could ever execute on the target; a Command that
     /// only needs a human's confirmation stays visible. Filters the MCP tools. One call per list,
     /// so an implementation reads what it needs once.
@@ -1601,6 +1634,15 @@ impl Policy for HumansOnly {
             Decision::AskHuman
         };
         Box::pin(async move { Ok(d) })
+    }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
     }
     fn limit<'a>(
         &'a self,

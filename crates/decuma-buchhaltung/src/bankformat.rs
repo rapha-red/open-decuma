@@ -94,6 +94,9 @@ pub struct Auszug {
     /// The currency of the account as the file states it (camt `Acct/Ccy`, MT940 the balances);
     /// none for CSV, which states none.
     pub waehrung: Option<String>,
+    /// Read from the bank by a sync (`bank_transaction.deliver` with `source` fetch, ADR 0060): a
+    /// line without bank reference is paired with held lines by counterparty, never held back.
+    pub abgerufen: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -984,6 +987,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
         salden: Some(Salden { anfang, ende }),
         zeilen,
         waehrung: Some(ccy),
+        abgerufen: false,
     })
 }
 
@@ -1302,6 +1306,7 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
             anfangsdatum_fehlt,
             zeilen,
             waehrung: Some(ccy),
+            abgerufen: false,
         });
     }
     if out.is_empty() {
@@ -1517,6 +1522,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             salden: None,
             zeilen,
             waehrung: p.currency.clone(),
+            abgerufen: false,
         });
     }
     // The running balance tells the order: oldest first, or newest first (then turned).
@@ -1544,6 +1550,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
     Ok(Auszug {
         format: "csv",
         waehrung: p.currency.clone(),
+        abgerufen: false,
         iban: None,
         konto: None,
         nummer: None,

@@ -27,7 +27,9 @@ class AbPayload(TypedDict):
     gwg_als_abgang: NotRequired[bool | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
+    legal_name: NotRequired[str | None]
     requested_returns: NotRequired[list[str] | None]
+    short_name: NotRequired[str | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
     steuerbeguenstigt: NotRequired[bool | None]
     taetigkeit_beginn: NotRequired[bool | None]
@@ -354,6 +356,21 @@ class AccountRegistrierenPayload(TypedDict):
     email: str
     password: str
     rechtstexte_angenommen: NotRequired[bool]
+
+
+class AccountSync(TypedDict):
+    "One account of a session after a sync."
+    bank_account_id: NotRequired[str | None]
+    iban: NotRequired[str | None]
+    message: NotRequired[str | None]
+    name: NotRequired[str | None]
+    outcome: str
+    rows_before_start: int
+    rows_known: int
+    rows_new: int
+    rows_paired: int
+    rows_refused: int
+    without_balance: bool
 
 
 class ActivityAnswer(TypedDict):
@@ -1232,11 +1249,37 @@ class Automatisierungsregel(TypedDict):
     trigger: str
 
 
+class BankConnection(TypedDict):
+    aspsp_country: str
+    aspsp_name: str
+    bank_accounts: list[BoundAccount]
+    bank_connection_id: str
+    completed_at: NotRequired[str | None]
+    created_at: str
+    end_reason: NotRequired[str | None]
+    ended_at: NotRequired[str | None]
+    failure_count: int
+    last_attempt_at: NotRequired[str | None]
+    last_error: NotRequired[str | None]
+    last_success_at: NotRequired[str | None]
+    next_attempt_at: NotRequired[str | None]
+    provider: str
+    psu_type: str
+    renews: NotRequired[str | None]
+    state: str
+    status: str
+    valid_until: NotRequired[str | None]
+
+
 class BankConnectionAccount(TypedDict):
     "One account of the bank connection."
     currency: str
     iban: str
     name: NotRequired[str | None]
+
+
+class BankConnectionId(TypedDict):
+    id: str
 
 
 class BankEintrag(TypedDict):
@@ -2049,6 +2092,14 @@ class BookedDifference(TypedDict):
     konto: str
 
 
+class BoundAccount(TypedDict):
+    "A Bankkonto read through a Bankzugang."
+    bank_account_id: str
+    iban: str
+    last_delivered_day: NotRequired[str | None]
+    name: str
+
+
 class Brands(TypedDict):
     brands: list[str]
 
@@ -2252,6 +2303,21 @@ class CommandBasis(TypedDict):
     bank_match: NotRequired[BankMatch | None]
     precedent: NotRequired[Precedent | None]
     rule: NotRequired[BasisRule | None]
+
+
+class Complete(TypedDict):
+    code: NotRequired[str | None]
+    error: NotRequired[str | None]
+    state: str
+
+
+class Completed(TypedDict):
+    bank_connection_id: str
+    code_sha256: NotRequired[str | None]
+    end_reason: NotRequired[str | None]
+    state: str
+    sync: NotRequired[SyncResult | None]
+    valid_until: NotRequired[str | None]
 
 
 class ConfirmPaymentsPayload(TypedDict):
@@ -4589,6 +4655,7 @@ class Import(TypedDict):
     question_ids: list[str]
     rows_known: int
     rows_new: int
+    rows_paired: int
     rows_presented: int
     saldo: Saldo
 
@@ -5357,8 +5424,10 @@ class LesenPayload(TypedDict):
 
 class Lieferung(TypedDict):
     bank_account_id: str
-    closing_balance: Saldo
-    opening_balance: Saldo
+    bookkeeping_start: NotRequired[str | None]
+    closing_balance: NotRequired[Saldo | None]
+    opening_balance: NotRequired[Saldo | None]
+    source: NotRequired[DeliverySource]
     umsaetze: list[UmsatzEingabe]
 
 
@@ -7784,6 +7853,11 @@ class Retrievals(TypedDict):
     retrievals: list[Retrieval]
 
 
+class Revoked(TypedDict):
+    bank_connection_id: str
+    state: str
+
+
 class RichtlinieSetzenPayload(TypedDict):
     rules: list[Regel]
 
@@ -8126,7 +8200,9 @@ class StammdatenAmTag(TypedDict):
     gewinnermittlung: NotRequired[Gewinnermittlung | None]
     kleinunternehmer: NotRequired[bool | None]
     kleinunternehmer_verzicht: NotRequired[bool | None]
+    legal_name: NotRequired[str | None]
     previous_fiscal_year: DateRange
+    short_name: NotRequired[str | None]
     steuer_vorjahr: NotRequired[Decimal | str | None]
     taetigkeit_beginn: NotRequired[bool | None]
     voranmeldungszeitraum: NotRequired[Voranmeldungszeitraum | None]
@@ -8203,6 +8279,19 @@ class StandAb(TypedDict):
 
 class StandPayload(TypedDict):
     am: NotRequired[str | None]
+
+
+class Start(TypedDict):
+    aspsp_country: str
+    aspsp_name: str
+    psu_type: PsuType
+    renews: NotRequired[str | None]
+
+
+class Started(TypedDict):
+    bank_connection_id: str
+    state_expires_at: str
+    url: str
 
 
 class StatusPayload(TypedDict):
@@ -8526,6 +8615,14 @@ class SvzZeile(TypedDict):
     angemeldet_am: str
     recorded_at: str
     year: int
+
+
+class SyncResult(TypedDict):
+    "The result of a sync."
+    accounts: list[AccountSync]
+    bank_connection_id: str
+    state: str
+    unbound: list[str]
 
 
 class Tabelle(TypedDict):
@@ -10113,6 +10210,7 @@ CreditNoteKind = Literal["correction", "self_billing", "unclear"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
+DeliverySource = Literal["api", "fetch"]
 Dispatch = Literal["goods", "planned", "document", "installation", "delivery_note"]
 Dubletten = Literal["ablehnen", "zulassen"]
 EFormat = Literal["zugferd", "xrechnung", "pdf"]
@@ -10178,6 +10276,7 @@ ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year"
 ProofKind = Literal["authority_certificate", "other"]
 ProviderContract = Literal["collects", "buys_claim", "platform_is_customer"]
 ProviderFact = Literal["connected_since", "buyer_bears_risk", "ist_supplies_recorded"]
+PsuType = Literal["business", "personal"]
 QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind", "missing_supply_date", "other_recipient"]
 ReadingOutcome = ReadingOutcomeFilled | ReadingOutcomeQuestion | ReadingOutcomeNotABeleg | ReadingOutcomeRecapture | ReadingOutcomeFlagged
 ReceiptEvidence = Literal["email_time", "receipt_stamp", "portal_log", "own_transfer", "own_letter"]
@@ -10295,6 +10394,14 @@ BankAccountCreatePayload = BankkontoNeu
 BankAccountCreateOutput = Bankkonto
 BankAccountUpdatePayload = BankkontoAenderung
 BankAccountUpdateOutput = Bankkonto
+BankConnectionCompletePayload = Complete
+BankConnectionCompleteOutput = Completed
+BankConnectionRevokePayload = BankConnectionId
+BankConnectionRevokeOutput = Revoked
+BankConnectionStartPayload = Start
+BankConnectionStartOutput = Started
+BankConnectionSyncPayload = BankConnectionId
+BankConnectionSyncOutput = SyncResult
 BankFileImportPayload = DateiImport
 BankFileImportOutput = Import
 BankImportCheckBalancePayload = SaldoPruefung
@@ -10938,6 +11045,8 @@ BankAccountListPayload = Leer
 BankAccountListOutput = Bankkonten
 BankConnectionAccountsPayload = Leer
 BankConnectionAccountsOutput = list[BankConnectionAccount]
+BankConnectionListPayload = Leer
+BankConnectionListOutput = list[BankConnection]
 BankProfileListPayload = Leer
 BankProfileListOutput = list[Bankprofil]
 BankTransactionGetPayload = UmsatzId
@@ -11468,6 +11577,22 @@ class Methods:
     def bank_account_update(self, payload: BankkontoAenderung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankkonto:
         "Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists."
         return self.command("bank_account.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_connection_complete(self, payload: Complete, *, idempotency_key: str | None = None, rationale: str | None = None) -> Completed:
+        "Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes."
+        return self.command("bank_connection.complete", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_connection_revoke(self, payload: BankConnectionId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Revoked:
+        "End a Bankzugang: nothing is read any more, then the consent is withdrawn at the provider. Bankkonten and their lines stay."
+        return self.command("bank_connection.revoke", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_connection_start(self, payload: Start, *, idempotency_key: str | None = None, rationale: str | None = None) -> Started:
+        "Start a Bankzugang: read-only access to the accounts at a bank, which the account holder confirms at the bank within 30 minutes by opening the returned url. With renews: a new consent for an earlier Bankzugang. Then bank_connection.list."
+        return self.command("bank_connection.start", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_connection_sync(self, payload: BankConnectionId, *, idempotency_key: str | None = None, rationale: str | None = None) -> SyncResult:
+        "Read the accounts of an active Bankzugang now: new lines from 7 days before the last delivered day, all history the first time; delivered like bank_transaction.deliver (known lines skipped). Fetched lines notify nobody."
+        return self.command("bank_connection.sync", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_file_import(self, payload: DateiImport, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
         "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
@@ -12182,7 +12307,7 @@ class Methods:
         return self.command("master_data.set", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def master_data_set_from(self, payload: AbPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbPayload:
-        "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates."
+        "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates."
         return self.command("master_data.set_from", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def migration_accept_difference(self, payload: DifferenzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> UmstiegZugeordnet:
@@ -12769,6 +12894,10 @@ class Methods:
         "List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch."
         return self.query("bank_connection.accounts", payload)
 
+    def bank_connection_list(self, payload: Leer | None = None) -> list[BankConnection]:
+        "Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten."
+        return self.query("bank_connection.list", payload)
+
     def bank_profile_list(self, payload: Leer | None = None) -> list[Bankprofil]:
         "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own."
         return self.query("bank_profile.list", payload)
@@ -13202,11 +13331,11 @@ class Methods:
         return self.query("mandant.readiness", payload)
 
     def master_data_history(self, payload: Leer | None = None) -> list[MandantVerlaufseintrag]:
-        "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field."
+        "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field."
         return self.query("master_data.history", payload)
 
     def master_data_valid(self, payload: Datum) -> StammdatenAmTag:
-        "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date."
+        "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date."
         return self.query("master_data.valid", payload)
 
     def migration_analysis(self, payload: UmstiegIdPayload) -> Analyse:

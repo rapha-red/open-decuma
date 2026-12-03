@@ -37,16 +37,39 @@ pub async fn declarant(ctx: &mut Ctx, eingabe: Option<&str>, am: NaiveDate, zm: 
         sqlx::query_as("select anzeigename, mandantenart, strasse, plz, ort from mandant")
             .fetch_one(ctx.db())
             .await?;
-    // A Person declares under her own name; with more than one nobody guesses which.
-    let name = if art == "natuerliche_person" {
-        let p: Vec<(String, String)> = sqlx::query_as("select vorname, nachname from person limit 2")
-            .fetch_all(ctx.db())
-            .await?;
-        (p.len() == 1).then(|| format!("{} {}", p[0].0.trim(), p[0].1.trim()))
-    } else {
-        Some(display)
+    // The registered name valid on the day (kb foundation/name-des-unternehmers-im-elster-datensatz.md);
+    // without one a Person declares under her own name (Name and Vorname), with more than one nobody
+    // guesses which; else the display name. A short name only where one is set, so a Meldungsstand
+    // without one stays as before.
+    let legal = decuma_mandant::mandant::elster_name_am(ctx, "legal_name", am).await?;
+    let short = decuma_mandant::mandant::elster_name_am(ctx, "short_name", am).await?;
+    let mut person = None;
+    let name = match legal {
+        Some(l) => Some(l),
+        None if art == "natuerliche_person" => {
+            let p: Vec<(String, String)> = sqlx::query_as("select vorname, nachname from person limit 2")
+                .fetch_all(ctx.db())
+                .await?;
+            (p.len() == 1).then(|| {
+                let (v, n) = (p[0].0.trim(), p[0].1.trim());
+                person = Some(json!({ "first_name": v, "last_name": n }));
+                format!("{v} {n}")
+            })
+        }
+        None => Some(display),
     };
     let mut d = json!({ "name": name, "street": street, "postal_code": postcode, "city": city });
+    if let Some(k) = short {
+        d["short_name"] = json!(k);
+    }
+    // Only the Voranmeldung writes Name and Vorname; the ZM has one name field, so its Meldungsstand
+    // stays as before.
+    if let Some(p) = person.filter(|_| !zm) {
+        d["person"] = p;
+    }
+    if let Some((en, de)) = misfit(&d, zm) {
+        ctx.warn("declarant_name", &en, &de);
+    }
     if zm {
         d["recipient"] = json!({ "number": "BF", "name": "Bundeszentralamt für Steuern" });
     } else {
@@ -111,11 +134,71 @@ fn leaf(out: &mut String, name: &str, text: &str, max: usize) -> Result<(), Stri
     if t.is_empty() {
         return Err(format!("{name} is missing in the master data"));
     }
-    if t.chars().count() > max || t.chars().any(char::is_control) {
+    if t.chars().count() > max {
         return Err(format!("{name} does not fit its field of {max} characters"));
+    }
+    if let Some(c) = t.chars().find(|c| !decuma_mandant::elster_name::allowed(*c)) {
+        return Err(format!("{name} has the character „{c}“, which ELSTER does not accept"));
     }
     let _ = write!(out, "<{name}>{}</{name}>", esc(t));
     Ok(())
+}
+
+/// The declarant's name for a field of `max` characters: the released name where it fits, else the
+/// released short name; never cut (kb foundation/name-des-unternehmers-im-elster-datensatz.md,
+/// "Folgen für die Software" Nr. 2).
+fn name(d: &Value, max: usize) -> Result<&str, String> {
+    [text(d, "name"), text(d, "short_name")]
+        .into_iter()
+        .find(|n| !n.trim().is_empty() && n.trim().chars().count() <= max)
+        .ok_or_else(|| format!("the name does not fit a field of {max} characters and no short name does"))
+}
+
+/// The name fields of the data set of a Meldung (UStVA: Unternehmer/Bezeichnung, DatenLieferant/Name,
+/// the header; ZM: anschrift/name, the header), with the shortest a released name has to fit.
+fn fields(d: &Value, zm: bool) -> Vec<usize> {
+    match (zm, d.get("person").is_some()) {
+        (true, _) => vec![100, 256],
+        (false, true) => vec![45, 256],
+        (false, false) => vec![50, 45, 256],
+    }
+}
+
+/// Why the declarant's name does not go into the data set of the Meldung (English, German), if it
+/// does not: no name or short name fits a field, or a character ELSTER does not accept.
+pub fn misfit(d: &Value, zm: bool) -> Option<(String, String)> {
+    for max in fields(d, zm) {
+        let Ok(n) = name(d, max) else {
+            return Some((
+                format!(
+                    "the name does not fit the field of {max} characters of the data set; a short name of at most {max} characters is missing"
+                ),
+                format!(
+                    "Der Name passt nicht in das Feld von {max} Zeichen des Datensatzes; es fehlt ein Kurzname mit höchstens {max} Zeichen."
+                ),
+            ));
+        };
+        if let Some(c) = n.trim().chars().find(|c| !decuma_mandant::elster_name::allowed(*c)) {
+            return Some((
+                format!("ELSTER does not accept the character „{c}“ of the name"),
+                format!("ELSTER nimmt das Zeichen „{c}“ im Namen nicht an."),
+            ));
+        }
+    }
+    None
+}
+
+/// The refusal before a data set is written when the name does not go into it, with the next step.
+pub fn declarant_fits(stand: &Value, zm: bool) -> Result<(), Error> {
+    match misfit(&stand["declarant"], zm) {
+        None => Ok(()),
+        Some((en, de)) => Err(conflict(
+            en,
+            de,
+            "Set the registered name or a short name for ELSTER: master_data.set_from with legal_name or short_name (in the app: Konto > Unternehmen > Unternehmen), then release again.",
+            "Namen laut Register oder Kurznamen unter Konto > Unternehmen angeben, dann erneut freigeben",
+        )),
+    }
 }
 
 fn text<'a>(d: &'a Value, key: &str) -> &'a str {
@@ -201,7 +284,15 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
         return Err("Kennzahl 83 is missing".into());
     }
     let mut unternehmer = String::new();
-    leaf(&mut unternehmer, "Bezeichnung", text(d, "name"), 50)?;
+    // A Person without a registered name: Name and Vorname, no Bezeichnung (kb foundation/
+    // name-des-unternehmers-im-elster-datensatz.md, "Anwendung").
+    match d.get("person") {
+        Some(p) => {
+            leaf(&mut unternehmer, "Name", text(p, "last_name"), 60)?;
+            leaf(&mut unternehmer, "Vorname", text(p, "first_name"), 30)?;
+        }
+        None => leaf(&mut unternehmer, "Bezeichnung", name(d, 50)?, 50)?,
+    }
     leaf(&mut unternehmer, "Str", text(d, "street"), 33)?;
     leaf(&mut unternehmer, "Ort", text(d, "city"), 34)?;
     let plz = text(d, "postal_code").trim();
@@ -211,7 +302,7 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
     leaf(&mut unternehmer, "PLZ", plz, 5)?;
     // Not required by the schema, but by the official check (110085075 to 110085078).
     let mut lieferant = String::new();
-    leaf(&mut lieferant, "Name", text(d, "name"), 45)?;
+    leaf(&mut lieferant, "Name", name(d, 45)?, 45)?;
     leaf(&mut lieferant, "Strasse", text(d, "street"), 30)?;
     leaf(&mut lieferant, "PLZ", plz, 12)?;
     leaf(&mut lieferant, "Ort", text(d, "city"), 30)?;
@@ -229,7 +320,7 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
     }
     Ok(DataSet {
         datenart: format!("UStVA_{jahr}"),
-        xml: envelope("ElsterAnmeldung", "UStVA", ("F", fa), text(d, "name"), mode, &body)?,
+        xml: envelope("ElsterAnmeldung", "UStVA", ("F", fa), name(d, 256)?, mode, &body)?,
     })
 }
 
@@ -265,7 +356,7 @@ pub fn zm(stand: &Value, mode: Mode) -> Result<DataSet, String> {
     let ustid = stand["ust_idnr"].as_str().ok_or("the own USt-IdNr. is missing")?;
     let d = &stand["declarant"];
     let mut a = String::new();
-    leaf(&mut a, "name", text(d, "name"), 100)?;
+    leaf(&mut a, "name", name(d, 100)?, 100)?;
     leaf(&mut a, "strasse", text(d, "street"), 30)?;
     leaf(&mut a, "plz", text(d, "postal_code"), 12)?;
     leaf(&mut a, "ort", text(d, "city"), 30)?;
@@ -283,7 +374,7 @@ pub fn zm(stand: &Value, mode: Mode) -> Result<DataSet, String> {
     );
     Ok(DataSet {
         datenart: "ZMDO".into(),
-        xml: envelope("ElsterExtern", "ZMDO", ("L", "BF"), text(d, "name"), mode, &body)?,
+        xml: envelope("ElsterExtern", "ZMDO", ("L", "BF"), name(d, 256)?, mode, &body)?,
     })
 }
 
@@ -371,6 +462,40 @@ mod tests {
                 o.insert(key.into(), value);
             }
             assert!(d(&s, Mode::Test).is_err(), "{path}");
+        }
+    }
+
+    /// A registered name longer than a field takes the short name there, the full name wherever it
+    /// fits; without a short name that fits, the writer refuses and names the next step.
+    #[test]
+    fn long_legal_name_takes_the_short_name() {
+        let lang = "Muster Beteiligungs- und Verwaltungsgesellschaft für Handel und Dienste mbH";
+        assert!((51..=100).contains(&lang.chars().count()));
+        let nr = format!("{}0{}", 9198, "11310010");
+        let mut d = muster("9198", &nr);
+        d["name"] = json!(lang);
+        d["short_name"] = json!("Muster Beteiligungs GmbH");
+        let stand = json!({ "zeitraum": "2026-01", "declarant": d,
+            "werte": { "81": "1000", "66": "50.00", "83": "140.00", "10": "1" } });
+        let tag = NaiveDate::from_ymd_opt(2026, 2, 10).unwrap();
+        let u = ustva(&definition(), &stand, tag, Mode::Test).unwrap();
+        golden(
+            "ustva-2026-eric-short-name.xml",
+            &u.xml
+                .replace(&nr, "NR")
+                .replace("<Empfaenger id=\"F\">9198", "<Empfaenger id=\"F\">FA"),
+        );
+        let (de, fr) = (format!("DE{}", "123456789"), format!("FR{}", "12345678901")); // leakguard: allow (synthetic)
+        let mut z = json!({ "zeitraum": "2026-Q4", "ust_idnr": de, "berichtigung": false, "declarant": d.clone(),
+            "meldezeilen": { format!("{fr}:S"): "9100" } });
+        z["declarant"]["recipient"]["number"] = json!("BF");
+        let x = zm(&z, Mode::Test).unwrap().xml;
+        golden("zmdo-eric-legal-name.xml", &x.replace(&de, "DEID").replace(&fr, "FRID"));
+        for short in [Value::Null, json!("x".repeat(46))] {
+            let mut s = stand.clone();
+            s["declarant"]["short_name"] = short;
+            let e = ustva(&definition(), &s, tag, Mode::Test).unwrap_err();
+            assert!(e.contains("short name"), "{e}");
         }
     }
 

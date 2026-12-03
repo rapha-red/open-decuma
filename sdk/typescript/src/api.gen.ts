@@ -668,6 +668,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_connection.complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes. */
+        post: operations["bank_connection.complete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bank_connection.revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End a Bankzugang: nothing is read any more, then the consent is withdrawn at the provider. Bankkonten and their lines stay. */
+        post: operations["bank_connection.revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bank_connection.start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start a Bankzugang: read-only access to the accounts at a bank, which the account holder confirms at the bank within 30 minutes by opening the returned url. With renews: a new consent for an earlier Bankzugang. Then bank_connection.list. */
+        post: operations["bank_connection.start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bank_connection.sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read the accounts of an active Bankzugang now: new lines from 7 days before the last delivered day, all history the first time; delivered like bank_transaction.deliver (known lines skipped). Fetched lines notify nobody. */
+        post: operations["bank_connection.sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_file.import": {
         parameters: {
             query?: never;
@@ -3703,7 +3771,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates. */
+        /** Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates. */
         post: operations["master_data.set_from"];
         delete?: never;
         options?: never;
@@ -6227,6 +6295,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/bank_connection.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten. */
+        post: operations["bank_connection.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bank_profile.list": {
         parameters: {
             query?: never;
@@ -8072,7 +8157,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field. */
+        /** Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field. */
         post: operations["master_data.history"];
         delete?: never;
         options?: never;
@@ -8089,7 +8174,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date. */
+        /** The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date. */
         post: operations["master_data.valid"];
         delete?: never;
         options?: never;
@@ -9467,12 +9552,25 @@ export interface components {
              */
             kleinunternehmer_verzicht?: boolean | null;
             /**
+             * @description The registered name the Mandant files with directly to ELSTER (Firma as registered), from
+             *     this date on; the first one also for every earlier period; without one the display name; an
+             *     empty one takes it back. Invoices keep their own name.
+             * @default null
+             */
+            legal_name?: string | null;
+            /**
              * @description The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
              *     Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
              *     limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
              * @default null
              */
             requested_returns?: string[] | null;
+            /**
+             * @description The name for ELSTER fields too short for the registered name, at most 45 characters; the
+             *     first one also for every earlier period; an empty one takes it back.
+             * @default null
+             */
+            short_name?: string | null;
             /**
              * @description The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
              *     activity began in it), valid from 1 January of the year it decides the period of
@@ -10038,6 +10136,45 @@ export interface components {
              * @default false
              */
             rechtstexte_angenommen?: boolean;
+        };
+        /** @description One account of a session after a sync. */
+        AccountSync: {
+            /** Format: uuid */
+            bank_account_id?: string | null;
+            iban?: string | null;
+            message?: string | null;
+            name?: string | null;
+            /**
+             * @description `loaded`, `not_eligible` (not EUR, no IBAN, card or loan), `iban_mismatch`,
+             *     `bound_elsewhere` (another active Bankzugang holds the Bankkonto) or `refused` (the
+             *     delivery was refused, `message` says why).
+             */
+            outcome: string;
+            /**
+             * Format: uint
+             * @description Lines before the bookkeeping start: stored for reference, no Vorgang.
+             */
+            rows_before_start: number;
+            /** Format: uint */
+            rows_known: number;
+            /** Format: uint */
+            rows_new: number;
+            /**
+             * Format: uint
+             * @description Of `rows_known`: fetched lines paired with a line held from a file.
+             */
+            rows_paired: number;
+            /**
+             * Format: uint
+             * @description Lines the provider could not read (no booking day, another currency, incomplete): not
+             *     delivered.
+             */
+            rows_refused: number;
+            /**
+             * @description The bank stated no balance: the lines were delivered without a balance check (warning
+             *     `saldo_nicht_geprueft` on the Bankkonto).
+             */
+            without_balance: boolean;
         };
         /**
          * @description What the person says the activity is; the product does not classify it.
@@ -11577,11 +11714,52 @@ export interface components {
             /** @description An event type of `event.types`. */
             trigger: string;
         };
+        BankConnection: {
+            aspsp_country: string;
+            aspsp_name: string;
+            bank_accounts: components["schemas"]["BoundAccount"][];
+            /** Format: uuid */
+            bank_connection_id: string;
+            /** Format: date-time */
+            completed_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            end_reason?: string | null;
+            /** Format: date-time */
+            ended_at?: string | null;
+            /** Format: int32 */
+            failure_count: number;
+            /** Format: date-time */
+            last_attempt_at?: string | null;
+            /** @description The provider's error code of the last failed read. */
+            last_error?: string | null;
+            /** Format: date-time */
+            last_success_at?: string | null;
+            /** Format: date-time */
+            next_attempt_at?: string | null;
+            provider: string;
+            psu_type: string;
+            /** Format: uuid */
+            renews?: string | null;
+            /** @description `pending`, `active`, `expired`, `revoked`, `superseded` or `failed`. */
+            state: string;
+            /**
+             * @description The state as shown: `expiring` for an active one within 14 days of `valid_until`,
+             *     `expired` once it has passed; else `state`.
+             */
+            status: string;
+            /** Format: date-time */
+            valid_until?: string | null;
+        };
         /** @description One account of the bank connection. */
         BankConnectionAccount: {
             currency: string;
             iban: string;
             name?: string | null;
+        };
+        BankConnectionId: {
+            /** Format: uuid */
+            id: string;
         };
         /** @description The statement entry of a batch item: the bank's reference and the entry's total. */
         BankEintrag: {
@@ -13050,6 +13228,15 @@ export interface components {
             /** @description The Konto of the difference (the first line booked for it). */
             konto: string;
         };
+        /** @description A Bankkonto read through a Bankzugang. */
+        BoundAccount: {
+            /** Format: uuid */
+            bank_account_id: string;
+            iban: string;
+            /** Format: date */
+            last_delivered_day?: string | null;
+            name: string;
+        };
         Brands: {
             brands: string[];
         };
@@ -13360,6 +13547,33 @@ export interface components {
              *     stored Event of its trigger, its condition holding for that Event's values.
              */
             rule?: components["schemas"]["BasisRule"] | null;
+        };
+        Complete: {
+            /**
+             * @description The code the bank sent back. Not written to the Command-Log (its SHA-256 is).
+             * @default null
+             */
+            code?: string | null;
+            /**
+             * @description The error the bank sent back instead of a code (such as the account holder cancelling).
+             * @default null
+             */
+            error?: string | null;
+            /** @description The state the bank sent back. Not written to the Command-Log. */
+            state: string;
+        };
+        Completed: {
+            /** Format: uuid */
+            bank_connection_id: string;
+            /** @description SHA-256 of the code, hex: what the Command-Log keeps of it. */
+            code_sha256?: string | null;
+            end_reason?: string | null;
+            /** @description `active`, or `failed` with `end_reason`. */
+            state: string;
+            /** @description The first sync. */
+            sync?: components["schemas"]["SyncResult"] | null;
+            /** Format: date-time */
+            valid_until?: string | null;
         };
         ConfirmPaymentsPayload: {
             /**
@@ -13775,6 +13989,11 @@ export interface components {
             event_seq: number;
             event_type: string;
         };
+        /**
+         * @description Where delivered lines come from.
+         * @enum {string}
+         */
+        DeliverySource: "api" | "fetch";
         Dfv: {
             /**
              * Format: date
@@ -17414,6 +17633,12 @@ export interface components {
             rows_new: number;
             /**
              * Format: uint
+             * @description Of `rows_known`: fetched lines without bank reference paired with held lines by booking day,
+             *     amount and counterparty; no Rückfrage.
+             */
+            rows_paired: number;
+            /**
+             * Format: uint
              * @description Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
              */
             rows_presented: number;
@@ -18624,8 +18849,25 @@ export interface components {
         Lieferung: {
             /** Format: uuid */
             bank_account_id: string;
-            closing_balance: components["schemas"]["Saldo"];
-            opening_balance: components["schemas"]["Saldo"];
+            /**
+             * Format: date
+             * @description Lines booked before it are stored and deduplicated but open no Vorgang.
+             */
+            bookkeeping_start?: string | null;
+            /** @default null */
+            closing_balance?: components["schemas"]["Saldo"] | null;
+            /**
+             * @description Both balances, or neither: lines without balances are read without a balance check
+             *     (warning `saldo_nicht_geprueft`), as a file without balances.
+             * @default null
+             */
+            opening_balance?: components["schemas"]["Saldo"] | null;
+            /**
+             * @description `fetch`: read from the bank by a sync; a line without bank reference equal to
+             *     held lines on booking day, amount and counterparty is paired silently, counted in
+             *     `rows_paired`. Default `api`.
+             */
+            source?: components["schemas"]["DeliverySource"];
             umsaetze: components["schemas"]["UmsatzEingabe"][];
         };
         /**
@@ -21772,6 +22014,11 @@ export interface components {
         PruefvermerkMeldungPayload: {
             meldung: string;
         };
+        /**
+         * @description Whether the account holder is a business or a person, as the provider asks.
+         * @enum {string}
+         */
+        PsuType: "business" | "personal";
         Punkt: {
             link: string;
             punkt: string;
@@ -22706,6 +22953,11 @@ export interface components {
             /** @description Newest first. */
             retrievals: components["schemas"]["Retrieval"][];
         };
+        Revoked: {
+            /** Format: uuid */
+            bank_connection_id: string;
+            state: string;
+        };
         RichtlinieSetzenPayload: {
             /**
              * @description The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays
@@ -23292,7 +23544,10 @@ export interface components {
             gewinnermittlung?: components["schemas"]["Gewinnermittlung"] | null;
             kleinunternehmer?: boolean | null;
             kleinunternehmer_verzicht?: boolean | null;
+            /** @description The registered name and the short name for ELSTER valid on the date. */
+            legal_name?: string | null;
             previous_fiscal_year: components["schemas"]["DateRange"];
+            short_name?: string | null;
             steuer_vorjahr?: string | number | null;
             taetigkeit_beginn?: boolean | null;
             voranmeldungszeitraum?: components["schemas"]["Voranmeldungszeitraum"] | null;
@@ -23522,8 +23777,32 @@ export interface components {
              */
             am?: string | null;
         };
+        Start: {
+            /** @description ISO 3166-1 alpha-2, such as DE. */
+            aspsp_country: string;
+            /** @description The bank as the provider names it. */
+            aspsp_name: string;
+            psu_type: components["schemas"]["PsuType"];
+            /**
+             * Format: uuid
+             * @description The Bankzugang this one renews (in any state); it is superseded when this one completes.
+             * @default null
+             */
+            renews?: string | null;
+        };
         /** @description How the activity of a new company began. */
         StartKind: "new" | "vorratsgesellschaft" | "firmenmantel" | "takeover" | "relocation";
+        Started: {
+            /** Format: uuid */
+            bank_connection_id: string;
+            /** Format: date-time */
+            state_expires_at: string;
+            /**
+             * @description Open it to confirm at the bank; the bank sends you back to complete it. Not written to the
+             *     Command-Log (it carries the state).
+             */
+            url: string;
+        };
         StatusPayload: {
             /** Format: uuid */
             quote_id: string;
@@ -24059,6 +24338,16 @@ export interface components {
             recorded_at: string;
             /** Format: int32 */
             year: number;
+        };
+        /** @description The result of a sync. */
+        SyncResult: {
+            accounts: components["schemas"]["AccountSync"][];
+            /** Format: uuid */
+            bank_connection_id: string;
+            /** @description The state after the sync (a sync that finds the consent ended ends the Bankzugang). */
+            state: string;
+            /** @description Bankkonten the session no longer offers: unbound, their history stays. */
+            unbound: string[];
         };
         Tabelle: {
             rows: components["schemas"]["Tabellenzeile"][];
@@ -28458,6 +28747,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bankkonto"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.complete": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Complete"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Completed"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.revoke": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["BankConnectionId"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Revoked"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.start": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Start"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Started"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.sync": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["BankConnectionId"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncResult"];
                 };
             };
             /** @description Problem */
@@ -43958,6 +44439,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankConnectionAccount"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnection"][];
                 };
             };
             /** @description Problem */

@@ -69,11 +69,20 @@ pub struct AbPayload {
     /// `kleinunternehmer: false` from that day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
+    /// The registered name the Mandant files with directly to ELSTER (Firma as registered), from
+    /// this date on; the first one also for every earlier period; without one the display name; an
+    /// empty one takes it back. Invoices keep their own name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_name: Option<String>,
     /// The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1
     /// Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the
     /// limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requested_returns: Option<Vec<String>>,
+    /// The name for ELSTER fields too short for the registered name, at most 45 characters; the
+    /// first one also for every earlier period; an empty one takes it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_name: Option<String>,
     /// The Umsatzsteuer of the previous calendar year in Euro (converted to a full year when the
     /// activity began in it), valid from 1 January of the year it decides the period of
     /// (§ 18 Abs. 2 UStG).
@@ -631,6 +640,35 @@ pub struct AccountRegistrierenPayload {
     /// (`installation.links`); required where the installation configures their versions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rechtstexte_angenommen: Option<bool>,
+}
+
+/// One account of a session after a sync.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AccountSync {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_account_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// `loaded`, `not_eligible` (not EUR, no IBAN, card or loan), `iban_mismatch`,
+    /// `bound_elsewhere` (another active Bankzugang holds the Bankkonto) or `refused` (the
+    /// delivery was refused, `message` says why).
+    pub outcome: String,
+    /// Lines before the bookkeeping start: stored for reference, no Vorgang.
+    pub rows_before_start: u64,
+    pub rows_known: u64,
+    pub rows_new: u64,
+    /// Of `rows_known`: fetched lines paired with a line held from a file.
+    pub rows_paired: u64,
+    /// Lines the provider could not read (no booking day, another currency, incomplete): not
+    /// delivered.
+    pub rows_refused: u64,
+    /// The bank stated no balance: the lines were delivered without a balance check (warning
+    /// `saldo_nicht_geprueft` on the Bankkonto).
+    pub without_balance: bool,
 }
 
 /// What the person says the activity is; the product does not classify it.
@@ -2145,6 +2183,42 @@ pub struct Automatisierungsregel {
     pub trigger: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BankConnection {
+    pub aspsp_country: String,
+    pub aspsp_name: String,
+    pub bank_accounts: Vec<BoundAccount>,
+    pub bank_connection_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub failure_count: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_attempt_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The provider's error code of the last failed read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_success_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_attempt_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub provider: String,
+    pub psu_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renews: Option<uuid::Uuid>,
+    /// `pending`, `active`, `expired`, `revoked`, `superseded` or `failed`.
+    pub state: String,
+    /// The state as shown: `expiring` for an active one within 14 days of `valid_until`,
+    /// `expired` once it has passed; else `state`.
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
+}
+
 /// One account of the bank connection.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BankConnectionAccount {
@@ -2152,6 +2226,11 @@ pub struct BankConnectionAccount {
     pub iban: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BankConnectionId {
+    pub id: uuid::Uuid,
 }
 
 /// The statement entry of a batch item: the bank's reference and the entry's total.
@@ -3703,6 +3782,16 @@ pub struct BookedDifference {
     pub konto: String,
 }
 
+/// A Bankkonto read through a Bankzugang.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoundAccount {
+    pub bank_account_id: uuid::Uuid,
+    pub iban: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_delivered_day: Option<chrono::NaiveDate>,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Brands {
     pub brands: Vec<String>,
@@ -4073,6 +4162,35 @@ pub struct CommandBasis {
     /// stored Event of its trigger, its condition holding for that Event's values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rule: Option<BasisRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Complete {
+    /// The code the bank sent back. Not written to the Command-Log (its SHA-256 is).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// The error the bank sent back instead of a code (such as the account holder cancelling).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The state the bank sent back. Not written to the Command-Log.
+    pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Completed {
+    pub bank_connection_id: uuid::Uuid,
+    /// SHA-256 of the code, hex: what the Command-Log keeps of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_reason: Option<String>,
+    /// `active`, or `failed` with `end_reason`.
+    pub state: String,
+    /// The first sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync: Option<SyncResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4490,6 +4608,15 @@ pub struct DeadLetter {
     pub error: String,
     pub event_seq: i64,
     pub event_type: String,
+}
+
+/// Where delivered lines come from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DeliverySource {
+    #[serde(rename = "api")]
+    Api,
+    #[serde(rename = "fetch")]
+    Fetch,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8142,6 +8269,9 @@ pub struct Import {
     pub question_ids: Vec<uuid::Uuid>,
     pub rows_known: u64,
     pub rows_new: u64,
+    /// Of `rows_known`: fetched lines without bank reference paired with held lines by booking day,
+    /// amount and counterparty; no Rückfrage.
+    pub rows_paired: u64,
     /// Lines held back for a decision (Rückfrage `bankumsaetze_vorgelegt`): neither booked nor counted.
     pub rows_presented: u64,
     /// The Bankkonto after the import.
@@ -9568,8 +9698,20 @@ pub struct LesenPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Lieferung {
     pub bank_account_id: uuid::Uuid,
-    pub closing_balance: Saldo,
-    pub opening_balance: Saldo,
+    /// Lines booked before it are stored and deduplicated but open no Vorgang.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bookkeeping_start: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closing_balance: Option<Saldo>,
+    /// Both balances, or neither: lines without balances are read without a balance check
+    /// (warning `saldo_nicht_geprueft`), as a file without balances.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opening_balance: Option<Saldo>,
+    /// `fetch`: read from the bank by a sync; a line without bank reference equal to
+    /// held lines on booking day, amount and counterparty is paired silently, counted in
+    /// `rows_paired`. Default `api`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<DeliverySource>,
     pub umsaetze: Vec<UmsatzEingabe>,
 }
 
@@ -12669,6 +12811,15 @@ pub struct PruefvermerkMeldungPayload {
     pub meldung: String,
 }
 
+/// Whether the account holder is a business or a person, as the provider asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum PsuType {
+    #[serde(rename = "business")]
+    Business,
+    #[serde(rename = "personal")]
+    Personal,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Punkt {
     pub link: String,
@@ -13713,6 +13864,12 @@ pub struct Retrievals {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Revoked {
+    pub bank_connection_id: uuid::Uuid,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RichtlinieSetzenPayload {
     /// The complete new policy; it replaces the rows (allow or ask; the Freigabe itself stays
     /// with a human of the Mandant whatever a row of filing says).
@@ -14332,7 +14489,12 @@ pub struct StammdatenAmTag {
     pub kleinunternehmer: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kleinunternehmer_verzicht: Option<bool>,
+    /// The registered name and the short name for ELSTER valid on the date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legal_name: Option<String>,
     pub previous_fiscal_year: DateRange,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub steuer_vorjahr: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14508,6 +14670,18 @@ pub struct StandPayload {
     pub am: Option<chrono::NaiveDate>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Start {
+    /// ISO 3166-1 alpha-2, such as DE.
+    pub aspsp_country: String,
+    /// The bank as the provider names it.
+    pub aspsp_name: String,
+    pub psu_type: PsuType,
+    /// The Bankzugang this one renews (in any state); it is superseded when this one completes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub renews: Option<uuid::Uuid>,
+}
+
 /// How the activity of a new company began.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum StartKind {
@@ -14521,6 +14695,15 @@ pub enum StartKind {
     Takeover,
     #[serde(rename = "relocation")]
     Relocation,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Started {
+    pub bank_connection_id: uuid::Uuid,
+    pub state_expires_at: chrono::DateTime<chrono::Utc>,
+    /// Open it to confirm at the bank; the bank sends you back to complete it. Not written to the
+    /// Command-Log (it carries the state).
+    pub url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -15049,6 +15232,17 @@ pub struct SvzZeile {
     pub angemeldet_am: chrono::NaiveDate,
     pub recorded_at: chrono::DateTime<chrono::Utc>,
     pub year: i32,
+}
+
+/// The result of a sync.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SyncResult {
+    pub accounts: Vec<AccountSync>,
+    pub bank_connection_id: uuid::Uuid,
+    /// The state after the sync (a sync that finds the consent ended ends the Bankzugang).
+    pub state: String,
+    /// Bankkonten the session no longer offers: unbound, their history stays.
+    pub unbound: Vec<uuid::Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -17725,6 +17919,14 @@ pub type BankAccountCreatePayload = BankkontoNeu;
 pub type BankAccountCreateOutput = Bankkonto;
 pub type BankAccountUpdatePayload = BankkontoAenderung;
 pub type BankAccountUpdateOutput = Bankkonto;
+pub type BankConnectionCompletePayload = Complete;
+pub type BankConnectionCompleteOutput = Completed;
+pub type BankConnectionRevokePayload = BankConnectionId;
+pub type BankConnectionRevokeOutput = Revoked;
+pub type BankConnectionStartPayload = Start;
+pub type BankConnectionStartOutput = Started;
+pub type BankConnectionSyncPayload = BankConnectionId;
+pub type BankConnectionSyncOutput = SyncResult;
 pub type BankFileImportPayload = DateiImport;
 pub type BankFileImportOutput = Import;
 pub type BankImportCheckBalancePayload = SaldoPruefung;
@@ -18368,6 +18570,8 @@ pub type BankAccountListPayload = Leer;
 pub type BankAccountListOutput = Bankkonten;
 pub type BankConnectionAccountsPayload = Leer;
 pub type BankConnectionAccountsOutput = Vec<BankConnectionAccount>;
+pub type BankConnectionListPayload = Leer;
+pub type BankConnectionListOutput = Vec<BankConnection>;
 pub type BankProfileListPayload = Leer;
 pub type BankProfileListOutput = Vec<Bankprofil>;
 pub type BankTransactionGetPayload = UmsatzId;
@@ -19049,6 +19253,38 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Bankkonto>, crate::Error> {
         self.command("bank_account.update", payload, opts).await
+    }
+    /// Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes.
+    pub async fn bank_connection_complete(
+        &self,
+        payload: &Complete,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Completed>, crate::Error> {
+        self.command("bank_connection.complete", payload, opts).await
+    }
+    /// End a Bankzugang: nothing is read any more, then the consent is withdrawn at the provider. Bankkonten and their lines stay.
+    pub async fn bank_connection_revoke(
+        &self,
+        payload: &BankConnectionId,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Revoked>, crate::Error> {
+        self.command("bank_connection.revoke", payload, opts).await
+    }
+    /// Start a Bankzugang: read-only access to the accounts at a bank, which the account holder confirms at the bank within 30 minutes by opening the returned url. With renews: a new consent for an earlier Bankzugang. Then bank_connection.list.
+    pub async fn bank_connection_start(
+        &self,
+        payload: &Start,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Started>, crate::Error> {
+        self.command("bank_connection.start", payload, opts).await
+    }
+    /// Read the accounts of an active Bankzugang now: new lines from 7 days before the last delivered day, all history the first time; delivered like bank_transaction.deliver (known lines skipped). Fetched lines notify nobody.
+    pub async fn bank_connection_sync(
+        &self,
+        payload: &BankConnectionId,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<SyncResult>, crate::Error> {
+        self.command("bank_connection.sync", payload, opts).await
     }
     /// Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
     pub async fn bank_file_import(
@@ -20492,7 +20728,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<StammdatenGesetzt>, crate::Error> {
         self.command("master_data.set", payload, opts).await
     }
-    /// Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.
+    /// Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates.
     pub async fn master_data_set_from(
         &self,
         payload: &AbPayload,
@@ -21611,6 +21847,13 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Vec<BankConnectionAccount>>, crate::Error> {
         self.query("bank_connection.accounts", payload).await
     }
+    /// Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten.
+    pub async fn bank_connection_list(
+        &self,
+        payload: &Leer,
+    ) -> Result<crate::Outcome<Vec<BankConnection>>, crate::Error> {
+        self.query("bank_connection.list", payload).await
+    }
     /// The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
     pub async fn bank_profile_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bankprofil>>, crate::Error> {
         self.query("bank_profile.list", payload).await
@@ -22238,14 +22481,14 @@ impl crate::Client {
     pub async fn mandant_readiness(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bereitschaft>>, crate::Error> {
         self.query("mandant.readiness", payload).await
     }
-    /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.
+    /// Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field.
     pub async fn master_data_history(
         &self,
         payload: &Leer,
     ) -> Result<crate::Outcome<Vec<MandantVerlaufseintrag>>, crate::Error> {
         self.query("master_data.history", payload).await
     }
-    /// The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.
+    /// The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date.
     pub async fn master_data_valid(&self, payload: &Datum) -> Result<crate::Outcome<StammdatenAmTag>, crate::Error> {
         self.query("master_data.valid", payload).await
     }

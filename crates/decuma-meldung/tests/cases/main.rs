@@ -21,6 +21,7 @@ mod katalog_fristen;
 mod katalog_jahresabschluss;
 mod katalog_jahreserklaerung;
 mod katalog_lohn;
+mod katalog_name;
 mod katalog_rechnungen;
 mod katalog_serie;
 mod katalog_verwaltung;
@@ -527,7 +528,11 @@ fn main() {
     bestanden += kok;
     durchgefallen += kf.len();
     fehler.extend(kf);
-    je_domaene.push(format!("katalog: {}, kategorien: {kn}", kat.n));
+    let (nn, nok, nf) = katalog_name::alle(&r);
+    bestanden += nok;
+    durchgefallen += nf.len();
+    fehler.extend(nf);
+    je_domaene.push(format!("katalog: {}, kategorien: {kn}, datensatz-name: {nn}", kat.n));
     for (i, f) in kat.gedeckt {
         gedeckt.entry(i).or_default().extend(f);
     }

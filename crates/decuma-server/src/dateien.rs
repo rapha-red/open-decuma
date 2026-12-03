@@ -160,6 +160,18 @@ pub async fn bank_setzen(
     Ok(Json(serde_json::json!({})))
 }
 
+/// `PUT /dev/bank_consent`: an account every session of the consent fake offers, with its lines,
+/// `{account: ConsentAccount, opening_balance: BankBalance, transactions?: [BankTransaction]}`
+/// (docs/ports.md).
+pub async fn bank_consent_setzen(
+    State(fake): State<Arc<decuma_ports::bank::ConsentFake>>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let a = serde_json::from_value(body).map_err(|e| (axum::http::StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    fake.set(a);
+    Ok(Json(serde_json::json!({})))
+}
+
 /// `GET /dev/lesung`: the readings the fake gave.
 pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde_json::Value>> {
     Json(fake.gelesen())

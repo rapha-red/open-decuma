@@ -6,6 +6,7 @@ version.workspace = true
 publish.workspace = true
 
 [dependencies]
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys", "alloc"] }
 base64 = "0.22.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 decuma-eric-worker = { version = "1.0.0", path = "../decuma-eric-worker" }

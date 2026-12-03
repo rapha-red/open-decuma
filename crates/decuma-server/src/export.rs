@@ -104,7 +104,13 @@ async fn wiederholt(out: Value, ctx: &mut Ctx) -> Result<Value, Error> {
 async fn verweis(ctx: &mut Ctx, alles: &str, ohne_lohn: &str) -> Result<Export, Error> {
     let payroll_included = decuma_mandant::richtlinie::sieht_lohn(ctx).await?;
     let inhalt = if payroll_included { alles } else { ohne_lohn };
-    if !payroll_included {
+    if !payroll_included && matches!(ctx.actor, decuma_commands::Actor::Agent { .. }) {
+        ctx.warn(
+            "export_without_payroll",
+            "This export is not complete: it holds no payroll, because this run reads without payroll.",
+            "Dieser Export ist nicht vollständig: Er enthält keinen Lohn, weil dieser Lauf ohne Lohn liest.",
+        );
+    } else if !payroll_included {
         ctx.warn(
             "export_without_payroll",
             "This export is not complete: it holds no payroll, because your Zugriff does not include the right \"Sees payroll\".",

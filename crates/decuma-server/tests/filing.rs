@@ -510,6 +510,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
         Actor::Agent {
             id: Uuid::new_v4(),
             on_behalf_of: None,
+            without_payroll: false,
         },
     ] {
         let e = i
@@ -2631,6 +2632,108 @@ async fn the_way_eric_is_a_persons_and_declares_what_was_released() {
         .await
         .unwrap();
     assert_eq!(more, 1, "a second file is kept apart");
+    i.ende().await;
+}
+
+/// Names entered today reach the period being filed (the first one counts for every period, a later one
+/// from its day); a name that does not fit is said before the Freigabe and refused in German before a
+/// data set is written; a character ELSTER does not take is refused with a spelling to confirm; the
+/// short name fills the fields too short for the registered name and can be taken back.
+#[tokio::test]
+async fn the_registered_name_declares_and_the_short_name_fills_short_fields() {
+    let (i, fake) = mit_eric().await;
+    let (t, m) = i.eric_gmbh("eric-name@example.com").await;
+    i.zertifikat(&t, &m).await;
+    let lang = "Muster Beteiligungs- und Verwaltungsgesellschaft für Handel und Dienste mbH";
+    let ab = |v: &str, k: &str, w: &str| json!({ "valid_from": v, k: w });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            ab("2026-04-02", "short_name", &"x".repeat(46)),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "master_data.set_from",
+            ab("2026-04-02", "legal_name", "Muster’s Handel GmbH"),
+        )
+        .await;
+    assert!(
+        s == 422 && r["retry_payload"]["legal_name"] == "Muster's Handel GmbH",
+        "a spelling to confirm: {r}"
+    );
+    // Entered today, the first name counts for March; a later one only from its day.
+    i.ok(&t, &m, "master_data.set_from", ab("2026-04-02", "legal_name", lang))
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        ab("2026-05-01", "legal_name", "Muster Neu GmbH"),
+    )
+    .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    let d = &l["stand"]["declarant"];
+    assert!(
+        d["name"] == lang && d.get("short_name").is_none(),
+        "the name for March: {d}"
+    );
+    assert!(
+        l["warnings"].to_string().contains("declarant_name"),
+        "said before the Freigabe: {l}"
+    );
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let (s, r) = i.eric(&t, &m).await;
+    let detail = r["detail"].as_str().unwrap_or_default();
+    assert!(
+        s == 409 && detail.contains("Kurzname") && !detail.contains("short name"),
+        "{r}"
+    );
+    assert!(gesendet(&fake).is_empty());
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        ab("2026-04-02", "short_name", " Muster Beteiligungs GmbH "),
+    )
+    .await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-03" })).await;
+    assert_eq!(
+        l["release"]["state"], "verfallen",
+        "the short name is released with the values"
+    );
+    assert_eq!(l["stand"]["declarant"]["short_name"], "Muster Beteiligungs GmbH");
+    assert!(!l["warnings"].to_string().contains("declarant_name"), "{l}");
+    i.clock.set("2026-04-02T09:01:00Z".parse().unwrap());
+    assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "filing.transmit",
+            json!({ "meldung": "ustva-2026-03", "weg": "eric" }),
+        )
+        .await;
+    assert_eq!(r["state"], "test_accepted", "{r}");
+    let x = &gesendet(&fake)[0].1;
+    assert!(
+        x.contains("<Bezeichnung>Muster Beteiligungs GmbH</Bezeichnung>")
+            && x.contains("<DatenLieferant><Name>Muster Beteiligungs GmbH</Name>")
+            && x.contains(&format!("<DatenLieferant>{lang}</DatenLieferant>")),
+        "the Firma wherever it fits: {x}"
+    );
+    i.ok(&t, &m, "master_data.set_from", ab("2026-06-01", "short_name", ""))
+        .await;
+    let v = i.q(&t, &m, "master_data.valid", json!({ "date": "2026-06-01" })).await;
+    assert!(
+        v["legal_name"] == "Muster Neu GmbH" && v["short_name"].is_null(),
+        "taken back: {v}"
+    );
     i.ende().await;
 }
 

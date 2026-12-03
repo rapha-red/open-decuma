@@ -243,6 +243,22 @@ Alles kommt aus der Umgebung.
 | `DECUMA_FLAGS` | `serve` | Eingeschaltete Feature Flags, kommagetrennt (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote-MCP unter `/mcp`: `aus` (Standard von `serve`), `an` (API-Schlüssel; Standard von `dev`), `oauth` (auch über OAuth verbundene Apps; braucht eine https-`DECUMA_PUBLIC_URL`) |
 | `DECUMA_BANK` | `serve` | Bankverbindung, standardmäßig aus (ADR 0051): `http` holt Konten und Umsätze von einem Dienst, den du vor deiner Bank betreibst, unter `DECUMA_BANK_URL` mit optionalem `DECUMA_BANK_API_KEY` (Bearer-Token); der JSON-Vertrag steht unter [Ports und Hooks](/docs/entwickler/ports-hooks#der-bank-port). Ohne ihn kommen Bankzeilen per Datei oder Zustellung |
+| `DECUMA_BANK_CONSENT` | `serve`, `dev` | Live-Bankzugriff je Mandant über eine Einwilligung, die der Kontoinhaber bei der Bank gibt (ADR 0058), standardmäßig aus: nennt den Anbieter des Consent-Ports. `enable_banking` liest über deine eigene Enable-Banking-Anwendung (ADR 0059; [Ports und Hooks](/docs/entwickler/ports-hooks)); unter `decuma dev` bietet `fake` das Test-Fake (`PUT /dev/bank_consent`); jeder andere Wert verweigert den Start |
+| `DECUMA_BANK_EB_APP_ID` | `serve`, `dev` | Mit `DECUMA_BANK_CONSENT=enable_banking`: die Application-ID deiner Enable-Banking-Anwendung |
+| `DECUMA_BANK_EB_KEY_FILE` | `serve`, `dev` | Mit `DECUMA_BANK_CONSENT=enable_banking`: Pfad des privaten Schlüssels der Anwendung (PEM, PKCS#8 oder PKCS#1), nur für den Benutzer des Servers lesbar; im Container die Datei schreibgeschützt einbinden und ihren Pfad im Container angeben |
+| `DECUMA_BANK_SYNC` | `serve`, `dev` | `off` (oder `false`, `0`, beliebige Schreibweise) stoppt das unbeaufsichtigte Lesen der Bankzugänge (siehe „Bankabrufe“); das Lesen von Hand (`bank_connection.sync`) bleibt. Nicht gesetzt, `on`, `true` oder `1`: an; jeder andere Wert stoppt den Start |
+
+## Bankabrufe
+
+Ein Bankzugang (eine Einwilligung, die der Kontoinhaber über einen Anbieter für Live-Bankzugriff bei der Bank gegeben hat, ADR 0058) wird einmal am Tag ohne Anwesende gelesen. `serve` (und `decuma dev`) prüft alle 5 Minuten, welche Bankzugänge fällig sind, und liest sie als Installation, ohne die Header einer Person:
+
+- einmal am Tag, nie früher als 20 Stunden nach dem letzten Versuch (fehlgeschlagene Versuche zählen: die Bank zählt sie auch);
+- nach einem Fehler wieder nach 1 Stunde, dann nach 4 Stunden, dann am nächsten Tag; nach einem Rate-Limit des Anbieters oder der Bank nach 6 Stunden;
+- ein Bankzugang, dessen Einwilligung abgelaufen ist, wird bei seiner nächsten Prüfung beendet.
+
+Abgerufene Bankumsätze benachrichtigen niemanden und verlangen keine Freigabe; ihre Rückfragen warten im Eingang. Die Personen, die den Mandanten verwalten, erfahren per E-Mail und in der App, sofern sie es nicht abgeschaltet haben, 14 und 7 Tage vor dem Ende einer Einwilligung davon und einmal, nachdem Abrufe an drei Tagen fehlgeschlagen sind; Agents lesen dasselbe als die Events `bank_connection.expiring` und `bank_connection.failing`. Eine Person oder ein Programm liest einen Bankzugang höchstens alle 5 Minuten (`bank_connection.sync`; früher wird mit der Wartezeit abgelehnt). `bank_connection.list` zeigt den letzten Versuch, den letzten Erfolg, die Fehler und den nächsten Versuch.
+
+Mit mehreren Prozessen an einer Datenbank liest jeweils einer (ein Advisory Lock von PostgreSQL; ein Prozess, der endet, gibt ihn frei). `DECUMA_BANK_SYNC=off` schaltet das unbeaufsichtigte Lesen ab, etwa während ein eigener Scheduler `bank_connection.sync` aufruft. Ohne Anbieter für Live-Bankzugriff wird nichts gelesen.
 
 ## Meldungen ohne ERiC
 

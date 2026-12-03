@@ -20,3 +20,10 @@ timing = { max-threads = 1 }
 filter = "(binary_id(decuma-belege::capture) & test(=twelve_megapixels_under_two_seconds)) | (binary_id(decuma-server::server) & test(=reports::search_cases))"
 test-group = "timing"
 threads-required = "num-test-threads"
+
+# The payroll guard calls every query with every payload as four callers (member, the member's key,
+# the member's Agent, the Inhaber's Agent without payroll); a security guard keeps its full coverage,
+# so it gets more time instead of fewer calls (alone about 270 s, more under a loaded run).
+[[profile.default.overrides]]
+filter = "binary_id(decuma-server::server) & test(=lohn::every_query_hides_payroll_without_the_right)"
+slow-timeout = { period = "60s", terminate-after = 10 }

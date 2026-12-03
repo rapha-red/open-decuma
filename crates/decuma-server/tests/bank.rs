@@ -40,6 +40,8 @@ struct I {
     app: App,
     http: reqwest::Client,
     bank: Arc<decuma_ports::bank::BankFake>,
+    consent: Arc<decuma_ports::bank::ConsentFake>,
+    clock: Arc<SettableClock>,
 }
 
 async fn start() -> I {
@@ -53,9 +55,10 @@ async fn start() -> I {
         .unwrap();
     let ablage_dir = std::env::temp_dir().join(format!("decuma-test-ablage-{}", Uuid::new_v4().simple()));
     let ablage = decuma_belege::Ablage::new(&format!("file:{}", ablage_dir.display())).unwrap();
-    let (app, bank) = App::open(pool, clock, decuma_server::registry("").unwrap(), ablage, true)
+    let (app, bank) = App::open(pool, clock.clone(), decuma_server::registry("").unwrap(), ablage, true)
         .unwrap()
         .mit_bank_fake();
+    let (app, consent) = app.mit_consent_fake();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let router = decuma_server::router(app.clone());
@@ -67,6 +70,8 @@ async fn start() -> I {
         app,
         http: reqwest::Client::new(),
         bank,
+        consent,
+        clock,
     }
 }
 
@@ -1214,4 +1219,925 @@ async fn the_bank_port_fetches_a_statement_into_the_import_path() {
         .await;
     assert!(f["laeufe"][0]["buchung_id"].is_string(), "{f}");
     i.ende().await;
+}
+
+/// The owner's connection, reading as Mandant `m` under forced row-level security.
+async fn als_owner(i: &I, m: &str) -> sqlx::PgConnection {
+    use sqlx::Connection;
+    let mut o = sqlx::PgConnection::connect_with(&i.db.owner).await.unwrap();
+    sqlx::query("select set_config('decuma.mandant_id', $1, false)")
+        .bind(m)
+        .execute(&mut o)
+        .await
+        .unwrap();
+    o
+}
+
+/// Runs the data step of `decuma migrate` as the owner; returns the Rückfragen it opened.
+async fn kennungen_erneuern(i: &I) -> usize {
+    let owner = decuma_store::connect_with(i.db.owner.clone()).await.unwrap();
+    let n = decuma_buchhaltung::bank::kennungen_erneuern(&owner).await.unwrap();
+    owner.close().await;
+    n
+}
+
+/// ADR 0060, the migration on held lines: lines stored with the identity of ADR 0027 (raw
+/// reference text) get the normalised one; two lines of one delivery that only differ by wrapping
+/// become two ranks of one identity; such a pair from two deliveries (read twice before the rule)
+/// gets one Rückfrage `bankumsatz_doppelt`, once. A later read with the unwrapped text knows all of
+/// them by identity (no counterparty given, so nothing is paired).
+#[tokio::test]
+async fn the_migration_recomputes_the_identity_of_held_lines() {
+    let i = start().await;
+    let (t, m) = i.gmbh("migration60@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let lieferung = |zeilen: &[(&str, &str)], ende: &str, source: &str| {
+        let u: Vec<Value> = zeilen
+            .iter()
+            .map(|(b, text)| json!({ "posting_date": "2026-01-16", "amount": b, "remittance_info": text }))
+            .collect();
+        json!({ "bank_account_id": k, "source": source,
+                "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+                "closing_balance": { "amount": ende, "date": "2026-01-16" }, "umsaetze": u })
+    };
+    let erst = [
+        ("-850.00", "Miete Maerz;\nObjekt 12"),
+        ("-5.00", "Gebuehr; Januar"),
+        ("-5.00", "Gebuehr Januar"),
+    ];
+    let r = i
+        .ok(&t, &m, "bank_transaction.deliver", lieferung(&erst, "9140.00", "api"))
+        .await;
+    assert_eq!(r["rows_new"], 3, "{r}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.deliver",
+            lieferung(
+                &[&erst[..], &[("-850.00", "Miete Maerz Objekt 99")]].concat(),
+                "8290.00",
+                "api",
+            ),
+        )
+        .await;
+    assert_eq!(r["rows_new"], 1, "{r}");
+    // As stored before the rule: the second rent the same payment unwrapped, identities of ADR 0027.
+    let mut o = als_owner(&i, &m).await;
+    sqlx::raw_sql(
+        "alter table bankumsatz disable trigger insert_only;
+         update bankumsatz set verwendungszweck = 'MIETE Maerz Objekt 12' where verwendungszweck = 'Miete Maerz Objekt 99';
+         update bankumsatz set kennung = sha256(convert_to(buchungstag::text || '|' || betrag::text || '|' || verwendungszweck || '|1', 'UTF8'));
+         alter table bankumsatz enable trigger insert_only;",
+    )
+    .execute(&mut o)
+    .await
+    .unwrap();
+    assert_eq!(kennungen_erneuern(&i).await, 1);
+    assert_eq!(kennungen_erneuern(&i).await, 0, "idempotent, asked once");
+    let frage: Uuid = sqlx::query_scalar("select id from rueckfrage where art = 'bankumsatz_doppelt'")
+        .fetch_one(&mut o)
+        .await
+        .unwrap();
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": frage, "answer": "dieselbe_zahlung" }),
+    )
+    .await;
+    let wieder = [
+        ("-850.00", "miete maerz objekt 12"),
+        ("-5.00", "GEBUEHR  Januar"),
+        ("-5.00", "Gebuehr Januar"),
+        ("-850.00", "Miete Maerz; Objekt 12"),
+    ];
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.deliver",
+            lieferung(&wieder, "8290.00", "fetch"),
+        )
+        .await;
+    assert_eq!(
+        (
+            r["rows_new"].as_u64(),
+            r["rows_known"].as_u64(),
+            r["rows_paired"].as_u64()
+        ),
+        (Some(0), Some(4), Some(0)),
+        "{r}"
+    );
+    i.ende().await;
+}
+
+/// ADR 0060 through the API: a delivery marked `source: fetch` pairs a line without bank
+/// reference with a held line of the same day, amount and counterparty silently (counted in
+/// `rows_paired`, no Rückfrage); a line before `bookkeeping_start` is stored but opens no Vorgang,
+/// a line from the start on does (ADR 0058).
+#[tokio::test]
+async fn a_fetched_delivery_pairs_silently_and_lines_before_the_start_open_no_vorgang() {
+    let i = start().await;
+    let (t, m) = i.gmbh("abruf59@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let zeile = |tag: &str, text: &str, referenz: Option<&str>| {
+        json!({ "posting_date": tag, "amount": "-40.00", "iban": iban(3), "name": "Muster Parkhaus GmbH",
+                "remittance_info": text, "bank_reference": referenz })
+    };
+    let datei = json!({ "bank_account_id": k,
+        "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+        "closing_balance": { "amount": "9960.00", "date": "2026-01-16" },
+        "umsaetze": [zeile("2026-01-16", "Parkhaus 01/26", Some("AV-1"))] });
+    i.ok(&t, &m, "bank_transaction.deliver", datei).await;
+    let abruf = json!({ "bank_account_id": k, "source": "fetch", "bookkeeping_start": "2026-01-17",
+        "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+        "closing_balance": { "amount": "9880.00", "date": "2026-01-17" },
+        "umsaetze": [zeile("2026-01-16", "PARKHAUS", None), zeile("2026-01-16", "Parkhaus 2", None),
+                     zeile("2026-01-17", "Parkhaus 3", None)] });
+    let r = i.ok(&t, &m, "bank_transaction.deliver", abruf).await;
+    assert_eq!(
+        (
+            r["rows_new"].as_u64(),
+            r["rows_known"].as_u64(),
+            r["rows_paired"].as_u64()
+        ),
+        (Some(2), Some(1), Some(1)),
+        "{r}"
+    );
+    assert_eq!(r["question_ids"], json!([]), "{r}");
+    let mut o = als_owner(&i, &m).await;
+    let mit_vorgang: Vec<String> = sqlx::query_scalar(
+        "select u.verwendungszweck from bankumsatz u join bankumsatz_vorgang v on v.umsatz_id = u.id
+          where u.verwendungszweck in ('Parkhaus 2', 'Parkhaus 3')",
+    )
+    .fetch_all(&mut o)
+    .await
+    .unwrap();
+    assert_eq!(mit_vorgang, ["Parkhaus 3"]);
+    i.ende().await;
+}
+
+/// Review dedup40: after the data step of `decuma migrate` a held line must carry the identity the Rust import computes,
+/// so delivering the identical lines again knows all of them. `collate_c` simulates a database whose
+/// LC_CTYPE is C (SQL lower() folds ASCII only).
+async fn rehash_then_redeliver(texte: [&str; 2], collate_c: bool) -> (u16, Value) {
+    let i = start().await;
+    let (t, m) = i.gmbh(&format!("rev0167{collate_c}@example.com")).await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let lieferung = json!({ "bank_account_id": k,
+        "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+        "closing_balance": { "amount": "9990.00", "date": "2026-01-16" },
+        "umsaetze": [
+            { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[0] },
+            { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[1] } ] });
+    let r = i.ok(&t, &m, "bank_transaction.deliver", lieferung.clone()).await;
+    assert_eq!(r["rows_new"], 2, "{r}");
+    let mut o = als_owner(&i, &m).await;
+    if collate_c {
+        sqlx::raw_sql(r#"alter table bankumsatz alter column verwendungszweck type text collate "C""#)
+            .execute(&mut o)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(
+        "alter table bankumsatz disable trigger insert_only;
+         update bankumsatz set kennung = sha256(convert_to(buchungstag::text || '|' || betrag::text || '|' || verwendungszweck || '|1', 'UTF8'));
+         alter table bankumsatz enable trigger insert_only;",
+    )
+    .execute(&mut o)
+    .await
+    .unwrap();
+    drop(o);
+    if std::env::var("REV_SKIP_REHASH").is_err() {
+        kennungen_erneuern(&i).await;
+    }
+    let r = i.cmd(&t, &m, "bank_transaction.deliver", lieferung).await;
+    i.ende().await;
+    r
+}
+
+#[tokio::test]
+async fn rev_migration_matches_rust_for_no_break_space() {
+    let (s, r) = rehash_then_redeliver(["Gebuehr\u{a0}Januar", "Gebuehr\u{a0}Februar"], false).await;
+    assert_eq!(
+        (s, r["rows_new"].as_u64(), r["rows_known"].as_u64()),
+        (200, Some(0), Some(2)),
+        "{r}"
+    );
+}
+
+#[tokio::test]
+async fn rev_migration_matches_rust_for_uppercase_umlaut_on_c_ctype() {
+    let (s, r) = rehash_then_redeliver(["GEBÜHR JANUAR", "GEBÜHR FEBRUAR"], true).await;
+    assert_eq!(
+        (s, r["rows_new"].as_u64(), r["rows_known"].as_u64()),
+        (200, Some(0), Some(2)),
+        "{r}"
+    );
+}
+
+#[tokio::test]
+async fn rev_migration_matches_rust_control_ascii() {
+    let (s, r) = rehash_then_redeliver(["GEBUEHR JANUAR", "GEBUEHR FEBRUAR"], true).await;
+    assert_eq!(
+        (s, r["rows_new"].as_u64(), r["rows_known"].as_u64()),
+        (200, Some(0), Some(2)),
+        "{r}"
+    );
+}
+
+// ---------- Bankzugang (ADR 0058) ----------
+
+mod bankzugang {
+    use super::*;
+    use decuma_commands::outbox::Dispatcher;
+    use decuma_commands::{Actor, Call, Code, Target};
+    use decuma_core::{AccountId, MandantId};
+    use decuma_ports::bank::{
+        BankBalance, BankConsent, BankTransaction, ConsentAccount, FakeAccount, SessionStatus, StatementRange,
+    };
+    use sqlx::{Connection, PgConnection};
+
+    fn d(s: &str) -> chrono::NaiveDate {
+        s.parse().unwrap()
+    }
+    fn line(day: &str, amount: &str, text: &str, reference: &str) -> BankTransaction {
+        BankTransaction {
+            booking_date: d(day),
+            amount: amount.parse().unwrap(),
+            name: Some("Beispiel AG".into()),
+            reference_text: Some(text.into()),
+            bank_reference: Some(reference.into()),
+            ..Default::default()
+        }
+    }
+    fn account(n: u32, typ: Option<&str>, opening: &str, lines: Vec<BankTransaction>) -> FakeAccount {
+        FakeAccount {
+            account: ConsentAccount {
+                identification_hash: format!("hash-{n}"),
+                uid: format!("uid-{n}"),
+                iban: Some(iban(n)),
+                currency: "EUR".into(),
+                name: Some(format!("Konto {n}")),
+                cash_account_type: typ.map(Into::into),
+            },
+            opening_balance: BankBalance {
+                date: d("2025-11-30"),
+                amount: opening.parse().unwrap(),
+            },
+            transactions: lines,
+            without_balance: false,
+            rows_refused: 0,
+        }
+    }
+    /// The state and code of the URL the fake answers (the bank's redirect back).
+    fn callback(url: &str) -> (String, String) {
+        let q = url.split('?').nth(1).unwrap();
+        let v = |k: &str| {
+            q.split('&')
+                .find_map(|p| p.strip_prefix(&format!("{k}=")))
+                .unwrap()
+                .to_string()
+        };
+        (v("state"), v("code"))
+    }
+
+    impl I {
+        async fn admin(&self) -> PgConnection {
+            PgConnection::connect_with(&self.db.admin).await.unwrap()
+        }
+        async fn start_bank(&self, t: &str, m: &str, renews: Option<&Value>) -> (String, String, String) {
+            let mut p = json!({ "aspsp_name": "Musterbank", "aspsp_country": "DE", "psu_type": "business" });
+            if let Some(r) = renews {
+                p["renews"] = r.clone();
+            }
+            let r = self.ok(t, m, "bank_connection.start", p).await;
+            let (state, code) = callback(r["url"].as_str().unwrap());
+            (r["bank_connection_id"].as_str().unwrap().into(), state, code)
+        }
+        async fn connection(&self, t: &str, m: &str, id: &str) -> Value {
+            let l = self.q(t, m, "bank_connection.list", json!({})).await;
+            l.as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["bank_connection_id"] == id)
+                .unwrap()
+                .clone()
+        }
+        async fn agent(&self, m: &str, name: &str, p: Value) -> Result<Value, decuma_commands::Error> {
+            let mut db = self.admin().await;
+            let inhaber: Uuid = sqlx::query_scalar("select inhaber_account_id from mandant where mandant_id = $1")
+                .bind(Uuid::parse_str(m).unwrap())
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+            self.app
+                .exec
+                .execute(Call {
+                    actor: Actor::Agent {
+                        id: Uuid::new_v4(),
+                        on_behalf_of: Some(AccountId(inhaber)),
+                        without_payroll: false,
+                    },
+                    session: None,
+                    address: None,
+                    sprache: Default::default(),
+                    target: Target::Mandant(MandantId(m.parse().unwrap())),
+                    name: name.into(),
+                    payload: p,
+                    idempotency_key: None,
+                    begruendung: Some("Test".into()),
+                    origin: None,
+                })
+                .await
+        }
+    }
+
+    /// ADR 0058, acceptance: the fake drives start, complete (binding, first read of all history),
+    /// sync (delta from the last delivered day − 7, a vanished account unbound, a transient error
+    /// only in the health fields), renewal (superseded, the Bankkonto continues), revoke (state
+    /// first, then the provider; a sync after it is refused) and the end at the bank. Lines before
+    /// the bookkeeping start open no Vorgang; fetched lines notify nobody. No session id, code or
+    /// state reaches the Command-Log, an Event or a refusal; the log keeps sha256(code).
+    #[tokio::test]
+    async fn a_bankzugang_runs_from_start_to_revoke_with_the_fake() {
+        let i = start().await;
+        let (t, m) = i.gmbh("bankzugang@example.com").await;
+        // Known by IBAN: 10,000.00 at the start of 2026-01-15; the bank's history runs from December.
+        let k1 = i.bankkonto(&t, &m, 1).await;
+        i.consent.set(account(
+            1,
+            Some("CACC"),
+            "9000.00",
+            vec![
+                line("2025-12-10", "1000.00", "Einlage", "A1"),
+                line("2026-01-20", "500.00", "Rechnung 1", "A2"),
+            ],
+        ));
+        i.consent.set(account(
+            2,
+            None,
+            "0.00",
+            vec![
+                line("2025-12-05", "200.00", "Vor dem Beginn", "B1"),
+                line("2026-01-10", "-50.00", "Gebühr", "B2"),
+            ],
+        ));
+        i.consent.set(account(3, Some("CARD"), "0.00", vec![]));
+
+        let (id, state, code) = i.start_bank(&t, &m, None).await;
+        assert_eq!(i.connection(&t, &m, &id).await["state"], "pending");
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+        assert_eq!(r["state"], "active", "{r}");
+        let a = r["sync"]["accounts"].as_array().unwrap();
+        let by = |n: u32| a.iter().find(|x| x["iban"] == iban(n)).unwrap();
+        assert_eq!(
+            (
+                by(1)["outcome"].as_str(),
+                by(1)["bank_account_id"].as_str(),
+                by(1)["rows_new"].as_u64()
+            ),
+            (Some("loaded"), Some(k1.as_str()), Some(1)),
+            "bound by IBAN, read from its opening day: {r}"
+        );
+        assert_eq!(
+            (
+                by(2)["outcome"].as_str(),
+                by(2)["rows_new"].as_u64(),
+                by(2)["rows_before_start"].as_u64()
+            ),
+            (Some("loaded"), Some(2), Some(1)),
+            "a new Bankkonto with all history: {r}"
+        );
+        assert_eq!(by(3)["outcome"], "not_eligible", "a card is never bound");
+        let k2 = by(2)["bank_account_id"].as_str().unwrap().to_string();
+        assert_eq!(
+            i.consent.reads(),
+            vec![StatementRange::Longest, StatementRange::Longest]
+        );
+        let mut db = i.admin().await;
+        let vorgaenge = |vor: bool| {
+            sqlx::query_scalar::<_, i64>(
+                "select count(*) from bankumsatz u join bankumsatz_vorgang v on v.umsatz_id = u.id
+                 where (u.buchungstag < '2026-01-01') = $1",
+            )
+            .bind(vor)
+        };
+        assert_eq!(
+            vorgaenge(true).fetch_one(&mut db).await.unwrap(),
+            0,
+            "before the start: stored, no Vorgang"
+        );
+        assert_eq!(vorgaenge(false).fetch_one(&mut db).await.unwrap(), 2);
+        let n: i64 = sqlx::query_scalar("select count(*) from bankumsatz where buchungstag < '2026-01-01'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(n, 1, "the line before the start is stored");
+        let d2 = Dispatcher::new(
+            i.app.exec.pool.clone(),
+            i.clock.clone(),
+            decuma_arbeit::consumers(&i.app.exec),
+        );
+        while d2.run_once().await.unwrap() > 0 {}
+        let notified = |art: &'static str| {
+            sqlx::query_scalar::<_, i64>(
+                "select count(*) from benachrichtigung b join rueckfrage r on r.id::text = b.schluessel where r.art = $1",
+            )
+            .bind(art)
+        };
+        assert_eq!(
+            notified("bankumsatz_ohne_beleg").fetch_one(&mut db).await.unwrap(),
+            0,
+            "fetched lines notify nobody"
+        );
+        assert!(
+            notified("anfangssaldo").fetch_one(&mut db).await.unwrap() > 0,
+            "a Rückfrage of a person notifies"
+        );
+
+        // A day later: from the last delivered day − 7; account 2 is gone at the bank: unbound.
+        i.clock.set("2026-02-03T09:00:00Z".parse().unwrap());
+        i.consent.remove("hash-2");
+        i.consent.set(account(
+            1,
+            Some("CACC"),
+            "9000.00",
+            vec![
+                line("2025-12-10", "1000.00", "Einlage", "A1"),
+                line("2026-01-20", "500.00", "Rechnung 1", "A2"),
+                line("2026-02-02", "-100.00", "Miete", "A3"),
+            ],
+        ));
+        let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        assert_eq!(
+            i.consent.reads().last(),
+            Some(&StatementRange::Days {
+                from: d("2026-01-13"),
+                to: d("2026-02-03")
+            })
+        );
+        let a1 = r["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["iban"] == iban(1))
+            .unwrap()
+            .clone();
+        assert_eq!(
+            (a1["rows_new"].as_u64(), a1["rows_known"].as_u64()),
+            (Some(1), Some(1)),
+            "{r}"
+        );
+        assert_eq!(r["unbound"], json!([k2]), "{r}");
+        // A manual read at most every 5 minutes per Bankzugang: a conflict that names the wait.
+        i.clock.set("2026-02-03T09:03:00Z".parse().unwrap());
+        let (s, r) = i.cmd(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        assert_eq!(s, 409, "{r}");
+        refused(&r, "conflict");
+        assert!(r.to_string().contains("2 Min"), "{r}");
+        // A transient error: still active, only the health fields change; the next unattended
+        // attempt an hour later.
+        i.clock.set("2026-02-03T09:05:00Z".parse().unwrap());
+        i.consent.fail_next("ASPSP_ERROR");
+        let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        assert_eq!(r["state"], "active", "{r}");
+        let c = i.connection(&t, &m, &id).await;
+        assert_eq!(
+            (c["failure_count"].as_i64(), c["last_error"].as_str()),
+            (Some(1), Some("ASPSP_ERROR (HTTP 503)"))
+        );
+        assert_eq!(c["next_attempt_at"], "2026-02-03T10:05:00Z");
+        i.clock.set("2026-02-03T09:10:00Z".parse().unwrap());
+        // A bank that states no balance: the lines go without a balance check, and lines the
+        // provider could not read are counted.
+        let mut a = account(
+            1,
+            Some("CACC"),
+            "9000.00",
+            vec![
+                line("2026-02-02", "-100.00", "Miete", "A3"),
+                line("2026-02-03", "-20.00", "Gebühr", "A4"),
+            ],
+        );
+        (a.without_balance, a.rows_refused) = (true, 2);
+        i.consent.set(a);
+        let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        let a1 = r["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["iban"] == iban(1))
+            .unwrap();
+        assert_eq!(
+            (
+                a1["without_balance"].as_bool(),
+                a1["rows_refused"].as_u64(),
+                a1["rows_new"].as_u64(),
+                a1["rows_known"].as_u64()
+            ),
+            (Some(true), Some(2), Some(1), Some(1)),
+            "{r}"
+        );
+
+        // The Agent may start and read; revoking stays a person's (default policy).
+        i.clock.set("2026-02-03T09:15:00Z".parse().unwrap());
+        assert!(i.agent(&m, "bank_connection.sync", json!({ "id": id })).await.is_ok());
+        let e = i
+            .agent(&m, "bank_connection.revoke", json!({ "id": id }))
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, Code::NeedsHuman, "{e:?}");
+
+        // Renewal: a new Bankzugang; the earlier one is superseded and its session ended; the
+        // Bankkonto continues from its last delivered day.
+        let (id2, state, code) = i.start_bank(&t, &m, Some(&json!(id))).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+        assert_eq!(r["state"], "active", "{r}");
+        assert!(
+            r["sync"]["accounts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|x| x["bank_account_id"] == k1.as_str() && x["outcome"] == "loaded"),
+            "{r}"
+        );
+        assert!(matches!(i.consent.reads().last(), Some(StatementRange::Days { .. })));
+        let c = i.connection(&t, &m, &id).await;
+        assert_eq!(
+            (c["state"].as_str(), c["end_reason"].as_str()),
+            (Some("superseded"), Some("superseded"))
+        );
+        let sessions = i.consent.sessions();
+        assert_eq!(sessions.iter().filter(|s| s.1 == SessionStatus::Active).count(), 1);
+
+        // Revoke: state first, then the provider; a sync after it is refused.
+        let r = i.ok(&t, &m, "bank_connection.revoke", json!({ "id": id2 })).await;
+        assert_eq!(r["state"], "revoked");
+        assert!(i.consent.sessions().iter().all(|s| s.1 != SessionStatus::Active));
+        let (s, r) = i.cmd(&t, &m, "bank_connection.sync", json!({ "id": id2 })).await;
+        assert_eq!(s, 409, "{r}");
+        refused(&r, "conflict");
+        assert_eq!(
+            i.connection(&t, &m, &id2).await["bank_accounts"][0]["bank_account_id"],
+            k1,
+            "history stays"
+        );
+
+        // Withdrawn at the bank: the session status decides.
+        let (id3, state, code) = i.start_bank(&t, &m, Some(&json!(id2))).await;
+        i.ok(
+            &t,
+            &m,
+            "bank_connection.complete",
+            json!({ "state": state, "code": code }),
+        )
+        .await;
+        i.consent.set_status(SessionStatus::Revoked);
+        i.clock.set("2026-02-03T09:20:00Z".parse().unwrap());
+        let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id3 })).await;
+        assert_eq!(r["state"], "revoked", "{r}");
+        assert_eq!(i.connection(&t, &m, &id3).await["end_reason"], "revoked_at_bank");
+
+        // No secret anywhere a caller or the log reads; the log keeps sha256(code).
+        let stored: Vec<String> = sqlx::query_scalar(
+            "select payload::text || result::text from command_log
+             union all select payload::text || message from command_attempt
+             union all select payload::text from event",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        let all = stored.join("\n");
+        for (s, _) in i.consent.sessions() {
+            assert!(!all.contains(&s), "a session id is stored outside the secret store");
+        }
+        assert!(!all.contains("fake-code-"), "a callback code is stored");
+        assert!(!all.contains(&state), "a state token is stored");
+        assert!(
+            all.contains(&hex::encode(<sha2::Sha256 as sha2::Digest>::digest(code.as_bytes()))),
+            "sha256(code) is logged"
+        );
+        let session = i.consent.complete("fake-code-99").await.unwrap();
+        assert!(
+            !format!("{session:?}").contains(&session.session_id),
+            "a session prints without its id"
+        );
+        i.ende().await;
+    }
+
+    /// ADR 0058, scheduler: the in-process runner reads what is due as the installation, one runner
+    /// at a time (advisory lock); three failed days notify once, and 14 and 7 days before
+    /// `valid_until` one reminder each, to the persons who manage the Mandant, as Events too.
+    #[tokio::test]
+    async fn the_runner_reads_daily_backs_off_and_reminds_once() {
+        let i = start().await;
+        let (t, m) = i.gmbh("abruf@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        // Completed late in the evening (UTC): the consent ends at 22:30 UTC, already the next day
+        // in the time zone of the installation, which is the day the reminder names.
+        i.clock.set("2026-02-02T22:30:00Z".parse().unwrap());
+        let (id, state, code) = i.start_bank(&t, &m, None).await;
+        i.ok(
+            &t,
+            &m,
+            "bank_connection.complete",
+            json!({ "state": state, "code": code }),
+        )
+        .await;
+        let round = || decuma_buchhaltung::bank_schedule::round(&i.app.exec);
+        let at = |s: &str| i.clock.set(s.parse().unwrap());
+        assert_eq!(round().await.unwrap(), 0, "read on completion, next a day later");
+
+        // A second runner (another process) holds the lock: this one reads nothing.
+        at("2026-02-03T22:30:00Z");
+        let mut other = i.admin().await;
+        sqlx::query("select pg_advisory_lock(hashtextextended('decuma.bank_sync', 0))")
+            .execute(&mut other)
+            .await
+            .unwrap();
+        assert_eq!(round().await.unwrap(), 0);
+        sqlx::query("select pg_advisory_unlock_all()")
+            .execute(&mut other)
+            .await
+            .unwrap();
+        let reads = i.consent.reads().len();
+        assert_eq!(round().await.unwrap(), 1);
+        assert!(i.consent.reads().len() > reads);
+
+        // Failing: +1 h, +4 h, the next day after the 20-hour guard; on day three one notice. A
+        // failed read is no read (the count), but an attempt.
+        let mut db = i.admin().await;
+        let uid = Uuid::parse_str(&id).unwrap();
+        let last_attempt = move || {
+            sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+                "select last_attempt_at from bank_connection where id = $1",
+            )
+            .bind(uid)
+        };
+        for (time, due) in [
+            ("2026-02-04T22:30:00Z", true),
+            ("2026-02-04T23:00:00Z", false),
+            ("2026-02-04T23:30:00Z", true),
+            ("2026-02-05T03:30:00Z", true),
+            ("2026-02-05T23:29:00Z", false),
+            ("2026-02-05T23:30:00Z", true),
+            ("2026-02-06T00:30:00Z", true),
+            ("2026-02-06T04:30:00Z", true),
+            ("2026-02-07T00:30:00Z", true),
+            ("2026-02-07T01:30:00Z", true),
+        ] {
+            at(time);
+            i.consent.fail_next("ASPSP_ERROR");
+            let before = last_attempt().fetch_one(&mut db).await.unwrap();
+            assert_eq!(round().await.unwrap(), 0, "{time}");
+            let after = last_attempt().fetch_one(&mut db).await.unwrap();
+            assert_eq!(after != before, due, "{time}");
+        }
+        let events =
+            |typ: &'static str| sqlx::query_scalar::<_, i64>("select count(*) from event where type = $1").bind(typ);
+        assert_eq!(events("bank_connection.failing").fetch_one(&mut db).await.unwrap(), 1);
+
+        // A success resets the run; reminders 14 and 7 days before valid_until, each once. (The
+        // session of the test has expired by now: the rows are read directly.)
+        let valid_until = sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+            "select valid_until from bank_connection where id = $1",
+        )
+        .bind(Uuid::parse_str(&id).unwrap());
+        assert_eq!(
+            valid_until.fetch_one(&mut db).await.unwrap(),
+            "2026-08-01T22:30:00Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap()
+        );
+        for time in ["2026-07-18T22:30:00Z", "2026-07-19T22:30:00Z", "2026-07-25T22:30:00Z"] {
+            at(time);
+            assert_eq!(round().await.unwrap(), 1, "{time}");
+        }
+        assert_eq!(events("bank_connection.expiring").fetch_one(&mut db).await.unwrap(), 2);
+        assert_eq!(
+            sqlx::query_scalar::<_, i32>("select failure_count from bank_connection where id = $1")
+                .bind(Uuid::parse_str(&id).unwrap())
+                .fetch_one(&mut db)
+                .await
+                .unwrap(),
+            0
+        );
+        let d = Dispatcher::new(
+            i.app.exec.pool.clone(),
+            i.clock.clone(),
+            decuma_arbeit::consumers(&i.app.exec),
+        );
+        while d.run_once().await.unwrap() > 0 {}
+        let notices: Vec<(String, String)> = sqlx::query_as(
+            "select anlass, text from benachrichtigung where anlass like 'bank_connection.%' order by anlass",
+        )
+        .fetch_all(&mut db)
+        .await
+        .unwrap();
+        assert_eq!(
+            notices,
+            vec![
+                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 02.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
+                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 02.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
+                ("bank_connection.failing".into(), "Musterbank konnte seit drei Tagen nicht abgerufen werden. Ruf die Bank einmal selbst ab oder verbinde sie neu.".into()),
+            ]
+        );
+        i.ende().await;
+    }
+
+    /// ADR 0058, callback: the state is single use and expires after 30 minutes; an error from the
+    /// bank fails the Bankzugang with its reason; a state of another Mandant or a program's call is
+    /// refused; of two Bankzugänge for the same accounts only one completes; deleting the Mandant
+    /// revokes every Bankzugang first.
+    #[tokio::test]
+    async fn the_callback_is_single_use_and_the_mandant_deletion_revokes_first() {
+        let i = start().await;
+        let (t, m) = i.gmbh("rueckruf@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+
+        let (id, state, _) = i.start_bank(&t, &m, None).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "error": "access_denied" }),
+            )
+            .await;
+        assert_eq!(
+            (r["state"].as_str(), r["end_reason"].as_str()),
+            (Some("failed"), Some("cancelled_at_bank: access_denied")),
+            "{r}"
+        );
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": "fake-code-1" }),
+            )
+            .await;
+        assert_eq!(s, 409, "single use: {r}");
+        refused(&r, "conflict");
+        assert!(!r.to_string().contains(&state), "no state in a refusal");
+        assert_eq!(i.connection(&t, &m, &id).await["state"], "failed");
+
+        let (_, state, code) = i.start_bank(&t, &m, None).await;
+        i.clock.set("2026-02-02T09:31:00Z".parse().unwrap());
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+        assert_eq!(
+            (r["state"].as_str(), r["end_reason"].as_str()),
+            (Some("failed"), Some("timeout")),
+            "{r}"
+        );
+
+        // Bound to the Mandant of the state, and run by the person the bank sends back.
+        let (a, state_a, code_a) = i.start_bank(&t, &m, None).await;
+        let (s, r) = i
+            .post(
+                "/v1/commands/mandant.create",
+                Some(&t),
+                None,
+                json!({ "display_name": "Beispiel GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                None,
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let m2 = r["mandant_id"].as_str().unwrap().to_string();
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m2,
+                "bank_connection.complete",
+                json!({ "state": state_a, "code": code_a }),
+            )
+            .await;
+        assert_eq!(s, 409, "another Mandant's state: {r}");
+        let e = i
+            .agent(
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state_a, "code": code_a }),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, Code::NeedsHuman, "{e:?}");
+
+        // Two started for the same bank: the first completes, the second fails.
+        let (b, state_b, code_b) = i.start_bank(&t, &m, None).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state_a, "code": code_a }),
+            )
+            .await;
+        assert_eq!(r["state"], "active", "{r}");
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state_b, "code": code_b }),
+            )
+            .await;
+        assert_eq!(
+            (r["state"].as_str(), r["end_reason"].as_str()),
+            (Some("failed"), Some("already_connected")),
+            "{r}"
+        );
+        assert_eq!(i.connection(&t, &m, &a).await["state"], "active");
+        assert_eq!(i.connection(&t, &m, &b).await["state"], "failed");
+
+        i.ok(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+        assert!(
+            i.consent.sessions().iter().all(|s| s.1 != SessionStatus::Active),
+            "{:?}",
+            i.consent.sessions()
+        );
+        i.ende().await;
+    }
+
+    /// ADR 0058 (review of #38): an account whose delivery is refused keeps its binding and is not
+    /// reported unbound; a Bankzugang that ends by expiry forgets its session.
+    #[tokio::test]
+    async fn a_refused_account_stays_bound_and_expiry_forgets_the_session() {
+        let i = start().await;
+        let (t, m) = i.gmbh("revbank@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let (id, state, code) = i.start_bank(&t, &m, None).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+        assert_eq!(r["state"], "active", "{r}");
+        // The bank now states another balance before the held line: the delivery is refused.
+        i.clock.set("2026-02-03T09:00:00Z".parse().unwrap());
+        i.consent.set(account(
+            1,
+            None,
+            "7.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let r = i.ok(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        let (outcome, unbound) = (r["accounts"][0]["outcome"].clone(), r["unbound"].clone());
+        let mut db = i.admin().await;
+        i.clock.set("2026-09-01T09:00:00Z".parse().unwrap());
+        // The person's sign-in has lapsed by then; the Agent reads (allowed by the default policy).
+        let r2 = i.agent(&m, "bank_connection.sync", json!({ "id": id })).await.unwrap();
+        assert_eq!(r2["state"], "expired", "{r2}");
+        let left: i64 = sqlx::query_scalar("select count(*) from geheimnis where art = 'bank_session' and ref_id = $1")
+            .bind(Uuid::parse_str(&id).unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(outcome, "refused", "{r}");
+        assert_eq!(
+            left, 0,
+            "an expired Bankzugang keeps its session id in the secret store"
+        );
+        assert_eq!(unbound, json!([]), "a refused account is reported unbound: {r}");
+        i.ende().await;
+    }
 }

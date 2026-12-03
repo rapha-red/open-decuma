@@ -26,6 +26,11 @@ pub struct Richtlinie {
     pub rechtstexte: Vec<crate::rechtstexte::Rechtstext>,
 }
 
+/// Administration Commands the Agent runs without asking (default policy, ADR 0058): starting a
+/// Bankzugang (the account holder still confirms at the bank) and reading it; revoking one stays a
+/// person's decision (the Agent asks).
+pub const AGENT_DARF: &[&str] = &["bank_connection.start", "bank_connection.sync"];
+
 /// What a person may still do on a Mandant while a legal text waits for their acceptance.
 const OHNE_RECHTSTEXTE: &[&str] = &["mandant.export", "beleg.export_zip", "mandant.delete"];
 
@@ -316,17 +321,32 @@ fn recht_pruefen(entry: &Entry, rechte: &Rechte) -> Result<(), Error> {
 /// The rights that limit an Actor on a Mandant: a team member's Zugriff, or that of the member who
 /// created the API-Schlüssel (none when revoked), or those a Regel acts for
 /// ([`eigentuemer_rechte`]), or those of the Account an Agent acts for (a team member's standard
-/// rights without "Sieht Lohn" when it acts for none: fails closed). None when nothing limits it: the
-/// Inhaber, his keys, Regeln and Agents, the installation.
+/// rights without "Sieht Lohn" when it acts for none: fails closed; an Agent `without_payroll` holds
+/// them minus "Sieht Lohn", the Inhaber's too). None when nothing limits it: the Inhaber, his keys,
+/// Regeln and Agents, the installation.
 async fn grenze(db: &mut PgConnection, actor: &Actor, target: Target) -> Result<Option<Rechte>, Error> {
     let account = match actor {
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } if matches!(target, Target::Mandant(_)) => schluessel(db, *id).await?.2,
         Actor::Regel { id } if matches!(target, Target::Mandant(_)) => return regel_rechte(db, *id, target).await,
-        Actor::Agent { on_behalf_of, .. } if matches!(target, Target::Mandant(_)) => match on_behalf_of {
-            Some(a) => Some(a.0),
-            None => return Ok(Some(Rechte::STANDARD)),
-        },
+        Actor::Agent {
+            on_behalf_of,
+            without_payroll,
+            ..
+        } if matches!(target, Target::Mandant(_)) => {
+            let rechte = match on_behalf_of {
+                Some(a) => rechte_von(db, Some(a.0), target).await?,
+                None => Some(Rechte::STANDARD),
+            };
+            return Ok(match (*without_payroll, rechte) {
+                (false, r) => r,
+                // The Inhaber's unlimited rights, all but payroll.
+                (true, r) => Some(Rechte {
+                    lohn: false,
+                    ..r.unwrap_or(Rechte::ALLE)
+                }),
+            });
+        }
         _ => None,
     };
     rechte_von(db, account, target).await
@@ -373,9 +393,21 @@ async fn regel_rechte(db: &mut PgConnection, regel: Uuid, target: Target) -> Res
 
 /// The Account the Actor of the context acts for, stored with what it creates or changes for
 /// later (a Regel, a webhook): a person, the creator of an API-Schlüssel, or the Account an Agent
-/// acts for; none otherwise.
+/// acts for; none otherwise. An Agent `without_payroll` sets up nothing that acts later: it would act
+/// with the Account's rights, payroll included.
 pub async fn handelnder(ctx: &mut Ctx) -> Result<Option<Uuid>, Error> {
     Ok(match ctx.actor.clone() {
+        Actor::Agent {
+            without_payroll: true, ..
+        } => {
+            return Err(Error::new(
+                Code::NotAllowed,
+                "an Agent running without payroll sets up no Regel or webhook",
+            )
+            .de("Ein Agent ohne Lohn richtet keine Regel und keinen Webhook ein.")
+            .next("Ask a person of the Mandant to set it up.")
+            .next_de("Bitte einen Menschen des Mandanten, es einzurichten."));
+        }
         Actor::Human { account_id } => Some(account_id.0),
         Actor::ApiSchluessel { id } => schluessel(ctx.db(), id).await?.2,
         Actor::Agent { on_behalf_of, .. } => on_behalf_of.map(|a| a.0),
@@ -1136,6 +1168,9 @@ impl Policy for Richtlinie {
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
             }
+            if kind == "agent" && AGENT_DARF.contains(&entry.name) {
+                return Ok(Decision::Allow);
+            }
             // Administration and preparing an Einreichung have no cell: within its class a key runs
             // it, a Regel or the Agent asks.
             if klasse == Freigabeklasse::Administration || vorbereitung(entry) {
@@ -1186,6 +1221,24 @@ impl Policy for Richtlinie {
             .bind(id)
             .fetch_one(db)
             .await?)
+        })
+    }
+
+    /// As `event.poll` decides: without "Sieht Lohn" no Event naming a payroll row or telling what
+    /// was read from a bank statement.
+    fn event_visible<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        payload: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async move {
+            if sieht_lohn_fuer(db, actor, target).await? {
+                return Ok(true);
+            }
+            let (v, a) = (lohn_zeilen(db).await?, auszuege(db).await?);
+            Ok(!ereignis_verborgen(payload, &v, &a))
         })
     }
 

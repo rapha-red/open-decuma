@@ -99,7 +99,11 @@ pub trait Build: Send + Sync {
     }
     /// Background work of the build besides the outbox dispatcher, run while the server runs.
     fn jobs(&self, app: &App) -> Vec<decuma_commands::BoxFuture<'static, ()>> {
-        vec![takt_job(app.clone()), unused_job(app.clone())]
+        vec![
+            takt_job(app.clone()),
+            unused_job(app.clone()),
+            bank_sync_job(app.clone()),
+        ]
     }
     /// Outbox consumers of the build besides the built-in ones (https://decuma.de/en/docs/developers/ports-hooks): run by the same
     /// dispatcher, so each receives every Event at least once and in order per Mandant, with its
@@ -574,6 +578,28 @@ impl App {
                 bail!("DECUMA_BANK={other:?}: this build has no such bank provider (http, or fake under decuma dev)")
             }
         };
+        // The consent port (ADR 0058): live bank access per Mandant through a provider; `decuma dev`
+        // offers the fake with DECUMA_BANK_CONSENT=fake (PUT /dev/bank_consent); `enable_banking` is the open
+        // provider (DECUMA_BANK_EB_APP_ID, DECUMA_BANK_EB_KEY_FILE).
+        let services = match (std::env::var("DECUMA_BANK_CONSENT").unwrap_or_default().as_str(), dev) {
+            ("", _) => services,
+            // Enable Banking with the operator's own application (ADR 0059).
+            ("enable_banking", _) => {
+                let clock = clock.clone();
+                let eb = decuma_ports::enable_banking::EnableBanking::from_vars(env, Arc::new(move || clock.now()))
+                    .map_err(anyhow::Error::msg)?;
+                services.with(decuma_ports::bank::Consent(Arc::new(eb)))
+            }
+            ("fake", true) => {
+                let fake = Arc::new(decuma_ports::bank::ConsentFake::default());
+                services.with(decuma_ports::bank::Consent(fake.clone())).with_arc(fake)
+            }
+            (other, _) => bail!(
+                "DECUMA_BANK_CONSENT={other:?}: this build has no such provider of the consent port (enable_banking, or fake under decuma dev)"
+            ),
+        };
+        // DECUMA_BANK_SYNC is checked here, so a value the job would not understand stops the start.
+        bank_sync_on()?;
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
         // dev` offers the fake with DECUMA_NOTICE_SOURCE=fake. Without one only rule Hinweise exist.
         let services = match (std::env::var("DECUMA_NOTICE_SOURCE").unwrap_or_default().as_str(), dev) {
@@ -636,6 +662,18 @@ impl App {
         let services = (*self.exec.services)
             .clone()
             .with(decuma_ports::bank::Bank(fake.clone()))
+            .with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
+    /// The installation with the consent fake as its consent port (tests; `decuma dev` with
+    /// DECUMA_BANK_CONSENT=fake).
+    pub fn mit_consent_fake(mut self) -> (Self, Arc<decuma_ports::bank::ConsentFake>) {
+        let fake = Arc::new(decuma_ports::bank::ConsentFake::default());
+        let services = (*self.exec.services)
+            .clone()
+            .with(decuma_ports::bank::Consent(fake.clone()))
             .with_arc(fake.clone());
         self.exec.services = Arc::new(services);
         (self, fake)
@@ -832,6 +870,13 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
         dev = dev.merge(
             Router::new()
                 .route("/dev/bank", put(dateien::bank_setzen))
+                .with_state(fake),
+        );
+    }
+    if let Ok(fake) = app.exec.services.get::<decuma_ports::bank::ConsentFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/bank_consent", put(dateien::bank_consent_setzen))
                 .with_state(fake),
         );
     }
@@ -1098,6 +1143,36 @@ fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
             visits.start(&app).await;
         }
     })
+}
+
+/// The unattended reads of the Bankzugänge (ADR 0058): a round every five minutes; one process of
+/// the installation reads at a time (advisory lock), the scheduler decides what is due.
+/// `DECUMA_BANK_SYNC=off` switches it off (manual reads stay). Runs under `serve` and `decuma dev`.
+fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
+    Box::pin(async move {
+        if !bank_sync_on().unwrap_or(false) {
+            tracing::info!("unattended bank reads are off (DECUMA_BANK_SYNC)");
+            return;
+        }
+        let mut t = tokio::time::interval(std::time::Duration::from_secs(300));
+        loop {
+            t.tick().await;
+            if let Err(e) = decuma_buchhaltung::bank_schedule::round(&app.exec).await {
+                tracing::error!(code = e.code.as_str(), "the round of bank reads failed: {}", e.message);
+            }
+        }
+    })
+}
+
+/// `DECUMA_BANK_SYNC`: unset, `on`, `true` or `1` reads; `off`, `false` or `0` does not (any case);
+/// anything else is refused at the start.
+fn bank_sync_on() -> Result<bool> {
+    let v = std::env::var("DECUMA_BANK_SYNC").unwrap_or_default();
+    match v.trim().to_ascii_lowercase().as_str() {
+        "" | "on" | "true" | "1" => Ok(true),
+        "off" | "false" | "0" => Ok(false),
+        _ => bail!("DECUMA_BANK_SYNC={v:?}: use off (or false, 0) to stop the unattended bank reads; unset reads"),
+    }
 }
 
 fn unused_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
