@@ -62,4 +62,6 @@ else
   echo "gate: playwright skipped (browser tests on demand: GATE_PLAYWRIGHT=1)"
 fi
 step sdk scripts/sdk.sh test
+# A build or generator that rewrites a tracked file (Cargo.lock, a generated reference) leaves the release unreproducible.
+step clean-tree bash -c 'd=$(git status --porcelain --untracked-files=no); [ -z "$d" ] || { printf "%s\n" "$d"; echo "tracked files changed by the gate: commit them"; exit 1; }'
 step_end "(all green at $(git rev-parse --short HEAD))"
