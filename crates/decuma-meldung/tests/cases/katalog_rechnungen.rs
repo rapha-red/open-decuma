@@ -56,8 +56,8 @@ fn soll<T: PartialEq + std::fmt::Debug>(was: &str, ist: T, soll: T) -> Result<()
     }
 }
 
-/// Every leaf of an expectation (`erwartet`, at every depth) with its path, changed one at a time:
-/// a leaf the case still passes with is never compared, so the case would pass whatever the engine
+/// Every leaf of an expectation (`erwartet`, at every depth) with its path, changed one at a time
+/// to a value of the same kind (`neighbour`): a leaf the case still passes with is never compared, so the case would pass whatever the engine
 /// does. Array items share one path (`[]`); a leaf counts as compared only if every item's does.
 fn mutants(v: &Value, path: &str, at: Vec<Step>, out: &mut Vec<(String, Vec<Step>, Value)>) {
     let sub = |k: &str| format!("{path}{}{k}", if path.is_empty() { "" } else { "." });
@@ -75,13 +75,39 @@ fn mutants(v: &Value, path: &str, at: Vec<Step>, out: &mut Vec<(String, Vec<Step
             return;
         }
         Value::Array(_) => Value::Array(vec![Value::String("MUTIERT".into())]),
-        Value::String(x) if x == "MUTIERT" => Value::String("MUTIERT2".into()),
-        Value::Integer(i) => Value::Integer(i + 1000),
-        Value::Float(x) => Value::Float(x + 1000.5),
+        Value::String(x) => Value::String(neighbour(x)),
+        Value::Integer(i) => Value::Integer(i + 1),
+        Value::Float(x) => Value::Float(x + 0.01),
         Value::Boolean(b) => Value::Boolean(!b),
         _ => Value::String("MUTIERT".into()),
     };
     out.push((path.to_string(), at, neu));
+}
+
+/// A value of the same kind next to a text: a day one later, a month one later, an amount one
+/// cent (one last digit) more, a number one more; other text a word no expectation holds. A runner
+/// that only parses a value still passes with it, so the parse alone is not taken for a comparison.
+fn neighbour(x: &str) -> String {
+    if let Ok(d) = x.parse::<NaiveDate>() {
+        return (d + chrono::Days::new(1)).to_string();
+    }
+    if let Ok(d) = NaiveDate::parse_from_str(&format!("{x}-01"), "%Y-%m-%d")
+        && x.len() == 7
+    {
+        return d
+            .checked_add_months(chrono::Months::new(1))
+            .map_or(x.into(), |d| d.format("%Y-%m").to_string());
+    }
+    if let Ok(n) = x.parse::<rust_decimal::Decimal>()
+        && !x.starts_with('+')
+    {
+        let unit = rust_decimal::Decimal::new(1, n.scale());
+        return (n + unit).to_string();
+    }
+    match x {
+        "MUTIERT" => "MUTIERT2".into(),
+        _ => "MUTIERT".into(),
+    }
 }
 
 #[derive(Clone)]
@@ -3487,7 +3513,18 @@ fn fall_lauf(r: &Regeln, f: &Value) -> Result<(), String> {
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         "lesen" if id == "re-lesen-022" || id == "re-lesen-024" => ware_fall(&g, e),
         "lesen" if id == "re-lesen-025" => fruehere_kategorie_fall(r, &g, e),
-        "lesen" if ["re-lesen-026", "re-lesen-027", "re-lesen-028", "re-lesen-029"].contains(&id) => datum_fall(&g, e),
+        "lesen"
+            if [
+                "re-lesen-026",
+                "re-lesen-027",
+                "re-lesen-028",
+                "re-lesen-029",
+                "re-lesen-030",
+            ]
+            .contains(&id) =>
+        {
+            datum_fall(&g, e)
+        }
         _ => Err(format!("not expressible: no rule for {id}")),
     }
 }
@@ -3500,7 +3537,9 @@ fn fall_lauf(r: &Regeln, f: &Value) -> Result<(), String> {
 /// a § 13b booking are proved by the books (work1.rs); here the period they fall in.
 fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
     use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand, vorschlag_aus};
-    use decuma_buchhaltung::reading::{DateDoubt, DateFacts, Doubt, date_doubt, date_result, doubt_of, holds_from};
+    use decuma_buchhaltung::reading::{
+        DateDoubt, DateFacts, Doubt, date_doubt, date_result, doubt_of, holds_from, settle_date,
+    };
     let monat = |m: &str| {
         [
             "Januar",
@@ -3590,6 +3629,28 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
             s(b, "weitere_daten_auf_dem_beleg").unwrap_or_default(),
         )?;
         let was = |k: &str| format!("Beleg {n}: {k}");
+        // The Beleg as read (its Belegdatum in the state given), and the day a Vorschlag of it carries.
+        let felder = |zustand| Felder {
+            belegdatum: Some(Feld { wert: read, zustand }),
+            leistungsdatum: supply.map(|wert| Feld {
+                wert,
+                zustand: Zustand::Gelesen,
+            }),
+            zeilen: vec![ZeileFelder {
+                kategorie: Some(Feld {
+                    wert: "software_drittland".into(),
+                    zustand: Zustand::Gelesen,
+                }),
+                netto: s(b, "netto").map(|w| Feld {
+                    wert: betrag(w),
+                    zustand: Zustand::Gelesen,
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let carried =
+            |f: &Felder| vorschlag_aus(decuma_core::Uuid::nil(), f).and_then(|v| v.erfassung.belegdaten.belegdatum);
         let period = |d: NaiveDate| date_result(d, supply, d, &x).period;
         // The reader's mark is the order's; the engine adds the doubt of a day after the inbox.
         let doubt = doubt_of(read, doubt, false, x.received);
@@ -3613,6 +3674,20 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
                 s(y, "belegdatum").ok_or("belegdatum")?,
             )?;
             soll(&was("herkunft"), herkunft, s(y, "herkunft").ok_or("herkunft")?)?;
+            // Settled, the reader's mark stays (Nummer 4): the Vorschlag carries no day until a
+            // person confirms it.
+            if let Some(v) = s(y, "vorschlag") {
+                let mut f = felder(match s(b, "lesemarke_belegdatum") {
+                    Some("bitte prüfen") => Zustand::BittePruefen,
+                    _ => Zustand::Gelesen,
+                });
+                settle_date(&mut f, "belegdatum", day);
+                soll(
+                    &was("vorschlag"),
+                    carried(&f).map_or("keiner".into(), |d| d.to_string()).as_str(),
+                    v,
+                )?;
+            }
             soll(
                 &was("zeitraum"),
                 period(day).as_str(),
@@ -3643,29 +3718,7 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
         soll(&was("lesarten"), lesarten, soll_lesarten)?;
         // Until the answer: the Vorschlag carries no day in doubt, so nothing is booked with it.
         let bis = y.get("bis_zur_antwort").ok_or("bis_zur_antwort")?;
-        let felder = Felder {
-            belegdatum: Some(Feld {
-                wert: read,
-                zustand: Zustand::BittePruefen,
-            }),
-            leistungsdatum: supply.map(|wert| Feld {
-                wert,
-                zustand: Zustand::Gelesen,
-            }),
-            zeilen: vec![ZeileFelder {
-                kategorie: Some(Feld {
-                    wert: "software_drittland".into(),
-                    zustand: Zustand::Gelesen,
-                }),
-                netto: s(b, "netto").map(|w| Feld {
-                    wert: betrag(w),
-                    zustand: Zustand::Gelesen,
-                }),
-                ..Default::default()
-            }],
-            ..Default::default()
-        };
-        let carried = vorschlag_aus(decuma_core::Uuid::nil(), &felder).and_then(|v| v.erfassung.belegdaten.belegdatum);
+        let carried = carried(&felder(Zustand::BittePruefen));
         soll(
             &was("gebucht"),
             carried.is_some(),

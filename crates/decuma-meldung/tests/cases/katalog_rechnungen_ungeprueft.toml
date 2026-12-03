@@ -1,4 +1,4 @@
-# Expected values of the invoice catalog the case passes with whatever they hold (each leaf of `erwartet` is changed in turn; `[]`: an item of a list).
+# Expected values of the invoice catalog the case passes with whatever they hold (each leaf of `erwartet` is changed in turn to a value of the same kind: a day or month later, an amount one cent more, a number one more, other text a word; `[]`: an item of a list).
 # A passing case fails on any other such value, and on an entry here that is compared by now.
 # Each entry is a gap of the runner, listed so it stays visible; none counts as a passed expectation.
 "re-ausgang-001" = ["pflichthinweis", "vollstaendig"]
@@ -36,11 +36,11 @@
 "re-eingang-021" = ["berichtigte_voranmeldung_februar", "kennzahl_66_im_februar"]
 "re-eingang-022" = ["ergebnis[].herkunft", "ergebnis[].kennzahl", "ergebnis[].rueckfrage", "ergebnis[].vorsteuer_selbsttaetig", "ergebnis[].warnung", "ergebnis[].weiter"]
 "re-eingang-023" = ["anmerkung_zeitraum", "herkunft", "kennzahl", "leistungszeitraum.bis", "leistungszeitraum.von", "rueckfrage", "warnung"]
-"re-eingang-024" = ["mit_bestaetigung.herkunft", "mit_bestaetigung.kennzahl", "ohne_antwort.vorsteuer_in_einer_voranmeldung", "rueckfrage"]
-"re-eingang-025" = ["mit_bestaetigung.kennzahl", "ohne_antwort.vorsteuer_in_einer_voranmeldung", "warnung"]
+"re-eingang-024" = ["mit_bestaetigung.herkunft", "mit_bestaetigung.kennzahl", "mit_bestaetigung.leistungsdatum", "ohne_antwort.vorsteuer_in_einer_voranmeldung", "rueckfrage"]
+"re-eingang-025" = ["mit_bestaetigung.kennzahl", "mit_bestaetigung.leistungsdatum", "ohne_antwort.vorsteuer_in_einer_voranmeldung", "warnung"]
 "re-eingang-026" = ["ergebnis[].belegart", "ergebnis[].entgelt", "ergebnis[].pruefung"]
 "re-eingang-028" = ["ergebnis[].betriebsausgabe", "ergebnis[].voranmeldung", "ergebnis[].vorsteuer", "ergebnis[].warnung"]
-"re-eingang-029" = ["im_laufenden_jahr[].aufwand", "im_laufenden_jahr[].aufwand_gebucht_am", "im_laufenden_jahr[].vorsteuer", "nach_der_antwort[].ausweis_am_stichtag.status", "nach_der_antwort[].buchung_selbsttaetig", "nach_der_antwort[].nr", "pruefung_vor_dem_abschluss_2026.liste[]", "pruefung_vor_dem_abschluss_2026.nicht_in_der_liste[]", "pruefung_vor_dem_abschluss_2026.ohne_antwort"]
+"re-eingang-029" = ["im_laufenden_jahr[].aufwand", "im_laufenden_jahr[].aufwand_gebucht_am", "im_laufenden_jahr[].vorsteuer", "nach_der_antwort[].ausweis_am_stichtag.status", "nach_der_antwort[].buchung_selbsttaetig", "nach_der_antwort[].nr", "nach_der_antwort[].tag_der_leistung", "pruefung_vor_dem_abschluss_2026.liste[]", "pruefung_vor_dem_abschluss_2026.nicht_in_der_liste[]", "pruefung_vor_dem_abschluss_2026.ohne_antwort"]
 "re-eingang-030" = ["ergebnis[].art", "ergebnis[].buchung", "ergebnis[].ohne_vereinbarung", "ergebnis[].paragraf_14c", "ergebnis[].richtung", "ergebnis[].rueckfrage", "ergebnis[].vorschlag", "ergebnis[].zu_rechnung"]
 "re-eingang-031" = ["ergebnis[].buchung_am_2026_04_08", "ergebnis[].datum", "ergebnis[].skr03.haben[].betrag", "ergebnis[].skr03.haben[].konto", "ergebnis[].skr03.soll[].betrag", "ergebnis[].skr03.soll[].konto", "ergebnis[].skr04.soll[].betrag"]
 "re-eingang-033" = ["ergebnis[].ohne_kenntnis_bestaetigbar", "ergebnis[].spaetester_tag", "ergebnis[].vorsteuer_in_voranmeldung", "ergebnis[].zeitraum"]
@@ -71,10 +71,10 @@
 "re-lesen-022" = ["ergebnis[].vorsteuer"]
 "re-lesen-024" = ["ergebnis[].frage", "ergebnis[].tag_der_leistung", "ergebnis[].vorsteuer", "ergebnis[].zeitraum"]
 "re-lesen-025" = ["ergebnis[].gebucht"]
-"re-lesen-026" = ["nach_der_antwort[].herkunft", "nach_der_antwort[].kennzahlen[].exakt", "nach_der_antwort[].kennzahlen[].gemeldet", "nach_der_antwort[].kennzahlen[].kz", "nach_der_antwort[].kennzahlen[].zeile", "nach_der_antwort[].nr"]
+"re-lesen-026" = ["nach_der_antwort[].belegdatum", "nach_der_antwort[].herkunft", "nach_der_antwort[].kennzahlen[].exakt", "nach_der_antwort[].kennzahlen[].gemeldet", "nach_der_antwort[].kennzahlen[].kz", "nach_der_antwort[].kennzahlen[].zeile", "nach_der_antwort[].nr"]
 "re-lesen-027" = ["ergebnis[].kennzahlen[].exakt", "ergebnis[].kennzahlen[].gemeldet", "ergebnis[].kennzahlen[].kz", "ergebnis[].kennzahlen[].zeile"]
 "re-lesen-028" = ["kennzahlen[].gemeldet", "kennzahlen[].kz", "kennzahlen[].zeile"]
-"re-lesen-029" = ["nach_der_antwort[].herkunft", "nach_der_antwort[].kennzahlen[].gemeldet", "nach_der_antwort[].kennzahlen[].kz", "nach_der_antwort[].kennzahlen[].zeile", "nach_der_antwort[].nr"]
+"re-lesen-029" = ["nach_der_antwort[].belegdatum", "nach_der_antwort[].herkunft", "nach_der_antwort[].kennzahlen[].gemeldet", "nach_der_antwort[].kennzahlen[].kz", "nach_der_antwort[].kennzahlen[].zeile", "nach_der_antwort[].nr"]
 "re-nummer-004" = ["ergebnis[].abgelehnt", "ergebnis[].nr", "ergebnis[].vorsteuerabzug_des_empfaengers_beruehrt", "ergebnis[].zulaessig"]
 "re-pflicht-001" = ["erlaubt[]", "pdf_ohne_zustimmung", "zustimmung"]
 "re-pflicht-002" = ["erlaubt[]"]
@@ -87,4 +87,4 @@
 "re-summe-003" = ["falsch_waere"]
 "re-summe-012" = ["aufschluesselung[].bt116", "aufschluesselung[].bt117", "aufschluesselung[].kategorie", "aufschluesselung[].steuersatz", "bt22_absetzung[].steuersatz"]
 "re-summe-013" = ["bt72", "pruefbericht"]
-"re-summe-014" = ["bt22_absetzung[].beleg_datum", "bt22_absetzung[].steuersatz"]
+"re-summe-014" = ["bt22_absetzung[].steuersatz"]
