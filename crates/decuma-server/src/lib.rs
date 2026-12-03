@@ -1148,7 +1148,8 @@ fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
 /// The unattended reads of the Bankzugänge (ADR 0058): a round every five minutes; one process of
 /// the installation reads at a time (advisory lock), the scheduler decides what is due.
 /// `DECUMA_BANK_SYNC=off` switches it off (manual reads stay). Runs under `serve` and `decuma dev`.
-fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
+/// A build that overrides [`Build::jobs`] adds this job to keep the same reads and the same switch.
+pub fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
     Box::pin(async move {
         if !bank_sync_on().unwrap_or(false) {
             tracing::info!("unattended bank reads are off (DECUMA_BANK_SYNC)");
