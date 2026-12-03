@@ -1888,6 +1888,51 @@
     "annotations": {
       "readOnlyHint": true
     },
+    "description": "The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "country": {
+              "description": "ISO 3166-1 alpha-2, such as DE.",
+              "type": "string"
+            },
+            "psu_type": {
+              "description": "Only the banks for this kind of account holder.",
+              "enum": [
+                "business",
+                "personal",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "country"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "bank_connection_banks",
+    "title": "bank_connection.banks"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
     "description": "Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten.",
     "inputSchema": {
       "properties": {
@@ -19638,7 +19683,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.",
+    "description": "What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival, whether Bankzugänge can be started.",
     "inputSchema": {
       "properties": {
         "payload": {
