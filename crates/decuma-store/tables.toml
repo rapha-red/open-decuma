@@ -227,13 +227,14 @@ provider_facts = "the reference seed takes no payment through a payment provider
 payout_not_paid = "the reference seed takes no payment through a payment provider"
 ku_advance = "the reference seed is no Kleinunternehmer"
 zahlungsdienstleister_vertrag = "the reference seed takes no payment through a payment provider"
+bank_connection = "the reference seed reads no bank live (a Bankzugang needs a consent at the bank)"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]
 port_answer = "questions to a model port and their answers; what came of them is exported as Belegdaten, Events and questions"
 datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"
 oauth_token = "hashes of short-lived codes and tokens of connected apps; a credential never leaves the installation"
-geheimnis = "encrypted webhook signing secrets and ELSTER certificates with their PIN; a secret never leaves the installation"
+geheimnis = "encrypted webhook signing secrets, ELSTER certificates with their PIN and the session ids of Bankzugänge; a secret never leaves the installation"
 elster_certificate = "which certificate the installation holds; the certificate itself never leaves it"
 stammdaten_stand = "a view: the newest entry of stammdaten_verlauf per field and day; the export holds every entry of stammdaten_verlauf"
 
@@ -276,6 +277,7 @@ tables = [
   "ausschuettung_beschluss",
   "ausschuettung_unterschrift",
   "auszahlung",
+  "bank_connection",
   "bankkonto",
   "bankprofil",
   "bankumsatz",

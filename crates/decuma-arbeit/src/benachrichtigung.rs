@@ -193,6 +193,8 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
 fn anlass(e: &Event) -> Option<Anlass> {
     let p = &e.payload;
     Some(match e.event_type.as_str() {
+        // A Rückfrage a fetched Bankumsatz opened (ADR 0058): it waits in the Eingang, no notification.
+        "question.opened" if p.get("fetched") == Some(&serde_json::Value::Bool(true)) => return None,
         "question.opened" => Anlass {
             anlass: "rueckfrage_offen",
             schluessel: s(p, "rueckfrage_id"),

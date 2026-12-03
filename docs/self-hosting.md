@@ -240,6 +240,9 @@ Everything comes from the environment.
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
 | `DECUMA_BANK` | `serve` | Bank connection, off by default (ADR 0051): `http` fetches accounts and statements from a service you run in front of your bank, at `DECUMA_BANK_URL` with optional `DECUMA_BANK_API_KEY` (bearer token); the JSON contract is in docs/ports.md. Without it bank lines come by file or delivery |
+| `DECUMA_BANK_CONSENT` | `serve`, `dev` | Live bank access per Mandant through a consent the account holder gives at the bank (ADR 0058), off by default: names the provider of the consent port. `enable_banking` reads through your own Enable Banking application (ADR 0059; docs/ports.md, "Enable Banking"); under `decuma dev`, `fake` offers the test fake (`PUT /dev/bank_consent`); any other value refuses to start |
+| `DECUMA_BANK_EB_APP_ID` | `serve`, `dev` | With `DECUMA_BANK_CONSENT=enable_banking`: the application id of your Enable Banking application |
+| `DECUMA_BANK_EB_KEY_FILE` | `serve`, `dev` | With `DECUMA_BANK_CONSENT=enable_banking`: path of the application's private key (PEM, PKCS#8 or PKCS#1), readable only by the server's user; in a container, mount the file read-only and give its path inside the container |
 
 ## Backups
 
@@ -345,7 +348,7 @@ The server takes the caller's address (for the limits on sign-in and registratio
 
 ## Upgrade
 
-Back up first. Then `git pull && docker compose up -d --build`: the `migrate` service applies new migrations before the server starts. Without Docker: build, `decuma migrate`, restart `decuma serve`. Migrations only go forward; a downgrade is a restore of the backup.
+Back up first. Then `git pull && docker compose up -d --build`: the `migrate` service applies new migrations before the server starts. Without Docker: build, `decuma migrate`, restart `decuma serve`. Migrations only go forward; a downgrade is a restore of the backup. After the schema, `migrate` recomputes the identity of stored Bankumsätze (one transaction per Mandant; a failure names the Mandant and changes nothing of it) and reports on stderr how many may have been read twice; each has a Rückfrage in the inbox.
 
 An installation from before the first release may stop at start with "the Regelwerk version ... is already loaded with other content": rule data of 2026 were corrected in place before the release. If no Meldung was released (Freigabe) since that version was loaded, replace it once: back up, set `DECUMA_RULE_DATA_REPLACE=1` for the migrate step (Docker: `DECUMA_RULE_DATA_REPLACE=1 docker compose up -d`; without Docker: `DECUMA_RULE_DATA_REPLACE=1 decuma migrate`), and read its warnings, one line per replaced version. Then remove the setting. If a Freigabe was given since, `migrate` refuses and changes nothing: restore the backup and stay on the release that loaded the version until a correction ships as a new version (ADR 0016).
 

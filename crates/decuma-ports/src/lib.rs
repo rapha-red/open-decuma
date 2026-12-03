@@ -4,6 +4,7 @@
 //! the provider is the operator's (ADR 0049, ADR 0051, docs/ports.md).
 
 pub mod bank;
+pub mod enable_banking;
 pub mod eric;
 pub mod runtime;
 

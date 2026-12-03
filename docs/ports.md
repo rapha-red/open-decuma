@@ -127,6 +127,42 @@ Field names as above; dates `YYYY-MM-DD`, amounts as decimal strings (`"-19.50"`
 
 Under `decuma dev`, `DECUMA_BANK=fake` offers what `PUT /dev/bank` with `{account: BankAccountInfo, statement?: BankStatement}` set; in tests `App::mit_bank_fake()`.
 
+## The consent port
+
+`decuma_ports::bank::BankConsent` (ADR 0058), next to `BankData` and registered as `Consent(Arc<dyn BankConsent>)`: live, read-only access per Mandant through a consent the account holder gives at the bank, valid for a limited time. Each consent is a Bankzugang (`bank_connection.*`, docs/app-contract.md). No method calls a payment endpoint.
+
+| Method | Answer |
+|---|---|
+| `provider()` | the provider key stored with each Bankzugang |
+| `start(aspsp, psu_type, redirect_url, valid_until, state)` | the URL the account holder opens; the bank sends them back to `redirect_url` (`{installation}/bank/callback`) with `state` and `code`, or `error`. `aspsp` = `{name, country}`, `psu_type` `business` or `personal`; `valid_until` the longest validity asked for (180 days), the provider grants at most what the bank allows |
+| `complete(code)` | `ConsentSession {session_id, accounts, valid_until}` |
+| `accounts(session_id)` | `Vec<ConsentAccount>`: `{identification_hash, uid, iban?, currency, name?, cash_account_type?}`; `identification_hash` is the account's identity across sessions (the binding key), `uid` its id in this session |
+| `statement(session_id, account_uid, range, psu?)` | `ConsentStatement`: `{currency, opening_balance?, closing_balance?, transactions, rows_refused}`, balances absent when the bank states none (delivered without a balance check), `rows_refused` the lines the provider could not read (no booking day, another currency, incomplete); `range` `Longest` (all history) or `Days {from, to}`; `psu` the headers of the person in front of the screen, given only on a read a person started |
+| `status(session_id)` | `Active`, `Expired`, `Closed` or `Revoked` (at the bank), read after a failed read |
+| `revoke(session_id)` | ends the session at the provider |
+
+Errors are `ConsentError {code, http_status?, rate_limited}`: the provider's code and status only, never a response body, a session id, a code or a token, since the code reaches `last_error`, logs and refusals. The session id goes to the secret store (kind `bank_session`, with the Mandant, the kind and the Bankzugang as associated data; left out of the Mandant export, so `DECUMA_SECRET_KEY` is needed); callback code, state and session id never enter a payload that is logged, an Event, a log line or an error text; the Command-Log keeps `sha256(code)`; `ConsentSession` prints its session id as `***`.
+
+**Wrapping a provider.** A provider is extended by another implementation of the trait that holds it and delegates: steps before `start` (such as registering the account with the provider first) or after `revoke`. Register the wrapper as the `Consent` service; nothing else changes.
+
+Under `decuma dev`, `DECUMA_BANK_CONSENT=fake` offers the fake (`ConsentFake`): `start` answers the redirect URL itself with `state` and a fake `code`, so the whole flow runs without a bank; `PUT /dev/bank_consent` with `{account: ConsentAccount, opening_balance: BankBalance, transactions?: [BankTransaction]}` sets an account every session offers. In tests `App::mit_consent_fake()`.
+### Enable Banking
+
+`decuma_ports::enable_banking::EnableBanking` (ADR 0059) reads accounts, balances and booked lines through Enable Banking's documented account-information API (https://enablebanking.com/docs/api/reference/), the provider of the consent port of ADR 0058. Bring your own application: register one with Enable Banking for account information, keep its private key on the server, and set `DECUMA_BANK_CONSENT=enable_banking` with
+
+| Variable | Meaning |
+|---|---|
+| `DECUMA_BANK_EB_APP_ID` | the application id (sent as `kid` of the request token) |
+| `DECUMA_BANK_EB_KEY_FILE` | path of the application's private key, PEM (PKCS#8 or PKCS#1); readable only by the server's user |
+
+Every request carries a JWT RS256 (`iss` enablebanking.com, `aud` api.enablebanking.com, valid one hour). The provider calls only `GET /aspsps`, `POST /auth`, `POST /sessions`, `GET`/`DELETE /sessions/{id}` and `GET /accounts/{uid}/details|balances|transactions`; no payment endpoint can be built (a test guards it). Redirects are not followed; a proxy from the environment (`HTTPS_PROXY`) is used.
+
+- **Consent**: `POST /auth` with `access.valid_until` = the `valid_until` asked, at most now + the bank's `maximum_consent_validity`, and `transactions_extended_history: true`; the callback code becomes a session (`POST /sessions`); accounts without an `identification_hash` are left out. Session status `AUTHORIZED` is `Active`, `EXPIRED` `Expired`, `CLOSED` and `INVALID` `Closed`, `REVOKED` `Revoked`, likewise when the provider refuses the read with `EXPIRED_SESSION`, `CLOSED_SESSION` or `REVOKED_SESSION`; any other status is an error (`SESSION_NOT_AUTHORIZED`), so the read stays transient.
+- **Bank list**: `EnableBanking::aspsps(country, psu_type?)`, `GET /aspsps`, read once a day: name, logo, PSU types, consent length, required PSU headers.
+- **Statements**: the first read `strategy=longest`, later ones `strategy=default` with `date_from`/`date_to`; pages until `continuation_key` is null; `WRONG_CONTINUATION_KEY` restarts the range once. PSU headers only on a sync a user started, and then every header the bank requires or none.
+- **Mapping**, the same for every bank, every optional field may be missing: only `BOOK` lines; booking date, else value date, else transaction date (none: refused and counted); amount from the decimal string, credit positive (`CRDT`), debit negative (`DBIT`); another currency than the account's: refused and counted; name and IBAN of the debtor for a credit, of the creditor for a debit, the own IBAN dropped; reference text = `remittance_information` joined by newlines, plus `reference_number` when not contained; `entry_reference` is the bank reference; the end-to-end reference from an `EREF+` tag; `transaction_id` is never used. Closing balance from `CLBD`, else `ITBD` (never `XPCD`, `CLAV`, `ITAV`), walked to the range (a `CLBD` without `reference_date` is not used, an `ITBD` without one counts as now); without one, or with one dated outside the range, the statement has no balances. Refused lines are counted in `rows_refused` and in the log line of each read.
+- **Errors**: a `ConsentError` with the provider's error code and HTTP status (`HTTP_ERROR` when it named none), `UNREACHABLE` or `TIMEOUT` without an answer; session ids, code, state and keys never appear in it. `ASPSP_RATE_LIMIT_EXCEEDED` or 429 sets `rate_limited`.
+
 ## The agent-runtime port
 
 `decuma_ports::runtime::AgentRuntime` (ADR 0051) is for a runtime that runs in the same process. The installation calls `on_event(event, toolbox)` for each Event of a Mandant that its Agent may read (`RuntimeEvent {mandant_id, id, type, data, at}`, the body a webhook receives), at least once and in order: none of a Mandant the Account it acts for has no access to, and, without "Sieht Lohn", none naming a payroll row, as `event.poll` decides (`Policy::event_visible`). The `Toolbox` is bound to the runtime's Agent on that Mandant and is its only way in:

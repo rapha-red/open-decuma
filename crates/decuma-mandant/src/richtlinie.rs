@@ -26,6 +26,11 @@ pub struct Richtlinie {
     pub rechtstexte: Vec<crate::rechtstexte::Rechtstext>,
 }
 
+/// Administration Commands the Agent runs without asking (default policy, ADR 0058): starting a
+/// Bankzugang (the account holder still confirms at the bank) and reading it; revoking one stays a
+/// person's decision (the Agent asks).
+pub const AGENT_DARF: &[&str] = &["bank_connection.start", "bank_connection.sync"];
+
 /// What a person may still do on a Mandant while a legal text waits for their acceptance.
 const OHNE_RECHTSTEXTE: &[&str] = &["mandant.export", "beleg.export_zip", "mandant.delete"];
 
@@ -1162,6 +1167,9 @@ impl Policy for Richtlinie {
             }
             if kind == "agent" && matches!(klasse, Freigabeklasse::Money | Freigabeklasse::ExternalCommunication) {
                 return Ok(Decision::AskHuman);
+            }
+            if kind == "agent" && AGENT_DARF.contains(&entry.name) {
+                return Ok(Decision::Allow);
             }
             // Administration and preparing an Einreichung have no cell: within its class a key runs
             // it, a Regel or the Agent asks.

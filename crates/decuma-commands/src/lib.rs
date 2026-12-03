@@ -1283,6 +1283,24 @@ impl Ctx {
         let v = serde_json::to_value(payload).expect("event payload serialises");
         self.events.push((event_type.to_string(), v));
     }
+    /// The number of Events emitted so far in this run: a mark for the two methods below.
+    pub fn event_count(&self) -> usize {
+        self.events.len()
+    }
+    /// Drops the Events emitted after the mark `n` (their writes were rolled back to a savepoint).
+    pub fn truncate_events(&mut self, n: usize) {
+        self.events.truncate(n);
+    }
+    /// Sets `key` in the payload of every Event of `event_type` emitted after the mark `n`.
+    pub fn annotate_events_since(&mut self, n: usize, event_type: &str, key: &str, value: Value) {
+        for (t, p) in self.events.iter_mut().skip(n) {
+            if t == event_type
+                && let Value::Object(m) = p
+            {
+                m.insert(key.into(), value.clone());
+            }
+        }
+    }
     /// The payloads of the Events of this type emitted so far in this run.
     pub fn emitted<'a>(&'a self, event_type: &'a str) -> impl Iterator<Item = &'a Value> {
         self.events.iter().filter(move |e| e.0 == event_type).map(|e| &e.1)

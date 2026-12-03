@@ -1,0 +1,38 @@
+{
+  "_about": "Synthetic Enable Banking answers (schema of https://enablebanking.com/docs/api/reference/, retrieved 2026-12-02): fake names, round amounts, IBANs with check digits 00. One line per mapping rule; the entry_reference names the rule.",
+  "aspsps": {"aspsps": [
+    {"name": "Musterbank", "country": "DE", "logo": "https://example.com/musterbank.png", "psu_types": ["business", "personal"], "maximum_consent_validity": 15552000, "required_psu_headers": ["Psu-Ip-Address", "Psu-User-Agent"], "beta": false},
+    {"name": "Beispielbank", "country": "DE", "psu_types": ["personal"], "maximum_consent_validity": 7776000}
+  ]},
+  "session": {"session_id": "sess-1", "access": {"valid_until": "2027-05-31T00:00:00+00:00"}, "aspsp": {"name": "Musterbank", "country": "DE"}, "psu_type": "business",
+    "accounts": [
+      {"uid": "acc-1", "identification_hash": "hash-giro", "account_id": {"iban": "DE00100000000000000001", "note": "leakguard: allow"}, "currency": "EUR", "cash_account_type": "CACC", "name": "Geschäftskonto"},
+      {"uid": "acc-2", "identification_hash": "hash-card", "account_id": {"iban": "DE00100000000000000002", "note": "leakguard: allow"}, "currency": "EUR", "cash_account_type": "CARD"},
+      {"uid": "acc-3", "identification_hash": "hash-usd", "account_id": {"iban": "DE00100000000000000003", "note": "leakguard: allow"}, "currency": "USD", "cash_account_type": "CACC"},
+      {"uid": "acc-4", "identification_hash": "hash-noiban", "currency": "EUR", "cash_account_type": "CACC"},
+      {"uid": "acc-5", "identification_hash": "hash-loan", "account_id": {"iban": "DE00100000000000000005", "note": "leakguard: allow"}, "currency": "EUR", "cash_account_type": "LOAN"}
+    ]},
+  "balances": {"balances": [
+    {"name": "expected", "balance_type": "XPCD", "balance_amount": {"currency": "EUR", "amount": "9000.00"}, "reference_date": "2026-12-02"},
+    {"name": "available", "balance_type": "CLAV", "balance_amount": {"currency": "EUR", "amount": "9500.00"}},
+    {"name": "interim", "balance_type": "ITBD", "balance_amount": {"currency": "EUR", "amount": "7000.00"}, "reference_date": "2026-12-02"},
+    {"name": "booked", "balance_type": "CLBD", "balance_amount": {"currency": "EUR", "amount": "8000.00"}, "reference_date": "2026-12-01"},
+    {"name": "interim available", "balance_type": "ITAV", "balance_amount": {"currency": "EUR", "amount": "9900.00"}}
+  ]},
+  "transactions": {"continuation_key": null, "transactions": [
+    {"entry_reference": "credit", "transaction_id": "tid-changes", "status": "BOOK", "credit_debit_indicator": "CRDT", "transaction_amount": {"currency": "EUR", "amount": "1000.10"}, "booking_date": "2026-11-20", "value_date": "2026-11-21",
+     "debtor": {"name": "Muster Kunde GmbH"}, "debtor_account": {"iban": "DE00200000000000000001", "note": "leakguard: allow"}, "creditor": {"name": "Ich selbst"}, "creditor_account": {"iban": "DE00100000000000000001", "note": "leakguard: allow"},
+     "remittance_information": ["EREF+RE-2026-1 SVWZ+Rechnung", "RE-2026-1"], "reference_number": "RF00 1"},
+    {"entry_reference": "debit", "status": "BOOK", "credit_debit_indicator": "DBIT", "transaction_amount": {"currency": "EUR", "amount": "200.00"}, "booking_date": "2026-11-25",
+     "debtor": {"name": "Ich selbst"}, "debtor_account": {"iban": "DE00100000000000000001", "note": "leakguard: allow"}, "creditor": {"name": "Muster Lieferant AG"}, "creditor_account": {"iban": "DE00300000000000000001", "note": "leakguard: allow"},
+     "remittance_information": ["Miete November"], "reference_number": "Miete"},
+    {"entry_reference": "own-iban", "status": "BOOK", "credit_debit_indicator": "CRDT", "transaction_amount": {"currency": "EUR", "amount": "50.00"}, "booking_date": "2026-11-26",
+     "debtor": {"name": "Umbuchung"}, "debtor_account": {"iban": "de00 1000 0000 0000 0000 01", "note": "leakguard: allow"}},
+    {"entry_reference": "value-date-only", "status": "BOOK", "credit_debit_indicator": "DBIT", "transaction_amount": {"currency": "EUR", "amount": "10.00"}, "value_date": "2026-11-27", "transaction_date": "2026-11-26"},
+    {"entry_reference": "transaction-date-only", "status": "BOOK", "credit_debit_indicator": "DBIT", "transaction_amount": {"currency": "EUR", "amount": "20.00"}, "transaction_date": "2026-11-28"},
+    {"entry_reference": "no-date", "status": "BOOK", "credit_debit_indicator": "DBIT", "transaction_amount": {"currency": "EUR", "amount": "30.00"}},
+    {"entry_reference": "usd", "status": "BOOK", "credit_debit_indicator": "DBIT", "transaction_amount": {"currency": "USD", "amount": "40.00"}, "booking_date": "2026-11-28"},
+    {"entry_reference": "pending", "status": "PDNG", "credit_debit_indicator": "DBIT", "transaction_amount": {"currency": "EUR", "amount": "60.00"}, "booking_date": "2026-11-29"},
+    {"status": "BOOK", "credit_debit_indicator": "CRDT", "transaction_amount": {"currency": "EUR", "amount": "100.00"}, "booking_date": "2026-11-30"}
+  ]}
+}

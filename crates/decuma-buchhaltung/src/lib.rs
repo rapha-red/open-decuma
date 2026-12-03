@@ -13,6 +13,7 @@ pub mod ausfall;
 pub mod ausgaben;
 pub mod automatik;
 pub mod bank;
+pub mod bank_connection;
 pub mod bank_port;
 pub mod bankformat;
 pub mod batch;
@@ -121,6 +122,11 @@ pub fn commands() -> Vec<Entry> {
         entry::<bank::BankumsaetzeEinliefern>(),
         entry::<bank_port::BankTransactionFetch>(),
         entry::<bank_port::BankConnectionAccounts>(),
+        entry::<bank_connection::BankConnectionStart>(),
+        entry::<bank_connection::BankConnectionComplete>(),
+        entry::<bank_connection::BankConnectionSync>(),
+        entry::<bank_connection::BankConnectionRevoke>(),
+        entry::<bank_connection::BankConnectionList>(),
         entry::<bank::BankimportSaldoPruefen>(),
         entry::<bank::BankumsaetzeVorgelegtEntscheiden>(),
         entry::<bank::BankumsaetzeBuchungstagFestlegen>(),

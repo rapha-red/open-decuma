@@ -167,6 +167,14 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Buchungstage der Bankumsätze festgelegt",
     ),
     ("bank_transaction.fetch", "Bank lines fetched", "Bankumsätze abgerufen"),
+    ("bank_connection.start", "Bank access started", "Bankzugang begonnen"),
+    (
+        "bank_connection.complete",
+        "Bank access set up",
+        "Bankzugang eingerichtet",
+    ),
+    ("bank_connection.sync", "Bank access read", "Bankzugang abgerufen"),
+    ("bank_connection.revoke", "Bank access ended", "Bankzugang beendet"),
     (
         "bank_transaction.deliver",
         "Bank lines delivered",
