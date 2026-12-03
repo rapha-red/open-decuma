@@ -1,5 +1,6 @@
 //! The web app, embedded at compile time from `app/dist` (see build.rs) and served at `/`.
-//! Hash routes need no server-side fallback: a path is a file or 404.
+//! Hash routes need no server-side fallback: a path is a file or 404, except `/bank/callback`,
+//! where a bank sends the account holder back (ADR 0058): it serves the app, which reads the query.
 
 use axum::http::{Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -7,8 +8,9 @@ use include_dir::{Dir, include_dir};
 
 static APP: Dir<'static> = include_dir!("$DECUMA_APP_DIST");
 
-/// Only the instance itself: no third-party script, style, font or tracker.
-const CSP: &str = "default-src 'self'; img-src 'self' data: blob:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
+/// Only the instance itself: no third-party script, style, font or tracker. Images may come from
+/// any https address: the logos of the banks in the bank picker are the provider's.
+const CSP: &str = "default-src 'self'; img-src 'self' data: blob: https:; frame-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
 
 const PLATZHALTER: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Decuma</title><p>This binary was built without the web app (app/dist); the API is at /v1/openapi.json.</p></html>\n";
 
@@ -34,7 +36,7 @@ pub async fn datei(method: Method, uri: Uri) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     }
     let pfad = match uri.path().trim_start_matches('/') {
-        "" => "index.html",
+        "" | "bank/callback" => "index.html",
         p => p,
     };
     let (inhalt, typ): (&'static [u8], &str) = match APP.get_file(pfad) {

@@ -3139,6 +3139,15 @@ async fn the_app_is_served_at_the_root_from_the_instance_only() {
     let csp = r.headers()["content-security-policy"].to_str().unwrap().to_string();
     assert!(csp.starts_with("default-src 'self'"), "{csp}");
     assert!(r.text().await.unwrap().contains("<html"));
+    // Where the bank sends the account holder back (ADR 0058): the app, which reads the query.
+    let r = i
+        .http
+        .get(format!("{}/bank/callback?state=s&code=c", i.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    assert!(r.text().await.unwrap().contains("<html"));
     assert_eq!(
         i.http
             .get(format!("{}/gibt-es-nicht.js", i.url))

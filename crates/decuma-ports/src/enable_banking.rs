@@ -29,8 +29,8 @@ use serde_json::{Value, json};
 
 use crate::BoxFuture;
 use crate::bank::{
-    Aspsp, BankBalance, BankConsent, BankTransaction, ConsentAccount, ConsentError, ConsentSession, ConsentStatement,
-    PsuHeaders, PsuType, SessionStatus, StatementRange,
+    Aspsp, BankBalance, BankConsent, BankInfo, BankTransaction, ConsentAccount, ConsentError, ConsentSession,
+    ConsentStatement, PsuHeaders, PsuType, SessionStatus, StatementRange,
 };
 
 const API: &str = "https://api.enablebanking.com";
@@ -326,6 +326,26 @@ impl EnableBanking {
 impl BankConsent for EnableBanking {
     fn provider(&self) -> &str {
         "enable_banking"
+    }
+
+    /// `GET /aspsps` (cached for the day), without the fields the picker does not show.
+    fn banks<'a>(
+        &'a self,
+        country: &'a str,
+        psu_type: Option<PsuType>,
+    ) -> BoxFuture<'a, Result<Vec<BankInfo>, ConsentError>> {
+        Box::pin(async move {
+            Ok(self
+                .aspsps(country, psu_type)
+                .await?
+                .into_iter()
+                .map(|a| BankInfo {
+                    name: a.name,
+                    country: a.country,
+                    logo: a.logo,
+                })
+                .collect())
+        })
     }
 
     /// The consent lasts as asked, but never longer than the bank allows

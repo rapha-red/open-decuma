@@ -219,6 +219,18 @@ pub struct Aspsp {
     pub country: String,
 }
 
+/// A bank the account holder can choose in the bank picker, as the provider lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct BankInfo {
+    /// The name `start` takes (`Aspsp::name`).
+    pub name: String,
+    /// ISO 3166-1 alpha-2.
+    pub country: String,
+    /// Address of the bank's logo at the provider, when it gives one.
+    #[serde(default)]
+    pub logo: Option<String>,
+}
+
 /// One account a consent session offers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsentAccount {
@@ -331,6 +343,13 @@ impl std::fmt::Display for ConsentError {
 pub trait BankConsent: Send + Sync {
     /// The provider key stored with each Bankzugang.
     fn provider(&self) -> &str;
+    /// The banks of a country the account holder can choose (the bank picker), for one PSU type
+    /// when given. A provider may cache the list (Enable Banking reads it once a day).
+    fn banks<'a>(
+        &'a self,
+        country: &'a str,
+        psu_type: Option<PsuType>,
+    ) -> BoxFuture<'a, Result<Vec<BankInfo>, ConsentError>>;
     /// Opens a consent at the bank; the URL the account holder opens. The bank sends them back to
     /// `redirect_url` with `state` and a `code` (or an `error`). `valid_until` is the longest
     /// validity asked for; the provider grants at most what the bank allows.
@@ -453,9 +472,34 @@ impl ConsentFake {
     }
 }
 
+/// The synthetic banks of the fake: (name, country, PSU types).
+const FAKE_BANKS: &[(&str, &str, &[PsuType])] = &[
+    ("Beispielbank", "DE", &[PsuType::Business, PsuType::Personal]),
+    ("Musterbank", "DE", &[PsuType::Business, PsuType::Personal]),
+    ("Geschäftsbank Muster", "DE", &[PsuType::Business]),
+    ("Privatbank Beispiel", "DE", &[PsuType::Personal]),
+    ("Banque Exemple", "FR", &[PsuType::Business, PsuType::Personal]),
+];
+
 impl BankConsent for ConsentFake {
     fn provider(&self) -> &str {
         "fake"
+    }
+    fn banks<'a>(
+        &'a self,
+        country: &'a str,
+        psu_type: Option<PsuType>,
+    ) -> BoxFuture<'a, Result<Vec<BankInfo>, ConsentError>> {
+        let list = FAKE_BANKS
+            .iter()
+            .filter(|(_, c, types)| *c == country && psu_type.is_none_or(|p| types.contains(&p)))
+            .map(|(name, c, _)| BankInfo {
+                name: (*name).into(),
+                country: (*c).into(),
+                logo: None,
+            })
+            .collect();
+        Box::pin(async move { Ok(list) })
     }
     fn start<'a>(
         &'a self,

@@ -128,6 +128,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<bank_connection::BankConnectionSync>(),
         entry::<bank_connection::BankConnectionRevoke>(),
         entry::<bank_connection::BankConnectionList>(),
+        entry::<bank_connection::BankConnectionBanks>(),
         entry::<bank::BankimportSaldoPruefen>(),
         entry::<bank::BankumsaetzeVorgelegtEntscheiden>(),
         entry::<bank::BankumsaetzeBuchungstagFestlegen>(),

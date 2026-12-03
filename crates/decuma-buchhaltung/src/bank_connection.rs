@@ -10,8 +10,8 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, tresor};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
-    Aspsp, BankConsent, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders, PsuType,
-    SessionStatus, StatementRange,
+    Aspsp, BankConsent, BankInfo, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders,
+    PsuType, SessionStatus, StatementRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -1120,6 +1120,42 @@ impl Command for BankConnectionRevoke {
             bank_connection_id: row.id,
             state: "revoked".into(),
         })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Banks {
+    /// ISO 3166-1 alpha-2, such as DE.
+    pub country: String,
+    /// Only the banks for this kind of account holder.
+    #[serde(default)]
+    pub psu_type: Option<PsuType>,
+}
+
+pub struct BankConnectionBanks;
+
+impl Command for BankConnectionBanks {
+    const NAME: &'static str = "bank_connection.banks";
+    const DESCRIPTION: &'static str = "The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Banks;
+    type Output = Vec<BankInfo>;
+    async fn handle(p: Banks, ctx: &mut Ctx) -> Result<Vec<BankInfo>, Error> {
+        let consent = port(ctx)?;
+        let country = p.country.trim().to_uppercase();
+        if country.len() != 2 || !country.chars().all(|c| c.is_ascii_uppercase()) {
+            return Err(validation(
+                "name the country as two letters (country, such as DE)",
+                "Nenne das Land mit zwei Buchstaben, etwa DE.",
+            ));
+        }
+        let mut list = consent
+            .banks(&country, p.psu_type)
+            .await
+            .map_err(|e| provider_error(&e))?;
+        list.sort_by_key(|b| b.name.to_lowercase());
+        Ok(list)
     }
 }
 
