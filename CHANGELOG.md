@@ -4,6 +4,12 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-03
+
+### Fixed
+
+- `decuma migrate` refused every database migrated before 1.0.0 (`VersionMismatch(120)`): 1.0.0 had changed a comment in three shipped migrations (0120, 0121, 0151). They are restored byte for byte, and a test now fails when a shipped migration changes. Upgrade from any earlier version straight to 1.0.1; skip 1.0.0 on an existing database.
+
 ## [1.0.0] - 2026-12-03
 
 First stable release.
