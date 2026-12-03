@@ -1817,6 +1817,57 @@ mod book_rule_tests {
         assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
     }
 
+    // Wording of incidental costs beyond shipping: each 245 + 10 = 255 (Frage ohne Vorschlag).
+    #[test]
+    fn surcharges_fees_and_transport_are_incidental() {
+        for cost in [
+            "Lieferung",
+            "Lieferpauschale",
+            "Bearbeitungsgebühr",
+            "Mindermengenzuschlag",
+            "Expresszuschlag",
+            "Transportkosten",
+            "Versandkostenpauschale",
+            "zzgl. Porto",
+            "Zollgebühren",
+            "Aufbau",
+        ] {
+            let p = [("Handbuch Umsatzsteuer", "245.00"), (cost, "10.00")];
+            assert_eq!(ask("fachliteratur", "255.00", &p, "0"), NONE, "{cost}");
+        }
+        for cost in ["S&H", "s/h", "Handling fee", "Surcharge", "Delivery charge"] {
+            let p = [("Tax Handbook", "245.00"), (cost, "10.00")];
+            assert_eq!(ask("fachliteratur", "255.00", &p, "0"), NONE, "{cost}");
+        }
+        let p = [("Schrank", "245.00"), ("Montage", "10.00")];
+        assert_eq!(ask("buerobedarf", "255.00", &p, "0"), NONE);
+        // A Loseblatt supplement is no delivery cost: still the proposal (ja-anlage-064 nr 4).
+        let p = [
+            ("Loseblattwerk Umsatzsteuer, Grundwerk", "180.00"),
+            ("Ergänzungslieferung", "90.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "270.00", &p, "0"), CONS);
+        let p = [("Nachlieferung Kommentar", "150.00"), ("Lehrbuch", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    #[test]
+    fn packs_sets_volumes_and_issues_are_no_complete_books() {
+        for title in [
+            "Tax Law, paperback set",
+            "Tax Law, 2 vols",
+            "Tax Law, Vol. 1\u{2013}3",
+            "Tax Law, 3-book pack",
+            "Steuerrecht aktuell, Ausgabe 3/2026",
+        ] {
+            let p = [(title, "150.00"), ("Lehrbuch", "150.00")];
+            assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS, "{title}");
+        }
+        // An edition named by its years is a book.
+        let p = [("Steuerberater-Handbuch 2025/2026", "150.00"), ("Lehrbuch", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), MayBeAsset::No);
+    }
+
     // A position that names a thing instead of a title (kb: Lesegerät, Regal).
     #[test]
     fn a_thing_is_no_book() {
