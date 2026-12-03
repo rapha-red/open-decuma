@@ -1882,6 +1882,240 @@
   },
   {
     "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "bank_connection_list",
+    "title": "bank_connection.list"
+  },
+  {
+    "_meta": {
+      "approval_class": "administration",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "End a Bankzugang: nothing is read any more, then the consent is withdrawn at the provider. Bankkonten and their lines stay.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_connection_revoke",
+    "title": "bank_connection.revoke"
+  },
+  {
+    "_meta": {
+      "approval_class": "administration",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Start a Bankzugang: read-only access to the accounts at a bank, which the account holder confirms at the bank within 30 minutes by opening the returned url. With renews: a new consent for an earlier Bankzugang. Then bank_connection.list.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "aspsp_country": {
+              "description": "ISO 3166-1 alpha-2, such as DE.",
+              "type": "string"
+            },
+            "aspsp_name": {
+              "description": "The bank as the provider names it.",
+              "type": "string"
+            },
+            "psu_type": {
+              "description": "Whether the account holder is a business or a person, as the provider asks.",
+              "enum": [
+                "business",
+                "personal"
+              ]
+            },
+            "renews": {
+              "description": "The Bankzugang this one renews (in any state); it is superseded when this one completes.",
+              "format": "uuid",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "aspsp_name",
+            "aspsp_country",
+            "psu_type"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_connection_start",
+    "title": "bank_connection.start"
+  },
+  {
+    "_meta": {
+      "approval_class": "administration",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Read the accounts of an active Bankzugang now: new lines from 7 days before the last delivered day, all history the first time; delivered like bank_transaction.deliver (known lines skipped). Fetched lines notify nobody.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_connection_sync",
+    "title": "bank_connection.sync"
+  },
+  {
+    "_meta": {
       "approval_class": "ledger_write",
       "human_only": false
     },
@@ -3293,6 +3527,14 @@
               "format": "uuid",
               "type": "string"
             },
+            "bookkeeping_start": {
+              "description": "Lines booked before it are stored and deduplicated but open no Vorgang.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "closing_balance": {
               "additionalProperties": false,
               "properties": {
@@ -3311,10 +3553,14 @@
                 "amount",
                 "date"
               ],
-              "type": "object"
+              "type": [
+                "object",
+                "null"
+              ]
             },
             "opening_balance": {
               "additionalProperties": false,
+              "description": "Both balances, or neither: lines without balances are read without a balance check (warning `saldo_nicht_geprueft`), as a file without balances.",
               "properties": {
                 "amount": {
                   "type": [
@@ -3331,7 +3577,17 @@
                 "amount",
                 "date"
               ],
-              "type": "object"
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "source": {
+              "description": "`fetch`: read from the bank by a sync; a line without bank reference equal to held lines on booking day, amount and counterparty is paired silently, counted in `rows_paired`. Default `api`.",
+              "enum": [
+                "api",
+                "fetch"
+              ]
             },
             "umsaetze": {
               "items": {
@@ -3405,8 +3661,6 @@
           },
           "required": [
             "bank_account_id",
-            "opening_balance",
-            "closing_balance",
             "umsaetze"
           ],
           "type": "object"
@@ -24094,7 +24348,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt with its valid-from date, newest first per field.",
+    "description": "Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field.",
     "inputSchema": {
       "properties": {
         "payload": {
@@ -24307,7 +24561,7 @@
     "annotations": {
       "readOnlyHint": false
     },
-    "description": "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung or Land of the Finanzamt from a date on; earlier values stay for earlier dates.",
+    "description": "Set Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt or the registered name and short name for ELSTER (legal_name, short_name) from a date on; earlier values stay for earlier dates.",
     "inputSchema": {
       "properties": {
         "dry_run": {
@@ -24497,6 +24751,14 @@
                 "null"
               ]
             },
+            "legal_name": {
+              "description": "The registered name the Mandant files with directly to ELSTER (Firma as registered), from this date on; the first one also for every earlier period; without one the display name; an empty one takes it back. Invoices keep their own name.",
+              "maxLength": 256,
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "requested_returns": {
               "description": "The yearly returns of the year the Finanzamt asked for (§ 149 Abs. 1 Satz 2 AO, § 25 Abs. 1 Nr. 7 GewStDV), valid from 1 January of that year: listed by frist.list as due whatever the limits say. One of REQUESTABLE_RETURNS each; an empty list takes the request back.",
               "items": {
@@ -24504,6 +24766,14 @@
               },
               "type": [
                 "array",
+                "null"
+              ]
+            },
+            "short_name": {
+              "description": "The name for ELSTER fields too short for the registered name, at most 45 characters; the first one also for every earlier period; an empty one takes it back.",
+              "maxLength": 45,
+              "type": [
+                "string",
                 "null"
               ]
             },
@@ -24599,7 +24869,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung and Land of the Finanzamt valid on a date.",
+    "description": "The values of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name valid on a date.",
     "inputSchema": {
       "properties": {
         "payload": {
