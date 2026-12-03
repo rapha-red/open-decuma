@@ -1837,6 +1837,32 @@ async fn confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
     i.ende().await;
 }
 
+/// A Kleinunternehmer's invoice whose day of the supply lies far from the Belegdatum: without tax
+/// from the Beleg it is not asked, but it stays for a look (a check's doubt is no reading that can be
+/// assumed; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht
+/// festlegt", Nummer 7).
+#[tokio::test]
+async fn a_far_supply_date_without_tax_stays_for_a_look() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("weit-weg@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2024-01-01", "kleinunternehmer": true }),
+    )
+    .await;
+    let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "19.00");
+    f["leistungsdatum"] = g("2024-12-02");
+    let b = gelesen_mit(&i, &t, &m, "ww1", Some(f), json!({ "outcome": "filled" })).await;
+    assert!(
+        !codes(&b).contains(&"date_reading_settled".to_string())
+            && b["belegdaten"]["felder"]["leistungsdatum"]["zustand"] == "bitte_pruefen",
+        "{b}"
+    );
+    i.ende().await;
+}
+
 /// An own invoice whose Belegdatum reads two ways in two periods: the tax is the Mandant's own, so
 /// the date is asked and the Voranmeldung of the earlier reading held until the answer (kb
 /// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt",

@@ -10545,6 +10545,8 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
     e["paid"] = json!("noch_offen");
     let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
     assert!(s == 422 && r.to_string().contains("Belegdatum"), "{s} {r}");
+    // No read day to send back: it reads two ways.
+    assert!(r["retry_payload"]["belegdaten"]["belegdatum"].is_null(), "{r}");
     let kz = |p: &'static str| i.kz(&t, &m, p, "84");
     assert_eq!((kz("ustva-2026-02").await, kz("ustva-2026-03").await), (None, None));
     assert!(holds("ustva-2026-02").await && !holds("ustva-2026-03").await);
