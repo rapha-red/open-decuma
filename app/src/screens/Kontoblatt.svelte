@@ -8,16 +8,21 @@
   import { geld, dorthin } from '../lib/buch'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
+  import Bankzugaenge from '../lib/Bankzugaenge.svelte'
 
   let { konto, close }: { konto: string; close: string } = $props()
   let blatt = $state<Schemas['Blatt'] | null>(null)
   let error = $state<unknown>(null)
   const laden = () => query('konto.ledger_sheet', { konto }).then((b) => (blatt = b), (e) => (error = e))
   laden()
+  // The Konto of a Bankkonto shows its Bankzugang, or "Bank verbinden" (#42).
+  let bankkonto = $state<string | null>(null)
+  query('bank_account.list', {}).then((r) => (bankkonto = r.bank_accounts.find((k) => k.konto === konto && !k.closed_on)?.bank_account_id ?? null), () => {})
 </script>
 
 <Sheet title={blatt ? `${app.profi ? konto + ' ' : ''}${blatt.konto.name}` : konto} sub={t('kontoblatt.sub')} {close} trail={[[t('auswertungen.kontenplan'), close]]} wide>
   <Refusal {error} />
+  {#if bankkonto}<Bankzugaenge kompakt konto={bankkonto} />{/if}
   {#if blatt}
     <table class="zeilen" aria-label={t('kontoblatt.label')}>
       <thead>

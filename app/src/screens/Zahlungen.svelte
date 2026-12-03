@@ -12,12 +12,14 @@
   import { toast } from '../lib/toast.svelte'
   import { geld, zurueck, dorthin } from '../lib/buch'
   import { liste as alle } from '../lib/liste'
+  import { verfuegbar } from '../lib/bankzugang'
   import { UMSATZ_ZUSTAENDE, type Bankkonto, type Umsatzsummen, type Umsatzzeile } from '../lib/bank'
   import type { Key } from '../lib/strings'
   import Table, { type Col } from '../lib/Table.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Abgleich from './Abgleich.svelte'
+  import Bankzugaenge from '../lib/Bankzugaenge.svelte'
 
   const s = $derived(seg())
   let konten = $state<Bankkonto[]>([])
@@ -84,9 +86,11 @@
         {#if aelteste}<a class="btn" href={offen_(aelteste)}>{t('zahlungen.abgleichen')}</a>{/if}
       </span>
     </div>
-  {:else if !konten.length}
+  {:else if !konten.length && !verfuegbar()}
     <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
   {/if}
+  <!-- #42: the Bankzugang with its status, or "Bank verbinden" while none is connected -->
+  <Bankzugaenge kompakt geaendert={() => (reload++, zaehleOffene(), zaehlePassende())} />
   <Refusal {error} />
   <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.delivery_id}|${u.eintrag.bank_reference ?? ''}|${u.posting_date}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bank_reference ?? '', betrag: geld(u.eintrag.amount), datum: datum(u.posting_date) }) } : null)}>
     {#snippet cell(u, c)}

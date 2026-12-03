@@ -46,6 +46,7 @@
   import Kanzlei from './screens/Kanzlei.svelte'
   import KeinMandant from './lib/KeinMandant.svelte'
   import Verbinden from './screens/Verbinden.svelte'
+  import BankRueckkehr from './screens/BankRueckkehr.svelte'
   import Suchliste from './lib/Suchliste.svelte'
   import { such } from './lib/suche.svelte'
 
@@ -183,6 +184,8 @@
       {#if bereit}<Onboarding />{/if}
     {:else if s[0] === 'verbinden'}
       {#if bereit}<Verbinden />{/if}
+    {:else if s[0] === 'bank'}
+      {#if bereit}<BankRueckkehr />{/if}
     {:else if oeffentlich}
       <ErweiterungSeite angemeldet={bereit} />
     {:else if s[0] === 'einladung'}
