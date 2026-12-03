@@ -1025,7 +1025,7 @@ impl Command for BankConnectionSync {
         if matches!(ctx.actor, Actor::System { .. }) {
             // The runner of the installation: due once more under the row lock, so a read a
             // person started meanwhile is not repeated.
-            if !due(&health, &[], ctx.now).sync {
+            if !due(&health, ctx.now).sync {
                 return Ok(SyncResult {
                     bank_connection_id: row.id,
                     state: row.state,
@@ -1073,8 +1073,9 @@ async fn remind(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
         .bind(id)
         .fetch_one(ctx.db())
         .await?;
-    let d = due(&health, &[], ctx.now);
-    for (t, p) in crate::bank_schedule::events(id, &aspsp, health.valid_until, &d) {
+    let d = due(&health, ctx.now);
+    let last_day = health.valid_until.map(|v| ctx.zeitzone().tag(v));
+    for (t, p) in crate::bank_schedule::events(id, &aspsp, last_day, &d) {
         let told: bool = sqlx::query_scalar("select exists(select 1 from event where type = $1 and payload @> $2)")
             .bind(t)
             .bind(&p)

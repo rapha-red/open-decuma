@@ -6,7 +6,6 @@
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use decuma_commands::{Actor, Call, Error, Executor, Sprache, Target};
 use decuma_core::{MandantId, Uuid};
-use decuma_ports::bank::StatementRange;
 use serde_json::json;
 
 /// One unattended read a day.
@@ -50,16 +49,15 @@ pub enum Reminder {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Due {
     pub sync: bool,
-    /// The widest range the read asks for (each Bankkonto starts from its own last delivered day).
-    pub range: Option<StatementRange>,
     pub next_attempt_at: Option<DateTime<Utc>>,
     /// What is due to be told, whether or not it was told already (the runner remembers).
     pub reminders: Vec<Reminder>,
 }
 
-/// Whether a Bankzugang is read now, and what it reminds of. `last_delivered` is the sync
-/// position of each bound Bankkonto.
-pub fn due(h: &Health, last_delivered: &[Option<NaiveDate>], now: DateTime<Utc>) -> Due {
+/// Whether a Bankzugang is read now, and what it reminds of. The days each read asks for are the
+/// loader's, per Bankkonto (`bank_connection::range`: all history the first time, then from the
+/// last delivered day minus 7).
+pub fn due(h: &Health, now: DateTime<Utc>) -> Due {
     if h.state != "active" {
         return Due::default();
     }
@@ -88,14 +86,8 @@ pub fn due(h: &Health, last_delivered: &[Option<NaiveDate>], now: DateTime<Utc>)
     if h.failure_count % 3 == 0 {
         next = next.max(guarded.unwrap_or(next));
     }
-    let last = last_delivered.iter().copied().min().flatten();
     Due {
         sync: now >= next,
-        range: Some(if last_delivered.iter().any(Option::is_none) {
-            StatementRange::Longest
-        } else {
-            crate::bank_connection::range(last, now.date_naive())
-        }),
         next_attempt_at: Some(next),
         reminders,
     }
@@ -113,11 +105,12 @@ pub fn next_attempt(now: DateTime<Utc>, failures: i32, rate_limited: bool) -> Da
 }
 
 /// The Events of the reminders: one per occasion and Bankzugang (`days` 14 and 7, or the start of
-/// the failing run); the caller emits those not in the Event table yet.
+/// the failing run); the caller emits those not in the Event table yet. `last_day` is the day of
+/// `valid_until` in the time zone of the installation (the day a person reads as the end).
 pub fn events(
     id: Uuid,
     aspsp_name: &str,
-    valid_until: Option<DateTime<Utc>>,
+    last_day: Option<NaiveDate>,
     due: &Due,
 ) -> Vec<(&'static str, serde_json::Value)> {
     due.reminders
@@ -125,7 +118,7 @@ pub fn events(
         .map(|r| match r {
             Reminder::Expiring(days) => (
                 "bank_connection.expiring",
-                json!({ "bank_connection_id": id, "aspsp_name": aspsp_name, "valid_until": valid_until.map(|v| v.date_naive()), "days": days }),
+                json!({ "bank_connection_id": id, "aspsp_name": aspsp_name, "valid_until": last_day, "days": days }),
             ),
             Reminder::Failing(since) => (
                 "bank_connection.failing",
@@ -170,11 +163,15 @@ fn of((_, state, valid_until, last_attempt_at, failure_count, failing_since, nex
 
 /// One round of the in-process runner: under an advisory lock of the database (one runner per
 /// installation, however many processes serve it), every active Bankzugang that is due is read
-/// by `bank_connection.sync` as the installation. Returns how many were read. Reminders go out
-/// with the read (the Command emits them), so the round needs no other Command.
+/// by `bank_connection.sync` as the installation. Returns how many reads succeeded. Reminders go
+/// out with the read (the Command emits them), so the round needs no other Command. Without a
+/// provider of live bank access it does nothing (no Bankzugang can be read).
 /// ponytail: one lock for the whole installation and one Bankzugang after the other; per-Mandant
 /// locks and parallel reads if a single runner cannot keep up.
 pub async fn round(exec: &Executor) -> Result<usize, Error> {
+    if exec.services.get::<decuma_ports::bank::Consent>().is_err() {
+        return Ok(0);
+    }
     // A session-level lock on a connection of its own, outside the pool: no transaction stays open
     // while the provider answers, and a runner that dies or is aborted mid-round drops the
     // connection, which releases the lock.
@@ -216,10 +213,9 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
         tx.rollback().await?;
         for r in rows {
             let id = r.0;
-            if !due(&of(r), &[], now).sync {
+            if !due(&of(r), now).sync {
                 continue;
             }
-            n += 1;
             let r = exec
                 .execute(Call {
                     actor: Actor::System {
@@ -236,9 +232,13 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
                     origin: None,
                 })
                 .await;
-            if let Err(e) = r {
+            match r {
+                // Read: accounts came back. A transient failure (recorded in the health fields) or a
+                // skip (no longer due under the row lock) answers without accounts.
+                Ok(v) if v["accounts"].as_array().is_some_and(|a| !a.is_empty()) => n += 1,
+                Ok(_) => {}
                 // The Command records nothing when it fails as a whole: the operator reads it here.
-                tracing::error!(bank_connection = %id, code = e.code.as_str(), "unattended bank read failed");
+                Err(e) => tracing::error!(bank_connection = %id, code = e.code.as_str(), "unattended bank read failed"),
             }
         }
     }
@@ -325,7 +325,7 @@ mod tests {
             ("not active: never", h(&|h| h.state = "revoked".into()), false, now),
         ];
         for (rule, health, sync, next) in cases {
-            let d = due(&health, &[], now);
+            let d = due(&health, now);
             assert_eq!(d.sync, sync, "{rule}");
             let want = if health.state == "active" { Some(next) } else { None };
             assert_eq!(d.next_attempt_at, want, "{rule}");
@@ -360,7 +360,7 @@ mod tests {
             let mut h = active();
             h.valid_until = Some(v);
             f(&mut h);
-            due(&h, &[], t(s)).reminders
+            due(&h, t(s)).reminders
         };
         let none = |_: &mut Health| {};
         assert_eq!(at("2026-07-17T23:59:59Z", &none), vec![], "15 days ahead");
@@ -388,23 +388,6 @@ mod tests {
             at("2026-03-03T08:00:00Z", &failing("2026-03-03T08:00:00Z")),
             vec![Reminder::Failing(since)],
             "the first failure of day three"
-        );
-    }
-
-    #[test]
-    fn the_range_is_all_history_for_a_new_bankkonto_else_from_the_oldest_position_minus_seven() {
-        let now = t("2026-03-10T08:00:00Z");
-        let d = |s: &str| s.parse::<NaiveDate>().unwrap();
-        assert_eq!(
-            due(&active(), &[Some(d("2026-03-01")), None], now).range,
-            Some(StatementRange::Longest)
-        );
-        assert_eq!(
-            due(&active(), &[Some(d("2026-03-09")), Some(d("2026-03-01"))], now).range,
-            Some(StatementRange::Days {
-                from: d("2026-02-22"),
-                to: d("2026-03-10")
-            })
         );
     }
 }

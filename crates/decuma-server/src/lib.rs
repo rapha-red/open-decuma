@@ -598,6 +598,8 @@ impl App {
                 "DECUMA_BANK_CONSENT={other:?}: this build has no such provider of the consent port (enable_banking, or fake under decuma dev)"
             ),
         };
+        // DECUMA_BANK_SYNC is checked here, so a value the job would not understand stops the start.
+        bank_sync_on()?;
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
         // dev` offers the fake with DECUMA_NOTICE_SOURCE=fake. Without one only rule Hinweise exist.
         let services = match (std::env::var("DECUMA_NOTICE_SOURCE").unwrap_or_default().as_str(), dev) {
@@ -1145,11 +1147,11 @@ fn takt_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
 
 /// The unattended reads of the Bankzugänge (ADR 0058): a round every five minutes; one process of
 /// the installation reads at a time (advisory lock), the scheduler decides what is due.
-/// `DECUMA_BANK_SYNC=off` switches it off (manual reads stay).
+/// `DECUMA_BANK_SYNC=off` switches it off (manual reads stay). Runs under `serve` and `decuma dev`.
 fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
     Box::pin(async move {
-        if std::env::var("DECUMA_BANK_SYNC").is_ok_and(|v| v.trim() == "off") {
-            tracing::info!("unattended bank reads are off (DECUMA_BANK_SYNC=off)");
+        if !bank_sync_on().unwrap_or(false) {
+            tracing::info!("unattended bank reads are off (DECUMA_BANK_SYNC)");
             return;
         }
         let mut t = tokio::time::interval(std::time::Duration::from_secs(300));
@@ -1160,6 +1162,17 @@ fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
             }
         }
     })
+}
+
+/// `DECUMA_BANK_SYNC`: unset, `on`, `true` or `1` reads; `off`, `false` or `0` does not (any case);
+/// anything else is refused at the start.
+fn bank_sync_on() -> Result<bool> {
+    let v = std::env::var("DECUMA_BANK_SYNC").unwrap_or_default();
+    match v.trim().to_ascii_lowercase().as_str() {
+        "" | "on" | "true" | "1" => Ok(true),
+        "off" | "false" | "0" => Ok(false),
+        _ => bail!("DECUMA_BANK_SYNC={v:?}: use off (or false, 0) to stop the unattended bank reads; unset reads"),
+    }
 }
 
 fn unused_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {

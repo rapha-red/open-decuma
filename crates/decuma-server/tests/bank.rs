@@ -1854,6 +1854,9 @@ mod bankzugang {
             "0.00",
             vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
         ));
+        // Completed late in the evening (UTC): the consent ends at 22:30 UTC, already the next day
+        // in the time zone of the installation, which is the day the reminder names.
+        i.clock.set("2026-02-02T22:30:00Z".parse().unwrap());
         let (id, state, code) = i.start_bank(&t, &m, None).await;
         i.ok(
             &t,
@@ -1867,7 +1870,7 @@ mod bankzugang {
         assert_eq!(round().await.unwrap(), 0, "read on completion, next a day later");
 
         // A second runner (another process) holds the lock: this one reads nothing.
-        at("2026-02-03T09:00:00Z");
+        at("2026-02-03T22:30:00Z");
         let mut other = i.admin().await;
         sqlx::query("select pg_advisory_lock(hashtextextended('decuma.bank_sync', 0))")
             .execute(&mut other)
@@ -1882,39 +1885,50 @@ mod bankzugang {
         assert_eq!(round().await.unwrap(), 1);
         assert!(i.consent.reads().len() > reads);
 
-        // Failing: +1 h, +4 h, the next day after the 20-hour guard; on day three one notice.
+        // Failing: +1 h, +4 h, the next day after the 20-hour guard; on day three one notice. A
+        // failed read is no read (the count), but an attempt.
+        let mut db = i.admin().await;
+        let uid = Uuid::parse_str(&id).unwrap();
+        let last_attempt = move || {
+            sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+                "select last_attempt_at from bank_connection where id = $1",
+            )
+            .bind(uid)
+        };
         for (time, due) in [
-            ("2026-02-04T09:00:00Z", true),
-            ("2026-02-04T09:30:00Z", false),
-            ("2026-02-04T10:00:00Z", true),
-            ("2026-02-04T14:00:00Z", true),
-            ("2026-02-05T09:59:00Z", false),
-            ("2026-02-05T10:00:00Z", true),
-            ("2026-02-05T11:00:00Z", true),
-            ("2026-02-05T15:00:00Z", true),
-            ("2026-02-06T11:00:00Z", true),
-            ("2026-02-06T12:00:00Z", true),
+            ("2026-02-04T22:30:00Z", true),
+            ("2026-02-04T23:00:00Z", false),
+            ("2026-02-04T23:30:00Z", true),
+            ("2026-02-05T03:30:00Z", true),
+            ("2026-02-05T23:29:00Z", false),
+            ("2026-02-05T23:30:00Z", true),
+            ("2026-02-06T00:30:00Z", true),
+            ("2026-02-06T04:30:00Z", true),
+            ("2026-02-07T00:30:00Z", true),
+            ("2026-02-07T01:30:00Z", true),
         ] {
             at(time);
             i.consent.fail_next("ASPSP_ERROR");
-            assert_eq!(round().await.unwrap(), usize::from(due), "{time}");
+            let before = last_attempt().fetch_one(&mut db).await.unwrap();
+            assert_eq!(round().await.unwrap(), 0, "{time}");
+            let after = last_attempt().fetch_one(&mut db).await.unwrap();
+            assert_eq!(after != before, due, "{time}");
         }
-        let mut db = i.admin().await;
         let events =
             |typ: &'static str| sqlx::query_scalar::<_, i64>("select count(*) from event where type = $1").bind(typ);
         assert_eq!(events("bank_connection.failing").fetch_one(&mut db).await.unwrap(), 1);
 
         // A success resets the run; reminders 14 and 7 days before valid_until, each once. (The
         // session of the test has expired by now: the rows are read directly.)
-        let health = sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+        let valid_until = sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
             "select valid_until from bank_connection where id = $1",
         )
         .bind(Uuid::parse_str(&id).unwrap());
         assert_eq!(
-            health.fetch_one(&mut db).await.unwrap(),
-            "2026-08-01T09:00:00Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap()
+            valid_until.fetch_one(&mut db).await.unwrap(),
+            "2026-08-01T22:30:00Z".parse::<chrono::DateTime<chrono::Utc>>().unwrap()
         );
-        for time in ["2026-07-18T09:00:00Z", "2026-07-19T09:00:00Z", "2026-07-25T09:00:00Z"] {
+        for time in ["2026-07-18T22:30:00Z", "2026-07-19T22:30:00Z", "2026-07-25T22:30:00Z"] {
             at(time);
             assert_eq!(round().await.unwrap(), 1, "{time}");
         }
@@ -1942,8 +1956,8 @@ mod bankzugang {
         assert_eq!(
             notices,
             vec![
-                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 01.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
-                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 01.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
+                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 02.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
+                ("bank_connection.expiring".into(), "Der Bankzugang zu Musterbank endet am 02.08.2026. Verbinde die Bank neu, damit die Umsätze weiter kommen.".into()),
                 ("bank_connection.failing".into(), "Musterbank konnte seit drei Tagen nicht abgerufen werden. Ruf die Bank einmal selbst ab oder verbinde sie neu.".into()),
             ]
         );
