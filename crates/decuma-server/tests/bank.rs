@@ -1538,6 +1538,7 @@ mod bankzugang {
                     actor: Actor::Agent {
                         id: Uuid::new_v4(),
                         on_behalf_of: Some(AccountId(inhaber)),
+                        without_payroll: false,
                     },
                     session: None,
                     address: None,
