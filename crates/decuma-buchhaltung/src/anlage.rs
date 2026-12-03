@@ -442,6 +442,95 @@ const ADVERTISING_ASSETS: [&str; 17] = [
     "urheberrecht",
     "logo",
 ];
+/// The Kategorie of books and periodicals: a line whose positions are each a complete book within
+/// the expense limit is not asked (kb same section, rule of the product on books; H 5.5, H 6.13 EStH).
+const BOOKS: &str = "fachliteratur";
+// ponytail: word lists that only ask (a false hit asks once more, so they are generous); a mark of
+// the position once the reading gives one.
+/// Stems, anywhere in the text, of what is no complete printed book: a volume of a multi-volume work,
+/// a series or set, a Loseblattwerk and its supplements, a periodical, a subscription, an electronic
+/// or audio title, a reader (kb same rule).
+const NO_BOOK_STEMS: [&str; 34] = [
+    "loseblatt",
+    "ergänzungsliefer",
+    "nachlieferung",
+    "aktualisierung",
+    "grundwerk",
+    "gesamtwerk",
+    "gesamtausgabe",
+    "mehrbändig",
+    "fortsetzung",
+    "zeitschrift",
+    "zeitung",
+    "magazin",
+    "jahrgang",
+    "abonnement",
+    "subscription",
+    "journal",
+    "schuber",
+    "kassette",
+    "e-book",
+    "ebook",
+    "epub",
+    "kindle",
+    "tolino",
+    "reader",
+    "digital",
+    "hörbuch",
+    "hörbüch",
+    "audio",
+    "datenbank",
+    "lizenz",
+    "zugang",
+    "download",
+    "online",
+    "e-paper",
+];
+/// Heads of a word (also the last part of a compound: Jahresabo, Buchpaket, Bücherset, Buchreihe).
+const NO_BOOK_HEADS: [&str; 14] = [
+    "pack", "abo", "band", "bände", "volume", "teil", "set", "satz", "paket", "bundle", "reihe", "serie", "series",
+    "heft",
+];
+/// Whole words only: abbreviations of volumes and supplements (Bd., Vol., 45. EL, Erg.-Lfg.) and
+/// Roman volume numbers.
+const NO_BOOK_WORDS: [&str; 26] = [
+    "bd", "bde", "vol", "vols", "part", "parts", "tome", "issue", "el", "erg", "lfg", "pdf", "app", "cd", "dvd", "i",
+    "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi",
+];
+/// Words of a position or row for the incidental costs of a delivery (§ 255 Abs. 1 Satz 2 HGB),
+/// anywhere in a word.
+const INCIDENTAL_WORDS: [&str; 28] = [
+    "versand",
+    "porto",
+    "fracht",
+    "verpackung",
+    "lieferkosten",
+    "liefergebühr",
+    "zustellkosten",
+    "zustellung",
+    "nachnahme",
+    "shipping",
+    "postage",
+    "freight",
+    "handling",
+    "delivery",
+    "packaging",
+    "transport",
+    "zuschlag",
+    "gebühr",
+    "gebuehr",
+    "pauschale",
+    "express",
+    "montage",
+    "aufbau",
+    "zoll",
+    "bearbeitung",
+    "s&h",
+    "s/h",
+    "charge",
+];
+/// Whole words of the same: a supplement (Ergänzungslieferung, Nachlieferung) is no delivery cost.
+const INCIDENTAL_TOKENS: [&str; 2] = ["lieferung", "fee"];
 /// Words for renting: the rent of a stand or carrier is expense for a time (H 5.6 EStH).
 const RENT: [&str; 4] = ["miete", "gemietet", "anmietung", "leihe"];
 /// Stems for buying software outright, anywhere in the text, asked whatever period the Beleg names.
@@ -513,6 +602,32 @@ fn names_thing(category: &str, text: &str) -> bool {
         || (advertising && things && (any(&ADVERTISING_ASSETS) || word(&["marke", "marken"])))
 }
 
+// ponytail: word lists that only ask; a mark of the position once the reading gives one.
+/// Whether the text names something that is no complete printed book, or a thing.
+fn names_no_book(text: &str) -> bool {
+    let text = text.to_lowercase();
+    // The issue of a periodical, "3/2026" (a span of years as "2025/2026" names an edition).
+    let issue = text.match_indices('/').any(|(i, _)| {
+        let before = text[..i].chars().rev().take_while(char::is_ascii_digit).count();
+        let after = text[i + 1..].chars().take_while(char::is_ascii_digit).count();
+        (1..=2).contains(&before) && after == 4
+    });
+    issue
+        || NO_BOOK_STEMS.iter().any(|w| text.contains(w))
+        || text
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|t| NO_BOOK_WORDS.contains(&t) || headed_by(t, &NO_BOOK_HEADS) || headed_by(t, &THINGS))
+}
+
+/// Whether the text of a position names the incidental costs of a delivery.
+fn names_incidental(text: &str) -> bool {
+    let text = text.to_lowercase();
+    INCIDENTAL_WORDS.iter().any(|w| text.contains(w))
+        || text
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|t| INCIDENTAL_TOKENS.contains(&t))
+}
+
 /// Whether a software line is only used for a time of at most one year: a period read from the
 /// Beleg (`read`), or a subscription, hosting, rent, a licence per month or year or a month in its
 /// description; never with a purchase or a term of more than a year paid at once (kb row Software,
@@ -553,8 +668,8 @@ const INCIDENTAL: [&str; 2] = ["porto", ASKED_FOR_A_THING];
 pub enum MayBeAsset {
     No,
     /// Asked, with the answer proposed if any, which a person confirms: `consumption` when the
-    /// itemised positions show no single price above the limit (they may still be parts of one
-    /// asset).
+    /// itemised positions show no single price above the limit, each with all incidental costs (they
+    /// may still be parts of one asset).
     Ask {
         proposed: Option<&'static str>,
     },
@@ -601,19 +716,37 @@ fn gross(z: &ZeileFelder) -> Option<Betrag> {
         .or(net)
 }
 
-/// Whether all positions of the line's rate are read and add up to the line: their amounts.
-fn itemised(z: &ZeileFelder, positions: &[PositionFelder]) -> Option<Vec<Betrag>> {
+/// Whether all positions of the line's rate are read and add up to the line: they with their amounts.
+fn itemised<'a>(z: &ZeileFelder, positions: &'a [PositionFelder]) -> Option<Vec<(&'a PositionFelder, Betrag)>> {
     let rate = wert(&z.steuersatz);
     let of_rate: Vec<_> = positions.iter().filter(|p| wert(&p.steuersatz) == rate).collect();
-    let amounts: Vec<Betrag> = of_rate
+    let amounts: Vec<_> = of_rate
         .iter()
-        .filter_map(|p| p.brutto.as_ref())
-        .filter(|b| b.zustand == Zustand::Gelesen && b.wert > Betrag::ZERO)
-        .map(|b| b.wert)
+        .filter_map(|p| Some((*p, p.brutto.as_ref()?)))
+        .filter(|(_, b)| b.zustand == Zustand::Gelesen && b.wert > Betrag::ZERO)
+        .map(|(p, b)| (p, b.wert))
         .collect();
-    let sum = Some(amounts.iter().sum::<Betrag>());
+    let sum = Some(amounts.iter().map(|(_, a)| *a).sum::<Betrag>());
     (!amounts.is_empty() && amounts.len() == of_rate.len() && (sum == wert(&z.brutto) || sum == net(z)))
         .then_some(amounts)
+}
+
+/// The net incidental costs of the delivery in the rows other than `i`: those of the Kategorien of
+/// shipping and assembly, and a row under any Kategorie that is a position naming them, by its amount
+/// (§ 255 Abs. 1 Satz 2 HGB: also under another Kategorie).
+fn incidental_of(rows: &[(usize, Option<String>, ZeileFelder)], i: usize, positions: &[PositionFelder]) -> Betrag {
+    let shipping = |z: &ZeileFelder| {
+        positions.iter().any(|p| {
+            wert(&p.steuersatz) == wert(&z.steuersatz)
+                && names_incidental(&p.text.wert)
+                && wert(&p.brutto).is_some_and(|a| Some(a) == wert(&z.brutto) || Some(a) == net(z))
+        })
+    };
+    rows.iter()
+        .enumerate()
+        .filter(|(j, (_, k, z))| *j != i && (k.as_deref().is_some_and(|k| INCIDENTAL.contains(&k)) || shipping(z)))
+        .filter_map(|(_, (.., z))| net(z))
+        .sum()
 }
 
 /// Whether a line may be an asset above the expense limit, so that the person says first what it is
@@ -650,12 +783,33 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     if euro(net + l.incidental) <= limit {
         return MayBeAsset::No;
     }
-    let single = itemised(l.line, l.positions).is_some_and(|amounts| {
-        let sum: Betrag = amounts.iter().sum();
-        amounts.iter().all(|a| euro(*a * net / sum) <= limit)
-    });
+    // Each position's net share with all incidental costs of the delivery within the limit: their
+    // split over several assets is not ruled, the whole is the upper bound (§ 255 Abs. 1 Satz 2 HGB).
+    // A position naming them is incidental cost, no item.
+    let (within, books) = itemised(l.line, l.positions)
+        .map(|items| {
+            let sum: Betrag = items.iter().map(|(_, a)| *a).sum();
+            let (costs, goods): (Vec<_>, Vec<_>) = items.iter().partition(|(p, _)| names_incidental(&p.text.wert));
+            let incidental = l.incidental + costs.iter().map(|(_, a)| *a * net / sum).sum::<Betrag>();
+            let within = !goods.is_empty() && goods.iter().all(|(_, a)| euro(*a * net / sum + incidental) <= limit);
+            // Complete books: each position read as a title, none naming what is no complete book.
+            let texts: Vec<&str> = l
+                .description
+                .into_iter()
+                .chain(goods.iter().map(|(p, _)| p.text.wert.as_str()))
+                .collect();
+            let books = goods
+                .iter()
+                .all(|(p, _)| p.text.zustand == Zustand::Gelesen && p.text.wert.chars().any(char::is_alphabetic))
+                && !names_no_book(&texts.join(" "));
+            (within, books)
+        })
+        .unwrap_or_default();
+    if within && books && category == BOOKS {
+        return MayBeAsset::No;
+    }
     MayBeAsset::Ask {
-        proposed: (single && l.incidental.is_zero()).then_some(CONSUMPTION),
+        proposed: within.then_some(CONSUMPTION),
     }
 }
 
@@ -806,11 +960,7 @@ async fn find(
     };
     let mut proposals = vec![];
     for (i, (n, category, z)) in rows.iter().enumerate() {
-        let others = rows.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, r)| r);
-        let incidental: Betrag = others
-            .filter(|(_, k, _)| k.as_deref().is_some_and(|k| INCIDENTAL.contains(&k)))
-            .filter_map(|(.., z)| net(z))
-            .sum();
+        let incidental = incidental_of(&rows, i, &f.positions);
         let mut m = may_be_asset(
             &AssetLine {
                 category: category.as_deref(),
@@ -1548,5 +1698,299 @@ mod arten_tests {
         assert_eq!(s(true, "", "1910-01-01"), Ok("2.5".into()));
         assert_eq!(s(false, "1995-01-01", ""), Ok("3".into()));
         assert_eq!(s(false, "", ""), Err("bauantrag"));
+    }
+}
+
+/// The rule of the product on positions and on books (kb buchfuehrung/hardware-gwg-nutzungsdauer.md,
+/// "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben": Regel des Produkts zu Positionen, zu
+/// Büchern): incidental costs count whole against each position; only complete books are not asked.
+#[cfg(test)]
+mod book_rule_tests {
+    use super::*;
+
+    fn read<T>(wert: T) -> Feld<T> {
+        Feld {
+            wert,
+            zustand: Zustand::Gelesen,
+        }
+    }
+
+    fn position(text: &str, amount: &str) -> PositionFelder {
+        PositionFelder {
+            text: read(text.to_string()),
+            steuersatz: None,
+            brutto: Some(read(amount.parse().unwrap())),
+            drink: None,
+        }
+    }
+
+    fn judge(category: &str, net: &str, positions: &[PositionFelder], incidental: &str) -> MayBeAsset {
+        let line = ZeileFelder {
+            netto: Some(read(net.parse().unwrap())),
+            ..Default::default()
+        };
+        may_be_asset(
+            &AssetLine {
+                category: Some(category),
+                line: &line,
+                positions,
+                incidental: incidental.parse().unwrap(),
+                period: false,
+                description: None,
+                to_euro: Some(Betrag::ONE),
+            },
+            Betrag::from(250),
+        )
+    }
+
+    fn ask(category: &str, net: &str, positions: &[(&str, &str)], incidental: &str) -> MayBeAsset {
+        let positions: Vec<_> = positions.iter().map(|(t, a)| position(t, a)).collect();
+        judge(category, net, &positions, incidental)
+    }
+
+    const NONE: MayBeAsset = MayBeAsset::Ask { proposed: None };
+    const CONS: MayBeAsset = MayBeAsset::Ask {
+        proposed: Some(CONSUMPTION),
+    };
+
+    // Shipping as a position of the same line: 245 + 10 = 255 for the book (Frage ohne Vorschlag).
+    #[test]
+    fn shipping_position_in_a_book_line() {
+        let p = [("Handbuch Umsatzsteuer", "245.00"), ("Versandkosten", "10.00")];
+        assert_eq!(ask("fachliteratur", "255.00", &p, "0"), NONE);
+        let p = [
+            ("Handbuch Umsatzsteuer", "140.00"),
+            ("Lehrbuch", "120.00"),
+            ("Versandpauschale", "10.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "270.00", &p, "0"), MayBeAsset::No);
+        let p = [
+            ("Handbuch Umsatzsteuer", "140.00"),
+            ("Lehrbuch", "110.00"),
+            ("Shipping", "10.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "260.00", &p, "0"), MayBeAsset::No);
+    }
+
+    // The same for the rule on positions: no proposal although each price is within the limit.
+    #[test]
+    fn shipping_position_in_an_office_line() {
+        let p = [("Schrank", "245.00"), ("Versand", "10.00")];
+        assert_eq!(ask("buerobedarf", "255.00", &p, "0"), NONE);
+        let p = [
+            ("Schrank", "200.00"),
+            ("Stuhl", "200.00"),
+            ("Porto und Verpackung", "10.00"),
+        ];
+        assert_eq!(ask("buerobedarf", "410.00", &p, "0"), CONS);
+    }
+
+    #[test]
+    fn subscriptions_are_no_books() {
+        let p = [("Jahresabo NWB", "150.00"), ("Jahresabo DStR", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+        let p = [
+            ("Tax Journal annual subscription", "150.00"),
+            ("Accounting Review subscription", "150.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+        let p = [("Zeitschrift für Bilanzrecht", "150.00"), ("Lehrbuch", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    #[test]
+    fn parts_series_and_volumes_are_no_complete_books() {
+        let p = [("Tax Handbook, Part 1", "130.00"), ("Tax Handbook, Part 2", "130.00")];
+        assert_eq!(ask("fachliteratur", "260.00", &p, "0"), CONS);
+        let p = [
+            ("Tax Law Series: Volumes 1-2", "130.00"),
+            ("Tax Law Series: Volumes 3-4", "130.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "260.00", &p, "0"), CONS);
+        let p = [
+            ("Buchpaket Bilanzrecht", "200.00"),
+            ("Lehrbuch Kostenrechnung", "100.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+        let p = [
+            ("Bücherset Steuerrecht", "200.00"),
+            ("Buchreihe Praxis, Titel 3", "100.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+        let p = [("Kommentar EStG I", "150.00"), ("Kommentar EStG II", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    #[test]
+    fn loseblatt_supplements_are_no_complete_books() {
+        let p = [
+            ("Umsatzsteuer, 45. EL", "150.00"),
+            ("Umsatzsteuer, Erg.-Lfg. 46", "150.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    #[test]
+    fn readers_audiobooks_and_ebooks_are_no_printed_books() {
+        let p = [("Kindle Paperwhite", "150.00"), ("Lehrbuch Kostenrechnung", "120.00")];
+        assert_eq!(ask("fachliteratur", "270.00", &p, "0"), CONS);
+        let p = [
+            ("Hörbuch Bilanzrecht", "150.00"),
+            ("Bilanzrecht, Kindle Edition", "150.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+        let p = [("Bilanzrecht, Digitalausgabe", "150.00"), ("Tolino eReader", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    // Wording of incidental costs beyond shipping: each 245 + 10 = 255 (Frage ohne Vorschlag).
+    #[test]
+    fn surcharges_fees_and_transport_are_incidental() {
+        for cost in [
+            "Lieferung",
+            "Lieferpauschale",
+            "Bearbeitungsgebühr",
+            "Mindermengenzuschlag",
+            "Expresszuschlag",
+            "Transportkosten",
+            "Versandkostenpauschale",
+            "zzgl. Porto",
+            "Zollgebühren",
+            "Aufbau",
+        ] {
+            let p = [("Handbuch Umsatzsteuer", "245.00"), (cost, "10.00")];
+            assert_eq!(ask("fachliteratur", "255.00", &p, "0"), NONE, "{cost}");
+        }
+        for cost in ["S&H", "s/h", "Handling fee", "Surcharge", "Delivery charge"] {
+            let p = [("Tax Handbook", "245.00"), (cost, "10.00")];
+            assert_eq!(ask("fachliteratur", "255.00", &p, "0"), NONE, "{cost}");
+        }
+        let p = [("Schrank", "245.00"), ("Montage", "10.00")];
+        assert_eq!(ask("buerobedarf", "255.00", &p, "0"), NONE);
+        // A Loseblatt supplement is no delivery cost: still the proposal (ja-anlage-064 nr 4).
+        let p = [
+            ("Loseblattwerk Umsatzsteuer, Grundwerk", "180.00"),
+            ("Ergänzungslieferung", "90.00"),
+        ];
+        assert_eq!(ask("fachliteratur", "270.00", &p, "0"), CONS);
+        let p = [("Nachlieferung Kommentar", "150.00"), ("Lehrbuch", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    #[test]
+    fn packs_sets_volumes_and_issues_are_no_complete_books() {
+        for title in [
+            "Tax Law, paperback set",
+            "Tax Law, 2 vols",
+            "Tax Law, Vol. 1\u{2013}3",
+            "Tax Law, 3-book pack",
+            "Steuerrecht aktuell, Ausgabe 3/2026",
+        ] {
+            let p = [(title, "150.00"), ("Lehrbuch", "150.00")];
+            assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS, "{title}");
+        }
+        // An edition named by its years is a book.
+        let p = [("Steuerberater-Handbuch 2025/2026", "150.00"), ("Lehrbuch", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), MayBeAsset::No);
+    }
+
+    // A position that names a thing instead of a title (kb: Lesegerät, Regal).
+    #[test]
+    fn a_thing_is_no_book() {
+        let p = [("Bücherregal", "150.00"), ("Lehrbuch Kostenrechnung", "150.00")];
+        assert_eq!(ask("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    // A position whose text is empty, without letters or to be checked is not read as a book.
+    #[test]
+    fn unread_text_is_no_book() {
+        assert_ne!(
+            ask(
+                "fachliteratur",
+                "300.00",
+                &[("", "150.00"), ("Lehrbuch", "150.00")],
+                "0"
+            ),
+            MayBeAsset::No
+        );
+        assert_ne!(
+            ask(
+                "fachliteratur",
+                "300.00",
+                &[("4711", "150.00"), ("Lehrbuch", "150.00")],
+                "0"
+            ),
+            MayBeAsset::No
+        );
+        let mut p = vec![position("Handbuch", "150.00"), position("Lehrbuch", "150.00")];
+        p[0].text.zustand = Zustand::BittePruefen;
+        assert_eq!(judge("fachliteratur", "300.00", &p, "0"), CONS);
+    }
+
+    #[test]
+    fn boundaries() {
+        // Exactly 250 with the whole incidental costs: not asked; a cent above: asked without proposal.
+        let p = [("Handbuch Umsatzsteuer", "240.00"), ("Lehrbuch", "100.00")];
+        assert_eq!(ask("fachliteratur", "340.00", &p, "10.00"), MayBeAsset::No);
+        let p = [("Handbuch Umsatzsteuer", "240.01"), ("Lehrbuch", "100.00")];
+        assert_eq!(ask("fachliteratur", "340.01", &p, "10.00"), NONE);
+        // A discount, positions not adding up: asked without proposal.
+        assert_eq!(
+            ask(
+                "fachliteratur",
+                "300.00",
+                &[("Handbuch", "320.00"), ("Rabatt", "-20.00")],
+                "0"
+            ),
+            NONE
+        );
+        assert_eq!(
+            ask(
+                "fachliteratur",
+                "300.00",
+                &[("Handbuch", "150.00"), ("Lehrbuch", "100.00")],
+                "0"
+            ),
+            NONE
+        );
+        assert_eq!(
+            ask(
+                "fachliteratur",
+                "300.00",
+                &[("Handbuch", "150.00"), ("Lehrbuch", "150.00")],
+                "0"
+            ),
+            MayBeAsset::No
+        );
+        // Books under Bürobedarf are not the rule on books.
+        assert_eq!(
+            ask(
+                "buerobedarf",
+                "300.00",
+                &[("Handbuch", "150.00"), ("Lehrbuch", "150.00")],
+                "0"
+            ),
+            CONS
+        );
+    }
+
+    // A shipping row of its own, under the books' Kategorie, is incidental cost of the others (§ 255
+    // Abs. 1 Satz 2 HGB: also under another Kategorie).
+    #[test]
+    fn a_shipping_row_under_the_books_kategorie_is_incidental() {
+        let row = |net: &str| {
+            let z = ZeileFelder {
+                netto: Some(read(net.parse().unwrap())),
+                ..Default::default()
+            };
+            (1, Some("fachliteratur".to_string()), z)
+        };
+        let rows = [row("245.00"), row("10.00")];
+        let positions = [
+            position("Handbuch Umsatzsteuer", "245.00"),
+            position("Versandkosten", "10.00"),
+        ];
+        assert_eq!(incidental_of(&rows, 0, &positions), Betrag::from(10));
+        assert_eq!(incidental_of(&rows, 1, &positions), Betrag::ZERO);
     }
 }

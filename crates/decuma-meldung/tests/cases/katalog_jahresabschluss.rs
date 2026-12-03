@@ -472,6 +472,64 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 }
             }
         }
+        // A Fachliteratur line of complete books, each at most the limit with all incidental costs, is
+        // not asked; volumes of a work, a Loseblattwerk or an e-book keep the rule on positions (064).
+        // The proposal of the rule on positions counts all incidental costs against each position
+        // (065). Both anlage::may_be_asset.
+        "ja-anlage-064" | "ja-anlage-065" => {
+            use decuma_buchhaltung::eingang::{Feld, PositionFelder, ZeileFelder, Zustand};
+            let e = e.ok_or("erwartet")?;
+            let category = match s(g, "kategorie") {
+                Some("Fachliteratur") => "fachliteratur",
+                Some("Bürobedarf") => "buerobedarf",
+                x => return Err(format!("no Kategorie for {x:?}")),
+            };
+            let feld = |wert| Feld {
+                wert,
+                zustand: Zustand::Gelesen,
+            };
+            for z in arr(g, "zeilen") {
+                let line = ZeileFelder {
+                    netto: b(z, "netto").map(feld),
+                    ..Default::default()
+                };
+                let positions: Vec<PositionFelder> = arr(z, "positionen")
+                    .iter()
+                    .map(|p| PositionFelder {
+                        text: Feld {
+                            wert: s(p, "text").unwrap_or_default().to_string(),
+                            zustand: Zustand::Gelesen,
+                        },
+                        steuersatz: None,
+                        brutto: b(p, "stueckpreis").map(|x| feld(x * Betrag::from(i(p, "menge").unwrap_or(1)))),
+                        drink: None,
+                    })
+                    .collect();
+                let asked = anlage::may_be_asset(
+                    &anlage::AssetLine {
+                        category: Some(category),
+                        line: &line,
+                        positions: &positions,
+                        incidental: b(z, "versand_andere_zeile").unwrap_or_default(),
+                        period: false,
+                        description: None,
+                        to_euro: Some(Betrag::ONE),
+                    },
+                    grenzen.aufwand,
+                );
+                let soll = arr(e, "ergebnis").iter().find(|x| i(x, "nr") == i(z, "nr"));
+                let soll = soll.map(|x| match (x.get("frage").and_then(Value::as_bool), s(x, "vorschlag")) {
+                    (Some(false), _) => anlage::MayBeAsset::No,
+                    (_, Some("keiner")) => anlage::MayBeAsset::Ask { proposed: None },
+                    _ => anlage::MayBeAsset::Ask {
+                        proposed: Some(anlage::CONSUMPTION),
+                    },
+                });
+                if soll != Some(asked) {
+                    diff.push(format!("line {:?}: {asked:?}", i(z, "nr")));
+                }
+            }
+        }
         // The uniform choice of the year is enforced (§ 6 Abs. 2a Satz 5 EStG).
         "ja-anlage-008" => {
             let vorhanden = arr(g, "vorhanden")
