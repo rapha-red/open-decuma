@@ -75,7 +75,7 @@ fn mutants(v: &Value, path: &str, at: Vec<Step>, out: &mut Vec<(String, Vec<Step
             return;
         }
         Value::Array(_) => Value::Array(vec![Value::String("MUTIERT".into())]),
-        Value::String(x) => Value::String(neighbour(x)),
+        Value::String(x) => Value::String(neighbour(path, x)),
         Value::Integer(i) => Value::Integer(i + 1),
         Value::Float(x) => Value::Float(x + 0.01),
         Value::Boolean(b) => Value::Boolean(!b),
@@ -85,9 +85,10 @@ fn mutants(v: &Value, path: &str, at: Vec<Step>, out: &mut Vec<(String, Vec<Step
 }
 
 /// A value of the same kind next to a text: a day one later, a month one later, an amount one
-/// cent (one last digit) more, a number one more; other text a word no expectation holds. A runner
-/// that only parses a value still passes with it, so the parse alone is not taken for a comparison.
-fn neighbour(x: &str) -> String {
+/// cent (one last digit) more, a number one more; other text another value the catalog holds at the
+/// same path, else a word no expectation holds. A runner that only parses or looks up a value
+/// still passes with it, so the parse or lookup alone is not taken for a comparison.
+fn neighbour(path: &str, x: &str) -> String {
     if let Ok(d) = x.parse::<NaiveDate>() {
         return (d + chrono::Days::new(1)).to_string();
     }
@@ -104,10 +105,60 @@ fn neighbour(x: &str) -> String {
         let unit = rust_decimal::Decimal::new(1, n.scale());
         return (n + unit).to_string();
     }
+    if let Some(other) = seen().get(path).and_then(|v| v.iter().find(|o| *o != x)) {
+        return other.clone();
+    }
     match x {
         "MUTIERT" => "MUTIERT2".into(),
         _ => "MUTIERT".into(),
     }
+}
+
+/// The text values of the invoice catalog's expectations by path (`[]` for an item of a list).
+fn seen() -> &'static std::collections::BTreeMap<String, Vec<String>> {
+    static SEEN: std::sync::OnceLock<std::collections::BTreeMap<String, Vec<String>>> = std::sync::OnceLock::new();
+    SEEN.get_or_init(|| {
+        fn walk(v: &Value, path: &str, out: &mut std::collections::BTreeMap<String, Vec<String>>) {
+            match v {
+                Value::Table(t) => t
+                    .iter()
+                    .for_each(|(k, x)| walk(x, &format!("{path}{}{k}", if path.is_empty() { "" } else { "." }), out)),
+                Value::Array(a) => a.iter().for_each(|x| walk(x, &format!("{path}[]"), out)),
+                Value::String(x) => {
+                    let e = out.entry(path.to_string()).or_default();
+                    if !e.contains(x) {
+                        e.push(x.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Default::default();
+        let dir = crate::wurzel().join("tests/cases/katalog-rechnungen");
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|d| d.path())
+            .collect();
+        files.sort();
+        for f in files.iter().filter(|f| f.extension().is_some_and(|e| e == "toml")) {
+            let Ok(d) = std::fs::read_to_string(f).map(|x| toml::from_str::<toml::Table>(&x)) else {
+                continue;
+            };
+            for c in d
+                .ok()
+                .and_then(|d| d.get("fall").cloned())
+                .and_then(|f| f.as_array().cloned())
+                .unwrap_or_default()
+            {
+                if let Some(e) = c.get("erwartet") {
+                    walk(e, "", &mut out);
+                }
+            }
+        }
+        out
+    })
 }
 
 #[derive(Clone)]
