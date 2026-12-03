@@ -1665,10 +1665,10 @@ mod book_rule_tests {
         assert_eq!(ask("fachliteratur", "255.00", &p, "0"), NONE);
         let p = [
             ("Handbuch Umsatzsteuer", "140.00"),
-            ("Lehrbuch", "100.00"),
-            ("Versand", "10.00"),
+            ("Lehrbuch", "120.00"),
+            ("Versandpauschale", "10.00"),
         ];
-        assert_eq!(ask("fachliteratur", "250.00", &p, "0"), MayBeAsset::No);
+        assert_eq!(ask("fachliteratur", "270.00", &p, "0"), MayBeAsset::No);
         let p = [
             ("Handbuch Umsatzsteuer", "140.00"),
             ("Lehrbuch", "110.00"),
