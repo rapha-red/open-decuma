@@ -4,7 +4,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-02
+## [1.0.0] - 2026-12-03
 
 First stable release.
 
