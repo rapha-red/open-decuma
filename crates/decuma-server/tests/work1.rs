@@ -12230,3 +12230,62 @@ async fn a_settled_date_is_noted_once() {
     );
     i.ende().await;
 }
+
+/// A program does not close the case past the date question either: closing would withdraw the
+/// question and end the hold of the Voranmeldung. A person may close it.
+#[tokio::test]
+async fn a_program_cannot_close_the_case_past_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-l@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-L", us_hosting_read_two_ways("LB-L")).await;
+    let close = json!({ "case_id": b["case_id"], "reason": "privat" });
+    let r = i
+        .exec_als(agent, &m, "case.resolve_without_buchung", close.clone())
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        r.as_ref()
+            .is_err_and(|e| e.code == decuma_commands::Code::NeedsHuman && e.message.contains(DATE_GUARD))
+            && open_questions(&v).iter().any(|q| q["question"] == ISSUE_DATE)
+            && date_holds(&i, &t, &m, "ustva-2026-02").await,
+        "{r:?} {v}"
+    );
+    i.ok(&t, &m, "case.resolve_without_buchung", close).await;
+    assert!(!date_holds(&i, &t, &m, "ustva-2026-02").await);
+    i.ende().await;
+}
+
+/// A program's answer to the other question beside the open date question is kept; nothing is
+/// booked, in neither reading's period.
+#[tokio::test]
+async fn a_programs_answer_beside_the_date_question_books_nothing() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-m@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let b = i
+        .beleg_mit(&t, &m, "LB-M", us_hosting_read_two_ways("LB-M"), json!({ "outcome": "question", "kind": "category", "field": "zeilen[0].kategorie",
+            "proposed": "software_drittland", "options": [{ "key": "software_drittland", "text_de": "Software", "text_en": "Software" }] }))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open_questions(&v)
+        .into_iter()
+        .find(|q| q.to_string().contains("software_drittland"))
+        .unwrap();
+    let r = i
+        .exec_als(
+            agent,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "software_drittland" }),
+        )
+        .await;
+    assert!(
+        r.as_ref().is_ok_and(|x| x["buchung_id"].is_null())
+            && i.kz(&t, &m, "ustva-2026-02", "84").await.is_none()
+            && i.kz(&t, &m, "ustva-2026-03", "84").await.is_none(),
+        "{r:?}"
+    );
+    i.ende().await;
+}

@@ -3847,6 +3847,13 @@ pub async fn erledigen(ctx: &mut Ctx, vorgang: Uuid, grund: &str, notiz: Option<
     if let Some(e) = crate::anlage::hold_closing(ctx, vorgang).await? {
         return Err(e);
     }
+    // Closing withdraws the date question and ends its hold: as the asset question, not by a
+    // program (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt").
+    if !matches!(ctx.actor, decuma_commands::Actor::System { .. })
+        && let Some(e) = crate::reading::hold_date(ctx, Some(vorgang), &[]).await?
+    {
+        return Err(e);
+    }
     sqlx::query(
         "update vorgang set zustand = 'erledigt_ohne_buchung', erledigt_grund = $2, erledigt_notiz = $3, geaendert_am = $4 where id = $1",
     )
