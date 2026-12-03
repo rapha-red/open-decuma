@@ -130,9 +130,46 @@ Feldnamen wie oben; Daten `YYYY-MM-DD`, Beträge als Dezimal-Strings (`"-19.50"`
 
 Unter `decuma dev` bietet `DECUMA_BANK=fake` an, was `PUT /dev/bank` mit `{account: BankAccountInfo, statement?: BankStatement}` gesetzt hat; in Tests `App::mit_bank_fake()`.
 
+## Der Consent-Port
+
+`decuma_ports::bank::BankConsent` (ADR 0058), neben `BankData` und registriert als `Consent(Arc<dyn BankConsent>)`: Live-Zugriff, nur lesend, je Mandant über eine Einwilligung, die der Kontoinhaber bei der Bank gibt, für begrenzte Zeit gültig. Jede Einwilligung ist ein Bankzugang (`bank_connection.*`, [App-Vertrag](/docs/entwickler/app-vertrag)). Keine Methode ruft einen Zahlungs-Endpoint auf.
+
+| Methode | Antwort |
+|---|---|
+| `provider()` | der Anbieter-Schlüssel, der mit jedem Bankzugang gespeichert wird |
+| `start(aspsp, psu_type, redirect_url, valid_until, state)` | die URL, die der Kontoinhaber öffnet; die Bank schickt ihn zurück an `redirect_url` (`{installation}/bank/callback`) mit `state` und `code` oder `error`. `aspsp` = `{name, country}`, `psu_type` `business` oder `personal`; `valid_until` die längste erbetene Gültigkeit (180 Tage), der Anbieter gewährt höchstens, was die Bank erlaubt |
+| `complete(code)` | `ConsentSession {session_id, accounts, valid_until}` |
+| `accounts(session_id)` | `Vec<ConsentAccount>`: `{identification_hash, uid, iban?, currency, name?, cash_account_type?}`; `identification_hash` ist die Identität des Kontos über Sessions hinweg (der Bindungsschlüssel), `uid` seine ID in dieser Session |
+| `statement(session_id, account_uid, range, psu?)` | `ConsentStatement`: `{currency, opening_balance?, closing_balance?, transactions, rows_refused}`, ohne Salden, wenn die Bank keine nennt (geliefert ohne Saldenprüfung), `rows_refused` die Zeilen, die der Anbieter nicht lesen konnte (kein Buchungstag, andere Währung, unvollständig); `range` `Longest` (die ganze Historie) oder `Days {from, to}`; `psu` die Header der Person vor dem Bildschirm, nur bei einem Abruf, den eine Person gestartet hat |
+| `status(session_id)` | `Active`, `Expired`, `Closed` oder `Revoked` (bei der Bank), gelesen nach einem fehlgeschlagenen Abruf |
+| `revoke(session_id)` | beendet die Session beim Anbieter |
+
+Fehler sind `ConsentError {code, http_status?, rate_limited}`: nur Code und Status des Anbieters, nie ein Antwort-Body, eine Session-ID, ein Code oder ein Token, denn der Code gelangt in `last_error`, Logs und Ablehnungen. Die Session-ID geht in den Secret-Store (Art `bank_session`, mit Mandant, Art und Bankzugang als zugeordneten Daten; nicht im Mandanten-Export, daher wird `DECUMA_SECRET_KEY` gebraucht); Callback-Code, State und Session-ID gelangen nie in einen protokollierten Payload, ein Event, eine Logzeile oder einen Fehlertext; das Command-Log behält `sha256(code)`; `ConsentSession` gibt seine Session-ID als `***` aus.
+
+**Einen Anbieter erweitern.** Ein Anbieter wird durch eine weitere Implementierung des Traits erweitert, die ihn hält und an ihn delegiert: Schritte vor `start` (etwa das Konto zuerst beim Anbieter registrieren) oder nach `revoke`. Registriere den Wrapper als Service `Consent`; sonst ändert sich nichts.
+
+Unter `decuma dev` bietet `DECUMA_BANK_CONSENT=fake` das Fake (`ConsentFake`): `start` beantwortet die Redirect-URL selbst mit `state` und einem Fake-`code`, so läuft der ganze Ablauf ohne Bank; `PUT /dev/bank_consent` mit `{account: ConsentAccount, opening_balance: BankBalance, transactions?: [BankTransaction]}` setzt ein Konto, das jede Session anbietet. In Tests `App::mit_consent_fake()`.
+
+### Enable Banking
+
+`decuma_ports::enable_banking::EnableBanking` (ADR 0059) liest Konten, Salden und gebuchte Zeilen über die dokumentierte Kontoinformations-API von Enable Banking (https://enablebanking.com/docs/api/reference/), der Anbieter des Consent-Ports aus ADR 0058. Bring deine eigene Anwendung mit: Registriere eine bei Enable Banking für Kontoinformationen, behalte ihren privaten Schlüssel auf dem Server und setz `DECUMA_BANK_CONSENT=enable_banking` mit
+
+| Variable | Bedeutung |
+|---|---|
+| `DECUMA_BANK_EB_APP_ID` | die Application-ID (gesendet als `kid` des Request-Tokens) |
+| `DECUMA_BANK_EB_KEY_FILE` | Pfad des privaten Schlüssels der Anwendung, PEM (PKCS#8 oder PKCS#1); nur für den Benutzer des Servers lesbar |
+
+Jede Anfrage trägt ein JWT RS256 (`iss` enablebanking.com, `aud` api.enablebanking.com, eine Stunde gültig). Der Anbieter ruft nur `GET /aspsps`, `POST /auth`, `POST /sessions`, `GET`/`DELETE /sessions/{id}` und `GET /accounts/{uid}/details|balances|transactions` auf; ein Zahlungs-Endpoint lässt sich nicht bauen (ein Test wacht darüber). Redirects werden nicht verfolgt; ein Proxy aus der Umgebung (`HTTPS_PROXY`) wird genutzt.
+
+- **Einwilligung**: `POST /auth` mit `access.valid_until` = das erbetene `valid_until`, höchstens jetzt + `maximum_consent_validity` der Bank, und `transactions_extended_history: true`; der Callback-Code wird zur Session (`POST /sessions`); Konten ohne `identification_hash` bleiben außen vor. Session-Status `AUTHORIZED` ist `Active`, `EXPIRED` `Expired`, `CLOSED` und `INVALID` `Closed`, `REVOKED` `Revoked`, ebenso, wenn der Anbieter den Abruf mit `EXPIRED_SESSION`, `CLOSED_SESSION` oder `REVOKED_SESSION` ablehnt; jeder andere Status ist ein Fehler (`SESSION_NOT_AUTHORIZED`), so bleibt der Abruf vorübergehend.
+- **Bankliste**: `EnableBanking::aspsps(country, psu_type?)`, `GET /aspsps`, einmal am Tag gelesen: Name, Logo, PSU-Typen, Dauer der Einwilligung, verlangte PSU-Header.
+- **Auszüge**: der erste Abruf `strategy=longest`, spätere `strategy=default` mit `date_from`/`date_to`; Seiten, bis `continuation_key` null ist; `WRONG_CONTINUATION_KEY` startet den Zeitraum einmal neu. PSU-Header nur bei einem Abruf, den ein Nutzer gestartet hat, und dann jeder Header, den die Bank verlangt, oder keiner.
+- **Abbildung**, für jede Bank gleich, jedes optionale Feld darf fehlen: nur `BOOK`-Zeilen; Buchungstag, sonst Valuta, sonst Transaktionsdatum (keins: abgelehnt und gezählt); Betrag aus dem Dezimal-String, Gutschrift positiv (`CRDT`), Lastschrift negativ (`DBIT`); andere Währung als die des Kontos: abgelehnt und gezählt; Name und IBAN des Zahlers bei einer Gutschrift, des Empfängers bei einer Lastschrift, die eigene IBAN entfällt; Verwendungszweck = `remittance_information` mit Zeilenumbrüchen verbunden, dazu `reference_number`, wenn nicht enthalten; `entry_reference` ist die Bankreferenz; die Ende-zu-Ende-Referenz aus einem `EREF+`-Tag; `transaction_id` wird nie genutzt. Endsaldo aus `CLBD`, sonst `ITBD` (nie `XPCD`, `CLAV`, `ITAV`), auf den Zeitraum zurückgerechnet (ein `CLBD` ohne `reference_date` wird nicht genutzt, ein `ITBD` ohne gilt als jetzt); ohne einen oder mit einem außerhalb des Zeitraums hat der Auszug keine Salden. Abgelehnte Zeilen werden in `rows_refused` und in der Logzeile jedes Abrufs gezählt.
+- **Fehler**: ein `ConsentError` mit Fehlercode und HTTP-Status des Anbieters (`HTTP_ERROR`, wenn er keinen nannte), `UNREACHABLE` oder `TIMEOUT` ohne Antwort; Session-IDs, Code, State und Schlüssel erscheinen nie darin. `ASPSP_RATE_LIMIT_EXCEEDED` oder 429 setzt `rate_limited`.
+
 ## Der Agent-Runtime-Port
 
-`decuma_ports::runtime::AgentRuntime` (ADR 0051) ist für eine Runtime, die im selben Prozess läuft. Die Installation ruft `on_event(event, toolbox)` für jedes Event eines Mandanten auf (`RuntimeEvent {mandant_id, id, type, data, at}`, der Body, den ein Webhook bekommt), mindestens einmal und in Reihenfolge. Die `Toolbox` ist an den Agent der Runtime auf diesem Mandanten gebunden und ist ihr einziger Weg hinein:
+`decuma_ports::runtime::AgentRuntime` (ADR 0051) ist für eine Runtime, die im selben Prozess läuft. Die Installation ruft `on_event(event, toolbox)` für jedes Event eines Mandanten auf, das ihr Agent lesen darf (`RuntimeEvent {mandant_id, id, type, data, at}`, der Body, den ein Webhook bekommt), mindestens einmal und in Reihenfolge: keins eines Mandanten, auf den das Konto, für das er handelt, keinen Zugang hat, und ohne „Sieht Lohn“ keins, das eine Lohnzeile nennt, so wie `event.poll` entscheidet (`Policy::event_visible`). Die `Toolbox` ist an den Agent der Runtime auf diesem Mandanten gebunden und ist ihr einziger Weg hinein:
 
 | Methode | Was sie ist |
 |---|---|
@@ -144,6 +181,8 @@ Unter `decuma dev` bietet `DECUMA_BANK=fake` an, was `PUT /dev/bank` mit `{accou
 `ToolCall` = `{command, payload, rationale, idempotency_key?, origin?}`; `rationale` ist die Begründung, die im Verlauf gespeichert wird, und ein Command ohne sie wird abgelehnt. `origin` `{kind, id, display_name}` nennt, woher der Aufruf kommt (deine Automatisierung): Es wird mit dem Eintrag protokolliert, und der Verlauf zeigt es als Untertitel des Agents ([REST](/docs/entwickler/rest)). `Refusal` = `{code, detail, next_step?}`. Jeder Aufruf durchläuft die Freigaberichtlinie des Agents und landet im Command-Log wie ein Aufruf über REST oder MCP.
 
 Der Agent handelt für ein Konto: `on_behalf_of` von `AgentToolbox` und `RuntimeConsumer` (im Actor `Agent {id, on_behalf_of}`). Jeder Aufruf hat genau die Rechte dieses Kontos auf dem Mandanten, wie ein Schlüssel, den es angelegt hat: die des Inhabers sind unbeschränkt; die eines Teammitglieds sind die seines Zugriffs, „Sieht Lohn“ eingeschlossen (Lohn-Queries abgelehnt, Lohnzeilen auf jeder Oberfläche verborgen); auf einem Mandanten, zu dem das Konto keinen Zugang hat, ist jeder Aufruf `not_found`. Setz es auf die Person, für die der Lauf arbeitet (die gefragt hat, oder die einen geplanten Lauf eingerichtet hat). Ohne (`None`) hat der Agent die Standardrechte eines Teammitglieds ohne „Sieht Lohn“ und liest nie Lohn. Eine Regel oder ein Webhook, den der Agent anlegt, handelt innerhalb der Rechte desselben Kontos.
+
+`without_payroll` (an `AgentToolbox`, `RuntimeConsumer` und im Actor) nimmt diesen Rechten „Sieht Lohn“ und ändert sonst nichts, auch für den Inhaber: Lohn-Queries werden abgelehnt (`not_allowed`), Lohnzeilen auf jeder Oberfläche verborgen (Queries, Dateien, Exporte, Verlauf, `event.poll`) und Commands, die eine nennen, sind `not_found`, wie für ein Teammitglied ohne das Recht. Setz es für einen Lauf, den keine Person beobachtet und dessen Ergebnisse jedes Mitglied des Mandanten sieht (ein geplanter Lauf für den Inhaber); lass es aus für einen Lauf, den eine Person gestartet hat und selbst liest. Ein solcher Agent legt keine Regel und keinen Webhook an (`not_allowed`): Sie würden später mit den vollen Rechten des Kontos handeln. Eine Regel, die eine Person früher angelegt hat, handelt weiter mit den Rechten ihrer Eigentümer, wie sie sind, auch wenn ein Command dieses Agents sie auslöst; der Agent sieht ihr Ergebnis nur über seine eigenen Abfragen, ohne Lohn. Das Command-Log speichert den Schalter mit dem Actor (`"without_payroll": true`), und Wiederholungen sind danach geschlüsselt.
 
 Registriere ihn als Outbox-Consumer deines Builds, wie unten.
 
@@ -187,6 +226,8 @@ impl Build for MyBuild {
             runtime: self.runtime.clone(),
             agent: self.agent,
             on_behalf_of: self.on_behalf_of,
+            // True for a run no person watches whose results every member sees.
+            without_payroll: false,
         })]
     }
     // Everything else as the open build has it.
