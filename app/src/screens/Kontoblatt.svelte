@@ -16,13 +16,13 @@
   const laden = () => query('konto.ledger_sheet', { konto }).then((b) => (blatt = b), (e) => (error = e))
   laden()
   // The Konto of a Bankkonto shows its Bankzugang, or "Bank verbinden" (#42).
-  let bankkonto = $state<string | null>(null)
-  query('bank_account.list', {}).then((r) => (bankkonto = r.bank_accounts.find((k) => k.konto === konto && !k.closed_on)?.bank_account_id ?? null), () => {})
+  let bankkonten = $state<string[]>([])
+  query('bank_account.list', {}).then((r) => (bankkonten = r.bank_accounts.filter((k) => k.konto === konto && !k.closed_on).map((k) => k.bank_account_id)), () => {})
 </script>
 
 <Sheet title={blatt ? `${app.profi ? konto + ' ' : ''}${blatt.konto.name}` : konto} sub={t('kontoblatt.sub')} {close} trail={[[t('auswertungen.kontenplan'), close]]} wide>
   <Refusal {error} />
-  {#if bankkonto}<Bankzugaenge kompakt konto={bankkonto} />{/if}
+  {#if bankkonten.length}<Bankzugaenge kompakt konten={bankkonten} />{/if}
   {#if blatt}
     <table class="zeilen" aria-label={t('kontoblatt.label')}>
       <thead>

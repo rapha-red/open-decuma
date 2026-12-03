@@ -92,7 +92,7 @@
         {/each}
       </ul>
     {:else if banken}
-      <p class="quiet">{t('bzg.w.keine')} <a href="#/eingang/import">{t('bzg.datei')}</a></p>
+      <p class="quiet keine">{t('bzg.w.keine')} <a href="#/eingang/import">{t('bzg.datei')}</a></p>
     {/if}
   {/if}
   <Refusal {error} />
@@ -136,6 +136,9 @@
   }
   .bank:focus-visible {
     outline: 2px solid var(--accent);
+  }
+  .keine {
+    margin: var(--s3) 0 0;
   }
   .kopf {
     display: flex;

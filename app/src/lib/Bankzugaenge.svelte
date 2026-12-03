@@ -3,8 +3,8 @@
   // next fetch, Läuft ab am, Abgelaufen with "Neu verbinden", Fehler with one line and the next
   // step), "Jetzt abrufen" (the instance refuses a second read within 5 minutes and says how long to
   // wait) and "Trennen" with a confirmation. `kompakt`: one line each above a Bankumsatz table or in
-  // a Bankkonto, or the call to action "Bank verbinden" while nothing is connected. `konto` shows only
-  // the Bankzugang that reads this Bankkonto.
+  // a Bankkonto, or the call to action "Bank verbinden" while nothing is connected. `konten` shows only
+  // the Bankzugang that reads one of these Bankkonten; `leer`: no Bankumsatz yet, the call to action says so.
   import { command, query } from './api'
   import { verwaltet } from './app.svelte'
   import { t } from './i18n.svelte'
@@ -14,7 +14,7 @@
   import Confirm from './Confirm.svelte'
   import Refusal from './Refusal.svelte'
 
-  let { kompakt = false, konto, geaendert }: { kompakt?: boolean; konto?: string; geaendert?: () => void } = $props()
+  let { kompakt = false, konten, leer = false, geaendert }: { kompakt?: boolean; konten?: string[]; leer?: boolean; geaendert?: () => void } = $props()
 
   let liste = $state<Zugang[] | null>(null)
   let error = $state<unknown>(null)
@@ -22,7 +22,7 @@
   // Above a table or in a Bankkonto a refused list (no right to manage) shows nothing, not a refusal.
   const laden = () => query('bank_connection.list', {}).then((l) => (liste = sichtbar(l)), (e) => (kompakt ? (liste = []) : (error = e)))
   laden()
-  const gezeigt = $derived((liste ?? []).filter((z) => !konto || z.bank_accounts.some((k) => k.bank_account_id === konto)))
+  const gezeigt = $derived((liste ?? []).filter((z) => !konten || z.bank_accounts.some((k) => konten.includes(k.bank_account_id))))
 
   /** The picker over the screen this was opened from, which it closes back to. */
   const verbinden = (renews?: string) => href('/konto/unternehmen/bank/verbinden', { renews, von: location.hash.slice(1) })
@@ -63,8 +63,8 @@
 {#if kompakt}
   {#if liste && !gezeigt.length && verfuegbar() && verwaltet()}
     <div class="naechster" data-testid="bank-cta">
-      <p>{t('bzg.cta')}</p>
-      <a class="btn primary" href={verbinden()}>{t('bzg.verbinden')}</a>
+      {#if leer}<p><strong>{t('bzg.leer.titel')}</strong><br />{t('bzg.leer.text')}</p>{:else}<p>{t('bzg.cta')}</p>{/if}
+      <span class="actions left"><a class="btn primary" href={verbinden()}>{t('bzg.verbinden')}</a>{#if leer}<a class="link-btn" href="#/eingang/import">{t('bzg.datei')}</a>{/if}</span>
     </div>
   {/if}
   {#each gezeigt as z (z.bank_connection_id)}
@@ -77,6 +77,7 @@
       <span class="actions left">{@render aktionen(z)}<a class="link-btn" href="#/konto/unternehmen/bank">{t('bank.konten')}</a></span>
     </div>
   {/each}
+  <Refusal {error} />
 {:else}
   <ul class="rows zugaenge">
     {#each gezeigt as z (z.bank_connection_id)}
@@ -94,9 +95,9 @@
       </li>
     {/each}
   </ul>
+  <Refusal {error} />
   {#if verfuegbar() && verwaltet()}<p><a class="btn" href={verbinden()}>{t('bzg.verbinden')}</a></p>{/if}
 {/if}
-<Refusal {error} />
 
 <Confirm bind:open={frage} title={t('bzg.trennen.frage', { bank: trennen?.aspsp_name ?? '' })} action={t('bzg.trennen')} onconfirm={getrennt}>
   <p>{t('bzg.trennen.zeile')}</p>

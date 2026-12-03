@@ -8,9 +8,10 @@ export const BANKZUGANG = {
   'bzg.cta': { de: 'Verbinde dein Bankkonto, dann kommen Umsätze automatisch.', en: 'Connect your bank account and transactions arrive automatically.' },
   'bzg.verbinden': { de: 'Bank verbinden', en: 'Connect bank' },
   'bzg.neu': { de: 'Neu verbinden', en: 'Reconnect' },
-  'bzg.leer.titel': { de: 'Noch keine Bankumsätze', en: 'No Bankumsätze yet' },
+  'bzg.leer.titel': { de: 'Noch keine Bankumsätze', en: 'No bank transactions yet' },
   'bzg.leer.text': { de: 'Verbinde dein Bankkonto, dann kommen Umsätze automatisch. Decuma liest nur und kann nichts überweisen.', en: 'Connect your bank account and transactions arrive automatically. Decuma only reads and cannot transfer anything.' },
   'bzg.datei': { de: 'Kontoauszug als Datei einlesen', en: 'Import a statement file' },
+  'bzg.wege': { de: 'Bankumsätze kommen per Datei, über die API oder einen Bankzugang.', en: 'Bankumsätze arrive as a file, through the API or a bank access.' },
 
   // status of a Bankzugang
   'bzg.s.aktiv': { de: 'Aktiv', en: 'Active' },
@@ -43,8 +44,7 @@ export const BANKZUGANG = {
   'bzg.w.suche.ph': { de: 'Name der Bank', en: 'Name of the bank' },
   'bzg.w.land': { de: 'Land', en: 'Country' },
   'bzg.w.art': { de: 'Art des Kontos', en: 'Kind of account' },
-  'bzg.w.keine': { de: 'Keine Bank gefunden. Prüf das Land und die Art des Kontos, oder lies einen Kontoauszug als Datei ein.', en: 'No bank found. Check the country and the kind of account, or import a statement file.' },
-  'bzg.w.bank': { de: 'Zu {bank}', en: 'To {bank}' },
+  'bzg.w.keine': { de: 'Keine Bank gefunden. Prüf das Land und die Art des Kontos.', en: 'No bank found. Check the country and the kind of account.' },
   'bzg.w.weg': { de: 'Decuma schickt dich jetzt zu {bank}. Dort meldest du dich an und erlaubst das Lesen deiner Umsätze, danach kommst du hierher zurück. Die Zustimmung gilt so lange, wie deine Bank es erlaubt, meist 180 Tage.', en: 'Decuma now sends you to {bank}. There you sign in and allow reading your transactions, then you come back here. The consent lasts as long as your bank allows, usually 180 days.' },
   'bzg.w.weiter': { de: 'Weiter zu {bank}', en: 'Continue to {bank}' },
 

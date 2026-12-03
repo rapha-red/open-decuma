@@ -23,7 +23,8 @@
 
   const s = $derived(seg())
   let konten = $state<Bankkonto[]>([])
-  query('bank_account.list', {}).then((r) => (konten = r.bank_accounts), () => {})
+  let kontenDa = $state(false)
+  query('bank_account.list', {}).then((r) => ((konten = r.bank_accounts), (kontenDa = true)), () => {})
   const cols = $derived<Col<Umsatzzeile>[]>([
     { key: 'name', label: t('zahlungen.wer'), main: true, value: (u) => u.name || u.remittance_info },
     { key: 'buchungstag', label: t('zahlungen.datum'), sort: true, date: true, value: (u) => datum(u.posting_date) },
@@ -90,7 +91,7 @@
     <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
   {/if}
   <!-- #42: the Bankzugang with its status, or "Bank verbinden" while none is connected -->
-  <Bankzugaenge kompakt geaendert={() => (reload++, zaehleOffene(), zaehlePassende())} />
+  <Bankzugaenge kompakt leer={kontenDa && !konten.length} geaendert={() => (reload++, zaehleOffene(), zaehlePassende())} />
   <Refusal {error} />
   <Table label={t('zahlungen.titel')} columns={cols} liste="bank_transaction.list" csv="zahlungen.csv" {reload} gruppe={(u) => (u.eintrag ? { key: `${u.delivery_id}|${u.eintrag.bank_reference ?? ''}|${u.posting_date}`, text: t('zahlungen.eintrag', { ref: u.eintrag.bank_reference ?? '', betrag: geld(u.eintrag.amount), datum: datum(u.posting_date) }) } : null)}>
     {#snippet cell(u, c)}
@@ -106,7 +107,7 @@
       <tr class="summe"><td colspan="3">{t('zahlungen.summe.offen')}</td><td class="betrag" data-testid="summe-offen">{geld(r.total_open)}</td></tr>
     {/snippet}
   </Table>
-  <p class="quiet small">{t('zahlungen.wege')} <a href={dorthin('/eingang/import')}>{t('import.titel')}</a> · <a href="#/konto/unternehmen/bank">{t('bank.titel')}</a></p>
+  <p class="quiet small">{t(verfuegbar() ? 'bzg.wege' : 'zahlungen.wege')} <a href={dorthin('/eingang/import')}>{t('import.titel')}</a> · <a href="#/konto/unternehmen/bank">{t('bank.titel')}</a></p>
 </div>
 
 {#if s[2]}
