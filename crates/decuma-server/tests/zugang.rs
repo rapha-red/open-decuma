@@ -2695,7 +2695,7 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
         (s, r),
         (
             200,
-            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "dispatch": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "lesung": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
+            json!({ "agb": null, "avv": null, "datenschutz": null, "impressum": null, "dispatch": "dev_post", "registrierung": "offen", "eingerichtet": false, "gehostet": false, "lesung": false, "bank_connection": false, "erweiterung": null, "nicht_angeboten": [], "rechtstexte": [], "mcp": "aus" })
         )
     );
     // The hosted edition says so; the app then shows no command of a self-hosted installation.

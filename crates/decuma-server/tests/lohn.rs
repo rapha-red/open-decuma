@@ -5265,6 +5265,10 @@ const NOT_REACHED: &[(&str, &str)] = &[
     ),
     ("bank_connection.accounts", "the accounts of the bank port, no lines"),
     (
+        "bank_connection.banks",
+        "the banks a provider of the consent port offers, none in this instance",
+    ),
+    (
         "migration.analysis",
         "the books of the earlier program, before payroll here",
     ),
