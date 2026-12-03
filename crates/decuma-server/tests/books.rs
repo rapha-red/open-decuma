@@ -1783,6 +1783,59 @@ async fn bereit(i: &I, beleg: &Value) -> i64 {
         .unwrap()
 }
 
+/// A Vorschlag over a Belegdatum read in doubt carries no day: confirming it as proposed books
+/// nothing and asks for a look at the Beleg, until the person sends the day (kb buchfuehrung/
+/// belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt"; Abschnitt
+/// 15.2a Abs. 1a Satz 11 UStAE).
+#[tokio::test]
+async fn confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
+    let i = start(true).await;
+    let (t, m) = i.gmbh("zweifel-datum@example.com").await;
+    let mut f = rechnung("Papier Muster KG", None, "19.00");
+    f["belegdatum"] = json!({ "wert": "2026-03-25", "zustand": "bitte_pruefen" });
+    let b = gelesen_mit(
+        &i,
+        &t,
+        &m,
+        "zd1",
+        Some(f),
+        json!({
+        "outcome": "question", "kind": "category", "field": "zeilen[0].kategorie", "proposed": "buerobedarf",
+        "options": [{ "key": "buerobedarf", "text_de": "Bürobedarf", "text_en": "Office supplies" }] }),
+    )
+    .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": v["questions"][0]["question_id"], "answer": "buerobedarf" }),
+    )
+    .await;
+    let v = i.q(&t, &m, "case.get", json!({ "case_id": b["case_id"] })).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert!(
+        e["belegdaten"]["rows"][0]["category"] == "buerobedarf" && e["belegdaten"]["belegdatum"].is_null(),
+        "{v}"
+    );
+    e["paid"] = json!("noch_offen");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e.clone()).await;
+    assert!(
+        s == 422 && r.to_string().contains("braucht einen Blick auf den Beleg"),
+        "{s} {r}"
+    );
+    let n: i64 = sqlx::query_scalar("select count(*) from buchung_beleg where beleg_id = $1::uuid")
+        .bind(b["beleg_id"].as_str().unwrap())
+        .fetch_one(&mut i.admin().await)
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "nothing booked");
+    // The day the person checked on the Beleg books.
+    e["belegdaten"]["belegdatum"] = json!("2026-03-25");
+    i.ok(&t, &m, "buchung.record", e).await;
+    i.ende().await;
+}
+
 /// A reading question becomes one Rückfrage of the case (no `case.ready` yet); answering it with
 /// an option, or with typed text, writes the field as the person's record and continues the case.
 #[tokio::test]

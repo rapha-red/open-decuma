@@ -280,6 +280,11 @@ pub enum QuestionKind {
     /// open layer (meant with another spelling, for us but made out to another, not for us).
     /// `options` are ignored.
     OtherRecipient,
+    /// The day the Beleg was issued (`field` `belegdatum`): read in doubt, or not read on an
+    /// invoice. For a date in digits whose order of day and month the Beleg does not fix, the
+    /// options are both readings with their period and nothing is proposed; any other day can be
+    /// typed in.
+    IssueDate,
 }
 
 /// One answer of a reading question: the key is a value of the field, the texts are what the

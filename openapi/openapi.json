@@ -37355,6 +37355,11 @@
             "const": "other_recipient",
             "description": "The invoice names someone other than the Mandant as recipient: the three answers of the\nopen layer (meant with another spelling, for us but made out to another, not for us).\n`options` are ignored.",
             "type": "string"
+          },
+          {
+            "const": "issue_date",
+            "description": "The day the Beleg was issued (`field` `belegdatum`): read in doubt, or not read on an\ninvoice. For a date in digits whose order of day and month the Beleg does not fix, the\noptions are both readings with their period and nothing is proposed; any other day can be\ntyped in.",
+            "type": "string"
           }
         ]
       },

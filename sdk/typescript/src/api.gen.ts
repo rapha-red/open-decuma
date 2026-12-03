@@ -22160,7 +22160,7 @@ export interface components {
             /** @description Two or more questions one answer fits, the largest first. */
             groups: components["schemas"]["QuestionGroup"][];
         };
-        QuestionKind: ("supply_date" | "tax_amount" | "category" | "asset_kind" | "hospitality" | "document_kind") | "missing_supply_date" | "other_recipient";
+        QuestionKind: ("supply_date" | "tax_amount" | "category" | "asset_kind" | "hospitality" | "document_kind") | "missing_supply_date" | "other_recipient" | "issue_date";
         /**
          * @description One answer of a reading question: the key is a value of the field, the texts are what the
          *     Beleg shows (an amount, a date, a name).

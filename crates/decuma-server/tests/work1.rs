@@ -10454,6 +10454,137 @@ fn offered(v: &Value) -> Vec<String> {
         .collect()
 }
 
+/// A Belegdatum in digits that reads two ways with different periods of a tax the recipient owes
+/// (§ 13b Abs. 2 UStG: with the invoice, at the latest at the end of the month after the supply) is
+/// asked with both readings and nothing proposed for it; the Kategorie is proposed beside the
+/// question, its confirmation books nothing, the Voranmeldung of the earliest reading waits. Readings
+/// with one result, and a date read without doubt, book without a question (kb buchfuehrung/
+/// belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt", Nummer 2, 4,
+/// 5; catalog re-lesen-026, -027).
+#[tokio::test]
+async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("lesart@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2025-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
+    )
+    .await;
+    // A service from the United States with the note on the recipient's liability, received 02.04.2026.
+    let beleg = |n: &str, supply: &str, datum: Value| {
+        let mut f = without_german_tax(
+            n,
+            "Beispiel Hosting",
+            "Hosting",
+            "100.00",
+            json!({ "issuer_country": "US", "leistungsdatum": supply }),
+        );
+        f["reverse_charge_note"] = json!({ "wert": true, "zustand": "gelesen" });
+        f["belegdatum"] = datum;
+        f
+    };
+    let doubt = |d: &str| json!({ "wert": d, "zustand": "bitte_pruefen" });
+    let open = |v: &Value| -> Option<Value> {
+        v["questions"]
+            .as_array()?
+            .iter()
+            .find(|q| q["state"] == "offen" && q["question"] == "An welchem Tag wurde der Beleg ausgestellt?")
+            .cloned()
+    };
+    let holds = async |meldung: &str| {
+        let va = i.q(&t, &m, "filing.get", json!({ "meldung": meldung })).await;
+        va.to_string().contains("date_reading_open")
+    };
+    // Supply 28.02.: 02.03. gives March, 03.02. February. Asked, neither reading proposed.
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i
+        .beleg_gelesen(&t, &m, "LA-1", beleg("LA-1", "2026-02-28", doubt("2026-03-02")))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open(&v).unwrap_or_else(|| panic!("no question on the date: {v}"));
+    let a: Vec<(&str, &str)> = q["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (a["code"].as_str().unwrap(), a["text"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        a,
+        [
+            ("2026-03-02", "02.03.2026: Zeitraum 2026-03"),
+            ("2026-02-03", "03.02.2026: Zeitraum 2026-02")
+        ],
+        "{v}"
+    );
+    assert!(v["state"] == "rueckfrage" && q["proposed_answer"].is_null(), "{v}");
+    // The Kategorie beside the question; its proposal carries no day in doubt and books nothing.
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert!(
+        e["belegdaten"]["rows"][0]["steuerschluessel"] == "RC_AUSLAND_19" && e["belegdaten"]["belegdatum"].is_null(),
+        "{v}"
+    );
+    e["paid"] = json!("noch_offen");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
+    assert!(s == 422 && r.to_string().contains("Belegdatum"), "{s} {r}");
+    let kz = |p: &'static str| i.kz(&t, &m, p, "84");
+    assert_eq!((kz("ustva-2026-02").await, kz("ustva-2026-03").await), (None, None));
+    assert!(holds("ustva-2026-02").await && !holds("ustva-2026-03").await);
+    // The person's answer is the day: proposed with it, booked in its period, nothing held.
+    i.ok(
+        &t,
+        &m,
+        "question.answer",
+        json!({ "question_id": q["question_id"], "answer": "2026-03-02" }),
+    )
+    .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    assert!(
+        v["state"] == "vorgeschlagen"
+            && e["belegdaten"]["belegdatum"] == "2026-03-02"
+            && e["belegdaten"]["rows"][0]["category"] == "software_drittland",
+        "{v}"
+    );
+    e["paid"] = json!("noch_offen");
+    i.ok(&t, &m, "buchung.record", e).await;
+    assert_eq!(
+        (kz("ustva-2026-02").await, kz("ustva-2026-03").await),
+        (None, Some("100".into()))
+    );
+    assert!(!holds("ustva-2026-02").await);
+    // Supply in December: both readings lie after the end of January, one result: no question,
+    // the read day kept (Nummer 4).
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i
+        .beleg_gelesen(&t, &m, "LA-2", beleg("LA-2", "2025-12-31", doubt("2026-03-02")))
+        .await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        open(&v).is_none()
+            && v["state"] == "vorgeschlagen"
+            && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-03-02",
+        "{v}"
+    );
+    // Read without doubt: proposed as before, no question (no hands-off case is lost).
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let f = beleg(
+        "LA-3",
+        "2026-02-28",
+        json!({ "wert": "2026-03-02", "zustand": "gelesen" }),
+    );
+    let b = i.beleg_gelesen(&t, &m, "LA-3", f).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        open(&v).is_none()
+            && v["state"] == "vorgeschlagen"
+            && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-03-02",
+        "{v}"
+    );
+    i.ende().await;
+}
+
 /// An invoice without German tax from an issuer abroad is offered the Kategorien of his seat whose
 /// tax the recipient owes, and books the key, not the rate 0 (kb umsatzsteuer/reverse-charge-
 /// eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem Ausland"; cases ausgaben.angebot,

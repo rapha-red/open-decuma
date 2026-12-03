@@ -565,6 +565,31 @@ pub(crate) async fn berechnen(
             ),
         });
     }
+    // A date of a Beleg whose readings give different periods of a tax the Mandant owes: the earliest
+    // of them waits for the answer (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der
+    // Beleg nicht festlegt", Nummer 5).
+    let datum_offen: i64 = sqlx::query_scalar(
+        "select count(*) from rueckfrage r where r.art = 'reading_question' and r.zustand = 'offen'
+           and (r.bezug->>'date_holds_from')::date between $1 and $2",
+    )
+    .bind(z.von)
+    .bind(z.bis)
+    .fetch_one(ctx.db())
+    .await?;
+    if datum_offen > 0 {
+        ergebnis.pruefungen.push(formular::Pruefung {
+            payment_provider: None,
+            ku_advance: None,
+            code: "date_reading_open".into(),
+            kennzahl: None,
+            ok: false,
+            text: tx(
+                ctx.sprache,
+                format!("{datum_offen} Belege print a date that can be read two ways with different periods; answer their questions."),
+                format!("{datum_offen} Belege tragen ein Datum mit zwei Lesarten und verschiedenen Zeiträumen; beantworte ihre Rückfragen."),
+            ),
+        });
+    }
     // Payments through a provider in a period not transmitted yet: their days must be known when they decide
     // the period (kb soll-und-istversteuerung.md, "Vereinnahmung über Zahlungsdienstleister", Regeln 4, 9 to 12).
     {

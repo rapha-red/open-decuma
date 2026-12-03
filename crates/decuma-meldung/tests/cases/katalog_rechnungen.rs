@@ -3384,8 +3384,203 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         "lesen" if id == "re-lesen-017" || id == "re-lesen-018" => obergrenze_fall(&g, e),
         "lesen" if id == "re-lesen-022" || id == "re-lesen-024" => ware_fall(&g, e),
         "lesen" if id == "re-lesen-025" => fruehere_kategorie_fall(r, &g, e),
+        "lesen" if ["re-lesen-026", "re-lesen-027", "re-lesen-028"].contains(&id) => datum_fall(&g, e),
         _ => Err(format!("not expressible: no rule for {id}")),
     }
+}
+
+/// re-lesen-026 to -028: a date printed in digits with two readings (reading::date_doubt). The
+/// reader of the port is modelled by its contract (reading::readings): a date with slashes by the
+/// issuer's country, month first in the United States, in doubt unless another date of the Beleg in
+/// the same notation fixes the order; a date with dots is day first and certain. The Kennzahlen of
+/// a § 13b booking are proved by the books (work1.rs); here the period they fall in.
+fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
+    use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand, vorschlag_aus};
+    use decuma_buchhaltung::reading::{DateDoubt, DateFacts, date_doubt, date_result, holds_from};
+    let monat = |m: &str| {
+        [
+            "Januar",
+            "Februar",
+            "März",
+            "April",
+            "Mai",
+            "Juni",
+            "Juli",
+            "August",
+            "September",
+            "Oktober",
+            "November",
+            "Dezember",
+        ]
+        .iter()
+        .position(|x| *x == m)
+        .map(|i| i as u32 + 1)
+    };
+    // The printed day of the supply: a date with dots, or a month (its last day).
+    let leistung = |x: &str| -> Result<NaiveDate, String> {
+        if let Ok(d) = NaiveDate::parse_from_str(x, "%d.%m.%Y") {
+            return Ok(d);
+        }
+        let (m, y) = x.split_once(' ').ok_or("leistung")?;
+        let first =
+            NaiveDate::from_ymd_opt(y.parse().map_err(|_| "year")?, monat(m).ok_or("month")?, 1).ok_or("day")?;
+        first
+            .checked_add_months(chrono::Months::new(1))
+            .and_then(|d| d.pred_opt())
+            .ok_or_else(|| "day".to_string())
+    };
+    // The reader: (day, in doubt).
+    let lesen = |gedruckt: &str, us: bool, weitere: &str| -> Result<(NaiveDate, bool), String> {
+        if let Ok(d) = NaiveDate::parse_from_str(gedruckt, "%d.%m.%Y") {
+            return Ok((d, false));
+        }
+        let n: Vec<u32> = gedruckt.split('/').filter_map(|x| x.parse().ok()).collect();
+        let [a, b, y] = n[..] else {
+            return Err(format!("{gedruckt}: no date"));
+        };
+        // Another date in the same notation with a part over 12 fixes the order.
+        let fest = weitere.split_whitespace().find_map(|w| {
+            let m: Vec<u32> = w.split('/').filter_map(|x| x.parse().ok()).collect();
+            match m[..] {
+                [_, d, _] if d > 12 => Some(true),
+                [d, _, _] if d > 12 => Some(false),
+                _ => None,
+            }
+        });
+        let month_first = fest.unwrap_or(us);
+        let (m, d) = if month_first { (a, b) } else { (b, a) };
+        let day = NaiveDate::from_ymd_opt(y as i32, m, d).ok_or("day")?;
+        Ok((day, fest.is_none() && a <= 12 && b <= 12 && a != b))
+    };
+    let einzeln = g.get("beleg").is_some();
+    let belege: Vec<Value> = match einzeln {
+        true => vec![g.get("beleg").cloned().ok_or("beleg")?],
+        false => liste(g, "belege").to_vec(),
+    };
+    for (i, b) in belege.iter().enumerate() {
+        let n = b.get("nr").and_then(Value::as_integer).unwrap_or(i as i64 + 1);
+        let y = if einzeln { e } else { nr(e, n)? };
+        let mandant = b.get("mandant").or_else(|| g.get("mandant")).ok_or("mandant")?;
+        let rc = s(g, "behandlung").is_some_and(|x| x.contains("13b"));
+        let x = DateFacts {
+            received: Some(tag(b, "eingang")?),
+            recipient_owes: rc,
+            vorsteuer: !rc,
+            vaz: match s(mandant, "zeitraumart") {
+                Some("Kalendervierteljahr") => "quartal".into(),
+                _ => "monat".into(),
+            },
+            foreign: false,
+        };
+        let supply = leistung(s(b, "leistungszeitpunkt_auf_dem_beleg").ok_or("leistungszeitpunkt")?)?;
+        let us = s(b, "aussteller_anschrift") == Some("Vereinigte Staaten");
+        let (read, doubt) = lesen(
+            s(b, "belegdatum_gedruckt").ok_or("belegdatum_gedruckt")?,
+            us,
+            s(b, "weitere_daten_auf_dem_beleg").unwrap_or_default(),
+        )?;
+        let was = |k: &str| format!("Beleg {n}: {k}");
+        let period = |d: NaiveDate| date_result(d, Some(supply), d, &x).period;
+        let (asked, day, herkunft) = match date_doubt((read, doubt), Some((supply, false)), &x) {
+            None => (None, read, "laut Beleg"),
+            Some((_, DateDoubt::Settled { day, assumed: true })) => (None, day, "angenommen"),
+            Some((_, DateDoubt::Settled { day, .. })) => (None, day, "einzige mögliche Lesart"),
+            Some((field, DateDoubt::Ask(r))) => (Some((field, r)), read, "offen"),
+        };
+        soll(
+            &was("rueckfrage_belegdatum"),
+            asked.as_ref().is_some_and(|(f, _)| *f == "belegdatum"),
+            y.get("rueckfrage_belegdatum")
+                .and_then(Value::as_bool)
+                .ok_or("rueckfrage_belegdatum")?,
+        )?;
+        let Some((_, r)) = asked else {
+            soll(
+                &was("belegdatum"),
+                day.to_string().as_str(),
+                s(y, "belegdatum").ok_or("belegdatum")?,
+            )?;
+            soll(&was("herkunft"), herkunft, s(y, "herkunft").ok_or("herkunft")?)?;
+            soll(
+                &was("zeitraum"),
+                period(day).as_str(),
+                s(y, "zeitraum").ok_or("zeitraum")?,
+            )?;
+            continue;
+        };
+        // The question: both readings with their period, nothing proposed.
+        soll(
+            &was("vorschlag"),
+            if r.len() == 1 { "Lesart" } else { "keiner" },
+            s(y, "vorschlag").ok_or("vorschlag")?,
+        )?;
+        let lesarten: Vec<(String, String)> = r.iter().map(|r| (r.day.to_string(), r.period.clone())).collect();
+        let soll_lesarten: Vec<(String, String)> = liste(y, "lesarten_in_der_frage")
+            .iter()
+            .map(|l| {
+                (
+                    s(l, "datum").unwrap_or_default().into(),
+                    s(l, "zeitraum").unwrap_or_default().into(),
+                )
+            })
+            .collect();
+        soll(&was("lesarten"), lesarten, soll_lesarten)?;
+        // Until the answer: the Vorschlag carries no day in doubt, so nothing is booked with it.
+        let bis = y.get("bis_zur_antwort").ok_or("bis_zur_antwort")?;
+        let felder = Felder {
+            belegdatum: Some(Feld {
+                wert: read,
+                zustand: Zustand::BittePruefen,
+            }),
+            leistungsdatum: Some(Feld {
+                wert: supply,
+                zustand: Zustand::Gelesen,
+            }),
+            zeilen: vec![ZeileFelder {
+                kategorie: Some(Feld {
+                    wert: "software_drittland".into(),
+                    zustand: Zustand::Gelesen,
+                }),
+                netto: s(b, "netto").map(|w| Feld {
+                    wert: betrag(w),
+                    zustand: Zustand::Gelesen,
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let carried = vorschlag_aus(decuma_core::Uuid::nil(), &felder).and_then(|v| v.erfassung.belegdaten.belegdatum);
+        soll(
+            &was("gebucht"),
+            carried.is_some(),
+            bis.get("gebucht").and_then(Value::as_bool).ok_or("gebucht")?,
+        )?;
+        soll(
+            &was("angehalten"),
+            holds_from(&r, &x).map(|d| {
+                format!(
+                    "Voranmeldung {}",
+                    decuma_buchhaltung::rechnungsbesitz::kennung(&x.vaz, d)
+                )
+            }),
+            s(bis, "angehalten").map(String::from),
+        )?;
+        // The person's answer is a day read without doubt: its period.
+        for a in liste(y, "nach_der_antwort") {
+            let d = tag(a, "belegdatum")?;
+            soll(
+                &was("nach der Antwort"),
+                date_doubt((d, false), Some((supply, false)), &x),
+                None,
+            )?;
+            soll(
+                &was("zeitraum nach der Antwort"),
+                period(d).as_str(),
+                s(a, "zeitraum").ok_or("zeitraum")?,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// re-lesen-025: the Kategorie persons booked before (category_offer::as_booked); what a program

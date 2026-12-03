@@ -1421,6 +1421,12 @@ pub(crate) async fn mit_port_lesen(
     }
     let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
     let gesperrt = [kept.clone(), gesperrt].concat();
+    // A day read in doubt: settled where both readings give one result, else asked (stored with
+    // the record, so the Vorschlag carries a settled day).
+    let date_ask = match kein_vorschlag {
+        true => None,
+        false => crate::reading::settle_dates(ctx, beleg, &mut felder).await?,
+    };
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
         if gesperrt
@@ -1530,6 +1536,14 @@ pub(crate) async fn mit_port_lesen(
                 zustand_setzen(ctx, v, "gelesen").await?;
                 set_held(ctx, v, &[kept, vec!["reading_question".into()]].concat()).await?;
                 crate::reading::open_question(ctx, v, beleg, q, &felder).await?;
+            }
+            // A day of the Beleg read in doubt that decides the booking: asked before anything is
+            // proposed (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht
+            // festlegt", Nummer 5); a Kategorie is still proposed beside the question.
+            _ if let Some(a) = &date_ask => {
+                zustand_setzen(ctx, v, "gelesen").await?;
+                set_held(ctx, v, &[gesperrt, vec!["reading_question".into()]].concat()).await?;
+                crate::reading::open_date_question(ctx, v, beleg, a, &felder).await?;
             }
             // The month of the supply without its year: asked (kb, Nummer 3a), where the day decides.
             _ if !ohne_vorsteuer
@@ -2194,6 +2208,10 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
         f.brutto_gesamt(),
         f.waehrung.as_ref().map(|w| w.wert.as_str()),
     );
+    // A day read in doubt is not proposed: confirming the Vorschlag runs into the check of the
+    // capture, which asks for a look at the Beleg (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+    // "Datum, dessen Lesart der Beleg nicht festlegt"; Abschnitt 15.2a Abs. 1a Satz 11 UStAE).
+    let read = |x: &Option<Feld<NaiveDate>>| x.as_ref().filter(|x| x.zustand == Zustand::Gelesen).map(|x| x.wert);
     Some(Vorschlag {
         satz,
         grund: None,
@@ -2216,16 +2234,12 @@ pub fn vorschlag_aus(beleg: Uuid, f: &Felder) -> Option<Vorschlag> {
             belegdaten: crate::erfassung::BelegdatenEingabe {
                 belegart: f.belegart.as_ref().map(|x| x.wert),
                 aussteller: f.aussteller.as_ref().map(|x| x.wert.clone()),
-                belegdatum: f.belegdatum.as_ref().map(|x| x.wert),
+                belegdatum: read(&f.belegdatum),
                 // A section over the turn of the year: its day is derived, or asked, at the capture.
-                leistungsdatum: f.leistungsdatum.as_ref().map(|x| x.wert).filter(|_| !over_the_year(f)),
-                supply_from: f.supply_from.as_ref().map(|x| x.wert),
+                leistungsdatum: read(&f.leistungsdatum).filter(|_| !over_the_year(f)),
+                supply_from: read(&f.supply_from),
                 // Half a period gives no day (a printed one that does has its Leistungsdatum).
-                supply_to: f
-                    .supply_to
-                    .as_ref()
-                    .filter(|_| f.leistungsdatum.is_some() || f.supply_from.is_some())
-                    .map(|x| x.wert),
+                supply_to: read(&f.supply_to).filter(|_| f.leistungsdatum.is_some() || f.supply_from.is_some()),
                 supply_precision: f.supply_precision.as_ref().map(|x| x.wert),
                 supply_text: f.supply_text.as_ref().map(|x| x.wert.clone()),
                 whole_month: f.whole_month.as_ref().map(|x| x.wert),

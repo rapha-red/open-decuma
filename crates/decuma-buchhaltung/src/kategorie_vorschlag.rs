@@ -946,7 +946,7 @@ pub(crate) async fn vorschlag_setzen(
 }
 
 /// The Kategorien proposed beside a question (`beside_question`) on the Belegdaten its answer left:
-/// they hold while the facts of the record they rest on are the same (the answer changes the day);
+/// they hold while the facts of the record they rest on are the same (the answer changes a day);
 /// the Herkunft per line, or None.
 pub(crate) async fn carry(
     ctx: &mut Ctx,
@@ -967,6 +967,7 @@ pub(crate) async fn carry(
         return Ok(None);
     };
     let facts = |x: &eingang::Felder| eingang::Felder {
+        belegdatum: None,
         leistungsdatum: None,
         prepaid_credit: None,
         issuer_answer: None,
@@ -1382,7 +1383,7 @@ async fn beside_question(ctx: &mut Ctx, vorgang: Uuid) -> Result<bool, Error> {
             .bind(vorgang)
             .fetch_all(ctx.db())
             .await?;
-    let days = [json!(Q::MissingSupplyDate), json!(Q::SupplyDate)];
+    let days = [json!(Q::MissingSupplyDate), json!(Q::SupplyDate), json!(Q::IssueDate)];
     Ok(!open.is_empty()
         && open.iter().all(|(art, bezug)| {
             let b = bezug.as_ref().unwrap_or(&serde_json::Value::Null);
