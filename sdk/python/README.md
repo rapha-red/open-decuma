@@ -3,7 +3,7 @@
 Client for the [OpenDecuma](https://github.com/rapha-red/open-decuma) API (German bookkeeping and tax: Journal, Belege, Umsatzsteuer-Voranmeldung and more), generated from its OpenAPI document. Apache-2.0.
 
 ```sh
-pip install decuma
+pip install "git+https://github.com/rapha-red/open-decuma#subdirectory=sdk/python"
 ```
 
 ```python

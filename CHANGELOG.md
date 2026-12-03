@@ -16,7 +16,7 @@ First stable release.
 - Year end: Jahresabschluss, E-Bilanz data, reports, DATEV export, data for the tax audit.
 - Payroll: monthly payroll and prepared social insurance reports.
 - Team: roles, access for Steuerberater, webhooks, approval policy.
-- Developers: REST API with OpenAPI 3.1 under `/v1`, CLI, MCP server (stdio and Streamable HTTP), SDKs for Rust (`decuma-sdk` on crates.io), TypeScript (`decuma-sdk` on npm) and Python (`decuma` on PyPI).
+- Developers: REST API with OpenAPI 3.1 under `/v1`, CLI, MCP server (stdio and Streamable HTTP), SDKs for Rust (`decuma-sdk`), TypeScript (`decuma-sdk`) and Python (`decuma`), installed from the repository (not published to the registries yet).
 - Self-hosting: one binary with PostgreSQL, Docker Compose and a setup script (`deploy/setup.sh`).
 
 [Unreleased]: https://github.com/rapha-red/open-decuma/compare/v1.0.0...HEAD

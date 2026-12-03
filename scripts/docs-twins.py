@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every page of the docs exists in German and English: docs/src/content/docs/{de,en}/ hold the same
 paths (the English address is derived from the path, docs/src/site.mjs). Exit 1 naming each page
-without its twin. No build, standard library only (CI job docs-twins, local gate)."""
+without its twin. No build, standard library only (local gate and affected; no CI)."""
 import sys
 from pathlib import Path
 

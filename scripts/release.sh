@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # Publishes the SDKs of the checked-out release to crates.io, npm and PyPI, by hand, from a
-# machine logged in to each registry (cargo login, npm login, ~/.pypirc). No CI runs this.
+# machine logged in to each registry (cargo login, npm login, ~/.pypirc). No CI runs this, and it is
+# not run yet: the SDKs are installed from the repository (docs: developers/sdks).
 #   scripts/release.sh check     package all three without publishing (dry run)
 #   scripts/release.sh publish   publish all three; HEAD must carry the tag v<version>
 # The version is the one of the OpenAPI document (scripts/sdk.sh check keeps them equal).

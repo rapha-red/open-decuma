@@ -9,11 +9,11 @@ OpenDecuma is the application layer; a harness is a program that works on it: a 
 
 | Language | Install | First call |
 |---|---|---|
-| Python 3.11+ | `pip install decuma` (no dependency) | `Decuma.from_env().journal_list({"per_page": 5})` |
-| TypeScript, Node 22.18+ | `npm install decuma-sdk` | `await Decuma.fromEnv().query('journal.list', { pro_seite: 5 })` |
-| Rust | `cargo add decuma-sdk` | `Client::from_env()?.journal_list(&params).await?` |
+| Python 3.11+ | `pip install "git+https://github.com/rapha-red/open-decuma#subdirectory=sdk/python"` (no dependency) | `Decuma.from_env().journal_list({"per_page": 5})` |
+| TypeScript, Node 22.18+ | from a checkout: `(cd sdk/typescript && npm ci)`, then `npm install <checkout>/sdk/typescript` | `await Decuma.fromEnv().query('journal.list', { pro_seite: 5 })` |
+| Rust | in `Cargo.toml`: `decuma-sdk = { git = "https://github.com/rapha-red/open-decuma" }` | `Client::from_env()?.journal_list(&params).await?` |
 
-From a checkout instead: `pip install ./sdk/python`, `npm install <checkout>/sdk/typescript` (after `(cd sdk/typescript && npm ci)`), `decuma-sdk = { path = "<checkout>/sdk/rust" }`.
+The SDKs are installed from the repository; they are not published to PyPI, npm or crates.io. From a local checkout instead: `pip install ./sdk/python`, `decuma-sdk = { path = "<checkout>/sdk/rust" }`. (`scripts/release.sh` can publish them to the registries; it is not run yet.)
 
 ## Versioning
 

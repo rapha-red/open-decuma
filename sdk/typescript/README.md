@@ -3,7 +3,9 @@
 Client for the [OpenDecuma](https://github.com/rapha-red/open-decuma) API (German bookkeeping and tax: Journal, Belege, Umsatzsteuer-Voranmeldung and more), generated from its OpenAPI document. Apache-2.0.
 
 ```sh
-npm install decuma-sdk
+# from a checkout of the repository (not published to npm)
+(cd sdk/typescript && npm ci)
+npm install <checkout>/sdk/typescript
 ```
 
 ```ts
