@@ -12093,3 +12093,140 @@ async fn a_program_cannot_give_the_missing_belegdatum() {
     assert!(r.is_err(), "a program gave the Belegdatum: {r:?}");
     i.ende().await;
 }
+
+const DATE_GUARD: &str = "a date of this Beleg is in doubt";
+
+/// A program books no other way past the date question either: not through the Kasse, a
+/// Bankumsatz or a posting by hand (one guard where every booking passes).
+#[tokio::test]
+async fn a_program_cannot_book_through_the_kasse_past_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-h@example.com").await;
+    let kasse = i
+        .ok(
+            &t,
+            &m,
+            "cash_box.create",
+            json!({ "name": "Kasse", "anfangsbestand": "1000.00", "opened_on": "2026-01-01" }),
+        )
+        .await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-H", us_hosting_read_two_ways("LB-H")).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["belegdatum"] = json!("2026-02-03");
+    e.as_object_mut().unwrap().remove("paid");
+    let r = i
+        .exec_als(
+            agent,
+            &m,
+            "cash_book.enter",
+            json!({ "kasse_id": kasse["kasse_id"], "kind": "betriebsausgabe", "date": "2026-03-05", "erfassung": e }),
+        )
+        .await;
+    assert!(
+        r.as_ref()
+            .is_err_and(|e| e.code == decuma_commands::Code::NeedsHuman && e.message.contains(DATE_GUARD))
+            && i.kz(&t, &m, "ustva-2026-02", "84").await.is_none(),
+        "{r:?}"
+    );
+    i.ende().await;
+}
+
+#[tokio::test]
+async fn a_program_cannot_book_through_a_bankumsatz_past_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-i@example.com").await;
+    let konto = i
+        .ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 9), "opening_balance": "1000.00", "opened_on": "2026-01-01" }))
+        .await;
+    let u = i
+        .ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": konto["bank_account_id"],
+            "opening_balance": { "amount": "1000.00", "date": "2026-03-20" }, "closing_balance": { "amount": "881.00", "date": "2026-03-20" },
+            "umsaetze": [{ "posting_date": "2026-03-20", "amount": "-119.00", "name": "Energie Muster AG", "remittance_info": "LB-I" }] }))
+        .await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    // A domestic invoice with Vorsteuer: 02.03. or 03.02. after a supply on 28.02., March or
+    // February; asked, nothing held.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.95)]));
+    let mut f = complete_invoice("LB-I", "Papier", "100.00", None);
+    f["belegdatum"] = json!({ "wert": "2026-03-02", "zustand": "bitte_pruefen" });
+    f["leistungsdatum"] = json!({ "wert": "2026-02-28", "zustand": "gelesen" });
+    let b = i.beleg_gelesen(&t, &m, "LB-I", f).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(open_questions(&v).iter().any(|q| q["question"] == ISSUE_DATE), "{v}");
+    let erf = json!({ "beleg_id": b["beleg_id"], "belegdaten": { "belegart": "rechnung", "issuer": "Energie Muster AG",
+        "belegdatum": "2026-02-03", "leistungsdatum": "2026-02-28", "rechnung_erhalten_am": "2026-03-05", "rechnungsnummer": "LB-I",
+        "rows": [{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }] } });
+    let assign = json!({ "bank_transaction_id": u["bank_transaction_ids"][0], "erfassung": erf });
+    let r = i.exec_als(agent, &m, "bank_transaction.assign", assign.clone()).await;
+    assert!(
+        r.as_ref()
+            .is_err_and(|e| e.code == decuma_commands::Code::NeedsHuman && e.message.contains(DATE_GUARD))
+            && i.kz(&t, &m, "ustva-2026-02", "66").await.is_none(),
+        "{r:?}"
+    );
+    // A person books the same with the day: booked, the question answered by it.
+    let r = i.ok(&t, &m, "bank_transaction.assign", assign).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(
+        !r["buchung_id"].is_null() && !open_questions(&v).iter().any(|q| q["question"] == ISSUE_DATE),
+        "{r} {v}"
+    );
+    i.ende().await;
+}
+
+#[tokio::test]
+async fn a_program_cannot_post_the_beleg_by_hand_past_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-j@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-J", us_hosting_read_two_ways("LB-J")).await;
+    let p = json!({ "date": "2026-02-03", "text": "Hosting", "belege": [b["beleg_id"]], "rows": [
+        { "konto": "6815", "side": "debit", "amount": "100.00" }, { "konto": "1800", "side": "credit", "amount": "100.00" }] });
+    let r = i.exec_als(agent, &m, "buchung.post", p).await;
+    assert!(
+        r.as_ref()
+            .is_err_and(|e| e.code == decuma_commands::Code::NeedsHuman && e.message.contains(DATE_GUARD)),
+        "{r:?}"
+    );
+    i.ende().await;
+}
+
+/// A date settled at the reading is not noted or warned about again when a person answers
+/// another question of the case (the reader's mark stays, the step runs again).
+#[tokio::test]
+async fn a_settled_date_is_noted_once() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-k@example.com").await;
+    let mut f = us_hosting_read_two_ways("LB-K");
+    f["leistungsdatum"] = json!({ "wert": "2025-12-31", "zustand": "gelesen" });
+    let b = i
+        .beleg_mit(&t, &m, "LB-K", f, json!({ "outcome": "question", "kind": "category", "field": "zeilen[0].kategorie",
+            "proposed": "software_drittland", "options": [{ "key": "software_drittland", "text_de": "Software", "text_en": "Software" }] }))
+        .await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert!(g.to_string().contains("angenommen"), "{g}");
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open_questions(&v)
+        .into_iter()
+        .find(|q| q.to_string().contains("software_drittland"))
+        .unwrap();
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "software_drittland" }),
+        )
+        .await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
+    assert!(
+        !r["warnings"].to_string().contains("date_reading_settled")
+            && g.to_string().matches("angenommen, beide").count() <= 1,
+        "{r} {g}"
+    );
+    i.ende().await;
+}

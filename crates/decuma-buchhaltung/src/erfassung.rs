@@ -1217,6 +1217,9 @@ pub(crate) async fn erfassen(
     if let Some(halt) = crate::anlage::hold_capture(ctx, &e, korrektur_von).await? {
         return Err(halt);
     }
+    if let Some(halt) = crate::reading::hold_date(ctx, e.vorgang_id, e.beleg_id.as_slice()).await? {
+        return Err(halt);
+    }
     // The supplier's Anzahlungsrechnung of an own Anzahlung booked gross before it (bank_transaction.clarify,
     // beleg_folgt with prepayment_for): captured into that Vorgang, it is paid by the Anzahlung.
     // A correction clears again: the Storno of the Buchung it replaces released the payment.
@@ -3398,17 +3401,6 @@ impl Command for Erfassen {
         // A period typed without a reading (also without a Beleg) is days.
         if read.is_none() {
             p.belegdaten.keep_printed(None);
-        }
-        // A date in doubt is answered by a person looking at the Beleg, not booked past by a program
-        // (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt").
-        if !crate::reading::by_person(ctx) && crate::reading::date_in_doubt(ctx, p.vorgang_id, p.beleg_id).await? {
-            return Err(Error::new(
-                decuma_commands::Code::NeedsHuman,
-                "a date of this Beleg is in doubt; a person answers its question first",
-            )
-            .de("Ein Datum dieses Belegs ist zweifelhaft; zuerst beantwortet ein Mensch die Frage dazu.")
-            .next("Ask a person of the Mandant to look at the Beleg and answer the question on its date.")
-            .next_de("Bitte eine Person, auf den Beleg zu schauen und die Frage nach dem Datum zu beantworten."));
         }
         if let Some(b) = p.beleg_id
             && let Some(f) = read

@@ -2614,18 +2614,32 @@ pub(crate) async fn open_date_question_of(ctx: &mut Ctx, beleg: Uuid) -> Result<
     .await?)
 }
 
-/// Whether a question of the date step is open on the case, or on the case of the Beleg.
-pub(crate) async fn date_in_doubt(ctx: &mut Ctx, vorgang: Option<Uuid>, beleg: Option<Uuid>) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar(
+/// A program's booking of a case, or of a Beleg's case, with a question of the date step open:
+/// a person answers it first (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der
+/// Beleg nicht festlegt"). Every booking path asks here (captures, manual entries).
+pub(crate) async fn hold_date(ctx: &mut Ctx, vorgang: Option<Uuid>, belege: &[Uuid]) -> Result<Option<Error>, Error> {
+    if by_person(ctx) {
+        return Ok(None);
+    }
+    let open: bool = sqlx::query_scalar(
         "select exists(select 1 from rueckfrage where art = $3 and zustand = 'offen' and bezug ? $4
-           and (vorgang_id = $1 or vorgang_id = (select vorgang_id from beleg where id = $2)))",
+           and (vorgang_id = $1 or vorgang_id in (select vorgang_id from beleg where id = any($2))))",
     )
     .bind(vorgang)
-    .bind(beleg)
+    .bind(belege)
     .bind(QUESTION)
     .bind(DATE_READINGS)
     .fetch_one(ctx.db())
-    .await?)
+    .await?;
+    Ok(open.then(|| {
+        Error::new(
+            decuma_commands::Code::NeedsHuman,
+            "a date of this Beleg is in doubt; a person answers its question first",
+        )
+        .de("Ein Datum dieses Belegs ist zweifelhaft; zuerst beantwortet ein Mensch die Frage dazu.")
+        .next("Ask a person of the Mandant to look at the Beleg and answer the question on its date.")
+        .next_de("Bitte eine Person, auf den Beleg zu schauen und die Frage nach dem Datum zu beantworten.")
+    }))
 }
 
 /// Whether a Rückfrage is a question of the date step.
@@ -2753,6 +2767,12 @@ pub(crate) async fn date_step(
         wj_monat: crate::sperre::wj_monat(ctx, tag).await?,
     };
     let mut note = None;
+    // Notes of the records before: a date settled there is not noted or warned about again.
+    let earlier: String =
+        sqlx::query_scalar("select coalesce(string_agg(begruendung, '; '), '') from belegdaten where beleg_id = $1")
+            .bind(beleg)
+            .fetch_one(ctx.db())
+            .await?;
     // The Belegdatum first, then the day of the supply with the Belegdatum settled.
     for _ in 0..2 {
         let Some(b) = f.belegdatum.clone() else { break };
@@ -2794,28 +2814,7 @@ pub(crate) async fn date_step(
                 } else {
                     "Leistungsdatum"
                 };
-                let slot = if field == "belegdatum" {
-                    &mut f.belegdatum
-                } else {
-                    &mut f.leistungsdatum
-                };
-                let read = slot.as_ref().map(|x| x.wert).unwrap_or(day);
-                *slot = Some(Feld {
-                    wert: day,
-                    zustand: Zustand::Gelesen,
-                });
-                if field == "belegdatum" {
-                    follow_invoice_date(f);
-                }
-                // The reader's mark stays for the person's look, without a question or a hold:
-                // Nummer 4 settles the order, the mark is a signal of its own.
-                let x = match field {
-                    "belegdatum" => f.belegdatum.as_mut(),
-                    _ => f.leistungsdatum.as_mut(),
-                };
-                if let Some(x) = x {
-                    x.zustand = Zustand::BittePruefen;
-                }
+                let read = settle_date(f, field, day);
                 match field {
                     "belegdatum" => settled.0 = true,
                     _ => settled.1 = true,
@@ -2837,11 +2836,14 @@ pub(crate) async fn date_step(
                         ),
                     ),
                 };
+                let head = format!("{what} {}: ", crate::DE.tag(day));
+                if earlier.contains(&head) {
+                    continue;
+                }
                 ctx.warn("date_reading_settled", &en, &de);
                 // Kept with the record: the reading taken and the one it was read as (Nummer 4).
                 let n = format!(
-                    "{what} {}: {} (gelesen als {}{})",
-                    crate::DE.tag(day),
+                    "{head}{} (gelesen als {}{})",
                     if assumed {
                         "angenommen, beide Lesarten ergeben dasselbe"
                     } else {
@@ -2871,6 +2873,33 @@ pub(crate) async fn date_step(
         }
     }
     Ok(DateStep { ask: None, note })
+}
+
+/// A date settled in both readings (Nummer 4): the day taken; a reader's mark stays for the
+/// person's look, without a question or a hold (Nummer 4 settles the order, the mark is a signal
+/// of its own), so no Vorschlag carries the day until a person confirms it. The day as read.
+pub fn settle_date(f: &mut Felder, field: &str, day: NaiveDate) -> NaiveDate {
+    let slot = match field {
+        "belegdatum" => &mut f.belegdatum,
+        _ => &mut f.leistungsdatum,
+    };
+    let read = slot.as_ref().map_or(day, |x| x.wert);
+    let marked = slot.as_ref().is_some_and(|x| x.zustand == Zustand::BittePruefen);
+    *slot = Some(Feld {
+        wert: day,
+        zustand: Zustand::Gelesen,
+    });
+    if field == "belegdatum" {
+        follow_invoice_date(f);
+    }
+    let slot = match field {
+        "belegdatum" => &mut f.belegdatum,
+        _ => &mut f.leistungsdatum,
+    };
+    if marked && let Some(x) = slot {
+        x.zustand = Zustand::BittePruefen;
+    }
+    read
 }
 
 /// A Beleg whose day of the supply is its invoice date (`supply_date_as_invoice_date`): the
