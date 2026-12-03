@@ -1,6 +1,6 @@
 # ADR 0058: Bankzugang lifecycle and the consent port
 
-Status: accepted (2026-12-02), partly built (#38): the Bankzugang, its states, binding, loading, the consent port with a fake, the five Commands and the secrets are built. Not yet built: the scheduler (`due(...)`, the in-process loop, reminders, backoff and the rate-limit pause; `rate_limited` and `next_attempt_at` are not used yet), the 5-minute limit on manual syncs, and the app page `/bank/callback` the redirect leads to. Builds on ADR 0011 (bank ladder), 0027 (Bankkonto and bank import), 0030 (secrets at rest), 0051 (bank port), 0052 (classes of Commands). Provider: ADR 0059. Dedup: ADR 0060.
+Status: accepted (2026-12-02), built: the Bankzugang, its states, binding, loading, the consent port with a fake, the five Commands and the secrets (#38); the scheduler (`due(...)`, the in-process runner, backoff and the rate-limit pause, reminders) and the 5-minute limit on manual syncs (#41). Not yet built: the app page `/bank/callback` the redirect leads to. Builds on ADR 0011 (bank ladder), 0027 (Bankkonto and bank import), 0030 (secrets at rest), 0051 (bank port), 0052 (classes of Commands). Provider: ADR 0059. Dedup: ADR 0060.
 
 ## Context
 
