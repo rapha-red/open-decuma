@@ -1007,8 +1007,9 @@ impl Command for BankConnectionSync {
         // The runner ends a consent past `valid_until` without the provider when the installation's
         // policy refuses its reads (`bank_schedule`); everyone else needs the provider first.
         let consent = match port(ctx) {
-            Err(e) if !matches!(ctx.actor, Actor::System { .. }) => return Err(e),
-            c => c.ok(),
+            Ok(c) => Some(c),
+            Err(_) if matches!(ctx.actor, Actor::System { .. }) => None,
+            Err(e) => return Err(e),
         };
         let row = locked(ctx, p.id).await?;
         if row.state != "active" {
