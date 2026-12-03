@@ -55,6 +55,7 @@ tests/cases/ -
 docs/ -
 .claude/ -
 README.md -
+CHANGELOG.md -
 CLAUDE.md -
 CONTEXT.md -
 SECURITY.md -
