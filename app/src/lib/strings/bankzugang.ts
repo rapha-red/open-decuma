@@ -11,7 +11,7 @@ export const BANKZUGANG = {
   'bzg.leer.titel': { de: 'Noch keine Bankumsätze', en: 'No bank transactions yet' },
   'bzg.leer.text': { de: 'Verbinde dein Bankkonto, dann kommen Umsätze automatisch. Decuma liest nur und kann nichts überweisen.', en: 'Connect your bank account and transactions arrive automatically. Decuma only reads and cannot transfer anything.' },
   'bzg.datei': { de: 'Kontoauszug als Datei einlesen', en: 'Import a statement file' },
-  'bzg.wege': { de: 'Bankumsätze kommen per Datei, über die API oder einen Bankzugang.', en: 'Bankumsätze arrive as a file, through the API or a bank access.' },
+  'bzg.wege': { de: 'Bankumsätze kommen per Datei, über die API oder einen Bankzugang.', en: 'Bank transactions arrive as a file, through the API or a bank access.' },
 
   // status of a Bankzugang
   'bzg.s.aktiv': { de: 'Aktiv', en: 'Active' },
@@ -21,7 +21,7 @@ export const BANKZUGANG = {
   'bzg.z.abruf': { de: 'Letzter Abruf {letzter}, nächster Abruf {naechster}.', en: 'Last fetch {letzter}, next fetch {naechster}.' },
   'bzg.z.abruf.erster': { de: 'Noch kein Abruf, nächster Abruf {naechster}.', en: 'No fetch yet, next fetch {naechster}.' },
   'bzg.z.laeuftab': { de: 'Deine Zustimmung bei der Bank endet in {n} {n?Tag|Tagen}. Verbinde neu, damit die Umsätze weiter kommen.', en: 'Your consent at the bank ends in {n} {n?day|days}. Reconnect so the transactions keep coming.' },
-  'bzg.z.abgelaufen': { de: 'Seit {datum} kommen keine Umsätze. Verbinde neu, dann holt Decuma die fehlenden Tage nach.', en: 'No transactions since {datum}. Reconnect and Decuma fetches the missing days.' },
+  'bzg.z.abgelaufen': { de: 'Seit {datum} kommen keine Umsätze. Verbinde neu, dann holt Decuma die fehlenden Tage nach, soweit deine Bank sie noch liefert.', en: 'No transactions since {datum}. Reconnect and Decuma fetches the missing days, as far as your bank still provides them.' },
   'bzg.z.fehler': { de: 'Der letzte Abruf hat nicht geklappt. Decuma versucht es am {naechster} wieder, oder du rufst jetzt ab.', en: 'The last fetch did not work. Decuma tries again on {naechster}, or you fetch now.' },
   'bzg.z.fehler.jetzt': { de: 'Der letzte Abruf hat nicht geklappt. Ruf jetzt ab, oder verbinde neu, wenn es wieder nicht klappt.', en: 'The last fetch did not work. Fetch now, or reconnect if it fails again.' },
   'bzg.konten': { de: 'Liest: {konten}', en: 'Reads: {konten}' },

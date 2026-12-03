@@ -55,6 +55,8 @@ pub async fn datei(method: Method, uri: Uri) -> Response {
             (header::CONTENT_SECURITY_POLICY, CSP),
             (header::CACHE_CONTROL, cache),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            // The page at /bank/callback carries code and state in its query: asset requests must not repeat it.
+            (header::REFERRER_POLICY, "no-referrer"),
         ],
         inhalt,
     )

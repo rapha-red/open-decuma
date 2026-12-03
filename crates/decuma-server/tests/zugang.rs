@@ -3147,6 +3147,8 @@ async fn the_app_is_served_at_the_root_from_the_instance_only() {
         .await
         .unwrap();
     assert_eq!(r.status().as_u16(), 200);
+    // Its asset requests must not carry code and state as Referer.
+    assert_eq!(r.headers()["referrer-policy"], "no-referrer");
     assert!(r.text().await.unwrap().contains("<html"));
     assert_eq!(
         i.http
