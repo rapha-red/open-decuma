@@ -445,35 +445,75 @@ const ADVERTISING_ASSETS: [&str; 17] = [
 /// The Kategorie of books and periodicals: a line whose positions are each a complete book within
 /// the expense limit is not asked (kb same section, rule of the product on books; H 5.5, H 6.13 EStH).
 const BOOKS: &str = "fachliteratur";
+// ponytail: word lists that only ask (a false hit asks once more, so they are generous); a mark of
+// the position once the reading gives one.
 /// Stems, anywhere in the text, of what is no complete printed book: a volume of a multi-volume work,
 /// a series or set, a Loseblattwerk and its supplements, a periodical, a subscription, an electronic
-/// title or access (kb same rule).
-const NO_BOOK_STEMS: [&str; 20] = [
+/// or audio title, a reader (kb same rule).
+const NO_BOOK_STEMS: [&str; 34] = [
     "loseblatt",
     "ergänzungsliefer",
+    "nachlieferung",
+    "aktualisierung",
     "grundwerk",
     "gesamtwerk",
     "gesamtausgabe",
     "mehrbändig",
     "fortsetzung",
-    "schriftenreihe",
     "zeitschrift",
     "zeitung",
     "magazin",
     "jahrgang",
     "abonnement",
+    "subscription",
+    "journal",
+    "schuber",
+    "kassette",
     "e-book",
     "ebook",
     "epub",
+    "kindle",
+    "tolino",
+    "reader",
+    "digital",
+    "hörbuch",
+    "hörbüch",
+    "audio",
     "datenbank",
     "lizenz",
     "zugang",
     "download",
+    "online",
+    "e-paper",
 ];
-/// Whole words of the same.
-const NO_BOOK_WORDS: [&str; 22] = [
-    "abo", "band", "bände", "bänden", "bd", "bde", "vol", "volume", "teil", "set", "satz", "paket", "bundle", "reihe",
-    "serie", "heft", "hefte", "pdf", "digital", "digitale", "online", "app",
+/// Heads of a word (also the last part of a compound: Jahresabo, Buchpaket, Bücherset, Buchreihe).
+const NO_BOOK_HEADS: [&str; 13] = [
+    "abo", "band", "bände", "volume", "teil", "set", "satz", "paket", "bundle", "reihe", "serie", "series", "heft",
+];
+/// Whole words only: abbreviations of volumes and supplements (Bd., Vol., 45. EL, Erg.-Lfg.) and
+/// Roman volume numbers.
+const NO_BOOK_WORDS: [&str; 26] = [
+    "bd", "bde", "vol", "vols", "part", "parts", "tome", "issue", "el", "erg", "lfg", "pdf", "app", "cd", "dvd", "i",
+    "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi",
+];
+/// Words of a position or row for the incidental costs of a delivery (§ 255 Abs. 1 Satz 2 HGB),
+/// anywhere in a word.
+const INCIDENTAL_WORDS: [&str; 15] = [
+    "versand",
+    "porto",
+    "fracht",
+    "verpackung",
+    "lieferkosten",
+    "liefergebühr",
+    "zustellkosten",
+    "zustellung",
+    "nachnahme",
+    "shipping",
+    "postage",
+    "freight",
+    "handling",
+    "delivery",
+    "packaging",
 ];
 /// Words for renting: the rent of a stand or carrier is expense for a time (H 5.6 EStH).
 const RENT: [&str; 4] = ["miete", "gemietet", "anmietung", "leihe"];
@@ -553,7 +593,13 @@ fn names_no_book(text: &str) -> bool {
     NO_BOOK_STEMS.iter().any(|w| text.contains(w))
         || text
             .split(|c: char| !c.is_alphanumeric())
-            .any(|t| NO_BOOK_WORDS.contains(&t) || headed_by(t, &THINGS))
+            .any(|t| NO_BOOK_WORDS.contains(&t) || headed_by(t, &NO_BOOK_HEADS) || headed_by(t, &THINGS))
+}
+
+/// Whether the text of a position names the incidental costs of a delivery.
+fn names_incidental(text: &str) -> bool {
+    let text = text.to_lowercase();
+    INCIDENTAL_WORDS.iter().any(|w| text.contains(w))
 }
 
 /// Whether a software line is only used for a time of at most one year: a period read from the
@@ -644,27 +690,35 @@ fn gross(z: &ZeileFelder) -> Option<Betrag> {
         .or(net)
 }
 
-/// Whether all positions of the line's rate are read and add up to the line: their amounts.
-fn itemised(z: &ZeileFelder, positions: &[PositionFelder]) -> Option<Vec<Betrag>> {
+/// Whether all positions of the line's rate are read and add up to the line: they with their amounts.
+fn itemised<'a>(z: &ZeileFelder, positions: &'a [PositionFelder]) -> Option<Vec<(&'a PositionFelder, Betrag)>> {
     let rate = wert(&z.steuersatz);
     let of_rate: Vec<_> = positions.iter().filter(|p| wert(&p.steuersatz) == rate).collect();
-    let amounts: Vec<Betrag> = of_rate
+    let amounts: Vec<_> = of_rate
         .iter()
-        .filter_map(|p| p.brutto.as_ref())
-        .filter(|b| b.zustand == Zustand::Gelesen && b.wert > Betrag::ZERO)
-        .map(|b| b.wert)
+        .filter_map(|p| Some((*p, p.brutto.as_ref()?)))
+        .filter(|(_, b)| b.zustand == Zustand::Gelesen && b.wert > Betrag::ZERO)
+        .map(|(p, b)| (p, b.wert))
         .collect();
-    let sum = Some(amounts.iter().sum::<Betrag>());
+    let sum = Some(amounts.iter().map(|(_, a)| *a).sum::<Betrag>());
     (!amounts.is_empty() && amounts.len() == of_rate.len() && (sum == wert(&z.brutto) || sum == net(z)))
         .then_some(amounts)
 }
 
 /// The net incidental costs of the delivery in the rows other than `i`: those of the Kategorien of
-/// shipping and assembly.
-fn incidental_of(rows: &[(usize, Option<String>, ZeileFelder)], i: usize, _positions: &[PositionFelder]) -> Betrag {
+/// shipping and assembly, and a row under any Kategorie that is a position naming them, by its amount
+/// (§ 255 Abs. 1 Satz 2 HGB: also under another Kategorie).
+fn incidental_of(rows: &[(usize, Option<String>, ZeileFelder)], i: usize, positions: &[PositionFelder]) -> Betrag {
+    let shipping = |z: &ZeileFelder| {
+        positions.iter().any(|p| {
+            wert(&p.steuersatz) == wert(&z.steuersatz)
+                && names_incidental(&p.text.wert)
+                && wert(&p.brutto).is_some_and(|a| Some(a) == wert(&z.brutto) || Some(a) == net(z))
+        })
+    };
     rows.iter()
         .enumerate()
-        .filter(|(j, (_, k, _))| *j != i && k.as_deref().is_some_and(|k| INCIDENTAL.contains(&k)))
+        .filter(|(j, (_, k, z))| *j != i && (k.as_deref().is_some_and(|k| INCIDENTAL.contains(&k)) || shipping(z)))
         .filter_map(|(_, (.., z))| net(z))
         .sum()
 }
@@ -705,12 +759,27 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     }
     // Each position's net share with all incidental costs of the delivery within the limit: their
     // split over several assets is not ruled, the whole is the upper bound (§ 255 Abs. 1 Satz 2 HGB).
-    let within = itemised(l.line, l.positions).is_some_and(|amounts| {
-        let sum: Betrag = amounts.iter().sum();
-        amounts.iter().all(|a| euro(*a * net / sum + l.incidental) <= limit)
-    });
-    // Complete books are not asked.
-    if within && category == BOOKS && !names_no_book(&described()) {
+    // A position naming them is incidental cost, no item.
+    let (within, books) = itemised(l.line, l.positions)
+        .and_then(|items| {
+            let sum: Betrag = items.iter().map(|(_, a)| *a).sum();
+            let (costs, goods): (Vec<_>, Vec<_>) = items.iter().partition(|(p, _)| names_incidental(&p.text.wert));
+            let incidental = l.incidental + costs.iter().map(|(_, a)| *a * net / sum).sum::<Betrag>();
+            let within = !goods.is_empty() && goods.iter().all(|(_, a)| euro(*a * net / sum + incidental) <= limit);
+            // Complete books: each position read as a title, none naming what is no complete book.
+            let texts: Vec<&str> = l
+                .description
+                .into_iter()
+                .chain(goods.iter().map(|(p, _)| p.text.wert.as_str()))
+                .collect();
+            let books = goods
+                .iter()
+                .all(|(p, _)| p.text.zustand == Zustand::Gelesen && p.text.wert.chars().any(char::is_alphabetic))
+                && !names_no_book(&texts.join(" "));
+            Some((within, books))
+        })
+        .unwrap_or_default();
+    if within && books && category == BOOKS {
         return MayBeAsset::No;
     }
     MayBeAsset::Ask {
