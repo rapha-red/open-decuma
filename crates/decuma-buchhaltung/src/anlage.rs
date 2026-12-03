@@ -761,7 +761,7 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     // split over several assets is not ruled, the whole is the upper bound (§ 255 Abs. 1 Satz 2 HGB).
     // A position naming them is incidental cost, no item.
     let (within, books) = itemised(l.line, l.positions)
-        .and_then(|items| {
+        .map(|items| {
             let sum: Betrag = items.iter().map(|(_, a)| *a).sum();
             let (costs, goods): (Vec<_>, Vec<_>) = items.iter().partition(|(p, _)| names_incidental(&p.text.wert));
             let incidental = l.incidental + costs.iter().map(|(_, a)| *a * net / sum).sum::<Betrag>();
@@ -776,7 +776,7 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
                 .iter()
                 .all(|(p, _)| p.text.zustand == Zustand::Gelesen && p.text.wert.chars().any(char::is_alphabetic))
                 && !names_no_book(&texts.join(" "));
-            Some((within, books))
+            (within, books)
         })
         .unwrap_or_default();
     if within && books && category == BOOKS {
