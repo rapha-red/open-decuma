@@ -240,6 +240,7 @@ Everything comes from the environment.
 | `DECUMA_FLAGS` | `serve` | Feature flags that are on, comma-separated (ADR 0015) |
 | `DECUMA_MCP` | `serve`, `dev` | Remote MCP at `/mcp`: `aus` (default of `serve`), `an` (API-Schlüssel; default of `dev`), `oauth` (also apps connected over OAuth; needs an https `DECUMA_PUBLIC_URL`) |
 | `DECUMA_BANK` | `serve` | Bank connection, off by default (ADR 0051): `http` fetches accounts and statements from a service you run in front of your bank, at `DECUMA_BANK_URL` with optional `DECUMA_BANK_API_KEY` (bearer token); the JSON contract is in docs/ports.md. Without it bank lines come by file or delivery |
+| `DECUMA_BANK_CONSENT` | `serve`, `dev` | Live bank access per Mandant through a consent the account holder gives at the bank (ADR 0058), off by default: names the provider of the consent port. This build has no provider for `serve` yet, so leave it unset there (any value refuses to start); under `decuma dev`, `fake` offers the test fake (`PUT /dev/bank_consent`) |
 
 ## Backups
 
