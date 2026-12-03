@@ -2431,7 +2431,7 @@ pub fn readings(d: NaiveDate) -> Vec<NaiveDate> {
 /// month of the rate. Not compared: a Geschäftsjahr that is not the calendar year, a Frist.
 pub fn date_result(belegdatum: NaiveDate, supply: Option<NaiveDate>, day: NaiveDate, x: &DateFacts) -> DateReading {
     let tax_day = match supply {
-        // ponytail: § 13b Abs. 2 for every tax the recipient owes; a service from another member
+        // § 13b Abs. 2 for every tax the recipient owes; a service from another member
         // state (Abs. 1) does not depend on the invoice and may be asked needlessly.
         Some(s) if x.recipient_owes => belegdatum.min(
             s.with_day(1)

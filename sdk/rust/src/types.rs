@@ -12948,6 +12948,8 @@ pub enum QuestionKind {
     MissingSupplyDate,
     #[serde(rename = "other_recipient")]
     OtherRecipient,
+    #[serde(rename = "issue_date")]
+    IssueDate,
 }
 
 /// One answer of a reading question: the key is a value of the field, the texts are what the
