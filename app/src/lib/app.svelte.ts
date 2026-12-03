@@ -26,6 +26,9 @@ export const app = $state({
   profi: false,
   /** The caller's Zugriff on the active Mandant: Inhaber or team member with its rights. */
   meiner: null as Schemas['Meiner'] | null,
+  /** Whether the installation's policy lets the caller run `bank_connection.start` on the active
+   * Mandant (`access.commands`): otherwise no way into the bank picker. */
+  bankStart: false,
   /** The Kanzlei view: the Mandanten where the person holds a Zugriff, with what waits there. */
   kanzlei: [] as Schemas['KanzleiZeile'][],
   /** What the installation told the app has arrived (flags, links, the pages of an extension). */
@@ -190,9 +193,11 @@ export function waehlen(m: MandantKurz | null) {
   mandantHeader.id = m?.mandant_id ?? ''
   app.info = null
   app.meiner = null
+  app.bankStart = false
   betriebSetzen(null)
   if (m) infoLaden().catch(() => {})
   if (m) query('access.mine', {}).then((z) => app.mandant?.mandant_id === m.mandant_id && (app.meiner = z), () => {})
+  if (m) query('access.commands', { areas: ['bank'] }).then((l) => app.mandant?.mandant_id === m.mandant_id && (app.bankStart = l.includes('bank_connection.start')), () => {})
   try {
     if (m) localStorage.setItem('decuma.mandant', m.mandant_id)
   } catch {

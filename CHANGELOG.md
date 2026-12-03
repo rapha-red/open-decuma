@@ -4,9 +4,22 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-03
+
 ### Security
 
 - SECURITY DEFINER functions set an explicit search_path ending in pg_temp (hardening).
+
+### Fixed
+
+- The app offered "Bank verbinden", the bank picker and "Neu verbinden" whenever a consent provider was configured, also on a Mandant where the installation's policy refuses `bank_connection.start`. It now offers them only where `access.commands` names `bank_connection.start` for the caller on the current Mandant. Reading, "Jetzt abrufen" and "Trennen" keep their rules.
+- `access.commands` (and with it MCP `tools/list` and the search) named Commands a team member's rights refuse, for example `bank_connection.start` without "Verwalten", or the Commands only the Inhaber runs; the call then failed with `not_allowed`. The open policy's `visible` now applies the same rights and the same "human Inhaber only" check as the call, for persons as it already did for API-Schlüssel, so a team member's list can be shorter than before. A Bankzugang's status line no longer says "Verbinde neu" to a person the app offers no "Neu verbinden".
+- A Fachliteratur line whose items are each a complete printed book up to 250 € net, incidental costs included, no longer asks whether it is an asset; shipping within the line counts as incidental cost of every item.
+- `Cargo.lock` records `decuma-sdk` 1.0.1, so a build of the release (also with `--locked`) leaves the tree unchanged.
+
+### Added
+
+- `decuma_server::bank_sync_job`: the unattended bank reads as a job that honours `DECUMA_BANK_SYNC`, for a build that overrides `Build::jobs`.
 
 ## [1.0.1] - 2026-12-03
 

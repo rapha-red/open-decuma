@@ -20,6 +20,7 @@
   import Haushalt from './Haushalt.svelte'
   import Bank from './Bank.svelte'
   import BankWahl from './BankWahl.svelte'
+  import { startbar } from '../lib/bankzugang'
   import ElsterZertifikat from './ElsterZertifikat.svelte'
   import Email from './Email.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -191,7 +192,7 @@
 <!-- the sheets of a Mandant's data open only with one; without, the next step above is the one line -->
 {#if s[2] === 'mandanten'}
   <Mandanten neu={s[3] === 'neu'} />
-{:else if s[2] === 'bank' && s[3] === 'verbinden' && app.mandant}
+{:else if s[2] === 'bank' && s[3] === 'verbinden' && app.mandant && startbar()}
   <BankWahl />
 {:else if s[2] === 'bank' && app.mandant}
   <Bank />

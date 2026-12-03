@@ -12,7 +12,7 @@
   import { toast } from '../lib/toast.svelte'
   import { geld, zurueck, dorthin } from '../lib/buch'
   import { liste as alle } from '../lib/liste'
-  import { verfuegbar } from '../lib/bankzugang'
+  import { startbar } from '../lib/bankzugang'
   import { UMSATZ_ZUSTAENDE, type Bankkonto, type Umsatzsummen, type Umsatzzeile } from '../lib/bank'
   import type { Key } from '../lib/strings'
   import Table, { type Col } from '../lib/Table.svelte'
@@ -87,7 +87,7 @@
         {#if aelteste}<a class="btn" href={offen_(aelteste)}>{t('zahlungen.abgleichen')}</a>{/if}
       </span>
     </div>
-  {:else if !konten.length && !verfuegbar()}
+  {:else if !konten.length && !startbar()}
     <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
   {/if}
   <!-- #42: the Bankzugang with its status, or "Bank verbinden" while none is connected -->
@@ -107,7 +107,7 @@
       <tr class="summe"><td colspan="3">{t('zahlungen.summe.offen')}</td><td class="betrag" data-testid="summe-offen">{geld(r.total_open)}</td></tr>
     {/snippet}
   </Table>
-  <p class="quiet small">{t(verfuegbar() ? 'bzg.wege' : 'zahlungen.wege')} <a href={dorthin('/eingang/import')}>{t('import.titel')}</a> · <a href="#/konto/unternehmen/bank">{t('bank.titel')}</a></p>
+  <p class="quiet small">{t(startbar() ? 'bzg.wege' : 'zahlungen.wege')} <a href={dorthin('/eingang/import')}>{t('import.titel')}</a> · <a href="#/konto/unternehmen/bank">{t('bank.titel')}</a></p>
 </div>
 
 {#if s[2]}

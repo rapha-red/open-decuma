@@ -8,7 +8,7 @@
   import { app, waehlen } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { href } from '../lib/router.svelte'
-  import { rueckkehr, ergebnis } from '../lib/bankzugang'
+  import { rueckkehr, ergebnis, startbar } from '../lib/bankzugang'
   import { begriff } from '../lib/begriff'
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
@@ -52,7 +52,7 @@
   {:else if error}
     <h1>{t('bzg.r.nicht')}</h1>
     <Refusal {error} />
-    <p class="actions left"><a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a><a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
+    <p class="actions left">{#if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
   {:else if !r}
     <h1>{t('bzg.r.laeuft')}</h1>
     <p class="quiet" role="status">{t('bzg.r.laeuft.zeile')}</p>
@@ -69,7 +69,7 @@
   {:else}
     <h1>{r.end_reason?.startsWith('cancelled_at_bank') ? t('bzg.r.abbruch') : t('bzg.r.nicht')}</h1>
     <p>{r.end_reason === 'already_connected' ? t('bzg.r.schon') : t('bzg.r.nicht.zeile')}</p>
-    <p class="actions left"><a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a><a class="btn" href="#/eingang/import">{t('bzg.datei')}</a></p>
+    <p class="actions left">{#if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/eingang/import">{t('bzg.datei')}</a></p>
   {/if}
   {#if begriff() === 'mandant' && app.mandant}<p class="small quiet">{app.mandant.display_name}</p>{/if}
 </main>

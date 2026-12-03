@@ -107,3 +107,56 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   await page.goto('/#/ausgaben/zahlungen')
   await expect(page.getByTestId('bank-cta')).toBeVisible()
 })
+
+test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten nicht zu, führt kein Weg zur Bankauswahl @desktop', async ({ page }) => {
+  await page.request.put('/dev/clock', { data: { time: START } })
+  const { email, mandant } = await konto(page, { mandant: 'Beispiel GmbH' })
+  const h = { 'Decuma-Mandant': mandant! }
+  const konto2 = {
+    account: { identification_hash: 'hash-2', uid: 'uid-2', iban: iban(2), currency: 'EUR', name: 'Geschäftskonto', cash_account_type: 'CACC' },
+    opening_balance: { date: '2025-12-01', amount: '0.00' },
+    transactions: [],
+  }
+  expect((await page.request.put('/dev/bank_consent', { data: konto2 })).status()).toBe(200)
+  const s = await api(page.request, 'commands', 'bank_connection.start', { aspsp_name: 'Musterbank', aspsp_country: 'DE', psu_type: 'business' }, h)
+  const q = new URL(s.body.url).searchParams
+  expect((await api(page.request, 'commands', 'bank_connection.complete', { state: q.get('state'), code: q.get('code') }, h)).status).toBe(200)
+  const kontonummer = (await api(page.request, 'queries', 'bank_account.list', {}, h)).body.bank_accounts[0].konto
+  // The consent ends within 14 days: with the start allowed this offers "Neu verbinden".
+  expect((await page.request.put('/dev/clock', { data: { time: '2026-08-21T09:00:00Z' } })).status()).toBe(200)
+  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).toBe(200)
+
+  // The installation's policy keeps bank_connection.start from this Mandant: access.commands omits it.
+  await page.route('**/v1/queries/access.commands', async (route) => {
+    const res = await route.fetch()
+    const namen: string[] = await res.json()
+    await route.fulfill({ response: res, json: namen.filter((n) => n !== 'bank_connection.start') })
+  })
+  await page.goto('/#/ausgaben/zahlungen')
+  const zeile = page.getByTestId('bankzugang')
+  await expect(zeile).toContainText('Läuft ab am')
+  // The line tells the fact, not "Verbinde neu", which this person cannot do here.
+  await expect(zeile).toContainText('Die Zustimmung bei der Bank endet in')
+  await expect(zeile).not.toContainText('Verbinde neu')
+  await expect(zeile.getByRole('button', { name: 'Jetzt abrufen' })).toBeVisible()
+  const verbinden = page.getByRole('link', { name: /^(Bank verbinden|Neu verbinden)$/ })
+  await expect(verbinden).toHaveCount(0)
+  await page.goto(`/#/auswertungen/kontenplan/${kontonummer}`)
+  await expect(page.getByTestId('bankzugang')).toContainText('Läuft ab am')
+  await expect(verbinden).toHaveCount(0)
+  await page.goto('/#/konto/unternehmen/bank')
+  await expect(page.getByRole('dialog', { name: 'Bank', exact: true }).getByTestId('bankzugang')).toContainText('Musterbank')
+  await expect(verbinden).toHaveCount(0)
+  // The picker's own address shows the Bank sheet, not the picker.
+  await page.goto('/#/konto/unternehmen/bank/verbinden')
+  await expect(page.getByRole('dialog', { name: 'Bank', exact: true })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Bank verbinden' })).toHaveCount(0)
+
+  // Allowed again: the same screens offer it.
+  await page.unroute('**/v1/queries/access.commands')
+  await page.goto('/#/ausgaben/zahlungen')
+  await page.reload()
+  await expect(page.getByTestId('bankzugang').getByRole('link', { name: 'Neu verbinden' })).toBeVisible()
+  await page.goto('/#/konto/unternehmen/bank')
+  await expect(page.getByRole('dialog', { name: 'Bank', exact: true }).getByRole('link', { name: 'Bank verbinden' })).toBeVisible()
+})
