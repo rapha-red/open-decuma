@@ -1830,8 +1830,9 @@ async fn confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
         .await
         .unwrap();
     assert_eq!(n, 0, "nothing booked");
-    // The day the person checked on the Beleg books.
+    // The day the person checked on the Beleg books (with the day it came in, March).
     e["belegdaten"]["belegdatum"] = json!("2026-03-25");
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-26");
     i.ok(&t, &m, "buchung.record", e).await;
     i.ende().await;
 }

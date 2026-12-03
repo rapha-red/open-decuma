@@ -5634,6 +5634,10 @@ async fn a_tax_shown_without_basis_holds_the_proposal_and_never_proposes_vorsteu
 #[tokio::test]
 async fn a_domestic_issuer_showing_tax_without_basis_is_asked_who_owes_it() {
     let i = start_entscheidung().await;
+    // After the Beleg's dates: a Belegdatum after the instance's day is a reading finding, and a
+    // Belegdatum in doubt is asked first (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+    // "Datum, dessen Lesart der Beleg nicht festlegt", Nummer 2 and 5).
+    i.clock.set("2026-08-03T09:00:00Z".parse().unwrap());
     let (t, m) = i.gmbh("inlandsausweis@example.com").await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
@@ -5698,6 +5702,10 @@ async fn a_domestic_issuer_showing_tax_without_basis_is_asked_who_owes_it() {
 #[tokio::test]
 async fn northern_ireland_and_an_unknown_seat_name_the_seat_of_each_answer() {
     let i = start_entscheidung().await;
+    // After the Beleg's dates: a Belegdatum after the instance's day is a reading finding, and a
+    // Belegdatum in doubt is asked first (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+    // "Datum, dessen Lesart der Beleg nicht festlegt", Nummer 2 and 5).
+    i.clock.set("2026-08-03T09:00:00Z".parse().unwrap());
     let (t, m) = i.gmbh("sitz@example.com").await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
@@ -10465,6 +10473,15 @@ fn offered(v: &Value) -> Vec<String> {
 async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
     let i = start_entscheidung().await;
     let (t, m) = i.gmbh("lesart@example.com").await;
+    // Ready for a Freigabe but for the Belege.
+    i.ok(
+        &t,
+        &m,
+        "master_data.set",
+        json!({ "steuernummer": "Muster-Steuernummer" }),
+    )
+    .await;
+    i.ok(&t, &m, "organkreis.answer", json!({ "answer": "nein" })).await;
     i.ok(
         &t,
         &m,
@@ -10531,6 +10548,19 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
     let kz = |p: &'static str| i.kz(&t, &m, p, "84");
     assert_eq!((kz("ustva-2026-02").await, kz("ustva-2026-03").await), (None, None));
     assert!(holds("ustva-2026-02").await && !holds("ustva-2026-03").await);
+    // The check holds the Freigabe of that Voranmeldung, not only its display.
+    let release = async |meldung: &str| {
+        let l = i.q(&t, &m, "filing.get", json!({ "meldung": meldung })).await;
+        i.cmd(
+            &t,
+            &m,
+            "filing.release",
+            json!({ "meldung": meldung, "hash": l["stand_hash"], "werte": l["stand"]["werte"], "checked": true }),
+        )
+        .await
+    };
+    let (s, r) = release("ustva-2026-02").await;
+    assert!(s == 409 && r.to_string().contains("zwei Lesarten"), "{s} {r}");
     // The person's answer is the day: proposed with it, booked in its period, nothing held.
     i.ok(
         &t,
@@ -10554,6 +10584,8 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
         (None, Some("100".into()))
     );
     assert!(!holds("ustva-2026-02").await);
+    let (s, r) = release("ustva-2026-02").await;
+    assert_eq!(s, 200, "{r}");
     // Supply in December: both readings lie after the end of January, one result: no question,
     // the read day kept (Nummer 4).
     i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
