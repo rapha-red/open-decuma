@@ -2480,9 +2480,13 @@ pub enum Doubt {
 /// The doubt on a date as the reading left it (Nummer 1 and 7): the reader's mark is the order's;
 /// a check's mark (`date_out_of_range`), or a Belegdatum after the day the Beleg was there
 /// (`received`, given for the Belegdatum of a first reading only: a Leistungsdatum after it is not
-/// doubtful), is another doubt.
+/// doubtful), is another doubt. A reader's mark on a day that reads one way (day over 12) is no
+/// order doubt: the field stays for a look, as any field marked by the reader.
 pub fn doubt_of(day: NaiveDate, reader: bool, check: bool, received: Option<NaiveDate>) -> Doubt {
-    match (reader, check || received.is_some_and(|r| day > r)) {
+    match (
+        reader && readings(day).len() > 1,
+        check || received.is_some_and(|r| day > r),
+    ) {
         (true, _) => Doubt::Order,
         (false, true) => Doubt::Other,
         (false, false) => Doubt::No,
@@ -3770,6 +3774,16 @@ pub(crate) fn net_proved_by_the_printed_amounts(f: &mut Felder) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_reader_mark_on_a_day_read_one_way_asks_nothing() {
+        use super::{Doubt, doubt_of};
+        let d = |m, t| chrono::NaiveDate::from_ymd_opt(2026, m, t).unwrap();
+        // Nummer 1: day over 12 reads one way; Nummer 7: after the day the Beleg came in.
+        assert_eq!(doubt_of(d(11, 13), true, false, Some(d(12, 3))), Doubt::No);
+        assert_eq!(doubt_of(d(11, 3), true, false, Some(d(12, 3))), Doubt::Order);
+        assert_eq!(doubt_of(d(12, 13), true, false, Some(d(12, 3))), Doubt::Other);
+    }
+
     /// Without tax from the Beleg, two readings in one calendar year but in two Wirtschaftsjahre
     /// (beginning in April) give different results: asked (kb belegfunktion-und-aufbewahrung.md,
     /// "Datum, dessen Lesart der Beleg nicht festlegt", Nummer 3: the Geschäftsjahr is a result).
