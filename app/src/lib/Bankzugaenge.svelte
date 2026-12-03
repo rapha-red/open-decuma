@@ -63,8 +63,13 @@
 {#if kompakt}
   {#if liste && !gezeigt.length && verfuegbar() && verwaltet()}
     <div class="naechster" data-testid="bank-cta">
-      {#if leer}<p><strong>{t('bzg.leer.titel')}</strong><br />{t('bzg.leer.text')}</p>{:else}<p>{t('bzg.cta')}</p>{/if}
-      <span class="actions left"><a class="btn primary" href={verbinden()}>{t('bzg.verbinden')}</a>{#if leer}<a class="link-btn" href="#/eingang/import">{t('bzg.datei')}</a>{/if}</span>
+      {#if leer}
+        <p><strong>{t('bzg.leer.titel')}</strong><br />{t('bzg.leer.text')}</p>
+        <span class="actions left"><a class="btn primary" href={verbinden()}>{t('bzg.verbinden')}</a><a class="link-btn" href="#/eingang/import">{t('bzg.datei')}</a></span>
+      {:else}
+        <p>{t('bzg.cta')}</p>
+        <a class="btn primary" href={verbinden()}>{t('bzg.verbinden')}</a>
+      {/if}
     </div>
   {/if}
   {#each gezeigt as z (z.bank_connection_id)}
