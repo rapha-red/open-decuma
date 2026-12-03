@@ -2724,19 +2724,21 @@ pub(crate) async fn date_step(
             .await?;
     let received = received.map(|r| ctx.zeitzone().tag(r));
     let marked = |x: &Feld<NaiveDate>| x.zustand == Zustand::BittePruefen;
-    let doubt_b = |f: &Felder| {
-        f.belegdatum.as_ref().map_or(Doubt::No, |b| {
+    // A date settled in this step keeps the reader's mark but is not in doubt again.
+    let mut settled = (false, false);
+    let doubt_b = |f: &Felder, done: bool| {
+        f.belegdatum.as_ref().filter(|_| !done).map_or(Doubt::No, |b| {
             let reader = reader.0 && marked(b);
             doubt_of(b.wert, reader, marked(b) && !reader, received.filter(|_| first))
         })
     };
-    let doubt_s = |f: &Felder| {
-        f.leistungsdatum.as_ref().map_or(Doubt::No, |s| {
+    let doubt_s = |f: &Felder, done: bool| {
+        f.leistungsdatum.as_ref().filter(|_| !done).map_or(Doubt::No, |s| {
             let reader = reader.1 && marked(s);
             doubt_of(s.wert, reader, marked(s) && !reader, None)
         })
     };
-    if doubt_b(f) == Doubt::No && doubt_s(f) == Doubt::No {
+    if doubt_b(f, false) == Doubt::No && doubt_s(f, false) == Doubt::No {
         return Ok(DateStep::default());
     }
     let tag = crate::rechnungspruefung::pruef_tag(f, ctx.heute());
@@ -2754,7 +2756,7 @@ pub(crate) async fn date_step(
     // The Belegdatum first, then the day of the supply with the Belegdatum settled.
     for _ in 0..2 {
         let Some(b) = f.belegdatum.clone() else { break };
-        let (kind_b, kind_s) = (doubt_b(f), doubt_s(f));
+        let (kind_b, kind_s) = (doubt_b(f, settled.0), doubt_s(f, settled.1));
         // A doubt of its own on a date read without one: not booked with it (eingang::vorschlag_aus).
         if kind_b == Doubt::Other {
             f.belegdatum = Some(Feld {
@@ -2804,6 +2806,19 @@ pub(crate) async fn date_step(
                 });
                 if field == "belegdatum" {
                     follow_invoice_date(f);
+                }
+                // The reader's mark stays for the person's look, without a question or a hold:
+                // Nummer 4 settles the order, the mark is a signal of its own.
+                let x = match field {
+                    "belegdatum" => f.belegdatum.as_mut(),
+                    _ => f.leistungsdatum.as_mut(),
+                };
+                if let Some(x) = x {
+                    x.zustand = Zustand::BittePruefen;
+                }
+                match field {
+                    "belegdatum" => settled.0 = true,
+                    _ => settled.1 = true,
                 }
                 let (en, de) = match assumed {
                     true => (

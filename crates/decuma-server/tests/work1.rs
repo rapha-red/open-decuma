@@ -10592,7 +10592,8 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
     let (s, r) = release("ustva-2026-02").await;
     assert_eq!(s, 200, "{r}");
     // Supply in December: both readings lie after the end of January, one result: no question,
-    // the read day kept (Nummer 4).
+    // the read day kept (Nummer 4); the reader's mark stays for a look like any marked field
+    // (state "gelesen"), so the Vorschlag leaves the day out until a person confirms it.
     i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
     let b = i
         .beleg_gelesen(&t, &m, "LA-2", beleg("LA-2", "2025-12-31", doubt("2026-03-02")))
@@ -10600,16 +10601,18 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
     let v = i.vorgang(&t, &m, &b).await;
     assert!(
         open(&v).is_none()
-            && v["state"] == "vorgeschlagen"
-            && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-03-02",
+            && v["state"] == "gelesen"
+            && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"].is_null()
+            && !holds("ustva-2026-02").await,
         "{v}"
     );
-    // Kept with the record: assumed, and the other reading (Nummer 4).
+    // Kept with the record: assumed, and the other reading (Nummer 4); the field still marked.
     let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": b["beleg_id"] })).await;
     assert!(
         g["belegdaten"]["rationale"]
             .as_str()
-            .is_some_and(|r| r.contains("angenommen") && r.contains("2026-02-03")),
+            .is_some_and(|r| r.contains("angenommen") && r.contains("2026-02-03"))
+            && g["belegdaten"]["felder"]["belegdatum"] == json!({ "wert": "2026-03-02", "zustand": "bitte_pruefen" }),
         "{g}"
     );
     // Read without doubt: proposed as before, no question (no hands-off case is lost).
