@@ -243,6 +243,19 @@ Everything comes from the environment.
 | `DECUMA_BANK_CONSENT` | `serve`, `dev` | Live bank access per Mandant through a consent the account holder gives at the bank (ADR 0058), off by default: names the provider of the consent port. `enable_banking` reads through your own Enable Banking application (ADR 0059; docs/ports.md, "Enable Banking"); under `decuma dev`, `fake` offers the test fake (`PUT /dev/bank_consent`); any other value refuses to start |
 | `DECUMA_BANK_EB_APP_ID` | `serve`, `dev` | With `DECUMA_BANK_CONSENT=enable_banking`: the application id of your Enable Banking application |
 | `DECUMA_BANK_EB_KEY_FILE` | `serve`, `dev` | With `DECUMA_BANK_CONSENT=enable_banking`: path of the application's private key (PEM, PKCS#8 or PKCS#1), readable only by the server's user; in a container, mount the file read-only and give its path inside the container |
+| `DECUMA_BANK_SYNC` | `serve`, `dev` | `off` (or `false`, `0`, any case) stops the unattended reads of Bankzugänge (see "Bank reads"); reading by hand (`bank_connection.sync`) stays. Unset, `on`, `true` or `1`: on; any other value stops the start |
+
+## Bank reads
+
+A Bankzugang (a consent the account holder gave at the bank through a provider of live bank access, ADR 0058) is read without anyone present once a day. `serve` (and `decuma dev`) checks every 5 minutes which Bankzugänge are due and reads them as the installation, without the headers of a person:
+
+- once a day, never sooner than 20 hours after the last attempt (failed attempts count: the bank counts them too);
+- after a failure again after 1 hour, then after 4 hours, then the next day; after a rate limit of the provider or the bank after 6 hours;
+- a Bankzugang whose consent has ended is ended at its next check.
+
+Fetched Bankumsätze notify nobody and ask for no approval; their Rückfragen wait in the Eingang. The persons who manage the Mandant are told, by e-mail and in the app unless they switched it off, 14 and 7 days before a consent ends and once after reads have failed on three days; agents read the same as the Events `bank_connection.expiring` and `bank_connection.failing`. A person or a program reads a Bankzugang at most every 5 minutes (`bank_connection.sync`; sooner is refused with the wait). `bank_connection.list` shows the last attempt, the last success, the failures and the next attempt.
+
+With several processes on one database, one of them reads at a time (an advisory lock of PostgreSQL; a process that stops releases it). `DECUMA_BANK_SYNC=off` switches the unattended reads off, for instance while another scheduler of yours calls `bank_connection.sync`. Without a provider of live bank access nothing is read.
 
 ## Backups
 

@@ -1,0 +1,393 @@
+//! When a Bankzugang is read unattended, and what it reminds of (ADR 0058, "Scheduler"): one pure
+//! function over the health fields with the clock passed in, and one round of the in-process
+//! runner of a self-hosted installation. Any other runner calls the same function and the same
+//! Command (`bank_connection.sync` as the installation, without the headers of a person).
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use decuma_commands::{Actor, Call, Error, Executor, Sprache, Target};
+use decuma_core::{MandantId, Uuid};
+use serde_json::json;
+
+/// One unattended read a day.
+const DAILY: Duration = Duration::hours(24);
+/// No unattended read sooner than this after the last attempt, failed ones included (the bank
+/// counts them too); the backoff retries of one day are the exception.
+const GUARD: Duration = Duration::hours(20);
+/// Retries after the first and the second failure of a day; the third waits for the next day.
+const BACKOFF: [Duration; 2] = [Duration::hours(1), Duration::hours(4)];
+/// After the provider or the bank limited the reads.
+const RATE_LIMIT: Duration = Duration::hours(6);
+/// Failing since this long at the last attempt: three days with failed reads (the first attempt
+/// of day one, of day two after at least 20 hours, of day three after at least 40 more).
+const FAILING: Duration = Duration::hours(48);
+/// Reminders before `valid_until`, each once.
+pub const REMINDER_DAYS: [i64; 2] = [14, 7];
+/// A person or a program reads a Bankzugang at most this often.
+pub const MANUAL_EVERY: Duration = Duration::minutes(5);
+
+/// The health of a Bankzugang as the scheduler sees it (the columns of `bank_connection`).
+#[derive(Clone, Debug, Default)]
+pub struct Health {
+    pub state: String,
+    pub valid_until: Option<DateTime<Utc>>,
+    pub last_attempt_at: Option<DateTime<Utc>>,
+    /// Consecutive failed attempts; 0 after a success.
+    pub failure_count: i32,
+    /// The first failed attempt since the last success.
+    pub failing_since: Option<DateTime<Utc>>,
+    pub next_attempt_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Reminder {
+    /// `valid_until` is this many days away or less (14 or 7).
+    Expiring(i64),
+    /// Reads have failed on three days, since this attempt.
+    Failing(DateTime<Utc>),
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Due {
+    pub sync: bool,
+    pub next_attempt_at: Option<DateTime<Utc>>,
+    /// What is due to be told, whether or not it was told already (the runner remembers).
+    pub reminders: Vec<Reminder>,
+}
+
+/// Whether a Bankzugang is read now, and what it reminds of. The days each read asks for are the
+/// loader's, per Bankkonto (`bank_connection::range`: all history the first time, then from the
+/// last delivered day minus 7).
+pub fn due(h: &Health, now: DateTime<Utc>) -> Due {
+    if h.state != "active" {
+        return Due::default();
+    }
+    let mut reminders = vec![];
+    if let Some(v) = h.valid_until {
+        if now >= v {
+            // The read ends it without asking the bank (`bank_connection.sync`).
+            return Due {
+                sync: true,
+                next_attempt_at: Some(now),
+                ..Due::default()
+            };
+        }
+        if let Some(d) = REMINDER_DAYS.iter().rev().find(|d| v - now <= Duration::days(**d)) {
+            reminders.push(Reminder::Expiring(*d));
+        }
+    }
+    if let (Some(s), Some(a)) = (h.failing_since, h.last_attempt_at)
+        && a - s >= FAILING
+    {
+        reminders.push(Reminder::Failing(s));
+    }
+    let guarded = h.last_attempt_at.map(|a| a + GUARD);
+    let mut next = h.next_attempt_at.or(guarded).unwrap_or(now);
+    // A retry of the day (failure 1 or 2 of a day) is not held by the guard.
+    if h.failure_count % 3 == 0 {
+        next = next.max(guarded.unwrap_or(next));
+    }
+    Due {
+        sync: now >= next,
+        next_attempt_at: Some(next),
+        reminders,
+    }
+}
+
+/// The next unattended attempt after one at `now`: the next day after a success; after the
+/// `failures`-th consecutive failure +1 h, +4 h, then the next day (at the earliest the guard
+/// allows); +6 h when the reads were limited.
+pub fn next_attempt(now: DateTime<Utc>, failures: i32, rate_limited: bool) -> DateTime<Utc> {
+    now + match failures {
+        0 => DAILY,
+        _ if rate_limited => RATE_LIMIT,
+        n => BACKOFF.get((n - 1) as usize % 3).copied().unwrap_or(GUARD),
+    }
+}
+
+/// The Events of the reminders: one per occasion and Bankzugang (`days` 14 and 7, or the start of
+/// the failing run); the caller emits those not in the Event table yet. `last_day` is the day of
+/// `valid_until` in the time zone of the installation (the day a person reads as the end).
+pub fn events(
+    id: Uuid,
+    aspsp_name: &str,
+    last_day: Option<NaiveDate>,
+    due: &Due,
+) -> Vec<(&'static str, serde_json::Value)> {
+    due.reminders
+        .iter()
+        .map(|r| match r {
+            Reminder::Expiring(days) => (
+                "bank_connection.expiring",
+                json!({ "bank_connection_id": id, "aspsp_name": aspsp_name, "valid_until": last_day, "days": days }),
+            ),
+            Reminder::Failing(since) => (
+                "bank_connection.failing",
+                json!({ "bank_connection_id": id, "aspsp_name": aspsp_name, "since": since }),
+            ),
+        })
+        .collect()
+}
+
+type HealthRow = (
+    Uuid,
+    String,
+    Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+    i32,
+    Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+);
+
+/// The health of a Bankzugang from its row.
+pub async fn health(db: &mut sqlx::PgConnection, id: Uuid) -> Result<Health, Error> {
+    let r: HealthRow = sqlx::query_as(
+        "select id, state, valid_until, last_attempt_at, failure_count, failing_since, next_attempt_at
+         from bank_connection where id = $1",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?;
+    Ok(of(r))
+}
+
+fn of((_, state, valid_until, last_attempt_at, failure_count, failing_since, next_attempt_at): HealthRow) -> Health {
+    Health {
+        state,
+        valid_until,
+        last_attempt_at,
+        failure_count,
+        failing_since,
+        next_attempt_at,
+    }
+}
+
+/// One round of the in-process runner: under an advisory lock of the database (one runner per
+/// installation, however many processes serve it), every active Bankzugang that is due is read
+/// by `bank_connection.sync` as the installation. Returns how many reads succeeded. Reminders go
+/// out with the read (the Command emits them), so the round needs no other Command. Without a
+/// provider of live bank access it does nothing (no Bankzugang can be read).
+/// ponytail: one lock for the whole installation and one Bankzugang after the other; per-Mandant
+/// locks and parallel reads if a single runner cannot keep up.
+pub async fn round(exec: &Executor) -> Result<usize, Error> {
+    if exec.services.get::<decuma_ports::bank::Consent>().is_err() {
+        return Ok(0);
+    }
+    // A session-level lock on a connection of its own, outside the pool: no transaction stays open
+    // while the provider answers, and a runner that dies or is aborted mid-round drops the
+    // connection, which releases the lock.
+    let mut lock = exec.pool.acquire().await?.detach();
+    let held: bool = sqlx::query_scalar("select pg_try_advisory_lock(hashtextextended('decuma.bank_sync', 0))")
+        .fetch_one(&mut lock)
+        .await?;
+    if !held {
+        return Ok(0);
+    }
+    let read = reads(exec).await;
+    let unlocked = sqlx::query("select pg_advisory_unlock(hashtextextended('decuma.bank_sync', 0))")
+        .execute(&mut lock)
+        .await;
+    drop(lock);
+    let n = read?;
+    unlocked?;
+    Ok(n)
+}
+
+/// The reads of one round: each Mandant's active Bankzugänge in a short transaction of their own,
+/// then each one due through the Command (its own transaction; it checks `due` again under the
+/// row lock).
+async fn reads(exec: &Executor) -> Result<usize, Error> {
+    let now = exec.clock.now();
+    let mandanten: Vec<Uuid> = sqlx::query_scalar("select id from mandant_verzeichnis")
+        .fetch_all(&exec.pool)
+        .await?;
+    let mut n = 0;
+    for m in mandanten {
+        let target = Target::Mandant(MandantId(m));
+        let mut tx = decuma_commands::begin(&exec.pool, target).await?;
+        let rows: Vec<HealthRow> = sqlx::query_as(
+            "select id, state, valid_until, last_attempt_at, failure_count, failing_since, next_attempt_at
+             from bank_connection where state = 'active'",
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.rollback().await?;
+        for r in rows {
+            let id = r.0;
+            if !due(&of(r), now).sync {
+                continue;
+            }
+            let r = exec
+                .execute(Call {
+                    actor: Actor::System {
+                        name: "bank_sync".into(),
+                    },
+                    session: None,
+                    address: None,
+                    sprache: Sprache::De,
+                    target,
+                    name: "bank_connection.sync".into(),
+                    payload: json!({ "id": id }),
+                    idempotency_key: None,
+                    begruendung: Some("Täglicher Bankabruf".into()),
+                    origin: None,
+                })
+                .await;
+            match r {
+                // Read: accounts came back. A transient failure (recorded in the health fields) or a
+                // skip (no longer due under the row lock) answers without accounts.
+                Ok(v) if v["accounts"].as_array().is_some_and(|a| !a.is_empty()) => n += 1,
+                Ok(_) => {}
+                // The Command records nothing when it fails as a whole: the operator reads it here.
+                Err(e) => tracing::error!(bank_connection = %id, code = e.code.as_str(), "unattended bank read failed"),
+            }
+        }
+    }
+    Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    //! ADR 0058, "Scheduler": one case per rule.
+    use super::*;
+
+    fn t(s: &str) -> DateTime<Utc> {
+        s.parse().unwrap()
+    }
+    fn active() -> Health {
+        Health {
+            state: "active".into(),
+            valid_until: Some(t("2026-08-01T00:00:00Z")),
+            ..Health::default()
+        }
+    }
+
+    #[test]
+    fn the_rules_of_the_scheduler() {
+        let now = t("2026-03-10T08:00:00Z");
+        let h = |f: &dyn Fn(&mut Health)| {
+            let mut h = active();
+            f(&mut h);
+            h
+        };
+        // (rule, health, sync?, next attempt)
+        let cases: Vec<(&str, Health, bool, DateTime<Utc>)> = vec![
+            ("never read: now", active(), true, now),
+            (
+                "daily: a day after a success",
+                h(&|h| {
+                    h.last_attempt_at = Some(t("2026-03-09T09:00:00Z"));
+                    h.next_attempt_at = Some(t("2026-03-10T09:00:00Z"));
+                }),
+                false,
+                t("2026-03-10T09:00:00Z"),
+            ),
+            (
+                "20-hour guard: a manual read at 23:00 holds the daily slot of 08:00",
+                h(&|h| {
+                    h.last_attempt_at = Some(t("2026-03-09T23:00:00Z"));
+                    h.next_attempt_at = Some(t("2026-03-10T07:00:00Z"));
+                }),
+                false,
+                t("2026-03-10T19:00:00Z"),
+            ),
+            (
+                "20-hour guard counts failed attempts (third failure of a day)",
+                h(&|h| {
+                    h.last_attempt_at = Some(t("2026-03-10T01:00:00Z"));
+                    h.failure_count = 3;
+                    h.next_attempt_at = Some(t("2026-03-10T07:00:00Z"));
+                }),
+                false,
+                t("2026-03-10T21:00:00Z"),
+            ),
+            (
+                "no next attempt stored: 20 hours after the last",
+                h(&|h| h.last_attempt_at = Some(t("2026-03-09T12:00:00Z"))),
+                true,
+                t("2026-03-10T08:00:00Z"),
+            ),
+            (
+                "backoff: a retry of the day is not held by the guard",
+                h(&|h| {
+                    h.last_attempt_at = Some(t("2026-03-10T07:00:00Z"));
+                    h.failure_count = 1;
+                    h.next_attempt_at = Some(next_attempt(t("2026-03-10T07:00:00Z"), 1, false));
+                }),
+                true,
+                t("2026-03-10T08:00:00Z"),
+            ),
+            (
+                "expired: read once more, which ends it",
+                h(&|h| h.valid_until = Some(t("2026-03-10T08:00:00Z"))),
+                true,
+                now,
+            ),
+            ("not active: never", h(&|h| h.state = "revoked".into()), false, now),
+        ];
+        for (rule, health, sync, next) in cases {
+            let d = due(&health, now);
+            assert_eq!(d.sync, sync, "{rule}");
+            let want = if health.state == "active" { Some(next) } else { None };
+            assert_eq!(d.next_attempt_at, want, "{rule}");
+        }
+    }
+
+    #[test]
+    fn backoff_one_hour_four_hours_then_the_next_day_and_six_hours_when_limited() {
+        let now = t("2026-03-10T08:00:00Z");
+        let cases = [
+            ("success: next day", 0, false, "2026-03-11T08:00:00Z"),
+            ("first failure: +1 h", 1, false, "2026-03-10T09:00:00Z"),
+            ("second failure: +4 h", 2, false, "2026-03-10T12:00:00Z"),
+            (
+                "third failure: next day, after the guard",
+                3,
+                false,
+                "2026-03-11T04:00:00Z",
+            ),
+            ("fourth (first of day two): +1 h", 4, false, "2026-03-10T09:00:00Z"),
+            ("rate limit: +6 h", 1, true, "2026-03-10T14:00:00Z"),
+        ];
+        for (rule, failures, limited, want) in cases {
+            assert_eq!(next_attempt(now, failures, limited), t(want), "{rule}");
+        }
+    }
+
+    #[test]
+    fn reminders_fourteen_and_seven_days_before_valid_until_and_after_three_failed_days() {
+        let v = t("2026-08-01T00:00:00Z");
+        let at = |s: &str, f: &dyn Fn(&mut Health)| {
+            let mut h = active();
+            h.valid_until = Some(v);
+            f(&mut h);
+            due(&h, t(s)).reminders
+        };
+        let none = |_: &mut Health| {};
+        assert_eq!(at("2026-07-17T23:59:59Z", &none), vec![], "15 days ahead");
+        assert_eq!(at("2026-07-18T00:00:00Z", &none), vec![Reminder::Expiring(14)]);
+        assert_eq!(at("2026-07-24T23:59:59Z", &none), vec![Reminder::Expiring(14)]);
+        assert_eq!(
+            at("2026-07-25T00:00:00Z", &none),
+            vec![Reminder::Expiring(7)],
+            "the 7-day one replaces the 14-day one"
+        );
+        let since = t("2026-03-01T08:00:00Z");
+        let failing = |last: &'static str| {
+            move |h: &mut Health| {
+                h.failing_since = Some(since);
+                h.last_attempt_at = Some(t(last));
+                h.failure_count = 7;
+            }
+        };
+        assert_eq!(
+            at("2026-03-03T08:00:00Z", &failing("2026-03-02T13:00:00Z")),
+            vec![],
+            "two failed days"
+        );
+        assert_eq!(
+            at("2026-03-03T08:00:00Z", &failing("2026-03-03T08:00:00Z")),
+            vec![Reminder::Failing(since)],
+            "the first failure of day three"
+        );
+    }
+}

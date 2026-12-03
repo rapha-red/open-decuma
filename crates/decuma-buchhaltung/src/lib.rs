@@ -15,6 +15,7 @@ pub mod automatik;
 pub mod bank;
 pub mod bank_connection;
 pub mod bank_port;
+pub mod bank_schedule;
 pub mod bankformat;
 pub mod batch;
 pub mod category_offer;
