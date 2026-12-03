@@ -109,6 +109,7 @@ export const ROUTES = [
   '/konto/unternehmen',
   '/konto/unternehmen/:thema',
   '/konto/unternehmen/mandanten/neu',
+  '/konto/unternehmen/bank/verbinden',
   '/konto/unternehmen/umstieg',
   '/konto/unternehmen/umstieg/:schritt',
   '/konto/team',
@@ -126,6 +127,8 @@ export const ROUTES = [
   '/konto/du',
   '/konto/du/:thema',
   '/verbinden',
+  // where a bank sends the account holder back (ADR 0058; the server serves the app at /bank/callback)
+  '/bank/callback',
 ] as const
 
 export const REDIRECTS: Record<string, string> = {
@@ -141,7 +144,7 @@ export const REDIRECTS: Record<string, string> = {
 }
 
 /** Routes without the shell: sign-in, registration and the onboarding. */
-export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start', 'einladung', 'verbinden']
+export const BARE = ['anmelden', 'registrieren', 'einrichtung', 'start', 'einladung', 'verbinden', 'bank']
 /** The Freigabe of a Meldung and its print view are full screens without the shell, after sign-in. */
 export const vollbild = (s: string[]) => (s[0] === 'steuern' && s[2] === 'freigabe') || (s[0] === 'privat' && s[1] === 'est' && !['ergebnis', 'anlagen', 'bescheid'].includes(s[2] ?? ''))
 /** Routes that need no session. */

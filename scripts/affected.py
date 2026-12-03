@@ -72,6 +72,8 @@ if os.environ.get("AFFECTED_FILES"):  # the self-check: these paths instead of t
 
 def changed_lines(f):
     """(old line numbers, new line numbers) of f against the merge base, 1-based."""
+    if os.environ.get("AFFECTED_FILES"):  # the self-check names paths, not a diff: no changed lines
+        return set(), set()
     if f in untracked:
         return set(), set(range(1, len((ROOT / f).read_text().splitlines()) + 1))
     old, new = set(), set()

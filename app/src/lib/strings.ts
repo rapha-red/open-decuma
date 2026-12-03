@@ -37,6 +37,7 @@ import { LEISTUNGSORT } from './strings/leistungsort.ts'
 import { PRIVATNUTZUNG } from './strings/privatnutzung.ts'
 import { SAMMELN } from './strings/sammeln.ts'
 import { FRAGEN } from './strings/fragen.ts'
+import { BANKZUGANG } from './strings/bankzugang.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -1241,7 +1242,7 @@ export const S = {
   'zahlungen.summe.eingang': { de: 'Eingänge ({n} Bankumsätze)', en: 'Money in ({n} Bankumsätze)' },
   'zahlungen.summe.ausgang': { de: 'Ausgänge', en: 'Money out' },
   'zahlungen.summe.offen': { de: 'Noch nicht zugeordnet', en: 'Not linked yet' },
-  'zahlungen.wege': { de: 'Bankumsätze kommen per Datei oder über die API.', en: 'Bankumsätze arrive as a file or through the API.' },
+  'zahlungen.wege': { de: 'Bankumsätze kommen per Datei oder über die API.', en: 'Bank transactions arrive as a file or through the API.' },
   'umsatz.offen': { de: 'nicht zugeordnet', en: 'not linked' },
   'umsatz.zugeordnet': { de: 'zugeordnet', en: 'linked' },
   'umsatz.rueckfrage': { de: 'Rückfrage', en: 'Rückfrage (question)' },
@@ -2074,6 +2075,7 @@ export const S = {
   ...PRIVATNUTZUNG,
   ...FRAGEN,
   ...SAMMELN,
+  ...BANKZUGANG,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

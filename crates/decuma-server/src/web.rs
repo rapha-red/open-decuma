@@ -1,5 +1,6 @@
 //! The web app, embedded at compile time from `app/dist` (see build.rs) and served at `/`.
-//! Hash routes need no server-side fallback: a path is a file or 404.
+//! Hash routes need no server-side fallback: a path is a file or 404, except `/bank/callback`,
+//! where a bank sends the account holder back (ADR 0058): it serves the app, which reads the query.
 
 use axum::http::{Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -34,7 +35,7 @@ pub async fn datei(method: Method, uri: Uri) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     }
     let pfad = match uri.path().trim_start_matches('/') {
-        "" => "index.html",
+        "" | "bank/callback" => "index.html",
         p => p,
     };
     let (inhalt, typ): (&'static [u8], &str) = match APP.get_file(pfad) {
@@ -54,6 +55,8 @@ pub async fn datei(method: Method, uri: Uri) -> Response {
             (header::CONTENT_SECURITY_POLICY, CSP),
             (header::CACHE_CONTROL, cache),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            // The page at /bank/callback carries code and state in its query: asset requests must not repeat it.
+            (header::REFERRER_POLICY, "no-referrer"),
         ],
         inhalt,
     )

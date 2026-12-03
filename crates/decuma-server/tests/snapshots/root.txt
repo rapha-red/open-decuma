@@ -139,6 +139,8 @@ Commands:
           Change a Bankkonto: name, IBAN, Konto, the remembered mapping profile; the opening balance and its date only while no Bankumsatz exists.
   bank_connection.accounts
           List the accounts the bank connection of this installation offers; add one as Bankkonto with bank_account.create, then fetch its lines with bank_transaction.fetch.
+  bank_connection.banks
+          The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one.
   bank_connection.complete
           Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time.
   bank_connection.list
@@ -568,7 +570,7 @@ Commands:
   installation.get_setup_code
           The state of an Einrichtungscode: offen, abgelaufen, benutzt or unbekannt.
   installation.links
-          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.
+          What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival, whether Bankzugänge can be started.
   invitation.accept
           Accept an invitation with the signed-in Account: the Mandant appears in your list with the rights of the invitation.
   invitation.get

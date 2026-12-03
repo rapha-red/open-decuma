@@ -10,8 +10,8 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, tresor};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
-    Aspsp, BankConsent, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders, PsuType,
-    SessionStatus, StatementRange,
+    Aspsp, BankConsent, BankInfo, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders,
+    PsuType, SessionStatus, StatementRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -306,7 +306,7 @@ pub struct AccountSync {
     pub rows_known: usize,
     /// Of `rows_known`: fetched lines paired with a line held from a file.
     pub rows_paired: usize,
-    /// Lines before the bookkeeping start: stored for reference, no Vorgang.
+    /// Of `rows_new`: lines before the bookkeeping start, stored for reference, no Vorgang.
     pub rows_before_start: usize,
     /// Lines the provider could not read (no booking day, another currency, incomplete): not
     /// delivered.
@@ -666,7 +666,6 @@ async fn load(
         .or(st.transactions.iter().map(|t| t.booking_date).max());
     // Lines before the bookkeeping start, or before the Bankkonto opened, are stored without a Vorgang.
     let start = start.max(konto.eroeffnet_am);
-    r.rows_before_start = st.transactions.iter().filter(|t| t.booking_date < start).count();
     r.rows_refused = st.rows_refused;
     r.without_balance = st.opening_balance.is_none() || st.closing_balance.is_none();
     let balances = st.opening_balance.zip(st.closing_balance);
@@ -678,6 +677,15 @@ async fn load(
         .await
         .map_err(Error::from)?;
     r.bank_account_id = Some(k);
+    // Of the new lines, those before the start: the counts neu, bekannt and vor Buchhaltungsbeginn
+    // the app shows are rows_new - rows_before_start, rows_known and rows_before_start.
+    let vorher: i64 = sqlx::query_scalar("select count(*) from bankumsatz where id = any($1) and buchungstag < $2")
+        .bind(&i.umsatz_ids)
+        .bind(start)
+        .fetch_one(ctx.db())
+        .await
+        .map_err(Error::from)?;
+    r.rows_before_start = usize::try_from(vorher).unwrap_or_default();
     r.rows_new = i.zeilen_neu;
     r.rows_known = i.zeilen_bekannt;
     r.rows_paired = i.zeilen_gepaart;
@@ -1120,6 +1128,42 @@ impl Command for BankConnectionRevoke {
             bank_connection_id: row.id,
             state: "revoked".into(),
         })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Banks {
+    /// ISO 3166-1 alpha-2, such as DE.
+    pub country: String,
+    /// Only the banks for this kind of account holder.
+    #[serde(default)]
+    pub psu_type: Option<PsuType>,
+}
+
+pub struct BankConnectionBanks;
+
+impl Command for BankConnectionBanks {
+    const NAME: &'static str = "bank_connection.banks";
+    const DESCRIPTION: &'static str = "The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Banks;
+    type Output = Vec<BankInfo>;
+    async fn handle(p: Banks, ctx: &mut Ctx) -> Result<Vec<BankInfo>, Error> {
+        let consent = port(ctx)?;
+        let country = p.country.trim().to_uppercase();
+        if country.len() != 2 || !country.chars().all(|c| c.is_ascii_uppercase()) {
+            return Err(validation(
+                "name the country as two letters (country, such as DE)",
+                "Nenne das Land mit zwei Buchstaben, etwa DE.",
+            ));
+        }
+        let mut list = consent
+            .banks(&country, p.psu_type)
+            .await
+            .map_err(|e| provider_error(&e))?;
+        list.sort_by_key(|b| b.name.to_lowercase());
+        Ok(list)
     }
 }
 

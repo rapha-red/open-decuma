@@ -1532,25 +1532,32 @@ mod bankzugang {
                 .fetch_one(&mut db)
                 .await
                 .unwrap();
-            self.app
-                .exec
-                .execute(Call {
-                    actor: Actor::Agent {
-                        id: Uuid::new_v4(),
-                        on_behalf_of: Some(AccountId(inhaber)),
-                        without_payroll: false,
-                    },
-                    session: None,
-                    address: None,
-                    sprache: Default::default(),
-                    target: Target::Mandant(MandantId(m.parse().unwrap())),
-                    name: name.into(),
-                    payload: p,
-                    idempotency_key: None,
-                    begruendung: Some("Test".into()),
-                    origin: None,
-                })
-                .await
+            let call = Call {
+                actor: Actor::Agent {
+                    id: Uuid::new_v4(),
+                    on_behalf_of: Some(AccountId(inhaber)),
+                    without_payroll: false,
+                },
+                session: None,
+                address: None,
+                sprache: Default::default(),
+                target: Target::Mandant(MandantId(m.parse().unwrap())),
+                name: name.into(),
+                payload: p,
+                idempotency_key: None,
+                begruendung: Some("Test".into()),
+                origin: None,
+            };
+            let exec = &self.app.exec;
+            if exec
+                .registry
+                .get(name)
+                .is_some_and(|e| e.kind == decuma_commands::Kind::Query)
+            {
+                exec.query(call).await
+            } else {
+                exec.execute(call).await
+            }
         }
     }
 
@@ -2138,6 +2145,47 @@ mod bankzugang {
             "an expired Bankzugang keeps its session id in the secret store"
         );
         assert_eq!(unbound, json!([]), "a refused account is reported unbound: {r}");
+        i.ende().await;
+    }
+
+    /// The bank picker (#42): the banks of a country through the consent port, for one kind of
+    /// account holder, by name; an agent may read it; a country is two letters.
+    #[tokio::test]
+    async fn the_bank_picker_lists_the_banks_of_a_country_for_one_kind_of_account() {
+        let i = start().await;
+        let (t, m) = i.gmbh("bankwahl@example.com").await;
+        let names = |r: &Value| -> Vec<String> {
+            r.as_array()
+                .unwrap()
+                .iter()
+                .map(|b| b["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let r = i
+            .q(
+                &t,
+                &m,
+                "bank_connection.banks",
+                json!({ "country": "de", "psu_type": "business" }),
+            )
+            .await;
+        assert_eq!(names(&r), ["Beispielbank", "Geschäftsbank Muster", "Musterbank"], "{r}");
+        assert_eq!(r[0]["country"], "DE");
+        let r = i
+            .agent(&m, "bank_connection.banks", json!({ "country": "FR" }))
+            .await
+            .unwrap();
+        assert_eq!(names(&r), ["Banque Exemple"]);
+        let (s, r) = i
+            .post(
+                "/v1/queries/bank_connection.banks",
+                Some(&t),
+                Some(&m),
+                json!({ "country": "Deutschland" }),
+                None,
+            )
+            .await;
+        assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
         i.ende().await;
     }
 }
