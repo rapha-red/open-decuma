@@ -657,7 +657,7 @@ pub struct AccountSync {
     /// `bound_elsewhere` (another active Bankzugang holds the Bankkonto) or `refused` (the
     /// delivery was refused, `message` says why).
     pub outcome: String,
-    /// Lines before the bookkeeping start: stored for reference, no Vorgang.
+    /// Of `rows_new`: lines before the bookkeeping start, stored for reference, no Vorgang.
     pub rows_before_start: u64,
     pub rows_known: u64,
     pub rows_new: u64,
@@ -2241,6 +2241,18 @@ pub struct BankEintrag {
     pub bank_reference: Option<String>,
 }
 
+/// A bank the account holder can choose in the bank picker, as the provider lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BankInfo {
+    /// ISO 3166-1 alpha-2.
+    pub country: String,
+    /// Address of the bank's logo at the provider, when it gives one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+    /// The bank name `bank_connection.start` takes as `aspsp_name`.
+    pub name: String,
+}
+
 /// What the deterministic Abgleich says about a proposed `bank_transaction.assign`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BankMatch {
@@ -2390,6 +2402,15 @@ pub struct Bankprofil {
     pub name: String,
     pub profile: Profil,
     pub profile_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Banks {
+    /// ISO 3166-1 alpha-2, such as DE.
+    pub country: String,
+    /// Only the banks for this kind of account holder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub psu_type: Option<PsuType>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -8410,6 +8431,9 @@ pub struct Installation {
     /// The data processing agreement (`DECUMA_LINK_AVV`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avv: Option<String>,
+    /// Whether a provider of the consent port is configured: Bankzugänge can be started
+    /// (`bank_connection.*`); without one the app offers only the file import.
+    pub bank_connection: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub datenschutz: Option<String>,
     pub dispatch: EinrichtungZustellung,
@@ -18570,6 +18594,8 @@ pub type BankAccountListPayload = Leer;
 pub type BankAccountListOutput = Bankkonten;
 pub type BankConnectionAccountsPayload = Leer;
 pub type BankConnectionAccountsOutput = Vec<BankConnectionAccount>;
+pub type BankConnectionBanksPayload = Banks;
+pub type BankConnectionBanksOutput = Vec<BankInfo>;
 pub type BankConnectionListPayload = Leer;
 pub type BankConnectionListOutput = Vec<BankConnection>;
 pub type BankProfileListPayload = Leer;
@@ -21847,6 +21873,10 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Vec<BankConnectionAccount>>, crate::Error> {
         self.query("bank_connection.accounts", payload).await
     }
+    /// The banks of a country a Bankzugang can be started with (the bank picker), optionally only those for business or personal accounts, by name: the name bank_connection.start takes, and the logo when the provider gives one.
+    pub async fn bank_connection_banks(&self, payload: &Banks) -> Result<crate::Outcome<Vec<BankInfo>>, crate::Error> {
+        self.query("bank_connection.banks", payload).await
+    }
     /// Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten.
     pub async fn bank_connection_list(
         &self,
@@ -22324,7 +22354,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<CodeStand>, crate::Error> {
         self.query("installation.get_setup_code", payload).await
     }
-    /// What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival.
+    /// What this installation tells the app: links to terms, privacy notice and legal notice (null where unset), how mail is delivered, whether registration is open, whether any Account exists, whether Belege are read on arrival, whether Bankzugänge can be started.
     pub async fn installation_links(&self, payload: &Leer) -> Result<crate::Outcome<Installation>, crate::Error> {
         self.query("installation.links", payload).await
     }

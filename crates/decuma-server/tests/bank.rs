@@ -2155,13 +2155,14 @@ mod bankzugang {
                 .collect()
         };
         let r = i
-            .q(&t, &m, "bank_connection.banks", json!({ "country": "de", "psu_type": "business" }))
+            .q(
+                &t,
+                &m,
+                "bank_connection.banks",
+                json!({ "country": "de", "psu_type": "business" }),
+            )
             .await;
-        assert_eq!(
-            names(&r),
-            ["Beispielbank", "Geschäftsbank Muster", "Musterbank"],
-            "{r}"
-        );
+        assert_eq!(names(&r), ["Beispielbank", "Geschäftsbank Muster", "Musterbank"], "{r}");
         assert_eq!(r[0]["country"], "DE");
         let r = i
             .agent(&m, "bank_connection.banks", json!({ "country": "FR" }))

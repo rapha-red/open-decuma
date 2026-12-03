@@ -222,7 +222,7 @@ pub struct Aspsp {
 /// A bank the account holder can choose in the bank picker, as the provider lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct BankInfo {
-    /// The name `start` takes (`Aspsp::name`).
+    /// The bank name `bank_connection.start` takes as `aspsp_name`.
     pub name: String,
     /// ISO 3166-1 alpha-2.
     pub country: String,
