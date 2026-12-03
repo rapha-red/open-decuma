@@ -493,7 +493,10 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 let positions: Vec<PositionFelder> = arr(z, "positionen")
                     .iter()
                     .map(|p| PositionFelder {
-                        text: feld(s(p, "text").unwrap_or_default().to_string()),
+                        text: Feld {
+                            wert: s(p, "text").unwrap_or_default().to_string(),
+                            zustand: Zustand::Gelesen,
+                        },
                         steuersatz: None,
                         brutto: b(p, "stueckpreis").map(|x| feld(x * Betrag::from(i(p, "menge").unwrap_or(1)))),
                         drink: None,
