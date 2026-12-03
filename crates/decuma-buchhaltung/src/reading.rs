@@ -2610,6 +2610,32 @@ pub(crate) async fn open_date_question_of(ctx: &mut Ctx, beleg: Uuid) -> Result<
     .await?)
 }
 
+/// Whether a question of the date step is open on the case, or on the case of the Beleg.
+pub(crate) async fn date_in_doubt(ctx: &mut Ctx, vorgang: Option<Uuid>, beleg: Option<Uuid>) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar(
+        "select exists(select 1 from rueckfrage where art = $3 and zustand = 'offen' and bezug ? $4
+           and (vorgang_id = $1 or vorgang_id = (select vorgang_id from beleg where id = $2)))",
+    )
+    .bind(vorgang)
+    .bind(beleg)
+    .bind(QUESTION)
+    .bind(DATE_READINGS)
+    .fetch_one(ctx.db())
+    .await?)
+}
+
+/// Whether a Rückfrage is a question of the date step.
+pub(crate) async fn is_date_question(ctx: &mut Ctx, rueckfrage: Uuid) -> Result<bool, Error> {
+    Ok(
+        sqlx::query_scalar("select coalesce(bezug ? $2, false) from rueckfrage where id = $1")
+            .bind(rueckfrage)
+            .bind(DATE_READINGS)
+            .fetch_optional(ctx.db())
+            .await?
+            .unwrap_or(false),
+    )
+}
+
 /// The dates the reader itself marked in doubt (`bitte_pruefen` in its answer, before the checks):
 /// kept with the Event `beleg.reading_outcome` as `date_order`, only these have two readings.
 pub(crate) fn reader_marks(f: &Felder) -> Vec<&'static str> {
@@ -3518,7 +3544,7 @@ pub(crate) async fn answer(
     // A date in doubt is what the Beleg says: a person looks and answers, a program never picks
     // the reading (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht
     // festlegt", Nummer 5 and 7).
-    if bezug[DATE_READINGS].as_u64().is_some_and(|n| n > 0) && !by_person(ctx) {
+    if bezug.get(DATE_READINGS).is_some() && !by_person(ctx) {
         return Err(Error::new(
             decuma_commands::Code::NeedsHuman,
             "a person answers the question on a date in doubt",
@@ -3664,6 +3690,10 @@ pub(crate) async fn answer(
         };
         if let Some(d) = day {
             d.zustand = Zustand::Gelesen;
+        }
+        // The range check holds on while it still doubts the other date.
+        let doubtful = |x: &Option<Feld<NaiveDate>>| x.as_ref().is_some_and(|x| x.zustand == Zustand::BittePruefen);
+        if !doubtful(&felder.belegdatum) && !doubtful(&felder.leistungsdatum) {
             gesperrt.retain(|h| h != FindingCode::DateOutOfRange.as_str());
         }
     }

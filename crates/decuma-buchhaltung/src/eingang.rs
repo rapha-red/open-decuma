@@ -859,7 +859,8 @@ pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(),
     sqlx::query(
         "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
          where vorgang_id = $1 and zustand = 'offen'
-           and (art in ('kategorie_waehlen', $3) or (art = $6 and $7) or (art = $4 and bezug->>'question_kind' = any($5)))",
+           and (art in ('kategorie_waehlen', $3) or (art = $6 and $7)
+                or (art = $4 and bezug->>'question_kind' = any($5) and (not bezug ? $8 or $7)))",
     )
     .bind(vorgang)
     .bind(ctx.now)
@@ -868,6 +869,7 @@ pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(),
     .bind(&answered)
     .bind(crate::anlage::ASSET_QUESTION)
     .bind(crate::reading::by_person(ctx))
+    .bind(crate::reading::DATE_READINGS)
     .execute(ctx.db())
     .await?;
     let open: Vec<String> = sqlx::query_scalar(
@@ -1364,7 +1366,11 @@ pub(crate) async fn mit_port_lesen(
         ctx.emit(
             "beleg.reading_outcome",
             json!({ "beleg_id": beleg, "vorgang_id": vorgang, "outcome": o,
-                "date_order": felder.as_ref().map(crate::reading::reader_marks).unwrap_or_default() }),
+                // As the reading step sees them: a day of the supply derived from a doubtful date too.
+                "date_order": felder.clone().map(|mut f| {
+                    crate::supply_date::from_reading(&mut f, false);
+                    crate::reading::reader_marks(&f)
+                }).unwrap_or_default() }),
         );
     }
     use crate::reading::ReadingOutcome as O;
@@ -4726,6 +4732,15 @@ impl Command for RueckfrageZurueckziehen {
             .de("Wo der Aussteller sitzt, sagt eine Person: Diese Rückfrage zieht eine Person zurück.")
             .next("A person answers it (question.answer).")
             .next_de("Beantworte die Rückfrage selbst."));
+        }
+        if !crate::reading::by_person(ctx) && crate::reading::is_date_question(ctx, p.rueckfrage_id).await? {
+            return Err(Error::new(
+                Code::NeedsHuman,
+                "the day of a Beleg in doubt only a person states: this question is withdrawn by a person",
+            )
+            .de("Ein zweifelhaftes Datum des Belegs bestimmt eine Person: Diese Rückfrage zieht eine Person zurück.")
+            .next("A person looks at the Beleg and answers it (question.answer).")
+            .next_de("Schau auf den Beleg und beantworte die Rückfrage selbst."));
         }
         // Proposed beside the question, before the checks its answer runs.
         crate::kategorie_vorschlag::drop_beside(ctx, vorgang).await?;

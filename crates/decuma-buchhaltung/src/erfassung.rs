@@ -3401,11 +3401,7 @@ impl Command for Erfassen {
         }
         // A date in doubt is answered by a person looking at the Beleg, not booked past by a program
         // (kb belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt").
-        if let Some(b) = p.beleg_id
-            && !crate::reading::by_person(ctx)
-            && let Some((_, bezug)) = crate::reading::open_date_question_of(ctx, b).await?
-            && bezug[crate::reading::DATE_READINGS].as_u64().is_some_and(|n| n > 0)
-        {
+        if !crate::reading::by_person(ctx) && crate::reading::date_in_doubt(ctx, p.vorgang_id, p.beleg_id).await? {
             return Err(Error::new(
                 decuma_commands::Code::NeedsHuman,
                 "a date of this Beleg is in doubt; a person answers its question first",

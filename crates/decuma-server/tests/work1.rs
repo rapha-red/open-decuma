@@ -12007,3 +12007,86 @@ async fn a_program_cannot_pick_a_reading() {
     assert!(r.is_err(), "a program booked past the date question: {r:?}");
     i.ende().await;
 }
+
+/// A program does not withdraw the date question to book with a reading of its choice.
+#[tokio::test]
+async fn a_program_cannot_withdraw_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-e@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-E", us_hosting_read_two_ways("LB-E")).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open_questions(&v)
+        .into_iter()
+        .find(|q| q["question"] == ISSUE_DATE)
+        .unwrap();
+    let w = i
+        .exec_als(
+            agent.clone(),
+            &m,
+            "question.withdraw",
+            json!({ "question_id": q["question_id"] }),
+        )
+        .await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["paid"] = json!("noch_offen");
+    e["belegdaten"]["belegdatum"] = json!("2026-02-03");
+    let r = i.exec_als(agent, &m, "buchung.record", e).await;
+    assert!(
+        w.is_err() && r.is_err() && i.kz(&t, &m, "ustva-2026-02", "84").await.is_none(),
+        "a program booked past the date question: {w:?} {r:?}"
+    );
+    i.ende().await;
+}
+
+/// A program does not book the case as an Eigenbeleg (the case, no Beleg) past the date question:
+/// the question stays open and the Voranmeldung held.
+#[tokio::test]
+async fn a_program_cannot_book_the_case_as_eigenbeleg_past_the_date_question() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-f@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let b = i.beleg_gelesen(&t, &m, "LB-F", us_hosting_read_two_ways("LB-F")).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["paid"] = json!("noch_offen");
+    e["belegdaten"]["belegdatum"] = json!("2026-02-03");
+    e.as_object_mut().unwrap().remove("beleg_id");
+    e["case_id"] = b["case_id"].clone();
+    e["eigenbeleg"] = json!({ "rationale": "Beleg verloren", "empfaenger": "Beispiel Hosting", "zweck": "Hosting" });
+    let r = i.exec_als(agent, &m, "buchung.record", e).await;
+    assert!(
+        r.is_err() && date_holds(&i, &t, &m, "ustva-2026-02").await,
+        "a program booked the case past the date question: {r:?}"
+    );
+    i.ende().await;
+}
+
+/// An invoice without a Belegdatum: a program does not state its day either.
+#[tokio::test]
+async fn a_program_cannot_give_the_missing_belegdatum() {
+    let i = start_entscheidung().await;
+    let (t, m) = date_setup(&i, "lesart-g@example.com").await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let mut f = us_hosting_read_two_ways("LB-G");
+    f.as_object_mut().unwrap().remove("belegdatum");
+    let b = i.beleg_gelesen(&t, &m, "LB-G", f).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open_questions(&v)
+        .into_iter()
+        .find(|q| q["question"] == ISSUE_DATE)
+        .unwrap_or_else(|| panic!("no date question: {v}"));
+    let r = i
+        .exec_als(
+            agent,
+            &m,
+            "question.answer",
+            json!({ "question_id": q["question_id"], "answer": "2026-02-03" }),
+        )
+        .await;
+    assert!(r.is_err(), "a program gave the Belegdatum: {r:?}");
+    i.ende().await;
+}
