@@ -4,7 +4,11 @@
 //! Command (`bank_connection.sync` as the installation, without the headers of a person).
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use decuma_commands::{Actor, Call, Error, Executor, Sprache, Target};
+use std::sync::Arc;
+
+use decuma_commands::{
+    Access, Actor, BoxFuture, Call, Code, Decision, Entry, Error, Executor, Origin, Policy, Sprache, Target,
+};
 use decuma_core::{MandantId, Uuid};
 use serde_json::json;
 
@@ -212,37 +216,114 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
         .await?;
         tx.rollback().await?;
         for r in rows {
-            let id = r.0;
+            let (id, ended) = (r.0, r.2.is_some_and(|v| now >= v));
             if !due(&of(r), now).sync {
                 continue;
             }
-            let r = exec
-                .execute(Call {
-                    actor: Actor::System {
-                        name: "bank_sync".into(),
-                    },
-                    session: None,
-                    address: None,
-                    sprache: Sprache::De,
-                    target,
-                    name: "bank_connection.sync".into(),
-                    payload: json!({ "id": id }),
-                    idempotency_key: None,
-                    begruendung: Some("Täglicher Bankabruf".into()),
-                    origin: None,
-                })
-                .await;
-            match r {
+            match exec.execute(sync(target, id, "Täglicher Bankabruf")).await {
                 // Read: accounts came back. A transient failure (recorded in the health fields) or a
                 // skip (no longer due under the row lock) answers without accounts.
                 Ok(v) if v["accounts"].as_array().is_some_and(|a| !a.is_empty()) => n += 1,
                 Ok(_) => {}
+                // The installation's policy refuses the read: an attempt, but no failure (the bank
+                // was not asked), the next one a day later. A consent past its end still ends: a
+                // change of the record, no read.
+                Err(e) if e.code == Code::NotAllowed && ended => {
+                    if let Err(e) = ending(exec).execute(sync(target, id, "Einwilligung abgelaufen")).await {
+                        tracing::error!(bank_connection = %id, code = e.code.as_str(), "ending an expired bank connection failed");
+                    }
+                }
+                Err(e) if e.code == Code::NotAllowed => {
+                    tracing::info!(bank_connection = %id, "unattended bank read refused by the installation's policy; next attempt in a day");
+                    let mut tx = decuma_commands::begin(&exec.pool, target).await?;
+                    sqlx::query("update bank_connection set next_attempt_at = $2 where id = $1")
+                        .bind(id)
+                        .bind(next_attempt(now, 0, false))
+                        .execute(&mut *tx)
+                        .await?;
+                    tx.commit().await?;
+                }
                 // The Command records nothing when it fails as a whole: the operator reads it here.
                 Err(e) => tracing::error!(bank_connection = %id, code = e.code.as_str(), "unattended bank read failed"),
             }
         }
     }
     Ok(n)
+}
+
+/// `bank_connection.sync` of one Bankzugang as the installation.
+fn sync(target: Target, id: Uuid, begruendung: &str) -> Call {
+    Call {
+        actor: Actor::System {
+            name: "bank_sync".into(),
+        },
+        session: None,
+        address: None,
+        sprache: Sprache::De,
+        target,
+        name: "bank_connection.sync".into(),
+        payload: json!({ "id": id }),
+        idempotency_key: None,
+        begruendung: Some(begruendung.into()),
+        origin: None,
+    }
+}
+
+/// The executor that ends a Bankzugang past `valid_until` whose reads the installation's policy
+/// refuses: the policy lets `bank_connection.sync` pass, and without the consent port that Command
+/// can only end it (no read, no call to the provider). Logged and with its Event like any expiry.
+fn ending(exec: &Executor) -> Executor {
+    Executor {
+        policy: Arc::new(Ending(exec.policy.clone())),
+        services: Arc::new((*exec.services).clone().without::<decuma_ports::bank::Consent>()),
+        ..exec.clone()
+    }
+}
+
+struct Ending(Arc<dyn Policy>);
+
+impl Policy for Ending {
+    fn admit<'a>(
+        &'a self,
+        db: &'a mut sqlx::PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<Access, Error>> {
+        self.0.admit(db, actor, target)
+    }
+    fn decide<'a>(
+        &'a self,
+        db: &'a mut sqlx::PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+        payload: &'a serde_json::Value,
+        origin: Option<&'a Origin>,
+    ) -> BoxFuture<'a, Result<Decision, Error>> {
+        if entry.name == "bank_connection.sync" {
+            return Box::pin(async { Ok(Decision::Allow) });
+        }
+        self.0.decide(db, actor, target, entry, payload, origin)
+    }
+    fn limit<'a>(
+        &'a self,
+        db: &'a mut sqlx::PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        entry: &'a Entry,
+        payload: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        self.0.limit(db, actor, target, entry, payload)
+    }
+    fn event_visible<'a>(
+        &'a self,
+        db: &'a mut sqlx::PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        payload: &'a serde_json::Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        self.0.event_visible(db, actor, target, payload)
+    }
 }
 
 #[cfg(test)]

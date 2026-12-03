@@ -1004,7 +1004,12 @@ impl Command for BankConnectionSync {
     type Payload = BankConnectionId;
     type Output = SyncResult;
     async fn handle(p: BankConnectionId, ctx: &mut Ctx) -> Result<SyncResult, Error> {
-        let consent = port(ctx)?;
+        // The runner ends a consent past `valid_until` without the provider when the installation's
+        // policy refuses its reads (`bank_schedule`); everyone else needs the provider first.
+        let consent = match port(ctx) {
+            Err(e) if !matches!(ctx.actor, Actor::System { .. }) => return Err(e),
+            c => c.ok(),
+        };
         let row = locked(ctx, p.id).await?;
         if row.state != "active" {
             return Err(konflikt(
@@ -1016,7 +1021,11 @@ impl Command for BankConnectionSync {
         }
         if row.valid_until.is_some_and(|v| ctx.now >= v) {
             end(ctx, row.id, "expired", "expired").await?;
-            close_session(ctx, &*consent, row.id).await?;
+            match &consent {
+                Some(c) => close_session(ctx, &**c, row.id).await?,
+                // The consent has ended at the bank: nothing to withdraw, only to forget.
+                None => tresor::loeschen(ctx.db(), SECRET_KIND, row.id).await?,
+            }
             ctx.warn(
                 "bank_connection_expired",
                 "The consent at the bank has ended. Renew it: bank_connection.start with renews.",
@@ -1061,6 +1070,10 @@ impl Command for BankConnectionSync {
                 "Ruf in {min} Min. erneut ab; die bisher abgerufenen Umsätze siehst du schon jetzt."
             )));
         }
+        let consent = match consent {
+            Some(c) => c,
+            None => port(ctx)?,
+        };
         let s = session(ctx, row.id).await?;
         let headers = psu(ctx);
         let r = sync(ctx, &*consent, row.id, &s, None, headers.as_ref()).await?;

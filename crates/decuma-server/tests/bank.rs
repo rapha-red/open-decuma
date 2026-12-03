@@ -2274,4 +2274,151 @@ mod bankzugang {
         assert!(has(&bank(&t2, &m2).await, "bank_connection.start"));
         i.ende().await;
     }
+
+    /// An installation's policy that refuses `bank_connection.sync` and counts the refusals; it
+    /// hands everything else to the open policy.
+    struct NoSync(Arc<dyn decuma_commands::Policy>, Arc<std::sync::atomic::AtomicUsize>);
+
+    impl decuma_commands::Policy for NoSync {
+        fn admit<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+        ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Access, decuma_commands::Error>> {
+            self.0.admit(db, actor, target)
+        }
+        fn decide<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+            entry: &'a decuma_commands::Entry,
+            payload: &'a Value,
+            origin: Option<&'a decuma_commands::Origin>,
+        ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
+            if entry.name == "bank_connection.sync" {
+                self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                return Box::pin(async { Err(decuma_commands::Error::new(Code::NotAllowed, "not here")) });
+            }
+            self.0.decide(db, actor, target, entry, payload, origin)
+        }
+        fn limit<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+            entry: &'a decuma_commands::Entry,
+            payload: &'a Value,
+        ) -> decuma_commands::BoxFuture<'a, Result<(), decuma_commands::Error>> {
+            self.0.limit(db, actor, target, entry, payload)
+        }
+        fn event_visible<'a>(
+            &'a self,
+            db: &'a mut PgConnection,
+            actor: &'a Actor,
+            target: Target,
+            payload: &'a Value,
+        ) -> decuma_commands::BoxFuture<'a, Result<bool, decuma_commands::Error>> {
+            self.0.event_visible(db, actor, target, payload)
+        }
+    }
+
+    /// An active Bankzugang (completed at 2026-02-02 09:00, read then) and an executor whose
+    /// policy refuses `bank_connection.sync`, with its count of refusals.
+    async fn sync_refused(
+        i: &I,
+        email: &str,
+    ) -> (Uuid, decuma_commands::Executor, Arc<std::sync::atomic::AtomicUsize>) {
+        let (t, m) = i.gmbh(email).await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let (id, state, code) = i.start_bank(&t, &m, None).await;
+        i.ok(
+            &t,
+            &m,
+            "bank_connection.complete",
+            json!({ "state": state, "code": code }),
+        )
+        .await;
+        let n = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut exec = i.app.exec.clone();
+        exec.policy = Arc::new(NoSync(exec.policy.clone(), n.clone()));
+        (id.parse().unwrap(), exec, n)
+    }
+
+    /// ADR 0058, scheduler: a read the installation's policy refuses is an attempt: the next one
+    /// a day later, no failure counted, nothing retried at the next round.
+    #[tokio::test]
+    async fn a_refused_unattended_read_waits_a_day_and_counts_no_failure() {
+        let i = start().await;
+        let (id, exec, refusals) = sync_refused(&i, "verweigert@example.com").await;
+        let at = |s: &str| i.clock.set(s.parse().unwrap());
+        at("2026-02-03T09:00:00Z");
+        assert_eq!(decuma_buchhaltung::bank_schedule::round(&exec).await.unwrap(), 0);
+        at("2026-02-03T09:05:00Z");
+        assert_eq!(decuma_buchhaltung::bank_schedule::round(&exec).await.unwrap(), 0);
+        let mut db = i.admin().await;
+        let (next, failures, since): (
+            Option<chrono::DateTime<chrono::Utc>>,
+            i32,
+            Option<chrono::DateTime<chrono::Utc>>,
+        ) = sqlx::query_as("select next_attempt_at, failure_count, failing_since from bank_connection where id = $1")
+            .bind(id)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(
+            refusals.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "retried at the next round"
+        );
+        assert_eq!(next, Some("2026-02-04T09:00:00Z".parse().unwrap()));
+        assert_eq!((failures, since), (0, None));
+        i.ende().await;
+    }
+
+    /// ADR 0058: a Bankzugang past `valid_until` ends as expired at the next round even when the
+    /// installation's policy refuses its reads, as a normal expiry does (Event
+    /// `bank_connection.ended`, the session forgotten), without asking the provider.
+    #[tokio::test]
+    async fn a_refused_unattended_read_still_ends_an_expired_bankzugang() {
+        let i = start().await;
+        let (id, exec, _) = sync_refused(&i, "abgelaufen@example.com").await;
+        i.clock.set("2026-09-01T09:00:00Z".parse().unwrap());
+        assert_eq!(decuma_buchhaltung::bank_schedule::round(&exec).await.unwrap(), 0);
+        let mut db = i.admin().await;
+        let (state, reason): (String, Option<String>) =
+            sqlx::query_as("select state, end_reason from bank_connection where id = $1")
+                .bind(id)
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+        assert_eq!((state.as_str(), reason.as_deref()), ("expired", Some("expired")));
+        let ended: Vec<Value> = sqlx::query_scalar("select payload from event where type = 'bank_connection.ended'")
+            .fetch_all(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(
+            ended,
+            vec![json!({ "bank_connection_id": id, "state": "expired", "end_reason": "expired" })]
+        );
+        let secrets: i64 =
+            sqlx::query_scalar("select count(*) from geheimnis where art = 'bank_session' and ref_id = $1")
+                .bind(id)
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(secrets, 0, "the session is forgotten");
+        assert!(
+            i.consent.sessions().iter().all(|s| s.1 == SessionStatus::Active),
+            "the provider is not asked: {:?}",
+            i.consent.sessions()
+        );
+        i.ende().await;
+    }
 }
