@@ -4,6 +4,10 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+- Belege: a date whose order of day and month the Beleg does not fix is worked through in both readings; where they differ, a person chooses (reading question with each reading and its period, failed check `date_reading_open` on the Voranmeldung of the earliest reading while the tax is owed by the Mandant); a program does not answer, withdraw, book past it on any path or close its case (`needs_human`).
+
 ## [1.0.2] - 2026-12-03
 
 ### Security
