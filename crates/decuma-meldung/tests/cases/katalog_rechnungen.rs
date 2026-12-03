@@ -3396,7 +3396,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
 /// a § 13b booking are proved by the books (work1.rs); here the period they fall in.
 fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
     use decuma_buchhaltung::eingang::{Feld, Felder, ZeileFelder, Zustand, vorschlag_aus};
-    use decuma_buchhaltung::reading::{DateDoubt, DateFacts, date_doubt, date_result, holds_from};
+    use decuma_buchhaltung::reading::{DateDoubt, DateFacts, Doubt, date_doubt, date_result, holds_from};
     let monat = |m: &str| {
         [
             "Januar",
@@ -3481,7 +3481,11 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
         )?;
         let was = |k: &str| format!("Beleg {n}: {k}");
         let period = |d: NaiveDate| date_result(d, Some(supply), d, &x).period;
-        let (asked, day, herkunft) = match date_doubt((read, doubt), Some((supply, false)), &x) {
+        let (asked, day, herkunft) = match date_doubt(
+            (read, if doubt { Doubt::Order } else { Doubt::No }),
+            Some((supply, Doubt::No)),
+            &x,
+        ) {
             None => (None, read, "laut Beleg"),
             Some((_, DateDoubt::Settled { day, assumed: true })) => (None, day, "angenommen"),
             Some((_, DateDoubt::Settled { day, .. })) => (None, day, "einzige mögliche Lesart"),
@@ -3570,7 +3574,7 @@ fn datum_fall(g: &Value, e: &Value) -> Result<(), String> {
             let d = tag(a, "belegdatum")?;
             soll(
                 &was("nach der Antwort"),
-                date_doubt((d, false), Some((supply, false)), &x),
+                date_doubt((d, Doubt::No), Some((supply, Doubt::No)), &x),
                 None,
             )?;
             soll(

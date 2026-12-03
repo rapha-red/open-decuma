@@ -10614,6 +10614,30 @@ async fn a_belegdatum_with_two_readings_is_asked_before_anything_is_booked() {
             && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"] == "2026-03-02",
         "{v}"
     );
+    // Read without doubt on the order, but after the day the Beleg came in (02.04.): a check's
+    // doubt, not the order's. The date as read is asked and proposed, never the swapped 03.03.
+    // (kb, Nummer 1: two readings only where the Beleg does not fix the order).
+    i.entscheidung.danach(antwort(&[("software_drittland", 0.95)]));
+    let f = beleg(
+        "LA-4",
+        "2026-03-15",
+        json!({ "wert": "2026-04-03", "zustand": "gelesen" }),
+    );
+    let b = i.beleg_gelesen(&t, &m, "LA-4", f).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = open(&v).unwrap_or_else(|| panic!("no question on the date: {v}"));
+    let a: Vec<&str> = q["antworten"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["code"].as_str().unwrap())
+        .collect();
+    assert!(
+        a == ["2026-04-03"]
+            && q["proposed_answer"].to_string().contains("2026-04-03")
+            && v["proposal"]["erfassung"]["belegdaten"]["belegdatum"].is_null(),
+        "{v}"
+    );
     i.ende().await;
 }
 

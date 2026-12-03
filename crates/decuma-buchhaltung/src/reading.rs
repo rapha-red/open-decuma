@@ -2455,21 +2455,39 @@ pub fn date_result(belegdatum: NaiveDate, supply: Option<NaiveDate>, day: NaiveD
     }
 }
 
-/// The Belegdatum and the day of the supply, each with whether it was read in doubt, worked
-/// through: the field it is about (the Belegdatum first) and what it comes to; None when neither is
-/// in doubt.
+/// Why a date is in doubt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doubt {
+    No,
+    /// The reader marked it: the Beleg does not fix the order of day and month (Nummer 1).
+    Order,
+    /// A check of the reading named it (`date_out_of_range`): the date as read is asked, without
+    /// the reading with day and month swapped.
+    Other,
+}
+
+/// The readings of a date by its doubt.
+fn readings_of(d: NaiveDate, k: Doubt) -> Vec<NaiveDate> {
+    match k {
+        Doubt::Order => readings(d),
+        _ => vec![d],
+    }
+}
+
+/// The Belegdatum and the day of the supply, each with its doubt, worked through: the field it is
+/// about (the Belegdatum first) and what it comes to; None when neither is in doubt.
 pub fn date_doubt(
-    belegdatum: (NaiveDate, bool),
-    supply: Option<(NaiveDate, bool)>,
+    belegdatum: (NaiveDate, Doubt),
+    supply: Option<(NaiveDate, Doubt)>,
     x: &DateFacts,
 ) -> Option<(&'static str, DateDoubt)> {
-    let ((b, b_doubt), s_doubt) = (belegdatum, supply.is_some_and(|s| s.1));
+    let ((b, b_doubt), s_doubt) = (belegdatum, supply.map_or(Doubt::No, |s| s.1));
     let field = match (b_doubt, s_doubt) {
-        (true, _) => "belegdatum",
-        (false, true) => "leistungsdatum",
-        (false, false) => return None,
+        (Doubt::No, Doubt::No) => return None,
+        (Doubt::No, _) => "leistungsdatum",
+        _ => "belegdatum",
     };
-    let all_b = if b_doubt { readings(b) } else { vec![b] };
+    let all_b = readings_of(b, b_doubt);
     let fitting: Vec<NaiveDate> = all_b
         .iter()
         .copied()
@@ -2477,8 +2495,8 @@ pub fn date_doubt(
         .collect();
     let bs = if fitting.is_empty() { all_b.clone() } else { fitting };
     let ss: Vec<Option<NaiveDate>> = match supply {
-        Some((s, true)) => readings(s).into_iter().map(Some).collect(),
-        other => vec![other.map(|s| s.0)],
+        Some((s, k)) => readings_of(s, k).into_iter().map(Some).collect(),
+        None => vec![None],
     };
     let (all, mine): (usize, Vec<DateReading>) = match field {
         "belegdatum" => (all_b.len(), bs.iter().map(|d| date_result(*d, ss[0], *d, x)).collect()),
@@ -2540,9 +2558,15 @@ pub fn holds_from(r: &[DateReading], x: &DateFacts) -> Option<NaiveDate> {
 pub const DATE_HOLDS_FROM: &str = "date_holds_from";
 
 /// Works the dates of a Beleg that would be booked through (`date_doubt`): settles in `f` what
-/// needs no question and returns the question for the rest. An invoice without a Belegdatum is
-/// asked too (§ 14 Abs. 4 Satz 1 Nr. 3 UStG; GoBD Rz. 77).
-pub(crate) async fn settle_dates(ctx: &mut Ctx, beleg: Uuid, f: &mut Felder) -> Result<Option<DateAsk>, Error> {
+/// needs no question and returns the question for the rest. `order` is whether the reader marked
+/// the Belegdatum and the day of the supply (before the checks): only those have two readings. An
+/// invoice without a Belegdatum is asked too (§ 14 Abs. 4 Satz 1 Nr. 3 UStG; GoBD Rz. 77).
+pub(crate) async fn settle_dates(
+    ctx: &mut Ctx,
+    beleg: Uuid,
+    f: &mut Felder,
+    order: (bool, bool),
+) -> Result<Option<DateAsk>, Error> {
     let art = f.belegart.as_ref().map(|b| b.wert);
     if f.zeilen.is_empty() || crate::eingang::keine_buchung(art) {
         return Ok(None);
@@ -2580,8 +2604,13 @@ pub(crate) async fn settle_dates(ctx: &mut Ctx, beleg: Uuid, f: &mut Felder) -> 
     // The Belegdatum first, then the day of the supply with the Belegdatum settled.
     for _ in 0..2 {
         let Some(b) = f.belegdatum.clone() else { break };
-        let supply = f.leistungsdatum.as_ref().map(|s| (s.wert, doubt(s)));
-        let Some((field, d)) = date_doubt((b.wert, doubt(&b)), supply, &x) else {
+        let kind = |x: &Feld<NaiveDate>, order: bool| match (doubt(x), order) {
+            (false, _) => Doubt::No,
+            (true, true) => Doubt::Order,
+            (true, false) => Doubt::Other,
+        };
+        let supply = f.leistungsdatum.as_ref().map(|s| (s.wert, kind(s, order.1)));
+        let Some((field, d)) = date_doubt((b.wert, kind(&b, order.0)), supply, &x) else {
             break;
         };
         // Without tax from the Beleg its day of the supply decides no period: not asked (kb

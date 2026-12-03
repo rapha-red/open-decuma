@@ -1419,13 +1419,16 @@ pub(crate) async fn mit_port_lesen(
         let (en, de) = crate::reading::FindingCode::KindByTotal.text();
         ctx.warn("kind_by_total", en, de);
     }
+    // The reader's own doubt on a date is about the order of day and month; a check's is not.
+    let order = |x: &Option<Feld<NaiveDate>>| x.as_ref().is_some_and(|x| x.zustand == Zustand::BittePruefen);
+    let order = (order(&felder.belegdatum), order(&felder.leistungsdatum));
     let (gesperrt, kein_vorschlag) = crate::reading::apply(ctx, &mut felder).await?;
     let gesperrt = [kept.clone(), gesperrt].concat();
     // A day read in doubt: settled where both readings give one result, else asked (stored with
     // the record, so the Vorschlag carries a settled day).
     let date_ask = match kein_vorschlag {
         true => None,
-        false => crate::reading::settle_dates(ctx, beleg, &mut felder).await?,
+        false => crate::reading::settle_dates(ctx, beleg, &mut felder, order).await?,
     };
     belegdaten_schreiben(ctx, beleg, "port", &felder, None).await?;
     if let Some(v) = vorgang {
