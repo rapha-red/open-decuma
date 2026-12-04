@@ -172,9 +172,10 @@ fn of((_, state, valid_until, last_attempt_at, failure_count, failing_since, nex
 
 /// One round of the in-process runner: under an advisory lock of the database (one runner per
 /// installation, however many processes serve it), every active Bankzugang that is due is read
-/// by `bank_connection.sync` as the installation. Returns how many reads succeeded. Reminders go
-/// out with the read (the Command emits them), so the round needs no other Command. Without a
-/// provider of live bank access it does nothing (no Bankzugang can be read).
+/// by `bank_connection.sync` as the installation, which also ends a start abandoned at the bank.
+/// Returns how many reads succeeded. Reminders go out with the read (the Command emits them), so
+/// the round needs no other Command. Without a provider of live bank access it does nothing (no
+/// Bankzugang can be read).
 /// ponytail: one lock for the whole installation and one Bankzugang after the other; per-Mandant
 /// locks and parallel reads if a single runner cannot keep up.
 pub async fn round(exec: &Executor) -> Result<usize, Error> {
@@ -220,36 +221,46 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
     Ok(n)
 }
 
-/// The reads of one Mandant: its active Bankzugänge in a short transaction of their own, then each
-/// one due through the Command (its own transaction; it checks `due` again under the row lock).
+/// The reads of one Mandant: its active Bankzugänge and its starts past their 30 minutes in a short
+/// transaction of their own, then each one due through the Command (its own transaction; it checks
+/// again under the row lock). The Command ends such a start as a late callback would.
 async fn mandant_reads(exec: &Executor, m: Uuid, now: DateTime<Utc>) -> Result<usize, Error> {
     let mut n = 0;
     let target = Target::Mandant(MandantId(m));
     let mut tx = decuma_commands::begin(&exec.pool, target).await?;
     let rows: Vec<HealthRow> = sqlx::query_as(
         "select id, state, valid_until, last_attempt_at, failure_count, failing_since, next_attempt_at
-         from bank_connection where state = 'active'",
+         from bank_connection
+         where state = 'active' or (state = 'pending' and coalesce(state_expires_at < $1, true))",
     )
+    .bind(now)
     .fetch_all(&mut *tx)
     .await?;
     tx.rollback().await?;
     for r in rows {
-        let (id, ended) = (r.0, r.2.is_some_and(|v| now >= v));
-        if !due(&of(r), now).sync {
+        let (id, abandoned) = (r.0, r.1 == "pending");
+        let ended = abandoned || r.2.is_some_and(|v| now >= v);
+        if !abandoned && !due(&of(r), now).sync {
             continue;
         }
-        match exec.execute(sync(target, id, "Täglicher Bankabruf")).await {
+        let why = if abandoned {
+            "Einrichtung nicht abgeschlossen"
+        } else {
+            "Täglicher Bankabruf"
+        };
+        match exec.execute(sync(target, id, why)).await {
             // Read: accounts came back. A transient failure (recorded in the health fields) or a
             // skip (no longer due under the row lock) answers without accounts.
             Ok(v) if v["accounts"].as_array().is_some_and(|a| !a.is_empty()) => n += 1,
             Ok(_) => {}
             // The installation refuses the read (its policy's decision or a counted limit): an
             // attempt, but no failure (the bank was not asked), the next one a day later. A
-            // consent past its end still ends: a change of the record, no read; when that fails
-            // too, it is tried again a day later.
+            // consent past its end, or a start past its 30 minutes, still ends: a change of the
+            // record, no read; when that fails too, it is tried again a day later.
             Err(e) if e.code == Code::NotAllowed => {
                 if ended {
-                    let Err(e) = ending(exec).execute(sync(target, id, "Einwilligung abgelaufen")).await else {
+                    let why = if abandoned { why } else { "Einwilligung abgelaufen" };
+                    let Err(e) = ending(exec).execute(sync(target, id, why)).await else {
                         continue;
                     };
                     tracing::error!(bank_connection = %id, code = e.code.as_str(), "ending an expired bank connection failed; next attempt in a day");
@@ -287,9 +298,10 @@ fn sync(target: Target, id: Uuid, begruendung: &str) -> Call {
     }
 }
 
-/// The executor that ends a Bankzugang past `valid_until` whose reads the installation's policy
-/// refuses: without the consent port, `bank_connection.sync` can only end it (no read, no call to
-/// the provider), logged and with its Event like any expiry. Public for its guard test only.
+/// The executor that ends a Bankzugang past `valid_until`, or a start past its 30 minutes, whose
+/// reads the installation's policy refuses: without the consent port, `bank_connection.sync` can
+/// only end it (no read, no call to the provider), logged and with its Event like any expiry.
+/// Public for its guard test only.
 #[doc(hidden)]
 pub fn ending(exec: &Executor) -> Executor {
     Executor {

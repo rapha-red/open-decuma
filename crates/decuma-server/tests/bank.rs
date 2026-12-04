@@ -2687,6 +2687,79 @@ mod bankzugang {
         assert_eq!(state_of(&i, id).await.0, "active");
         i.ende().await;
     }
+
+    /// `bank_connection.sync` of a Bankzugang by `actor` under `mandant`.
+    fn sync_as(actor: &str, mandant: &str, id: &str) -> Call {
+        Call {
+            actor: Actor::System { name: actor.into() },
+            session: None,
+            address: None,
+            sprache: Default::default(),
+            target: Target::Mandant(MandantId(mandant.parse().unwrap())),
+            name: "bank_connection.sync".into(),
+            payload: json!({ "id": id }),
+            idempotency_key: None,
+            begruendung: Some("Test".into()),
+            origin: None,
+        }
+    }
+
+    /// ADR 0058: a start the account holder abandoned at the bank ends at the first round after its
+    /// 30 minutes, as a late callback ends in `bank_connection.complete`: failed, reason timeout,
+    /// Event `bank_connection.ended`. A start still within its 30 minutes is left alone.
+    #[tokio::test]
+    async fn an_abandoned_start_ends_as_timeout_at_the_next_round() {
+        let i = start().await;
+        let (t, m) = i.gmbh("verlassen@example.com").await;
+        i.consent.set(account(1, None, "0.00", vec![]));
+        let (old, _, _) = i.start_bank(&t, &m, None).await;
+        i.clock.set("2026-02-02T09:20:00Z".parse().unwrap());
+        let (fresh, _, _) = i.start_bank(&t, &m, None).await;
+        i.clock.set("2026-02-02T09:31:00Z".parse().unwrap());
+        assert_eq!(decuma_buchhaltung::bank_schedule::round(&i.app.exec).await.unwrap(), 0);
+        let c = i.connection(&t, &m, &old).await;
+        assert_eq!(
+            (c["state"].as_str(), c["end_reason"].as_str()),
+            (Some("failed"), Some("timeout"))
+        );
+        assert_eq!(i.connection(&t, &m, &fresh).await["state"], "pending");
+        let ended: Vec<Value> = sqlx::query_scalar("select payload from event where type = 'bank_connection.ended'")
+            .fetch_all(&mut i.admin().await)
+            .await
+            .unwrap();
+        assert_eq!(
+            ended,
+            vec![json!({ "bank_connection_id": old, "state": "failed", "end_reason": "timeout" })]
+        );
+        i.ende().await;
+    }
+
+    /// Only the runner ends an abandoned start, and only under its own Mandant: a person and another
+    /// program of the installation are refused as for any Bankzugang that is not active, and the
+    /// runner's call under another Mandant does not find it (RLS).
+    #[tokio::test]
+    async fn only_the_runner_ends_an_abandoned_start_in_its_own_mandant() {
+        let i = start().await;
+        let (t, m) = i.gmbh("verlassen-a@example.com").await;
+        let (_, other) = i.gmbh("verlassen-b@example.com").await;
+        i.consent.set(account(1, None, "0.00", vec![]));
+        let (id, _, _) = i.start_bank(&t, &m, None).await;
+        i.clock.set("2026-02-02T09:31:00Z".parse().unwrap());
+        let (s, r) = i.cmd(&t, &m, "bank_connection.sync", json!({ "id": id })).await;
+        assert_eq!(s, 409, "a person: {r}");
+        let exec = &i.app.exec;
+        let refused = [
+            (exec.execute(sync_as("other", &m, &id)).await, Code::Conflict),
+            (exec.execute(sync_as("bank_sync", &other, &id)).await, Code::NotFound),
+        ];
+        for (r, code) in refused {
+            assert_eq!(r.map_err(|e| e.code), Err(code));
+        }
+        assert_eq!(i.connection(&t, &m, &id).await["state"], "pending");
+        let r = exec.execute(sync_as("bank_sync", &m, &id)).await.unwrap();
+        assert_eq!(r["state"], "failed", "{r}");
+        i.ende().await;
+    }
 }
 
 /// The bank picker's logos come from this origin: only the logo of a bank the port lists for the

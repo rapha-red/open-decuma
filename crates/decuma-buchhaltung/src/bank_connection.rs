@@ -216,6 +216,11 @@ async fn row(ctx: &mut Ctx, id: Uuid) -> Result<Option<Row>, Error> {
     ))
 }
 
+/// A start whose 30 minutes have passed without the callback.
+fn timed_out(row: &Row, now: DateTime<Utc>) -> bool {
+    row.state_expires_at.is_none_or(|e| now > e)
+}
+
 /// The row, locked: one sync, complete or revoke of a Bankzugang at a time; the later one sees
 /// what the earlier one wrote (a revoke before a sync wins).
 async fn locked(ctx: &mut Ctx, id: Uuid) -> Result<Row, Error> {
@@ -877,7 +882,7 @@ impl Command for BankConnectionComplete {
             return Err(used());
         }
         let code_sha256 = p.code.as_deref().map(|c| hex(&sha256(c.as_bytes())));
-        if row.state_expires_at.is_none_or(|e| ctx.now > e) {
+        if timed_out(&row, ctx.now) {
             return failed(ctx, id, "timeout".into(), code_sha256).await;
         }
         let code = match (p.code.as_deref(), p.error.as_deref()) {
@@ -1006,12 +1011,24 @@ impl Command for BankConnectionSync {
     async fn handle(p: BankConnectionId, ctx: &mut Ctx) -> Result<SyncResult, Error> {
         // The runner ends a consent past `valid_until` without the provider when the installation's
         // policy refuses its reads (`bank_schedule`); everyone else needs the provider first.
+        let runner = matches!(&ctx.actor, Actor::System { name } if name == crate::bank_schedule::RUNNER);
         let consent = match port(ctx) {
             Ok(c) => Some(c),
-            Err(_) if matches!(&ctx.actor, Actor::System { name } if name == crate::bank_schedule::RUNNER) => None,
+            Err(_) if runner => None,
             Err(e) => return Err(e),
         };
         let row = locked(ctx, p.id).await?;
+        // A start the account holder abandoned at the bank: the runner ends it as
+        // `bank_connection.complete` ends a callback after the 30 minutes.
+        if runner && row.state == "pending" && timed_out(&row, ctx.now) {
+            failed(ctx, row.id, "timeout".into(), None).await?;
+            return Ok(SyncResult {
+                bank_connection_id: row.id,
+                state: "failed".into(),
+                accounts: vec![],
+                unbound: vec![],
+            });
+        }
         if row.state != "active" {
             return Err(konflikt(
                 format!("this Bankzugang is {}, not active", row.state),
