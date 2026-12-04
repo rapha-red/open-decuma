@@ -59,18 +59,19 @@
     <h2 id="besitz-titel">{t('besitz.titel')}</h2>
     <p class="quiet">{t(nurEingang ? 'besitz.zeile' : 'besitz.zeile.tag', { n: belege.length })}</p>
     {#each perioden as p (p)}
-      {@const zeilen = belege.filter((b) => b.period === p)}
+      {@const zeilen = belege.filter((b) => b.period === p).sort((a, b) => a.proposal.localeCompare(b.proposal))}
       <h3>{zeitraumName(p)} <span class="quiet">· {t('besitz.anzahl', { n: zeilen.length })}</span></h3>
       {#each new Set(zeilen.map((b) => b.next_step).filter(Boolean)) as s (s)}<p class="small schritt">{s}</p>{/each}
       <ul>
         {#each zeilen as b (b.beleg_id)}
           <li>
-            <span class="wer">{b.issuer ?? t('besitz.ohne_aussteller')}{#if b.rechnungsnummer} <span class="quiet small">{b.rechnungsnummer}</span>{/if}</span>
-            <span class="tag">
+            <span class="wer">
+              {b.issuer ?? t('besitz.ohne_aussteller')}
+              {#if b.rechnungsnummer}<span class="quiet small">{b.rechnungsnummer}</span>{/if}
               {#if b.supply_date_proposal}<span class="quiet small">{t('besitz.leistung')}</span>{/if}
               {#if b.card_payment_day}<span class="quiet small">{t('besitz.karte')}</span>{/if}
-              {datum(b.proposal)}
             </span>
+            <span class="tag">{datum(b.proposal)}</span>
             <button type="button" class="link-btn small" aria-expanded={offen === b.beleg_id} onclick={() => aendern(b)}>{t('besitz.aendern')}<span class="sr"> {b.issuer ?? ''} {b.rechnungsnummer ?? ''}</span></button>
             {#if offen === b.beleg_id}
               <form class="aendern" onsubmit={(e) => (e.preventDefault(), einer(b))}>
@@ -117,28 +118,27 @@
     margin: var(--s1) 0 var(--s3);
   }
   li {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: baseline;
-    gap: var(--s1) var(--s3);
-    padding: var(--s1) 0;
+    gap: 0 var(--s3);
+    padding: 2px 0;
     border-top: var(--hairline);
   }
   .wer {
-    flex: 1 1 20ch;
-    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--s2);
   }
   .tag {
-    display: inline-flex;
-    gap: var(--s2);
-    align-items: baseline;
     font-variant-numeric: tabular-nums;
   }
   .link-btn {
     min-height: 32px;
   }
   .aendern {
-    flex: 1 1 100%;
+    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
