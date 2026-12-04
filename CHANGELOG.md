@@ -15,7 +15,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Changed (internal)
 
-- German technical identifiers renamed to English (naming policy, ADR 0048): Rust names only, and the internal table `geheimnis` with the trigger function of issued invoices by migration 0171; the REST API, CLI, MCP tools and SDKs are unchanged; the manifest of a Mandant export now names that left-out table `secret`.
+- German technical identifiers renamed to English (naming policy, ADR 0048): Rust names only, and the internal table `geheimnis` with the trigger function of issued invoices by migration 0171; the REST API, CLI, MCP tools, SDKs and export files are unchanged.
 
 ## [1.0.2] - 2026-12-03
 

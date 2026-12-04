@@ -350,6 +350,8 @@ impl Schreiber<'_> {
             // Left out on purpose, with the reason (a secret never leaves the installation).
             "ausgelassen": decuma_store::not_exported_reasons()
                 .into_iter()
+                // `geheimnis` is the 1.x export name of the table `secret` (renamed for 2.0).
+                .map(|(t, grund)| if t == "secret" { ("geheimnis".to_string(), grund) } else { (t, grund) })
                 .map(|(t, grund)| serde_json::json!({ "tabelle": t, "grund": grund }))
                 .collect::<Vec<_>>(),
         });

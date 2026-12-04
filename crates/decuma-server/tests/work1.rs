@@ -7431,7 +7431,9 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     assert!(!z.file_names().any(|n| n.unwrap().starts_with("tabellen/secret.")));
     let mut manifest = String::new();
     std::io::Read::read_to_string(&mut z.by_name("manifest.json").unwrap(), &mut manifest).unwrap();
-    assert!(manifest.contains("\"tabelle\": \"secret\""), "{manifest}");
+    // The 1.x export name of the table `secret`: integrators read this manifest.
+    assert!(manifest.contains("\"tabelle\": \"geheimnis\""), "{manifest}");
+    assert!(!manifest.contains("\"tabelle\": \"secret\""), "{manifest}");
     assert!(!String::from_utf8_lossy(&zip).contains(&g));
     // Without the instance key: refused with what the operator must fix.
     let mut ohne = i.app.exec.clone();
