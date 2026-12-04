@@ -1013,6 +1013,15 @@ async fn find(
     Ok(Some(found))
 }
 
+/// The lines the asset question judges, each with the positions it reads (red step: as today).
+fn lines(
+    rows: Vec<(usize, Option<String>, ZeileFelder)>,
+    read: &[PositionFelder],
+) -> (Vec<(usize, Option<String>, ZeileFelder)>, Vec<Vec<PositionFelder>>) {
+    let positions = vec![read.to_vec(); rows.len()];
+    (rows, positions)
+}
+
 /// Rows of one Kategorie and rate as one: a line split into several is still that line.
 fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option<String>, ZeileFelder)> {
     let mut out: Vec<(usize, Option<String>, ZeileFelder)> = vec![];
@@ -1992,5 +2001,104 @@ mod book_rule_tests {
         ];
         assert_eq!(incidental_of(&rows, 0, &positions), Betrag::from(10));
         assert_eq!(incidental_of(&rows, 1, &positions), Betrag::ZERO);
+    }
+
+    /// Rows `(Kategorie, rate, net)` of one Beleg judged as `find` judges them: what is asked, with
+    /// its proposal.
+    fn asked(rows: &[(&str, &str, &str)], positions: &[PositionFelder]) -> Vec<Option<&'static str>> {
+        let rows = rows
+            .iter()
+            .enumerate()
+            .map(|(n, (k, rate, net))| {
+                let z = ZeileFelder {
+                    netto: Some(read(net.parse().unwrap())),
+                    steuersatz: Some(read(rate.parse().unwrap())),
+                    ..Default::default()
+                };
+                (n + 1, Some(k.to_string()), z)
+            })
+            .collect();
+        let (rows, own) = lines(rows, positions);
+        let line = |i: usize, z, p| AssetLine {
+            category: rows[i].1.as_deref(),
+            line: z,
+            positions: p,
+            incidental: incidental_of(&rows, i, positions),
+            period: false,
+            description: None,
+            to_euro: Some(Betrag::ONE),
+        };
+        let judged = rows.iter().zip(&own).enumerate();
+        let judged = judged.map(|(i, ((.., z), p))| may_be_asset(&line(i, z, p), Betrag::from(250)));
+        judged
+            .filter_map(|m| match m {
+                MayBeAsset::Ask { proposed } => Some(proposed),
+                MayBeAsset::No => None,
+            })
+            .collect()
+    }
+
+    fn at_19(text: &str, amount: &str) -> PositionFelder {
+        PositionFelder {
+            steuersatz: Some(read("19".parse().unwrap())),
+            ..position(text, amount)
+        }
+    }
+
+    const OFFICE: &str = "buerobedarf";
+
+    // "Die Zeile" is what all positions of one rate add up to, within one Kategorie (l.112, l.130): a
+    // line read as two rows, each part at most 250, is asked with the proposal.
+    #[test]
+    fn a_line_read_as_rows_of_one_kategorie_and_rate_is_one_line() {
+        let rows = [(OFFICE, "19", "220.00"), (OFFICE, "19", "60.00")];
+        assert_eq!(asked(&rows, &[]), [Some(CONSUMPTION)]);
+    }
+
+    // l.130 "Liegt die ganze Zeile bei höchstens 250 Euro netto, wird nicht gefragt" (ja-anlage-061 nr 5).
+    #[test]
+    fn rows_of_one_line_at_most_250_together_are_not_asked() {
+        let rows = [(OFFICE, "19", "200.00"), (OFFICE, "19", "50.00")];
+        assert!(asked(&rows, &[]).is_empty());
+    }
+
+    // l.130 "Ein Stückpreis über 250 Euro … Frage ohne Vorschlag": a part above the limit bounds no piece.
+    #[test]
+    fn a_part_above_250_asks_without_proposal() {
+        let rows = [(OFFICE, "19", "300.00"), (OFFICE, "19", "60.00")];
+        assert_eq!(asked(&rows, &[]), [None]);
+    }
+
+    // Positions "des Steuersatzes" (l.130): rows of another rate are another line (§ 22 Abs. 2 Nr. 1
+    // Satz 2 UStG).
+    #[test]
+    fn rows_of_another_rate_are_another_line() {
+        let rows = [(OFFICE, "19", "200.00"), (OFFICE, "7", "100.00")];
+        assert!(asked(&rows, &[]).is_empty());
+    }
+
+    // A Kategorie that cannot hold an object is no part of the line (l.112, l.125).
+    #[test]
+    fn a_row_of_a_service_is_no_part_of_the_line() {
+        let rows = [(OFFICE, "19", "200.00"), ("beratung", "19", "100.00")];
+        assert!(asked(&rows, &[]).is_empty());
+    }
+
+    // Read positions of the rate win over the parts (l.130): one position of 280 is a single price
+    // above the limit.
+    #[test]
+    fn read_positions_of_the_rate_win_over_the_rows() {
+        let rows = [(OFFICE, "19", "220.00"), (OFFICE, "19", "60.00")];
+        assert_eq!(asked(&rows, &[at_19("Drucker", "280.00")]), [None]);
+    }
+
+    // Read complete books are not asked (l.131, ja-anlage-064 nr 1); parts are no read titles, so the
+    // same rows without positions are asked with the proposal.
+    #[test]
+    fn only_read_books_spare_the_question_not_parts() {
+        let rows = [(BOOKS, "19", "150.00"), (BOOKS, "19", "136.00")];
+        let books = [at_19("Handbuch Umsatzsteuer", "150.00"), at_19("Lehrbuch Bilanzrecht", "136.00")];
+        assert!(asked(&rows, &books).is_empty());
+        assert_eq!(asked(&rows, &[]), [Some(CONSUMPTION)]);
     }
 }
