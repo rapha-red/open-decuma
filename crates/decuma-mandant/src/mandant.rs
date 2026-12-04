@@ -2444,8 +2444,9 @@ pub(crate) async fn none_transmitting(ctx: &mut Ctx) -> Result<(), Error> {
 }
 
 /// Before a Mandant goes, every Bankzugang is revoked and its session ended at the provider
-/// (ADR 0058). A provider that fails does not hold the deletion: the session id goes with the
-/// Mandant, nobody can read with it, and the consent ends at the bank when it expires.
+/// (ADR 0058). A provider that fails, or a session the instance key no longer opens, does not hold
+/// the deletion: the session id goes with the Mandant, nobody can read with it, and the consent
+/// ends at the bank when it expires.
 async fn bank_connections_revoke(ctx: &mut Ctx, mandant: MandantId) -> Result<(), Error> {
     sqlx::query(
         "update bank_connection set state = 'revoked', end_reason = 'mandant_deleted', ended_at = $1,
@@ -2468,7 +2469,7 @@ async fn bank_connections_revoke(ctx: &mut Ctx, mandant: MandantId) -> Result<()
         return Ok(());
     }
     for id in ids {
-        let s = decuma_commands::secret_store::read(&t, ctx.db(), mandant.0, "bank_session", id).await?;
+        let s = decuma_commands::secret_store::read_or_forget(&t, ctx.db(), mandant.0, "bank_session", id).await?;
         if let Some(s) = s
             && let Err(e) = consent.0.revoke(&s).await
         {

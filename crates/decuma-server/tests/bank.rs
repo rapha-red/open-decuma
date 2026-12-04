@@ -2097,6 +2097,197 @@ mod bankzugang {
         i.ende().await;
     }
 
+    impl I {
+        /// A member of `m` who may manage it, signed in; returns their session token.
+        async fn member(&self, t: &str, m: &str, email: &str) -> String {
+            let e = self
+                .ok(
+                    t,
+                    m,
+                    "access.invite",
+                    json!({ "email": email, "permissions": { "verwalten": true } }),
+                )
+                .await;
+            let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+            let (s, r) = self
+                .post(
+                    "/v1/commands/invitation.register",
+                    None,
+                    None,
+                    json!({ "token": token, "password": PASSWORT }),
+                    None,
+                )
+                .await;
+            assert_eq!(s, 200, "{r}");
+            let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+            let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+            let (s, r) = self
+                .post(
+                    "/v1/commands/account.confirm_email",
+                    None,
+                    None,
+                    json!({ "token": link.split("token=").nth(1).unwrap() }),
+                    None,
+                )
+                .await;
+            assert_eq!(s, 200, "{r}");
+            let (s, r) = self
+                .post(
+                    "/v1/commands/session.sign_in",
+                    None,
+                    None,
+                    json!({ "email": email, "password": PASSWORT }),
+                    None,
+                )
+                .await;
+            assert_eq!(s, 200, "{r}");
+            r["token"].as_str().unwrap().into()
+        }
+    }
+
+    /// Only the person who started a Bankzugang completes it, on the Mandant it was started for:
+    /// another member of the Mandant, or the starter on another Mandant, is refused, and the state
+    /// stays usable by the starter. A start by an Agent is completed by the person it acts for.
+    #[tokio::test]
+    async fn only_the_person_who_started_a_bankzugang_completes_it() {
+        let i = start().await;
+        let (t, m) = i.gmbh("starter@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let t2 = i.member(&t, &m, "kollege@example.com").await;
+        let (id, state, code) = i.start_bank(&t, &m, None).await;
+        let p = json!({ "state": state, "code": code });
+        let (s, r) = i.cmd(&t2, &m, "bank_connection.complete", p.clone()).await;
+        assert_eq!(s, 409, "another member: {r}");
+        assert!(r.to_string().contains("begonnen"), "{r}");
+        let (s, r) = i
+            .post(
+                "/v1/commands/mandant.create",
+                Some(&t),
+                None,
+                json!({ "display_name": "Beispiel GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" }),
+                None,
+            )
+            .await;
+        assert_eq!(s, 200, "{r}");
+        let m2 = r["mandant_id"].as_str().unwrap().to_string();
+        let (s, r) = i.cmd(&t, &m2, "bank_connection.complete", p.clone()).await;
+        assert_eq!(s, 409, "another Mandant: {r}");
+        assert!(r.to_string().contains("begonnen"), "{r}");
+        assert_eq!(i.connection(&t, &m, &id).await["state"], "pending");
+        let r = i.ok(&t, &m, "bank_connection.complete", p).await;
+        assert_eq!(r["state"], "active", "the starter completes: {r}");
+
+        let s = i
+            .agent(
+                &m,
+                "bank_connection.start",
+                json!({ "aspsp_name": "Musterbank", "aspsp_country": "DE", "psu_type": "business" }),
+            )
+            .await
+            .unwrap();
+        let (state, code) = callback(s["url"].as_str().unwrap());
+        let (s, r) = i
+            .cmd(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+        assert_eq!(s, 200, "the person the Agent acts for completes: {r}");
+        i.ende().await;
+    }
+
+    /// A session the instance key no longer opens holds neither a revoke nor the deletion of the
+    /// Mandant: the secret is forgotten, the consent lapses at the bank.
+    #[tokio::test]
+    async fn a_session_the_key_no_longer_opens_holds_neither_revoke_nor_deletion() {
+        let i = start().await;
+        let (t, m) = i.gmbh("schluessel@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
+        ));
+        let mut db = i.admin().await;
+        let connect = || async {
+            let (id, state, code) = i.start_bank(&t, &m, None).await;
+            i.ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+            id
+        };
+        let spoil = "update secret set value = sha256(value) where kind = 'bank_session'";
+        let id = connect().await;
+        sqlx::query(spoil).execute(&mut db).await.unwrap();
+        let (s, r) = i.cmd(&t, &m, "bank_connection.revoke", json!({ "id": id })).await;
+        assert_eq!(s, 200, "{r}");
+        assert_eq!(i.connection(&t, &m, &id).await["state"], "revoked");
+        let left: i64 = sqlx::query_scalar("select count(*) from secret where kind = 'bank_session' and ref_id = $1")
+            .bind(Uuid::parse_str(&id).unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        assert_eq!(left, 0, "the secret row is gone");
+
+        connect().await;
+        sqlx::query(spoil).execute(&mut db).await.unwrap();
+        let (s, r) = i.cmd(&t, &m, "mandant.delete", json!({ "password": PASSWORT })).await;
+        assert_eq!(s, 200, "{r}");
+        i.ende().await;
+    }
+
+    /// A dry run of start asks no provider for a consent (an installation whose dry run keeps the
+    /// consent port: its own DryRunServices).
+    #[tokio::test]
+    async fn a_dry_run_of_start_calls_no_provider() {
+        let i = start().await;
+        let (t, m) = i.gmbh("probelauf@example.com").await;
+        fn keep(s: &decuma_commands::Services) -> decuma_commands::Services {
+            decuma_server::dry_run_services(s).copy::<decuma_ports::bank::Consent>(s)
+        }
+        let mut exec = i.app.exec.clone();
+        exec.services = Arc::new((*exec.services).clone().with(decuma_commands::DryRunServices(keep)));
+        let mut db = i.admin().await;
+        let inhaber: Uuid = sqlx::query_scalar("select inhaber_account_id from mandant where mandant_id = $1")
+            .bind(Uuid::parse_str(&m).unwrap())
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        let r = exec
+            .dry_run(Call {
+                actor: Actor::Agent {
+                    id: Uuid::new_v4(),
+                    on_behalf_of: Some(AccountId(inhaber)),
+                    without_payroll: false,
+                },
+                session: None,
+                address: None,
+                sprache: Default::default(),
+                target: Target::Mandant(MandantId(m.parse().unwrap())),
+                name: "bank_connection.start".into(),
+                payload: json!({ "aspsp_name": "Musterbank", "aspsp_country": "DE", "psu_type": "business" }),
+                idempotency_key: None,
+                begruendung: Some("Test".into()),
+                origin: None,
+            })
+            .await
+            .unwrap();
+        let (_, _, code) = i.start_bank(&t, &m, None).await;
+        assert_eq!(code, "fake-code-1", "the dry run called the provider: {r}");
+        i.ende().await;
+    }
+
     /// ADR 0058 (review of #38): an account whose delivery is refused keeps its binding and is not
     /// reported unbound; a Bankzugang that ends by expiry forgets its session.
     #[tokio::test]

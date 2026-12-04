@@ -114,6 +114,11 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   expect(umsaetze.body.rows.length).toBeGreaterThan(0)
   await page.goto('/#/ausgaben/zahlungen')
   await expect(page.getByTestId('bank-cta')).toBeVisible()
+
+  // A bank answer for another Mandant is not completed here, and the app does not switch to it.
+  await page.goto('/bank/callback?state=00000000-0000-4000-8000-000000000000.x.y&code=c')
+  await expect(page.getByRole('alert')).toContainText('jemand anderes oder ein anderer Mandant begonnen')
+  await expect(page.getByRole('heading', { name: 'Der Bankzugang wurde nicht eingerichtet' })).toBeVisible()
 })
 
 test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten nicht zu, führt kein Weg zur Bankauswahl @desktop', async ({ page }) => {

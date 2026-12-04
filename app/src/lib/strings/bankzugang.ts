@@ -67,6 +67,7 @@ export const BANKZUGANG = {
   'bzg.r.nicht.zeile': { de: 'Es ist nichts verbunden. Du kannst es gleich noch einmal versuchen oder einen Kontoauszug als Datei einlesen.', en: 'Nothing is connected. You can try again right away or import a statement file.' },
   'bzg.r.schon': { de: 'Deine Konten bei dieser Bank liest schon ein anderer Bankzugang. Es ist nichts dazugekommen.', en: 'Another bank access reads your accounts at this bank already. Nothing was added.' },
   'bzg.r.ohne': { de: 'Hierher kommst du von deiner Bank zurück, wenn du eine Bank verbindest. Gerade liegt keine Antwort einer Bank vor.', en: 'You come back here from your bank when you connect a bank. There is no answer from a bank right now.' },
+  'bzg.r.fremd': { de: 'Diesen Bankzugang hat jemand anderes oder ein anderer Mandant begonnen. Bitte dort abschließen oder neu verbinden.', en: 'Someone else, or another Mandant, started this bank access. Please complete it there or connect again.' },
   'bzg.r.nochmal': { de: 'Erneut versuchen', en: 'Try again' },
   'bzg.r.eingang': { de: 'Zum Eingang', en: 'To the Eingang' },
   'bzg.r.konten': { de: 'Zu den Bankkonten', en: 'To the bank accounts' },

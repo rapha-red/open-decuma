@@ -80,7 +80,10 @@
     error = null
     try {
       const r = await command('bank_connection.start', { aspsp_name: gewaehlt.name, aspsp_country: gewaehlt.country, psu_type: art, renews })
-      // The bank's page; it sends the account holder back to /bank/callback.
+      // The bank's page; it sends the account holder back to /bank/callback. Only over https (or
+      // this instance itself: the fake of `decuma dev` answers its own callback).
+      const u = new URL(r.url)
+      if (u.protocol !== 'https:' && u.origin !== location.origin) throw new Error('the bank address is not https')
       location.href = r.url
     } catch (e) {
       error = e

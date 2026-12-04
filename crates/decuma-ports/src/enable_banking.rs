@@ -38,6 +38,16 @@ const API: &str = "https://api.enablebanking.com";
 const TOKEN_SECONDS: i64 = 3600;
 /// A bank that never ends its paging is an error, not a loop.
 const MAX_PAGES: usize = 1000;
+/// The largest answer read, per request (a page of lines).
+const MAX_BODY: usize = 8 << 20;
+/// The most lines one statement read takes. A read is one range whose balance is walked over all
+/// its lines, so it cannot stop half-way and continue later: beyond this it is an error, logged.
+const MAX_LINES: usize = 50_000;
+/// The longest name of the other side (ISO 20022 `Max140Text`) and reference text (joined lines) a
+/// line may have. A longer one is refused and counted, never cut: a bank line is kept as the bank
+/// wrote it (GoBD, Unveränderbarkeit).
+const NAME_MAX: usize = 140;
+const TEXT_MAX: usize = 1000;
 
 /// The clock of the provider (token times, consent end, today); injected in tests.
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
@@ -78,6 +88,8 @@ struct Statement {
     refused_currency: usize,
     /// Booked lines without amount or credit/debit indicator.
     refused_incomplete: usize,
+    /// Booked lines whose name or text is longer than `NAME_MAX`, `TEXT_MAX`.
+    refused_too_long: usize,
 }
 
 /// The only requests the provider can make: account information. Payment endpoints do not exist
@@ -139,6 +151,21 @@ impl EnableBanking {
             .filter(|s| !s.trim().is_empty())
             .ok_or("DECUMA_BANK_EB_APP_ID is required")?;
         let file = var("DECUMA_BANK_EB_KEY_FILE").ok_or("DECUMA_BANK_EB_KEY_FILE is required")?;
+        // Readable by the server's user and its group at most, writable by the owner only.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file)
+                .map_err(|e| format!("DECUMA_BANK_EB_KEY_FILE {file:?} not readable: {}", e.kind()))?
+                .permissions()
+                .mode()
+                & 0o777;
+            if mode & 0o026 != 0 {
+                return Err(format!(
+                    "DECUMA_BANK_EB_KEY_FILE {file:?} has mode {mode:o}: others can read it, or the group or others can write it; FIX: chmod 600 (or 640 for the server's group)"
+                ));
+            }
+        }
         let pem = std::fs::read_to_string(&file)
             .map_err(|e| format!("DECUMA_BANK_EB_KEY_FILE {file:?} not readable: {}", e.kind()))?;
         let key =
@@ -205,9 +232,15 @@ impl EnableBanking {
         }
         // No transport error text: it can name the URL, and the path can hold a session id.
         let unreachable = |e: reqwest::Error| fail(if e.is_timeout() { "TIMEOUT" } else { "UNREACHABLE" });
-        let r = r.send().await.map_err(unreachable)?;
+        let mut r = r.send().await.map_err(unreachable)?;
         let status = r.status();
-        let bytes = r.bytes().await.map_err(unreachable)?;
+        let mut bytes = vec![];
+        while let Some(c) = r.chunk().await.map_err(unreachable)? {
+            if bytes.len() + c.len() > MAX_BODY {
+                return Err(fail("ANSWER_TOO_LARGE"));
+            }
+            bytes.extend_from_slice(&c);
+        }
         if !status.is_success() {
             // `ErrorResponse {message, code, error, detail}`: only `error`, and only when it reads
             // like an error code; message and detail can echo request data.
@@ -313,6 +346,13 @@ impl EnableBanking {
                     r => r?,
                 };
                 got.extend(page.transactions);
+                if got.len() > MAX_LINES {
+                    tracing::warn!(
+                        lines = got.len(),
+                        "Enable Banking statement read stopped: more lines than one read takes"
+                    );
+                    return Err(fail("TOO_MANY_LINES"));
+                }
                 match page.continuation_key.filter(|k| !k.is_empty()) {
                     Some(k) => key = Some(k),
                     None => return Ok(got),
@@ -380,7 +420,12 @@ impl BankConsent for EnableBanking {
             struct Started {
                 url: String,
             }
-            Ok(parse::<Started>(self.call(Call::StartAuth, &[], Some(body), &[]).await?)?.url)
+            let url = parse::<Started>(self.call(Call::StartAuth, &[], Some(body), &[]).await?)?.url;
+            // The browser opens it: only a bank page over https.
+            match reqwest::Url::parse(&url) {
+                Ok(u) if u.scheme() == "https" && u.host().is_some() => Ok(url),
+                _ => Err(fail("INVALID_AUTH_URL")),
+            }
         })
     }
 
@@ -477,13 +522,14 @@ impl BankConsent for EnableBanking {
                 refused_no_date = s.refused_no_date,
                 refused_currency = s.refused_currency,
                 refused_incomplete = s.refused_incomplete,
+                refused_too_long = s.refused_too_long,
                 "Enable Banking statement read"
             );
             Ok(ConsentStatement {
                 currency: account.currency,
                 opening_balance: s.opening_balance,
                 closing_balance: s.closing_balance,
-                rows_refused: s.refused_no_date + s.refused_currency + s.refused_incomplete,
+                rows_refused: s.refused_no_date + s.refused_currency + s.refused_incomplete + s.refused_too_long,
                 transactions: s.transactions,
             })
         })
@@ -686,6 +732,8 @@ enum Line {
     NoDate,
     OtherCurrency,
     Incomplete,
+    /// A name or text longer than `NAME_MAX`, `TEXT_MAX`.
+    TooLong,
 }
 
 fn normalise_iban(s: &str) -> String {
@@ -755,11 +803,15 @@ fn map_line(t: &EbTransaction, own_iban: Option<&str>, currency: &str) -> Line {
         }
         text.push_str(r);
     }
+    let name = party.as_ref().and_then(|p| p.name.clone()).filter(|n| !n.is_empty());
+    if name.as_ref().is_some_and(|n| n.chars().count() > NAME_MAX) || text.chars().count() > TEXT_MAX {
+        return Line::TooLong;
+    }
     Line::Booked(BankTransaction {
         booking_date,
         value_date: t.value_date,
         amount: if credit { abs } else { -abs },
-        name: party.as_ref().and_then(|p| p.name.clone()).filter(|n| !n.is_empty()),
+        name,
         iban,
         end_to_end_reference: eref(&text),
         reference_text: (!text.is_empty()).then_some(text),
@@ -809,6 +861,7 @@ fn statement(
             Line::NoDate => s.refused_no_date += 1,
             Line::OtherCurrency => s.refused_currency += 1,
             Line::Incomplete => s.refused_incomplete += 1,
+            Line::TooLong => s.refused_too_long += 1,
         }
     }
     let (from, to) = match range {
@@ -1235,7 +1288,16 @@ mod tests {
     /// A provider with a fresh key (generated, never stored in the repository) and a fixed clock.
     fn provider(url: &str) -> (EnableBanking, KeyPair) {
         let key = KeyPair::generate(KeySize::Rsa2048).unwrap();
-        let der = AsDer::<aws_lc_rs::encoding::Pkcs8V1Der>::as_der(&key).unwrap();
+        let file = key_file(&key, 0o600);
+        let p = from_file(&file).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        let p = EnableBanking { base: url.into(), ..p };
+        (p, key)
+    }
+
+    /// The key as a PEM file with this mode (Unix), in the temporary directory.
+    fn key_file(key: &KeyPair, mode: u32) -> std::path::PathBuf {
+        let der = AsDer::<aws_lc_rs::encoding::Pkcs8V1Der>::as_der(key).unwrap();
         let pem = format!(
             "-----BEGIN {k}-----\n{}\n-----END {k}-----\n",
             STANDARD.encode(der.as_ref()),
@@ -1243,7 +1305,18 @@ mod tests {
         );
         let file = std::env::temp_dir().join(format!("eb-test-{}-{}.txt", std::process::id(), rand_suffix()));
         std::fs::write(&file, pem).unwrap();
-        let p = EnableBanking::from_vars(
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
+        file
+    }
+
+    fn from_file(file: &std::path::Path) -> Result<EnableBanking, String> {
+        EnableBanking::from_vars(
             |k| match k {
                 "DECUMA_BANK_EB_APP_ID" => Some("app-1".into()),
                 "DECUMA_BANK_EB_KEY_FILE" => Some(file.display().to_string()),
@@ -1251,10 +1324,6 @@ mod tests {
             },
             clock(),
         )
-        .unwrap();
-        std::fs::remove_file(&file).unwrap();
-        let p = EnableBanking { base: url.into(), ..p };
-        (p, key)
     }
 
     fn clock() -> Clock {
@@ -1571,5 +1640,101 @@ mod tests {
         );
         let ok = s.closing_balance.as_ref().is_none_or(|c| c.amount == dec("8010.00"));
         assert!(ok, "closing walked from a CLBD read as today: {:?}", s.closing_balance);
+    }
+
+    /// The key file: refused when others can read it or anyone but its owner can write it; the
+    /// error names the path and the mode, never the content.
+    #[cfg(unix)]
+    #[test]
+    fn a_key_file_others_can_read_or_write_is_refused() {
+        let key = KeyPair::generate(KeySize::Rsa2048).unwrap();
+        for (mode, ok) in [(0o644, false), (0o660, false), (0o640, true), (0o600, true)] {
+            let file = key_file(&key, mode);
+            let r = from_file(&file);
+            std::fs::remove_file(&file).unwrap();
+            match r {
+                Ok(_) => assert!(ok, "{mode:o} accepted"),
+                Err(e) => {
+                    assert!(!ok, "{mode:o} refused: {e}");
+                    assert!(
+                        e.contains(&file.display().to_string()) && e.contains(&format!("{mode:o}")),
+                        "{e}"
+                    );
+                    assert!(!e.contains("BEGIN"), "{e}");
+                }
+            }
+        }
+    }
+
+    /// The bank's address from `POST /auth` is opened by the browser: only an https address.
+    #[tokio::test]
+    async fn a_start_answer_that_is_no_https_address_is_an_error() {
+        for answer in [
+            "javascript:alert(1)",
+            "http://bank.example.com/consent",
+            "data:text/html,x",
+        ] {
+            let (url, _, h) = service(move |m, t| match (m, t) {
+                ("GET", t) if t.starts_with("/aspsps") => (200, fixture()["aspsps"].clone()),
+                _ => (200, json!({ "url": answer })),
+            })
+            .await;
+            let (p, _) = provider(&url);
+            let e = p
+                .start(
+                    &musterbank(),
+                    PsuType::Business,
+                    "https://decuma.example.com/cb",
+                    at("2027-01-01T00:00:00Z"),
+                    "st-1",
+                )
+                .await
+                .unwrap_err();
+            h.abort();
+            assert_eq!(e.code, "INVALID_AUTH_URL", "{answer}");
+        }
+    }
+
+    /// An answer larger than 8 MiB is an error, not a read without end.
+    #[tokio::test]
+    async fn an_oversized_answer_is_an_error() {
+        let (url, _, h) = service(|_, _| (200, json!({ "aspsps": [], "pad": "x".repeat(8 << 20) }))).await;
+        let (p, _) = provider(&url);
+        let e = p.aspsps("DE", None).await.unwrap_err();
+        h.abort();
+        assert_eq!(e.code, "ANSWER_TOO_LARGE");
+    }
+
+    /// A line whose name or text is longer than the limit is refused and counted, never cut: the
+    /// text of a bank line is kept as the bank wrote it.
+    #[test]
+    fn a_line_with_an_overlong_name_or_text_is_refused_never_cut() {
+        let t = |name: usize, text: usize| EbTransaction {
+            status: Some("BOOK".into()),
+            credit_debit_indicator: Some("CRDT".into()),
+            transaction_amount: Some(AmountType {
+                currency: Some("EUR".into()),
+                amount: Some("1.00".into()),
+            }),
+            booking_date: Some(d("2026-12-01")),
+            debtor: Some(Party {
+                name: Some("N".repeat(name)),
+            }),
+            remittance_information: Some(vec!["T".repeat(text)]),
+            ..Default::default()
+        };
+        let s = statement(
+            vec![t(140, 1000), t(141, 10), t(10, 1001)],
+            None,
+            StatementRange::Longest,
+            d("2026-12-02"),
+            None,
+            "EUR",
+        );
+        assert_eq!((s.transactions.len(), s.refused_too_long), (1, 2));
+        assert_eq!(
+            s.transactions[0].reference_text.as_deref().map(|x| x.chars().count()),
+            Some(1000)
+        );
     }
 }

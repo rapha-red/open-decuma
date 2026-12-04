@@ -316,6 +316,20 @@ impl Clock for SystemClock {
     }
 }
 
+/// A provider of the consent port keeps its sessions in the secret store: without the key the
+/// start stops, instead of the first person who connects a bank being refused.
+fn consent_needs_key(services: &Services) -> Result<()> {
+    let key = services
+        .get::<decuma_commands::secret_store::SecretStore>()
+        .is_ok_and(|s| s.has_key());
+    if services.get::<decuma_ports::bank::Consent>().is_ok() && !key {
+        bail!(
+            "DECUMA_BANK_CONSENT is set but DECUMA_SECRET_KEY is not: the bank sessions are stored with it. FIX: set DECUMA_SECRET_KEY (32 random bytes, base64url) and restart; https://decuma.de/en/docs/self-hosting"
+        );
+    }
+    Ok(())
+}
+
 /// The services of a dry run (`dry_run: true`), failing closed: only the services listed here,
 /// known to have no outside effect (settings, the clock zone, the Belegablage, whose writes skip a
 /// dry run), stay; mail is accepted and not sent; a transmission is handed over as by hand and not
@@ -599,6 +613,7 @@ impl App {
                 "DECUMA_BANK_CONSENT={other:?}: this build has no such provider of the consent port (enable_banking, or fake under decuma dev)"
             ),
         };
+        consent_needs_key(&services)?;
         // DECUMA_BANK_SYNC is checked here, so a value the job would not understand stops the start.
         bank_sync_on()?;
         // The port for Hinweise from a reading (Privat 1): no provider in the open build; `decuma
@@ -1827,6 +1842,17 @@ mod dry_run_tests {
         let d = dry_run_services(&s);
         assert!(d.get::<Unbekannt>().is_err());
         assert!(d.get::<decuma_mandant::Registrierung>().is_ok());
+    }
+
+    /// A consent provider keeps its sessions in the secret store: without the key the server does
+    /// not start, instead of refusing the first person who connects a bank.
+    #[test]
+    fn a_consent_provider_without_the_secret_key_stops_the_start() {
+        let consent = decuma_ports::bank::Consent(Arc::new(decuma_ports::bank::ConsentFake::default()));
+        let key = decuma_commands::secret_store::SecretStore::with_key([1; 32]);
+        assert!(consent_needs_key(&Services::default().with(consent.clone())).is_err());
+        assert!(consent_needs_key(&Services::default().with(consent).with(key)).is_ok());
+        assert!(consent_needs_key(&Services::default()).is_ok());
     }
 }
 
