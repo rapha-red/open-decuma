@@ -234,7 +234,7 @@ bank_connection = "the reference seed reads no bank live (a Bankzugang needs a c
 port_answer = "questions to a model port and their answers; what came of them is exported as Belegdaten, Events and questions"
 datei_ref = "download references of the export itself: hashes and expiry, no record of the Mandant"
 oauth_token = "hashes of short-lived codes and tokens of connected apps; a credential never leaves the installation"
-geheimnis = "encrypted webhook signing secrets, ELSTER certificates with their PIN and the session ids of Bankzugänge; a secret never leaves the installation"
+secret = "encrypted webhook signing secrets, ELSTER certificates with their PIN and the session ids of Bankzugänge; a secret never leaves the installation"
 elster_certificate = "which certificate the installation holds; the certificate itself never leaves it"
 stammdaten_stand = "a view: the newest entry of stammdaten_verlauf per field and day; the export holds every entry of stammdaten_verlauf"
 

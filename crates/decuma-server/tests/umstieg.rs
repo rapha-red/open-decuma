@@ -21,7 +21,7 @@ struct I {
     url: String,
     app: App,
     http: reqwest::Client,
-    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
+    secrets: Mutex<std::collections::HashMap<String, String>>,
 }
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -79,7 +79,7 @@ async fn start(zeit: &str) -> I {
         url,
         app,
         http: reqwest::Client::new(),
-        geheimnisse: Default::default(),
+        secrets: Default::default(),
     }
 }
 
@@ -141,7 +141,7 @@ impl I {
         let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
-        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        self.secrets.lock().unwrap().insert(email.into(), g);
         t
     }
     /// A monthly GmbH under Soll (SKR04) with a Steuernummer and the Organkreis answered "nein".

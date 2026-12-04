@@ -703,12 +703,12 @@ async fn the_owner_gets_in_from_a_new_source_above_the_ceiling() {
     assert_eq!(s, 200, "{r}");
 
     let (_, t) = i.account("neu-faktor@example.com").await;
-    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+    let secret = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
         .await
         .unwrap();
     guess_from_many(&i, "neu-faktor@example.com", 0..n).await;
     let mit_code = json!({ "email": "neu-faktor@example.com", "password": PASSWORT,
-        "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap() });
+        "code": decuma_mandant::totp_code(&secret, i.clock.now()).unwrap() });
     let (s, r) = sign_in_from(&i, "192.0.2.78", &mit_code).await;
     assert_eq!(s, 200, "with the second factor: {r}");
     i.db.drop().await.unwrap();
@@ -752,7 +752,7 @@ async fn above_the_ceiling_a_new_source_learns_nothing_with_the_second_factor() 
 async fn wrong_codes_are_bounded_across_sources() {
     let i = start().await;
     let (_, t) = i.account("codes@example.com").await;
-    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+    let secret = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
         .await
         .unwrap();
     let mit = |code: &str| json!({ "email": "codes@example.com", "password": PASSWORT, "code": code });
@@ -760,7 +760,7 @@ async fn wrong_codes_are_bounded_across_sources() {
         let (s, _) = sign_in_from(&i, &format!("198.51.102.{n}"), &mit("000000")).await;
         assert_eq!(s, 401);
     }
-    let richtig = || mit(&decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap());
+    let richtig = || mit(&decuma_mandant::totp_code(&secret, i.clock.now()).unwrap());
     let (s, r) = sign_in_from(&i, "192.0.2.90", &richtig()).await;
     assert_eq!(s, 401, "the right code after the cap, from a new source: {r}");
     let (s, _) = i
@@ -870,12 +870,12 @@ async fn invitation_register_answers_alike_twice_and_in_the_state() {
 async fn right_password_and_code_pass_after_the_backoff() {
     let i = start().await;
     let (_, t) = i.account("faktor@example.com").await;
-    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+    let secret = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
         .await
         .unwrap();
     let mit_code = || {
         json!({ "email": "faktor@example.com", "password": PASSWORT,
-                "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap() })
+                "code": decuma_mandant::totp_code(&secret, i.clock.now()).unwrap() })
     };
     assert_eq!(sign_in_from(&i, HOME, &mit_code()).await.0, 200);
     // The owner mistypes at home until home backs off.
@@ -2549,8 +2549,8 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
             json!({ "password": PASSWORT }),
         )
         .await;
-    let geheimnis = r["secret"].as_str().unwrap().to_string();
-    let code = |at| decuma_mandant::totp_code(&geheimnis, at).unwrap();
+    let secret = r["secret"].as_str().unwrap().to_string();
+    let code = |at| decuma_mandant::totp_code(&secret, at).unwrap();
     let (s, _) = i
         .cmd(
             "account.second_factor.confirm",
@@ -2904,7 +2904,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
     let anmelden = json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026" });
     let (_, r) = i.cmd("session.sign_in", None, None, anmelden.clone()).await;
     let t = r["token"].as_str().unwrap().to_string();
-    let geheimnis = decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
+    let totp_secret = decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
         .await
         .unwrap();
     let (_, l) = i.query("mandant.list", Some(&t), None, json!({})).await;
@@ -2982,7 +2982,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
         }
     };
     let mut anmelden = anmelden;
-    anmelden["code"] = json!(decuma_mandant::totp_code(&geheimnis, i.clock.now()));
+    anmelden["code"] = json!(decuma_mandant::totp_code(&totp_secret, i.clock.now()));
     let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
     assert_eq!(
         laden(r["token"].as_str().unwrap().into()).await.0,
@@ -3109,7 +3109,7 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
         &i,
         "/v1/commands/session.sign_in",
         &[web],
-        json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026", "code": decuma_mandant::totp_code(&geheimnis, i.clock.now()) }),
+        json!({ "email": "erika.muster@example.com", "password": "muster-passwort-2026", "code": decuma_mandant::totp_code(&totp_secret, i.clock.now()) }),
     )
     .await;
     let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
@@ -3513,8 +3513,8 @@ async fn second_factor_cannot_be_removed_by_setting_it_up_again_without_presenti
             json!({ "password": PASSWORT }),
         )
         .await;
-    let geheimnis = f["secret"].as_str().unwrap().to_string();
-    let code = decuma_mandant::totp_code(&geheimnis, i.clock.now()).unwrap();
+    let secret = f["secret"].as_str().unwrap().to_string();
+    let code = decuma_mandant::totp_code(&secret, i.clock.now()).unwrap();
     assert_eq!(
         i.cmd("account.second_factor.confirm", Some(&t), None, json!({ "code": code }))
             .await

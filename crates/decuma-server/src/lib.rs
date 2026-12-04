@@ -360,7 +360,7 @@ pub fn dry_run_services(s: &Services) -> Services {
         .copy::<decuma_buchhaltung::Grenzen>(s)
         .copy::<decuma_arbeit::webhook::Netz>(s)
         .copy::<decuma_arbeit::eingang::EmailEmpfang>(s)
-        .copy::<decuma_commands::tresor::Tresor>(s)
+        .copy::<decuma_commands::secret_store::SecretStore>(s)
         .copy::<decuma_abschluss::VortragAusErklaerung>(s)
         .copy::<decuma_belege::Ablage>(s)
         .copy::<decuma_mandant::Einstellungen>(s)
@@ -487,7 +487,7 @@ impl App {
             .with(grenzen)
             .with(netz)
             .with(email)
-            .with(decuma_commands::tresor::Tresor::from_env(dev).map_err(anyhow::Error::msg)?)
+            .with(decuma_commands::secret_store::SecretStore::from_env(dev).map_err(anyhow::Error::msg)?)
             .with(objekte)
             .with(decuma_commands::ask::Limit::from_env().map_err(anyhow::Error::msg)?)
             .with(decuma_abschluss::VortragAusErklaerung(
@@ -1667,17 +1667,17 @@ pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) 
             serde_json::json!({ "password": passwort }),
         ))
         .await?;
-    let geheimnis = f["secret"].as_str().context("no secret")?.to_string();
+    let secret = f["secret"].as_str().context("no secret")?.to_string();
     // The step before: a code is used once, so a sign-in at the instance time stays possible.
-    let code = decuma_mandant::totp_code(&geheimnis, app.exec.clock.now() - chrono::Duration::seconds(30))
-        .context("secret")?;
+    let code =
+        decuma_mandant::totp_code(&secret, app.exec.clock.now() - chrono::Duration::seconds(30)).context("secret")?;
     app.exec
         .execute(call(
             "account.second_factor.confirm",
             serde_json::json!({ "code": code }),
         ))
         .await?;
-    Ok(geheimnis)
+    Ok(secret)
 }
 
 /// The confirmation interface of the BZSt (eVATR, kb umsatzsteuer/ust-idnr-pruefung.md): POST of the

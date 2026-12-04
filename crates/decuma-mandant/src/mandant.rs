@@ -2455,12 +2455,12 @@ async fn bank_connections_revoke(ctx: &mut Ctx, mandant: MandantId) -> Result<()
     .execute(ctx.db())
     .await?;
     // Every session still kept, whatever the state: also one whose withdrawal failed earlier.
-    let ids: Vec<Uuid> = sqlx::query_scalar("select ref_id from geheimnis where art = 'bank_session'")
+    let ids: Vec<Uuid> = sqlx::query_scalar("select ref_id from secret where kind = 'bank_session'")
         .fetch_all(ctx.db())
         .await?;
     let (Ok(consent), Ok(t)) = (
         ctx.services.get::<decuma_ports::bank::Consent>(),
-        ctx.services.get::<decuma_commands::tresor::Tresor>(),
+        ctx.services.get::<decuma_commands::secret_store::SecretStore>(),
     ) else {
         return Ok(());
     };
@@ -2468,7 +2468,7 @@ async fn bank_connections_revoke(ctx: &mut Ctx, mandant: MandantId) -> Result<()
         return Ok(());
     }
     for id in ids {
-        let s = decuma_commands::tresor::lesen(&t, ctx.db(), mandant.0, "bank_session", id).await?;
+        let s = decuma_commands::secret_store::read(&t, ctx.db(), mandant.0, "bank_session", id).await?;
         if let Some(s) = s
             && let Err(e) = consent.0.revoke(&s).await
         {

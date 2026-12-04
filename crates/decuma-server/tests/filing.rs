@@ -23,7 +23,7 @@ struct I {
     clock: Arc<SettableClock>,
     http: reqwest::Client,
     /// The second-factor secret per address, for a later sign-in.
-    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
+    secrets: Mutex<std::collections::HashMap<String, String>>,
 }
 
 /// A scripted way of transmission that exists only in this harness.
@@ -66,7 +66,7 @@ async fn seeded(zeit: &str, skript: Option<Arc<Skript>>, seed: Option<&str>) -> 
         app,
         clock: o.clock,
         http: reqwest::Client::new(),
-        geheimnisse: Default::default(),
+        secrets: Default::default(),
     }
 }
 
@@ -133,14 +133,14 @@ impl I {
         let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
-        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        self.secrets.lock().unwrap().insert(email.into(), g);
         t
     }
     async fn anmelden(&self, email: &str, pw: &str) -> String {
         let r: Value = self
             .http
             .post(format!("{}/v1/commands/session.sign_in", self.url))
-            .json(&json!({ "payload": { "email": email, "password": pw, "code": self.geheimnisse.lock().unwrap().get(email).map(|g| decuma_mandant::totp_code(g, self.clock.now()).unwrap()) } }))
+            .json(&json!({ "payload": { "email": email, "password": pw, "code": self.secrets.lock().unwrap().get(email).map(|g| decuma_mandant::totp_code(g, self.clock.now()).unwrap()) } }))
             .send()
             .await
             .unwrap()
@@ -2159,7 +2159,7 @@ async fn the_elster_certificate_is_write_only() {
     ] {
         assert!(!alle.contains(geheim), "{geheim} found");
     }
-    let n = "select count(*) from geheimnis where art like 'elster%'";
+    let n = "select count(*) from secret where kind like 'elster%'";
     let da: i64 = sqlx::query_scalar(n).fetch_one(&mut db).await.unwrap();
     assert_eq!(da, 2);
     i.ok(&t, &m, "elster.certificate_remove", json!({ "password": PASSWORT }))

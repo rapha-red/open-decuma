@@ -25,16 +25,14 @@ struct Buchen {
     #[serde(default)]
     scheitern: bool,
     #[serde(default)]
-    #[serde(rename = "secret")]
-    geheimnis: Option<String>,
+    secret: Option<String>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 struct Gebucht {
     #[serde(rename = "number")]
     nummer: i64,
-    #[serde(rename = "secret")]
-    geheimnis: Option<String>,
+    secret: Option<String>,
 }
 
 struct BeispielBuchen;
@@ -61,7 +59,7 @@ impl Command for BeispielBuchen {
         }
         Ok(Gebucht {
             nummer,
-            geheimnis: p.geheimnis,
+            secret: p.secret,
         })
     }
 }

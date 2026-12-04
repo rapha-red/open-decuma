@@ -37,7 +37,7 @@ struct I {
     namen: Namen,
     http: reqwest::Client,
     /// The second-factor secret per address, for a later sign-in (ADR 0036).
-    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
+    secrets: Mutex<std::collections::HashMap<String, String>>,
 }
 
 async fn start() -> I {
@@ -103,7 +103,7 @@ async fn start_mit(schwelle: Option<f64>) -> I {
         push,
         namen,
         http: reqwest::Client::new(),
-        geheimnisse: Default::default(),
+        secrets: Default::default(),
     }
 }
 
@@ -186,7 +186,7 @@ impl I {
     }
     /// The current code of the second factor, if the Account has it.
     fn code(&self, email: &str) -> Option<String> {
-        let g = self.geheimnisse.lock().unwrap().get(email).cloned()?;
+        let g = self.secrets.lock().unwrap().get(email).cloned()?;
         decuma_mandant::totp_code(&g, self.clock.now())
     }
     /// Switches the second factor on, as critical Commands need it.
@@ -194,7 +194,7 @@ impl I {
         let g = decuma_server::zweiter_faktor_einschalten(&self.app, token, PASSWORT)
             .await
             .unwrap();
-        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        self.secrets.lock().unwrap().insert(email.into(), g);
     }
     async fn account(&self, email: &str) -> String {
         assert_eq!(
@@ -6472,10 +6472,10 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
             json!({ "url": format!("http://sink.test:{port}/h"), "events": ["rule.paused", "webhook.paused"] }),
         )
         .await;
-    let geheimnis = w["secret"].as_str().unwrap().to_string();
+    let secret = w["secret"].as_str().unwrap().to_string();
     let wid = w["webhook_id"].as_str().unwrap().to_string();
     let ein = i.ok(&t, &m, "inbox_webhook.create", json!({})).await;
-    let ein_geheimnis = ein["secret"].as_str().unwrap().to_string();
+    let inbound_secret = ein["secret"].as_str().unwrap().to_string();
     // A delivery, verified by scripts/verify_webhook.py.
     i.ok(&t, &m, "webhook.send", json!({ "webhook_id": wid, "data": { "x": 1 } }))
         .await;
@@ -6485,7 +6485,7 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
     std::fs::write(&f, &body).unwrap();
     let out = std::process::Command::new("python3")
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_webhook.py"))
-        .arg(&geheimnis)
+        .arg(&secret)
         .arg(h["decuma-signature"].to_str().unwrap())
         .arg(&f)
         .arg(i.clock.now().timestamp().to_string())
@@ -6495,7 +6495,7 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
     // Ten minutes later the same delivery is a replay and refused.
     let alt = std::process::Command::new("python3")
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/verify_webhook.py"))
-        .arg(&geheimnis)
+        .arg(&secret)
         .arg(h["decuma-signature"].to_str().unwrap())
         .arg(&f)
         .arg((i.clock.now().timestamp() + 600).to_string())
@@ -6587,7 +6587,7 @@ async fn webhooks_are_signed_retried_guarded_and_keep_their_secret() {
             .await
             .unwrap();
     let log = String::from_utf8_lossy(&server_log().lock().unwrap()).to_string();
-    for g in [&geheimnis, &ein_geheimnis, &"falsch-geheim".to_string()] {
+    for g in [&secret, &inbound_secret, &"falsch-geheim".to_string()] {
         assert!(
             !alles.contains(g.as_str()) && !versuche.contains(g.as_str()) && !log.contains(g.as_str()),
             "secret leaked"
@@ -7313,7 +7313,7 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
 #[tokio::test]
 async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     let i = start().await;
-    let (t, m) = i.gmbh("tresor@example.com").await;
+    let (t, m) = i.gmbh("secrets@example.com").await;
     let target = Target::Mandant(MandantId(m.parse().unwrap()));
     let (port, _, _) = sink(200).await;
     i.namen
@@ -7331,7 +7331,7 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     let g = w["secret"].as_str().unwrap().to_string();
     let mut db = i.admin().await;
     let klar: i64 = sqlx::query_scalar(
-        "select (select count(*) from geheimnis where position(convert_to($1, 'UTF8') in wert) > 0)
+        "select (select count(*) from secret where position(convert_to($1, 'UTF8') in value) > 0)
               + (select count(*) from webhook where to_jsonb(webhook)::text like '%' || $1 || '%')",
     )
     .bind(&g)
@@ -7339,7 +7339,7 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     .await
     .unwrap();
     assert_eq!(klar, 0, "never stored in plain text");
-    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis")
+    let n: i64 = sqlx::query_scalar("select count(*) from secret")
         .fetch_one(&mut db)
         .await
         .unwrap();
@@ -7358,17 +7358,17 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
         .await
         .unwrap();
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip.to_vec())).unwrap();
-    assert!(!z.file_names().any(|n| n.unwrap().starts_with("tabellen/geheimnis.")));
+    assert!(!z.file_names().any(|n| n.unwrap().starts_with("tabellen/secret.")));
     let mut manifest = String::new();
     std::io::Read::read_to_string(&mut z.by_name("manifest.json").unwrap(), &mut manifest).unwrap();
-    assert!(manifest.contains("\"tabelle\": \"geheimnis\""), "{manifest}");
+    assert!(manifest.contains("\"tabelle\": \"secret\""), "{manifest}");
     assert!(!String::from_utf8_lossy(&zip).contains(&g));
     // Without the instance key: refused with what the operator must fix.
     let mut ohne = i.app.exec.clone();
     ohne.services = Arc::new(
         (*ohne.services)
             .clone()
-            .with(decuma_commands::tresor::Tresor::from_env(false).unwrap()),
+            .with(decuma_commands::secret_store::SecretStore::from_env(false).unwrap()),
     );
     let inhaber: Uuid = sqlx::query_scalar("select inhaber_account_id from mandant where mandant_id = $1")
         .bind(Uuid::parse_str(&m).unwrap())
@@ -7425,7 +7425,7 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
             .0,
         404
     );
-    let n: i64 = sqlx::query_scalar("select count(*) from geheimnis")
+    let n: i64 = sqlx::query_scalar("select count(*) from secret")
         .fetch_one(&mut db)
         .await
         .unwrap();

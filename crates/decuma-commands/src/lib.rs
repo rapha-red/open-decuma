@@ -25,8 +25,8 @@ pub mod export;
 pub mod liste;
 pub mod outbox;
 pub mod runtime;
+pub mod secret_store;
 pub mod surface;
-pub mod tresor;
 pub mod turn;
 pub mod zeitzone;
 
@@ -2027,7 +2027,7 @@ impl Executor {
                     batch: batch.map(|b| b.id),
                 },
                 call.idempotency_key.as_deref().map(|k| {
-                    let t = self.services.get::<tresor::Tresor>().ok();
+                    let t = self.services.get::<secret_store::SecretStore>().ok();
                     (k, payload_digest(t.as_deref(), entry.secret, k, &call.payload))
                 }),
             )
@@ -2677,21 +2677,21 @@ fn has_credentials(secret: &[&str], payload: &Value) -> bool {
         .any(|f| !DOCUMENTS.contains(f) && payload.get(f).is_some_and(|v| !v.is_null()))
 }
 
-fn payload_mac(tresor: Option<&tresor::Tresor>, key: &str, payload: &Value) -> Option<Vec<u8>> {
+fn payload_mac(store: Option<&secret_store::SecretStore>, key: &str, payload: &Value) -> Option<Vec<u8>> {
     let mut data = key.as_bytes().to_vec();
     data.push(0);
     data.extend(serde_jcs::to_vec(payload).expect("canonical JSON"));
-    tresor?.mac("idempotency", &data)
+    store?.mac("idempotency", &data)
 }
 
 /// What is stored of the payload of an idempotency key: for a Command with secret fields a MAC under
 /// the instance key. Without an instance key a payload with credentials stores what no payload
 /// matches, so a repeat is refused rather than answered.
-fn payload_digest(tresor: Option<&tresor::Tresor>, secret: &[&str], key: &str, payload: &Value) -> Vec<u8> {
+fn payload_digest(store: Option<&secret_store::SecretStore>, secret: &[&str], key: &str, payload: &Value) -> Vec<u8> {
     if secret.is_empty() {
         return payload_hash(key, payload);
     }
-    payload_mac(tresor, key, payload).unwrap_or_else(|| {
+    payload_mac(store, key, payload).unwrap_or_else(|| {
         if has_credentials(secret, payload) {
             [Uuid::new_v4().into_bytes(), Uuid::new_v4().into_bytes()].concat()
         } else {
@@ -2704,7 +2704,7 @@ fn payload_digest(tresor: Option<&tresor::Tresor>, secret: &[&str], key: &str, p
 /// be shown equal (a lost or changed instance key, an entry without a hash of secret fields) is not.
 /// An entry from before the MAC holds the SHA-256 of the whole payload and matches exactly it.
 fn same_payload(
-    tresor: Option<&tresor::Tresor>,
+    store: Option<&secret_store::SecretStore>,
     secret: &[&str],
     key: &str,
     payload: &Value,
@@ -2714,7 +2714,7 @@ fn same_payload(
     match stored {
         Some(h) => {
             h == payload_hash(key, payload)
-                || (!secret.is_empty() && payload_mac(tresor, key, payload).is_some_and(|m| m == h))
+                || (!secret.is_empty() && payload_mac(store, key, payload).is_some_and(|m| m == h))
         }
         // An entry from before any hash was stored: the log holds no secret to compare.
         None => !has_credentials(secret, payload) && *logged == redact(payload, secret),
@@ -2753,7 +2753,7 @@ async fn wiederholung(
     .bind(sqlx::types::Json(&call.actor))
     .fetch_optional(&mut *tx)
     .await?;
-    let t = services.get::<tresor::Tresor>().ok();
+    let t = services.get::<secret_store::SecretStore>().ok();
     let gleich = |logged: &Value, hash: &Option<Vec<u8>>| {
         same_payload(t.as_deref(), entry.secret, key, &call.payload, hash.as_deref(), logged)
     };
@@ -2811,12 +2811,17 @@ mod tests {
     /// match exactly their payload; without the key of the first use nothing with a credential does.
     #[test]
     fn a_repeat_with_another_secret_never_matches() {
-        let (t, other) = (tresor::Tresor::mit([1; 32]), tresor::Tresor::mit([2; 32]));
+        let (t, other) = (
+            secret_store::SecretStore::with_key([1; 32]),
+            secret_store::SecretStore::with_key([2; 32]),
+        );
         let secret: &[&str] = &["password", "content"];
         let p = serde_json::json!({ "a": 1, "password": "eins", "content": "x" });
         let q = serde_json::json!({ "a": 1, "password": "zwei", "content": "x" });
         let (logged, k) = (redact(&p, secret), "k");
-        let same = |t: Option<&tresor::Tresor>, v: &Value, h: Option<&[u8]>| same_payload(t, secret, k, v, h, &logged);
+        let same = |t: Option<&secret_store::SecretStore>, v: &Value, h: Option<&[u8]>| {
+            same_payload(t, secret, k, v, h, &logged)
+        };
         let mac = payload_digest(Some(&t), secret, k, &p);
         assert!(mac != payload_hash(k, &p) && same(Some(&t), &p, Some(&mac)));
         for (t, v) in [(Some(&t), &q), (Some(&other), &p), (None, &p), (None, &q)] {

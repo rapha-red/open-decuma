@@ -7,7 +7,7 @@
 //! Event, a log line or an error text.
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
-use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, tresor};
+use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, secret_store};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
     Aspsp, BankConsent, BankInfo, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders,
@@ -174,7 +174,7 @@ fn redacted(e: &ConsentError) -> String {
 }
 
 async fn session(ctx: &mut Ctx, id: Uuid) -> Result<String, Error> {
-    tresor::lesen_ctx(ctx, SECRET_KIND, id)
+    secret_store::read_ctx(ctx, SECRET_KIND, id)
         .await?
         .ok_or_else(|| internal("an active Bankzugang without its session"))
 }
@@ -245,7 +245,7 @@ async fn end(ctx: &mut Ctx, id: Uuid, state: &str, reason: &str) -> Result<(), E
 /// that still fails keeps the secret, so that the deletion of the Mandant tries once more, and is
 /// named in a warning (the consent ends at the bank on its own).
 async fn close_session(ctx: &mut Ctx, consent: &dyn BankConsent, id: Uuid) -> Result<(), Error> {
-    let Some(s) = tresor::lesen_ctx(ctx, SECRET_KIND, id).await? else {
+    let Some(s) = secret_store::read_ctx(ctx, SECRET_KIND, id).await? else {
         return Ok(());
     };
     if ctx.dry_run {
@@ -259,7 +259,7 @@ async fn close_session(ctx: &mut Ctx, consent: &dyn BankConsent, id: Uuid) -> Re
         }
     }
     match result {
-        Ok(()) => tresor::loeschen(ctx.db(), SECRET_KIND, id).await,
+        Ok(()) => secret_store::delete(ctx.db(), SECRET_KIND, id).await,
         Err(e) => {
             tracing::warn!(bank_connection = %id, code = %e.code, "bank session not revoked at the provider");
             sqlx::query("update bank_connection set last_error = $2 where id = $1")
@@ -357,7 +357,7 @@ async fn read_failed(
     match status {
         Ok(SessionStatus::Expired | SessionStatus::Closed) => {
             // The session is dead at the bank: nothing to withdraw, only to forget.
-            tresor::loeschen(ctx.db(), SECRET_KIND, id).await?;
+            secret_store::delete(ctx.db(), SECRET_KIND, id).await?;
             end(ctx, id, "expired", "expired").await?;
             ctx.warn(
                 "bank_connection_expired",
@@ -367,7 +367,7 @@ async fn read_failed(
             Ok("expired".into())
         }
         Ok(SessionStatus::Revoked) => {
-            tresor::loeschen(ctx.db(), SECRET_KIND, id).await?;
+            secret_store::delete(ctx.db(), SECRET_KIND, id).await?;
             end(ctx, id, "revoked", "revoked_at_bank").await?;
             ctx.warn(
                 "bank_connection_revoked_at_bank",
@@ -735,7 +735,7 @@ impl Command for BankConnectionStart {
     type Output = Started;
     async fn handle(p: Start, ctx: &mut Ctx) -> Result<Started, Error> {
         let consent = port(ctx)?;
-        tresor::pruefen(ctx)?;
+        secret_store::check(ctx)?;
         let country = p.aspsp_country.trim().to_uppercase();
         if p.aspsp_name.trim().is_empty() || country.len() != 2 || !country.chars().all(|c| c.is_ascii_uppercase()) {
             return Err(validation(
@@ -900,7 +900,7 @@ impl Command for BankConnectionComplete {
         };
         let consent = port(ctx)?;
         // Before the exchange: a session is never opened that could not be kept.
-        tresor::pruefen(ctx)?;
+        secret_store::check(ctx)?;
         let session = match consent.complete(code).await {
             Ok(s) => s,
             Err(e) => {
@@ -929,7 +929,7 @@ async fn activate(
     session: ConsentSession,
     code_sha256: Option<String>,
 ) -> Result<Completed, Error> {
-    tresor::speichern(ctx, SECRET_KIND, id, &session.session_id).await?;
+    secret_store::store(ctx, SECRET_KIND, id, &session.session_id).await?;
     let valid_until = session.valid_until.min(ctx.now + Duration::days(VALIDITY_DAYS));
     sqlx::query(
         "update bank_connection set state = 'active', valid_until = $2, completed_at = $3, state_token_hash = null,
@@ -1025,7 +1025,7 @@ impl Command for BankConnectionSync {
             match &consent {
                 Some(c) => close_session(ctx, &**c, row.id).await?,
                 // The consent has ended at the bank: nothing to withdraw, only to forget.
-                None => tresor::loeschen(ctx.db(), SECRET_KIND, row.id).await?,
+                None => secret_store::delete(ctx.db(), SECRET_KIND, row.id).await?,
             }
             ctx.warn(
                 "bank_connection_expired",

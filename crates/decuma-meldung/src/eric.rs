@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use base64::Engine;
 use chrono::{DateTime, NaiveDate, Utc};
-use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, RunBy, Sprache, chain::Leer, tresor};
+use decuma_commands::{
+    Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, RunBy, Sprache, chain::Leer, secret_store,
+};
 use decuma_core::{MandantId, Uuid};
 use decuma_ports::eric::{Certificate, DataSet, Installed, Journal, MIN_RELEASE, Mode, Outcome, Request};
 use decuma_ports::{Auftrag, Sendung, Uebermittlungsweg};
@@ -179,7 +181,7 @@ pub async fn way(ctx: &mut Ctx, w: &dyn Uebermittlungsweg) -> Result<crate::befe
 
 async fn forget(ctx: &mut Ctx, id: Uuid) -> Result<(), Error> {
     for art in [PKCS12, PIN] {
-        tresor::loeschen(ctx.db(), art, id).await?;
+        secret_store::delete(ctx.db(), art, id).await?;
     }
     sqlx::query("delete from elster_certificate where id = $1")
         .bind(id)
@@ -205,7 +207,7 @@ impl Command for CertificateSet {
     async fn handle(p: CertificateSetPayload, ctx: &mut Ctx) -> Result<CertificateInfo, Error> {
         let who = account(ctx)?;
         decuma_mandant::account::passwort_bestaetigen(ctx, who, &p.password.0).await?;
-        tresor::pruefen(ctx)?;
+        secret_store::check(ctx)?;
         let worker = ctx.services.get::<Installed>()?.worker.clone();
         let Some(notice_url) = worker.notice_url() else {
             return Err(conflict(
@@ -264,8 +266,8 @@ impl Command for CertificateSet {
         }
         let id = Uuid::new_v4();
         let fingerprint = Sha256::digest(&bytes).to_vec();
-        tresor::speichern(ctx, PKCS12, id, &content).await?;
-        tresor::speichern(ctx, PIN, id, &p.pin.0).await?;
+        secret_store::store(ctx, PKCS12, id, &content).await?;
+        secret_store::store(ctx, PIN, id, &p.pin.0).await?;
         sqlx::query(
             "insert into elster_certificate (mandant_id, id, fingerprint, notice_url, actor, stored_at, valid_until)
              values ($1, $2, $3, $4, $5, $6, $7)",
@@ -1260,10 +1262,10 @@ pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) 
         });
     }
     let certificate = Certificate {
-        pkcs12: tresor::lesen_ctx(ctx, PKCS12, certificate_id)
+        pkcs12: secret_store::read_ctx(ctx, PKCS12, certificate_id)
             .await?
             .ok_or_else(no_certificate)?,
-        pin: tresor::lesen_ctx(ctx, PIN, certificate_id)
+        pin: secret_store::read_ctx(ctx, PIN, certificate_id)
             .await?
             .ok_or_else(no_certificate)?,
     };

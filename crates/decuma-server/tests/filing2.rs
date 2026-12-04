@@ -24,7 +24,7 @@ struct I {
     clock: Arc<SettableClock>,
     http: reqwest::Client,
     /// The second-factor secret per address, for a later sign-in (ADR 0036).
-    geheimnisse: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    secrets: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }
 
 async fn start(zeit: &str) -> I {
@@ -41,7 +41,7 @@ async fn seeded(zeit: &str, seed: Option<&str>) -> I {
         app: o.app,
         clock: o.clock,
         http: reqwest::Client::new(),
-        geheimnisse: Default::default(),
+        secrets: Default::default(),
     }
 }
 
@@ -88,7 +88,7 @@ impl I {
     async fn uhr(&self, zeit: &str, email: &str) -> String {
         self.clock.set(zeit.parse().unwrap());
         let code = self
-            .geheimnisse
+            .secrets
             .lock()
             .unwrap()
             .get(email)
@@ -144,7 +144,7 @@ impl I {
         let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
-        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        self.secrets.lock().unwrap().insert(email.into(), g);
         let (s, r) = self
             .post(
                 "/v1/commands/mandant.create",

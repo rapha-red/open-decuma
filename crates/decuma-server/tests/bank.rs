@@ -2134,7 +2134,7 @@ mod bankzugang {
         // The person's sign-in has lapsed by then; the Agent reads (allowed by the default policy).
         let r2 = i.agent(&m, "bank_connection.sync", json!({ "id": id })).await.unwrap();
         assert_eq!(r2["state"], "expired", "{r2}");
-        let left: i64 = sqlx::query_scalar("select count(*) from geheimnis where art = 'bank_session' and ref_id = $1")
+        let left: i64 = sqlx::query_scalar("select count(*) from secret where kind = 'bank_session' and ref_id = $1")
             .bind(Uuid::parse_str(&id).unwrap())
             .fetch_one(&mut db)
             .await
@@ -2408,7 +2408,7 @@ mod bankzugang {
             vec![json!({ "bank_connection_id": id, "state": "expired", "end_reason": "expired" })]
         );
         let secrets: i64 =
-            sqlx::query_scalar("select count(*) from geheimnis where art = 'bank_session' and ref_id = $1")
+            sqlx::query_scalar("select count(*) from secret where kind = 'bank_session' and ref_id = $1")
                 .bind(id)
                 .fetch_one(&mut db)
                 .await
@@ -2487,7 +2487,7 @@ mod bankzugang {
             sqlx::query_as(
                 "select (select to_jsonb(b) from bank_connection b where id = $1),
                         (select count(*) from event), (select count(*) from command_log),
-                        (select count(*) from geheimnis where art = 'bank_session' and ref_id = $1)",
+                        (select count(*) from secret where kind = 'bank_session' and ref_id = $1)",
             )
             .bind(id)
             .fetch_one(db)

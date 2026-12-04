@@ -1,6 +1,6 @@
 //! Secrets at rest (ADR 0030): webhook signing secrets are stored encrypted with the instance key `DECUMA_SECRET_KEY` (AES-256-GCM,
 //! the Mandant, kind and id as associated data, so a value cannot be moved to another row) in the
-//! Mandant table `geheimnis`, which the Mandant export leaves out.
+//! Mandant table `secret`, which the Mandant export leaves out.
 
 use base64::Engine;
 use ring::aead;
@@ -13,9 +13,9 @@ pub const VAR: &str = "DECUMA_SECRET_KEY";
 
 /// The instance key; absent when the installation has none (the features that need it refuse).
 #[derive(Clone)]
-pub struct Tresor(Option<[u8; 32]>);
+pub struct SecretStore(Option<[u8; 32]>);
 
-fn fehlt() -> Error {
+fn missing_key() -> Error {
     Error::new(
         Code::Conflict,
         format!("this installation has no key for secrets: FIX set {VAR} (32 random bytes, base64url) in the environment of the installation and restart; https://decuma.de/en/docs/self-hosting"),
@@ -25,7 +25,7 @@ fn fehlt() -> Error {
     .next_de("Bitte den Betreiber der Installation, den Schlüssel zu setzen.")
 }
 
-impl Tresor {
+impl SecretStore {
     /// From the environment; `decuma dev` takes a random key of its own when none is set.
     pub fn from_env(dev: bool) -> Result<Self, String> {
         match std::env::var(VAR).ok().filter(|v| !v.trim().is_empty()) {
@@ -46,12 +46,12 @@ impl Tresor {
             None => Ok(Self(None)),
         }
     }
-    pub fn mit(k: [u8; 32]) -> Self {
+    pub fn with_key(k: [u8; 32]) -> Self {
         Self(Some(k))
     }
 
     fn key(&self) -> Result<aead::LessSafeKey, Error> {
-        let k = self.0.ok_or_else(fehlt)?;
+        let k = self.0.ok_or_else(missing_key)?;
         Ok(aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::AES_256_GCM, &k).expect("32 bytes"),
         ))
@@ -68,13 +68,13 @@ impl Tresor {
     }
 
     /// Nonce (12 bytes) followed by the ciphertext with its tag.
-    pub fn verschluesseln(&self, klartext: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
+    pub fn encrypt(&self, plaintext: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
         let key = self.key()?;
         let mut nonce = [0u8; 12];
         SystemRandom::new()
             .fill(&mut nonce)
             .map_err(|_| Error::new(Code::Internal, "random"))?;
-        let mut v = klartext.to_vec();
+        let mut v = plaintext.to_vec();
         key.seal_in_place_append_tag(aead::Nonce::assume_unique_for_key(nonce), aead::Aad::from(aad), &mut v)
             .map_err(|_| Error::new(Code::Internal, "seal"))?;
         let mut out = nonce.to_vec();
@@ -82,51 +82,51 @@ impl Tresor {
         Ok(out)
     }
 
-    pub fn entschluesseln(&self, blob: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
+    pub fn decrypt(&self, blob: &[u8], aad: &[u8]) -> Result<Vec<u8>, Error> {
         let key = self.key()?;
-        let kaputt = || Error::new(Code::Internal, "a stored secret does not open with the instance key");
+        let broken = || Error::new(Code::Internal, "a stored secret does not open with the instance key");
         if blob.len() < 12 {
-            return Err(kaputt());
+            return Err(broken());
         }
         let (n, c) = blob.split_at(12);
         let mut c = c.to_vec();
         let p = key
             .open_in_place(
-                aead::Nonce::try_assume_unique_for_key(n).map_err(|_| kaputt())?,
+                aead::Nonce::try_assume_unique_for_key(n).map_err(|_| broken())?,
                 aead::Aad::from(aad),
                 &mut c,
             )
-            .map_err(|_| kaputt())?;
+            .map_err(|_| broken())?;
         Ok(p.to_vec())
     }
 }
 
-fn aad(mandant: decuma_core::Uuid, art: &str, id: decuma_core::Uuid) -> Vec<u8> {
-    format!("{mandant}/{art}/{id}").into_bytes()
+fn aad(mandant: decuma_core::Uuid, kind: &str, id: decuma_core::Uuid) -> Vec<u8> {
+    format!("{mandant}/{kind}/{id}").into_bytes()
 }
 
-fn tresor(ctx: &Ctx) -> Tresor {
+fn secret_store(ctx: &Ctx) -> SecretStore {
     ctx.services
-        .get::<Tresor>()
+        .get::<SecretStore>()
         .map(|t| (*t).clone())
-        .unwrap_or(Tresor(None))
+        .unwrap_or(SecretStore(None))
 }
 
 /// Refuses with the FIX message when the installation has no key.
-pub fn pruefen(ctx: &Ctx) -> Result<(), Error> {
-    tresor(ctx).key().map(|_| ())
+pub fn check(ctx: &Ctx) -> Result<(), Error> {
+    secret_store(ctx).key().map(|_| ())
 }
 
 /// Stores (or replaces) a secret of the Mandant of the transaction.
-pub async fn speichern(ctx: &mut Ctx, art: &str, id: decuma_core::Uuid, wert: &str) -> Result<(), Error> {
+pub async fn store(ctx: &mut Ctx, kind: &str, id: decuma_core::Uuid, value: &str) -> Result<(), Error> {
     let m = ctx.target.id();
-    let blob = tresor(ctx).verschluesseln(wert.as_bytes(), &aad(m, art, id))?;
+    let blob = secret_store(ctx).encrypt(value.as_bytes(), &aad(m, kind, id))?;
     sqlx::query(
-        "insert into geheimnis (mandant_id, art, ref_id, wert) values ($1, $2, $3, $4)
-         on conflict (mandant_id, art, ref_id) do update set wert = $4",
+        "insert into secret (mandant_id, kind, ref_id, value) values ($1, $2, $3, $4)
+         on conflict (mandant_id, kind, ref_id) do update set value = $4",
     )
     .bind(m)
-    .bind(art)
+    .bind(kind)
     .bind(id)
     .bind(blob)
     .execute(ctx.db())
@@ -134,9 +134,9 @@ pub async fn speichern(ctx: &mut Ctx, art: &str, id: decuma_core::Uuid, wert: &s
     Ok(())
 }
 
-pub async fn loeschen(db: &mut PgConnection, art: &str, id: decuma_core::Uuid) -> Result<(), Error> {
-    sqlx::query("delete from geheimnis where art = $1 and ref_id = $2")
-        .bind(art)
+pub async fn delete(db: &mut PgConnection, kind: &str, id: decuma_core::Uuid) -> Result<(), Error> {
+    sqlx::query("delete from secret where kind = $1 and ref_id = $2")
+        .bind(kind)
         .bind(id)
         .execute(db)
         .await?;
@@ -144,29 +144,29 @@ pub async fn loeschen(db: &mut PgConnection, art: &str, id: decuma_core::Uuid) -
 }
 
 /// Reads a secret of the Mandant `mandant` (the transaction acts for it).
-pub async fn lesen(
-    t: &Tresor,
+pub async fn read(
+    t: &SecretStore,
     db: &mut PgConnection,
     mandant: decuma_core::Uuid,
-    art: &str,
+    kind: &str,
     id: decuma_core::Uuid,
 ) -> Result<Option<String>, Error> {
-    let blob: Option<Vec<u8>> = sqlx::query_scalar("select wert from geheimnis where art = $1 and ref_id = $2")
-        .bind(art)
+    let blob: Option<Vec<u8>> = sqlx::query_scalar("select value from secret where kind = $1 and ref_id = $2")
+        .bind(kind)
         .bind(id)
         .fetch_optional(db)
         .await?;
     blob.map(|b| {
-        t.entschluesseln(&b, &aad(mandant, art, id))
+        t.decrypt(&b, &aad(mandant, kind, id))
             .and_then(|p| String::from_utf8(p).map_err(|_| Error::new(Code::Internal, "secret")))
     })
     .transpose()
 }
 
-/// `lesen` inside a Command or query.
-pub async fn lesen_ctx(ctx: &mut Ctx, art: &str, id: decuma_core::Uuid) -> Result<Option<String>, Error> {
-    let (t, m) = (tresor(ctx), ctx.target.id());
-    lesen(&t, ctx.db(), m, art, id).await
+/// `read` inside a Command or query.
+pub async fn read_ctx(ctx: &mut Ctx, kind: &str, id: decuma_core::Uuid) -> Result<Option<String>, Error> {
+    let (t, m) = (secret_store(ctx), ctx.target.id());
+    read(&t, ctx.db(), m, kind, id).await
 }
 
 #[cfg(test)]
@@ -175,15 +175,12 @@ mod tests {
 
     #[test]
     fn a_secret_opens_only_with_its_key_and_its_row() {
-        let t = Tresor::mit([1; 32]);
-        let b = t.verschluesseln(b"whsec_x", b"a").unwrap();
+        let t = SecretStore::with_key([1; 32]);
+        let b = t.encrypt(b"whsec_x", b"a").unwrap();
         assert!(!b.windows(7).any(|w| w == b"whsec_x"));
-        assert_eq!(t.entschluesseln(&b, b"a").unwrap(), b"whsec_x");
-        assert!(t.entschluesseln(&b, b"b").is_err(), "another row");
-        assert!(Tresor::mit([2; 32]).entschluesseln(&b, b"a").is_err(), "another key");
-        assert_eq!(
-            Tresor(None).verschluesseln(b"x", b"a").unwrap_err().code,
-            Code::Conflict
-        );
+        assert_eq!(t.decrypt(&b, b"a").unwrap(), b"whsec_x");
+        assert!(t.decrypt(&b, b"b").is_err(), "another row");
+        assert!(SecretStore::with_key([2; 32]).decrypt(&b, b"a").is_err(), "another key");
+        assert_eq!(SecretStore(None).encrypt(b"x", b"a").unwrap_err().code, Code::Conflict);
     }
 }

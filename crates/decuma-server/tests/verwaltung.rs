@@ -18,7 +18,7 @@ struct I {
     app: App,
     clock: Arc<SettableClock>,
     http: reqwest::Client,
-    geheimnisse: Mutex<std::collections::HashMap<String, String>>,
+    secrets: Mutex<std::collections::HashMap<String, String>>,
 }
 
 async fn start(zeit: &str) -> I {
@@ -36,7 +36,7 @@ async fn seeded(zeit: &str, seed: Option<&str>) -> (I, std::collections::BTreeMa
         app: o.app,
         clock: o.clock,
         http: reqwest::Client::new(),
-        geheimnisse: Default::default(),
+        secrets: Default::default(),
     };
     (i, o.vars)
 }
@@ -99,12 +99,12 @@ impl I {
         let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
-        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        self.secrets.lock().unwrap().insert(email.into(), g);
         t
     }
     /// A new session of a registered Account (after the clock moved past the old one).
     async fn anmelden(&self, email: &str) -> String {
-        let g = self.geheimnisse.lock().unwrap()[email].clone();
+        let g = self.secrets.lock().unwrap()[email].clone();
         let code = decuma_mandant::totp_code(&g, self.clock.now());
         let (_, r) = self
             .post(

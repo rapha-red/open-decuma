@@ -196,14 +196,14 @@ pub async fn ziel(netz: &Netz, url: &str) -> Result<(reqwest::Url, SocketAddr), 
 }
 
 /// `t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`.
-pub fn signatur(geheimnis: &str, t: i64, body: &[u8]) -> String {
-    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(geheimnis.as_bytes()).expect("any key length");
+pub fn signatur(secret: &str, t: i64, body: &[u8]) -> String {
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).expect("any key length");
     mac.update(format!("{t}.").as_bytes());
     mac.update(body);
     format!("t={t},v1={}", hex::encode(mac.finalize().into_bytes()))
 }
 
-fn geheimnis() -> String {
+fn new_secret() -> String {
     format!("whsec_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 
@@ -293,8 +293,7 @@ pub struct AnlegenPayload {
 pub struct Geheimnis {
     pub webhook_id: Uuid,
     /// The signing secret, shown once.
-    #[serde(rename = "secret")]
-    pub geheimnis: String,
+    pub secret: String,
 }
 
 pub struct Anlegen;
@@ -312,9 +311,9 @@ impl Command for Anlegen {
         typen_pruefen(&p.ereignisse)?;
         crate::schluessel_klasse(ctx, Some(Freigabeklasse::ExternalCommunication)).await?;
         ziel(&netz(ctx), &p.url).await?;
-        decuma_commands::tresor::pruefen(ctx)?;
+        decuma_commands::secret_store::check(ctx)?;
         let id = Uuid::new_v4();
-        let g = geheimnis();
+        let g = new_secret();
         // It delivers within the rights of who created it (and who changes it).
         let ersteller = decuma_mandant::richtlinie::handelnder(ctx).await?;
         sqlx::query(
@@ -330,10 +329,10 @@ impl Command for Anlegen {
         .bind(ersteller)
         .execute(ctx.db())
         .await?;
-        decuma_commands::tresor::speichern(ctx, "webhook", id, &g).await?;
+        decuma_commands::secret_store::store(ctx, "webhook", id, &g).await?;
         Ok(Geheimnis {
             webhook_id: id,
-            geheimnis: g,
+            secret: g,
         })
     }
 }
@@ -409,11 +408,11 @@ impl Command for Rotieren {
     type Output = Geheimnis;
     async fn handle(p: WebhookId, ctx: &mut Ctx) -> Result<Geheimnis, Error> {
         lesen(ctx, p.webhook_id).await?;
-        let g = geheimnis();
-        decuma_commands::tresor::speichern(ctx, "webhook", p.webhook_id, &g).await?;
+        let g = new_secret();
+        decuma_commands::secret_store::store(ctx, "webhook", p.webhook_id, &g).await?;
         Ok(Geheimnis {
             webhook_id: p.webhook_id,
-            geheimnis: g,
+            secret: g,
         })
     }
 }
@@ -651,7 +650,7 @@ impl Zusteller {
     async fn post(
         &self,
         url: &str,
-        geheimnis: &str,
+        secret: &str,
         event: &Event,
         daten: &Value,
     ) -> (Option<i32>, i64, Result<(), String>) {
@@ -681,7 +680,7 @@ impl Zusteller {
             .header("content-type", "application/json")
             .header("decuma-event", &event.event_type)
             .header("decuma-event-id", event.id.to_string())
-            .header("decuma-signature", signatur(geheimnis, t, &body))
+            .header("decuma-signature", signatur(secret, t, &body))
             .body(body)
             .send()
             .await;
@@ -805,10 +804,10 @@ impl Zusteller {
             erlaubt.push((id, url));
         }
         let ziele = erlaubt;
-        let tresor = self.exec.services.get::<decuma_commands::tresor::Tresor>()?;
+        let store = self.exec.services.get::<decuma_commands::secret_store::SecretStore>()?;
         let mut mit = vec![];
         for (id, url) in ziele {
-            let g = decuma_commands::tresor::lesen(&tresor, &mut tx, event.target.id(), "webhook", id)
+            let g = decuma_commands::secret_store::read(&store, &mut tx, event.target.id(), "webhook", id)
                 .await?
                 .unwrap_or_default();
             mit.push((id, url, g));

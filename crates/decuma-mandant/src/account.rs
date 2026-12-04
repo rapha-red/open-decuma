@@ -786,8 +786,7 @@ pub struct NurPasswort {
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct ZweiterFaktor {
     /// Base32 secret for the authenticator app. Shown once.
-    #[serde(rename = "secret")]
-    pub geheimnis: String,
+    pub secret: String,
     pub otpauth_url: String,
 }
 
@@ -845,18 +844,18 @@ impl Command for ZweiterFaktorEinrichten {
             .take(20)
             .copied()
             .collect();
-        let geheimnis = data_encoding::BASE32_NOPAD.encode(&raw);
+        let secret = data_encoding::BASE32_NOPAD.encode(&raw);
         sqlx::query("update account set totp_geheimnis = $2, totp_aktiv = false where account_id = $1")
             .bind(account.0)
-            .bind(&geheimnis)
+            .bind(&secret)
             .execute(ctx.db())
             .await?;
         let email: String = sqlx::query_scalar("select email from account where account_id = $1")
             .bind(account.0)
             .fetch_one(ctx.db())
             .await?;
-        let otpauth_url = otpauth_url(&email, &geheimnis);
-        Ok(ZweiterFaktor { geheimnis, otpauth_url })
+        let otpauth_url = otpauth_url(&email, &secret);
+        Ok(ZweiterFaktor { secret, otpauth_url })
     }
 }
 
@@ -878,12 +877,12 @@ impl Command for ZweiterFaktorBestaetigen {
     type Output = Ok_;
     async fn handle(p: Code6, ctx: &mut Ctx) -> Result<Ok_, Error> {
         let account = account_of(&ctx.actor)?;
-        let geheimnis: Option<String> = sqlx::query_scalar("select totp_geheimnis from account where account_id = $1")
+        let secret: Option<String> = sqlx::query_scalar("select totp_geheimnis from account where account_id = $1")
             .bind(account.0)
             .fetch_one(ctx.db())
             .await?;
         // The code is used up as at sign-in: its step is the last used of the new secret.
-        let Some(schritt) = geheimnis.and_then(|g| crate::totp_schritt_ctx(ctx, &g, &p.code)) else {
+        let Some(schritt) = secret.and_then(|g| crate::totp_schritt_ctx(ctx, &g, &p.code)) else {
             return Err(Error::new(Code::Validation, "the code does not match").de("Der Code stimmt nicht."));
         };
         sqlx::query("update account set totp_aktiv = true, totp_schritt = $2 where account_id = $1")

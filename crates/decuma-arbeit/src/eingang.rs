@@ -49,8 +49,7 @@ pub use decuma_commands::chain::Leer;
 pub struct EingangNeu {
     pub url: String,
     /// The secret, shown once: `Authorization: Bearer <geheimnis>`.
-    #[serde(rename = "secret")]
-    pub geheimnis: String,
+    pub secret: String,
 }
 
 pub struct WebhookAnlegen;
@@ -77,7 +76,7 @@ impl Command for WebhookAnlegen {
         .await?;
         Ok(EingangNeu {
             url: format!("{}/v1/inbox/{}", basis(ctx), ctx.target.id()),
-            geheimnis: g,
+            secret: g,
         })
     }
 }
@@ -252,7 +251,7 @@ impl Command for WebhookEinliefern {
     }
 }
 
-fn falsches_geheimnis() -> Error {
+fn wrong_secret() -> Error {
     Error::new(
         Code::NotAuthenticated,
         "the secret of the inbound webhook does not match",
@@ -267,7 +266,7 @@ fn falsches_geheimnis() -> Error {
 pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: Bytes) -> Response {
     let sprache = decuma_api::accept_language(headers).unwrap_or_default();
     let Ok(m) = mandant.parse::<Uuid>() else {
-        return decuma_api::problem(&falsches_geheimnis(), sprache, false);
+        return decuma_api::problem(&wrong_secret(), sprache, false);
     };
     let target = Target::Mandant(MandantId(m));
     let bearer = headers
@@ -288,7 +287,7 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
         Err(e) => return decuma_api::problem(&e, sprache, false),
     };
     let Some(hash) = gespeichert else {
-        return decuma_api::problem(&falsches_geheimnis(), sprache, false);
+        return decuma_api::problem(&wrong_secret(), sprache, false);
     };
     // Digests of a random secret, compared in constant time all the same.
     let probe = sha256(bearer.as_bytes());
@@ -321,7 +320,7 @@ pub async fn route(exec: &Executor, mandant: &str, headers: &HeaderMap, body: By
             Ok::<_, Error>(())
         }
         .await;
-        return decuma_api::problem(&falsches_geheimnis(), sprache, false);
+        return decuma_api::problem(&wrong_secret(), sprache, false);
     }
     let Some(key) = headers.get(decuma_api::IDEMPOTENCY_KEY).and_then(|v| v.to_str().ok()) else {
         return decuma_api::problem(

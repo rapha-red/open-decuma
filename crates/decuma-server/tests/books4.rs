@@ -26,7 +26,7 @@ fn b(s: &str) -> Betrag {
 
 struct I {
     clock: Arc<SettableClock>,
-    geheimnisse: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    secrets: std::sync::Mutex<std::collections::HashMap<String, String>>,
     ablage_dir: std::path::PathBuf,
     db: DevDatabase,
     url: String,
@@ -52,7 +52,7 @@ async fn start(zeit: &str, dateien: Vec<decuma_regelwerk::Datei>) -> I {
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     I {
         clock,
-        geheimnisse: Default::default(),
+        secrets: Default::default(),
         ablage_dir,
         db,
         url,
@@ -133,7 +133,7 @@ impl I {
         let g = decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
             .await
             .unwrap();
-        self.geheimnisse.lock().unwrap().insert(email.into(), g);
+        self.secrets.lock().unwrap().insert(email.into(), g);
         let natuerlich = art == "natuerliche_person";
         let neu = if natuerlich {
             json!({ "display_name": "Muster e. K.", "mandantenart": art, "persons": [{ "first_name": "Erika", "last_name": "Muster" }] })
@@ -278,7 +278,7 @@ impl I {
     /// Moves the clock and signs in again (the session ended with the time).
     async fn uhr(&self, zeit: &str, email: &str) -> String {
         self.clock.set(zeit.parse().unwrap());
-        let g = self.geheimnisse.lock().unwrap().get(email).cloned().unwrap();
+        let g = self.secrets.lock().unwrap().get(email).cloned().unwrap();
         let code = decuma_mandant::totp_code(&g, decuma_core::Clock::now(&*self.clock)).unwrap();
         let (_, r) = self
             .post(
