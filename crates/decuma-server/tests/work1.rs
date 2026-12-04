@@ -4461,6 +4461,7 @@ async fn a_beleg_read_as_no_invoice_holds_its_vorsteuer() {
     assert_eq!(v["held"], json!({ "codes": ["not_an_invoice"] }), "{v}");
     let mut e = v["proposal"]["erfassung"].clone();
     e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    e["belegdaten"]["leistungsdatum"] = json!("2026-03-30");
     let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
     assert!(s == 422 && r.to_string().contains("keine Rechnung"), "{r}");
     // No tax shown: no Vorsteuer can arise, nothing holds.

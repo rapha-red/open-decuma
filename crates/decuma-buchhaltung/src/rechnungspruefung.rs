@@ -251,6 +251,10 @@ pub const E_INVOICE_REQUIRED: &str = "e_invoice_required";
 /// Satz 1 UStG; each missing datum is a warning `invoice_detail_missing.<code>`.
 pub const INVOICE_DETAIL_MISSING: &str = "invoice_detail_missing";
 
+/// The warning and hold code when a Beleg read as a kind that is no invoice (`keine_rechnung`)
+/// shows a tax rate: its Vorsteuer waits for the person.
+pub const NOT_AN_INVOICE: &str = "not_an_invoice";
+
 /// What the invoice checks of a reading settled for its case.
 #[derive(Default)]
 pub(crate) struct AtReading {
@@ -271,7 +275,9 @@ pub(crate) struct AtReading {
 /// - an invoice from an issuer at home that should have been an e-invoice (`format_befund`
 ///   Pflicht; kb accounting/e-rechnung.md, "Vorsteuerabzug bei falschem Format"; BMF vom
 ///   15.10.2024, Rn. 56 to 59; catalog re-eingang-014): the question with the three ways, and no
-///   Vorschlag with Vorsteuer and no `case.ready` before its answer; Umsatzgrenze: the warning.
+///   Vorschlag with Vorsteuer and no `case.ready` before its answer; Umsatzgrenze: the warning;
+/// - a Beleg read as a kind that is no invoice (`sonstiges`): the invoice check by its amount, and
+///   the warning and hold `not_an_invoice`, because the capture refuses its Vorsteuer.
 ///
 /// Nothing when no Vorsteuer can arise from the Beleg (a Kleinunternehmer, no tax shown).
 /// `ask` false: only whether they hold, no warning and no question (beside a question that is open).
@@ -293,7 +299,12 @@ pub(crate) async fn at_reading(
     }
     let belegart = f.belegart.as_ref().map(|b| b.wert);
     let grenze = kleinbetrag_grenze(ctx, tag).await?;
-    if matches!(belegart, None | Some(Belegart::Rechnung | Belegart::BewirtungBeleg)) {
+    // A document that bills a supply is an invoice whatever its name (§ 14 Abs. 1 UStG): a Beleg read
+    // as `sonstiges` with a tax rate is checked by its amount like one.
+    if matches!(
+        belegart,
+        None | Some(Belegart::Rechnung | Belegart::BewirtungBeleg | Belegart::Sonstiges)
+    ) {
         let e = pruefen(f, brutto, grenze);
         // The day of the supply is what the open question asks.
         let missing = |p: &&Pruefung| ask || p.code != "leistungszeitpunkt";
@@ -307,6 +318,19 @@ pub(crate) async fn at_reading(
             }
             out.held.push(INVOICE_DETAIL_MISSING.into());
         }
+    }
+    // The capture refuses Vorsteuer on a kind that is no invoice (erfassung, catalog re-eingang-012),
+    // so the reading holds it (kb buchfuehrung/hinweise-beim-lesen-eines-belegs.md: a document without
+    // invoice character "hält die Vorsteuer an").
+    if keine_rechnung(belegart) {
+        if ask {
+            ctx.warn(
+                NOT_AN_INVOICE,
+                "This document was read as no invoice; Vorsteuer needs an invoice (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG). If it bills the supply, it is one whatever its name (§ 14 Abs. 1 UStG): correct its kind. Otherwise book it without Vorsteuer or request the invoice.",
+                "Dieses Dokument wurde als keine Rechnung gelesen; Vorsteuer setzt eine Rechnung voraus (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG). Rechnet es über die Leistung ab, ist es eine, wie auch immer es heißt (§ 14 Abs. 1 UStG): Korrigiere seine Art. Sonst buche ohne Vorsteuer oder fordere die Rechnung an.",
+            );
+        }
+        out.held.push(NOT_AN_INVOICE.into());
     }
     let Some(belegdatum) = f.belegdatum.as_ref().map(|d| d.wert) else {
         return Ok(out);
