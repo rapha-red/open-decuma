@@ -23,12 +23,13 @@ use crate::App;
 const MAX_BYTES: usize = 256 * 1024;
 /// The image types copied; anything else is refused.
 const TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"];
-const CACHE_ENTRIES: usize = 2000;
+/// The most bytes the cache holds in all.
+const CACHE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Copies by logo address: when copied, media type, bytes.
 type Kopie = (DateTime<Utc>, &'static str, Bytes);
-// ponytail: one process-wide map, cleared whole when full; a failed fetch is not remembered and is
-// tried again on the next request.
+// ponytail: one process-wide map of at most 16 MiB, cleared whole when the next copy would exceed it
+// (an LRU when that churns); a failed fetch is not remembered and is tried again on the next request.
 static CACHE: LazyLock<Mutex<HashMap<String, Kopie>>> = LazyLock::new(Default::default);
 
 static HTTP: LazyLock<reqwest::Client> = LazyLock::new(|| {
@@ -108,7 +109,8 @@ async fn logo(app: &App, p: &Params, headers: &HeaderMap) -> Result<(&'static st
         keins()
     })?;
     let mut cache = CACHE.lock().expect("logo cache");
-    if cache.len() >= CACHE_ENTRIES {
+    cache.remove(&url);
+    if cache.values().map(|k| k.2.len()).sum::<usize>() + inhalt.len() > CACHE_BYTES {
         cache.clear();
     }
     cache.insert(url, (now, typ, inhalt.clone()));
