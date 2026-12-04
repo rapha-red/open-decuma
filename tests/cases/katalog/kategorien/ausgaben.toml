@@ -244,3 +244,175 @@ norm = "§ 13b Abs. 2 Nr. 1 UStG und Abs. 5 Satz 1, § 3a Abs. 2, § 15 Abs. 1 S
 bezeichnung = { urteil = "zutreffend" }
 gegeben = { richtung = "Ausgabe", kategorie = "Andere Leistung eines Unternehmers außerhalb der EU (die Steuer schuldest du)", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
 erwartet = { behandlung = "§ 13b Abs. 2 Nr. 1 UStG", steuersatz = "19", kennzahlen = [{ rolle = "Bemessungsgrundlage", kz = "84", zeile = 32 }, { rolle = "Steuer", kz = "85", zeile = 32 }, { rolle = "Vorsteuer", kz = "67", zeile = 41 }], zusammenfassende_meldung = false, konto_je_art = [{ art = "geht in die eigene Leistung ein", skr04 = "5925", skr03 = "3125", guv_posten = "5 b" }, { art = "Beratung", skr04 = "6825", skr03 = "4950", guv_posten = "8" }, { art = "Fortbildung", skr04 = "6821", skr03 = "4945", guv_posten = "8" }, { art = "Wartung von Hard- und Software", skr04 = "6495", skr03 = "4806", guv_posten = "8" }, { art = "übrige Fremdleistung", skr04 = "6303", skr03 = "4909", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-028"
+klasse = "Bahnfahrkarte: ermäßigter Satz ohne Streckengrenze, Vorsteuer 7 Prozent aus dem Fahrausweis in Kennzahl 66; Fern- und Nahverkehr sind eine Klasse."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Vorsteuer aus Reisekosten“ (Bahn, Fahrausweis als Rechnung) und „Kategorien und Konten“ (Zeile `reise_bahn`); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_7`); kb/jahresabschluss/gliederung-bilanz-und-guv.md, Abschnitte „GuV, Gesamtkostenverfahren“ und „SKR03: Kontenbereiche je Posten“"
+norm = "§ 12 Abs. 2 Nr. 10 Buchst. a, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 34 Abs. 1, § 35 Abs. 2 UStDV; R 9.5 Abs. 1 Satz 2 LStR; § 275 Abs. 2 Nr. 8 HGB"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Bahnfahrkarte für eine Geschäftsreise", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "reise_bahn", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_7", steuersatz = "7", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6663", skr03 = "4663", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-029"
+klasse = "Busfahrkarte im Linienverkehr innerhalb einer Gemeinde oder bis 50 Kilometer: Vorsteuer 7 Prozent aus dem Fahrausweis in Kennzahl 66."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Vorsteuer aus Reisekosten“ (Bus und Taxi, Fahrausweis als Rechnung) und „Kategorien und Konten“ (Zeile `reise_bus_nah`); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_7`)"
+norm = "§ 12 Abs. 2 Nr. 10 Buchst. b, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 12.14 Abs. 3 Satz 1 UStAE; § 34 Abs. 1, § 35 Abs. 2 UStDV"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Bus im Nahverkehr (innerhalb der Gemeinde oder bis 50 km) auf einer Geschäftsreise", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "reise_bus_nah", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_7", steuersatz = "7", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6663", skr03 = "4663", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-030"
+klasse = "Busfahrkarte im Linienverkehr über 50 Kilometer (Fernbus): Regelsatz, Vorsteuer 19 Prozent nur aus einem Fahrausweis, der den Satz nennt, in Kennzahl 66; ein solcher Beleg mit 7 Prozent führt zur Rückfrage."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Vorsteuer aus Reisekosten“ (Bus und Taxi, Fahrausweis als Rechnung), „Kategorien und Konten“ (Zeile `reise_bus_fern`), „Anwendung“ (Fernbus 59,50 mit 9,50 Vorsteuer) und „Folgen für die Software“; kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Beispiel Fernbusfahrkarte 119,00 mit 19,00 Vorsteuer)"
+norm = "§ 12 Abs. 1, Abs. 2 Nr. 10 Buchst. b, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 34 Abs. 1 Satz 1 Nr. 4, § 35 Abs. 2 UStDV"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Fernbus (über 50 km) auf einer Geschäftsreise", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "reise_bus_fern", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_19", steuersatz = "19", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6663", skr03 = "4663", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-031"
+klasse = "Taxi: Satz nach der Strecke wie beim Bus (7 Prozent innerhalb einer Gemeinde oder bis 50 Kilometer, sonst 19), aber die Quittung ist kein Fahrausweis: Vorsteuer in Kennzahl 66 nur aus einer Kleinbetragsrechnung mit Steuersatz oder einer Rechnung nach § 14 UStG; Fahrtkostenkonten."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Vorsteuer aus Reisekosten“ (Bus und Taxi; Taxi, Beleg), „Kategorien und Konten“ (Zeile `reise_taxi`), „Anwendung“ (Abwandlung Taxi, Flug und Mietwagen) und „Folgen für die Software“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Kleinbetragsrechnung und Fahrausweis“"
+norm = "§ 12 Abs. 2 Nr. 10 Buchst. b, § 15 Abs. 1 Satz 1 Nr. 1 UStG; §§ 33, 35 Abs. 1 UStDV; Abschnitt 12.14 Abs. 5, Abschnitt 14.7 Abs. 1 Satz 4, Abschnitt 15.5 Abs. 7 UStAE; R 9.5 Abs. 1 Satz 1 LStR; § 275 Abs. 2 Nr. 8 HGB"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Taxi auf einer Geschäftsreise", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "reise_taxi", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_7 innerhalb einer Gemeinde oder bis 50 Kilometer, sonst VST_19; ohne Steuersatz auf dem Beleg VST_KEINE", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6663", skr03 = "4663", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-032"
+klasse = "Flugschein für einen Inlandsflug: Regelsatz, Fahrausweis im Luftverkehr, Vorsteuer in Kennzahl 66 nur, wenn der Regelsteuersatz angegeben ist; ohne Angabe keine Vorsteuer (nicht 7 Prozent wie bei Bahn und Bus)."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Vorsteuer aus Reisekosten“ (Flug im Inland), „Kategorien und Konten“ (Zeile `reise_flug_inland`), „Anwendung“ (Abwandlung Taxi, Flug und Mietwagen) und „Folgen für die Software“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitt „Kleinbetragsrechnung und Fahrausweis“; kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag der Leistung, wenn der Beleg keinen nennt“ (Flugschein im Inland ohne Steuersatz: keine Vorsteuer)"
+norm = "§ 12 Abs. 1, Abs. 2 Nr. 10, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 34 Abs. 1, § 35 Abs. 2 Satz 4 UStDV; Abschnitt 15.5 Abs. 5 UStAE; R 9.5 Abs. 1 Satz 1 LStR; § 275 Abs. 2 Nr. 8 HGB"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Flug innerhalb Deutschlands", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "reise_flug_inland", behandlung = "Vorsteuer nach Beleg", vorschlag = "kein Vorsteuerabzug", steuerschluessel = "VST_19 nur bei angegebenem Regelsatz, sonst VST_KEINE", steuersatz = "19", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6663", skr03 = "4663", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-033"
+klasse = "Flugschein für eine grenzüberschreitende Beförderung: ohne Bescheinigung nach § 34 Abs. 2 UStDV keine Vorsteuer und keine Kennzahl; mit Bescheinigung Vorsteuer nur für den Inlandsanteil, deren Auswertung bleibt offen."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Vorsteuer aus Reisekosten“ (Flug über die Grenze), „Kategorien und Konten“ (Zeile `reise_flug_ausland`), „Anwendung“ (Abwandlung Taxi, Flug und Mietwagen) und „Folgen für die Software“; kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Folgen für die Software“ (grenzüberschreitende Tickets) und „Offene Punkte“ (StB-Frage Fahrausweise für grenzüberschreitende Beförderungen)"
+norm = "§ 3b Abs. 1 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1, § 26 Abs. 3 UStG; § 34 Abs. 1 Satz 1 Nr. 5, Abs. 2, § 35 Abs. 2 Satz 4 UStDV; Abschnitt 15.5 Abs. 1 Satz 1 und Abs. 2 Satz 2, Abschnitt 26.2 Abs. 1 UStAE; R 9.5 Abs. 1 Satz 1 LStR; § 275 Abs. 2 Nr. 8 HGB"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Flug ins Ausland oder aus dem Ausland", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "reise_flug_ausland", behandlung = "Vorsteuer nach Beleg", vorschlag = "kein Vorsteuerabzug", steuerschluessel = "VST_KEINE; mit Bescheinigung nach § 34 Abs. 2 UStDV Rückfrage", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, status = "nicht_berechenbar", grund = "Nur aus einer Bescheinigung nach § 34 Abs. 2 UStDV über den Inlandsanteil mit angegebenem Regelsatz (Abschnitt 15.5 Abs. 2 Satz 2 UStAE, § 35 Abs. 2 Satz 4 UStDV); die Auswertung der Bescheinigung ist StB-Frage der kb, die Software rechnet keine Vorsteuer selbsttätig heraus. Ohne Bescheinigung keine Kennzahl." }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6663", skr03 = "4663", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-034"
+klasse = "Mietwagen ohne Fahrer, kurzfristig und im Inland übernommen: Vermietung eines Beförderungsmittels zum Regelsatz, die Rechnung ist kein Fahrausweis; Vorsteuer 19 Prozent aus der Rechnung in Kennzahl 66; Fahrtkostenkonten."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Vorsteuer aus Reisekosten“ (Mietwagen ohne Fahrer), „Kategorien und Konten“ (Zeile `reise_mietwagen`), „Anwendung“ (Abwandlung Taxi, Flug und Mietwagen), „Folgen für die Software“ und „Offene Punkte“ (Fremdfahrzeugkosten); kb/umsatzsteuer/rechnungsanforderungen-vorsteuer.md, Abschnitte „Ergebnis“ und „Rechtsgrundlagen“ (Abschnitt 14.7 Abs. 1 Satz 4 UStAE); kb/umsatzsteuer/steuerschluessel-und-kennzahlen.md, Abschnitt „Steuerschlüssel der Eingangsseite“ (`VST_19`)"
+norm = "§ 3a Abs. 3 Nr. 2, § 12 Abs. 1, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 33 UStDV; Abschnitt 3a.5 Abs. 2, Abschnitt 12.13 Abs. 8 Satz 6, Abschnitt 14.7 Abs. 1 Satz 4 UStAE; R 9.5 Abs. 1 Satz 1 LStR; § 275 Abs. 2 Nr. 8 HGB"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Mietwagen auf einer Geschäftsreise", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "reise_mietwagen", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_19", steuersatz = "19", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6663", skr03 = "4663", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-035"
+klasse = "Kilometerpauschale für Fahrten mit dem Privatfahrzeug auf einer Geschäftsreise: keine Rechnung, keine Vorsteuer, keine Kennzahl; 0,30 Euro je Kilometer mit dem Kraftwagen, 0,20 Euro mit anderen motorbetriebenen Fahrzeugen."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Fahrtkosten“, „Vorsteuer aus Reisekosten“ (Pauschalen ohne Vorsteuer), „Kategorien und Konten“ (Zeile `reise_kilometer_pauschale` und Gegenkonto Privateinlage), „Anwendung“ (Abwandlung Privatwagen 600 km, 180,00) und „Folgen für die Software“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 2 EStG; § 5 Abs. 1 und 2 BRKG; R 4.12 Abs. 2 Satz 2 EStR; R 9.5 Abs. 2 Satz 3 LStR; § 3 Nr. 16 EStG"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Kilometergeld für eine Geschäftsreise mit dem Privatwagen", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }, fahrt = { kilometer = 600, fahrzeug = "privater Kraftwagen", fahrt_nachgewiesen = true } }
+erwartet = { kategorie_schluessel = "reise_kilometer_pauschale", behandlung = "kein Vorsteuerabzug", steuerschluessel = "VST_KEINE", kennzahlen = [], zusammenfassende_meldung = false, betrag = "180.00", konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer (Erstattung)", skr04 = "6668", skr03 = "4668", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6673", skr03 = "4673", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-036"
+klasse = "Übernachtung im Hotel (Beherbergung im Inland): Vorsteuer 7 Prozent in Kennzahl 66; Kurtaxe gehört ertragsteuerlich dazu, Frühstück nicht."
+quelle_kb = "kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Ergebnis“ (Übernachtung 7 Prozent, Vorsteuer, kein Repräsentationsaufwand, Reiseveranstalter) und „Folgen für die Software“ (`hotel_uebernachtung`); kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Übernachtung“ und „Kategorien und Konten“ (Zeile `hotel_uebernachtung`)"
+norm = "§ 12 Abs. 2 Nr. 11 Satz 1, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 12.16 Abs. 4, Abschnitt 15.6 Abs. 1 Satz 3 und 4 UStAE; § 9 Abs. 1 Satz 3 Nr. 5a, § 4 Abs. 5 Satz 1 Nr. 6a EStG"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotel, Übernachtung auf einer Geschäftsreise", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "hotel_uebernachtung", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_7", steuersatz = "7", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6660", skr03 = "4666", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6680", skr03 = "4676", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-037"
+klasse = "Nebenleistung auf der Hotelrechnung (Parken, WLAN): nicht ermäßigt, Vorsteuer 19 Prozent in Kennzahl 66; ertragsteuerlich Reisenebenkosten."
+quelle_kb = "kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Ergebnis“ (Aufteilungsgebot), „Anwendung“ (Schritte 3 und 6) und „Folgen für die Software“ (`hotel_nebenleistung`); kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitt „Kategorien und Konten“ (Zeile `hotel_nebenleistung`)"
+norm = "§ 12 Abs. 1, Abs. 2 Nr. 11 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 12.16 Abs. 8 UStAE; R 9.8 LStR"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotel, Parken oder Internet", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = "hotel_nebenleistung", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_19", steuersatz = "19", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6650", skr03 = "4660", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6680", skr03 = "4676", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-038"
+klasse = "Frühstück auf der Hotelrechnung, Reise eines Arbeitnehmers der GmbH: Verpflegung, keine Bewirtung; Vorsteuer je Satz (Speisen 7, Getränke 19 Prozent ab 2026) in Kennzahl 66; das gestellte Frühstück kürzt die Verpflegungspauschale um 5,60 Euro."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Übernachtung“ (Frühstück ist Verpflegung), „Verpflegungsmehraufwand“ (Kürzung beim Arbeitnehmer), „Vorsteuer aus Reisekosten“, „Kategorien und Konten“ (Zeile `hotel_fruehstueck`) und „Anwendung“ (Muster GmbH); kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Ergebnis“ (Frühstück ab 2026) und „Folgen für die Software“"
+norm = "§ 12 Abs. 1, Abs. 2 Nr. 15, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 1.8 Abs. 13 Satz 1 UStAE; § 9 Abs. 4a Satz 8, § 3 Nr. 16 EStG; BMF 25.11.2020 Rz. 64, 73, 118"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotel, Frühstück", mandant = { art = "GmbH", besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }, reisender = "Geschäftsführer als Arbeitnehmer; Rechnung auf die GmbH" }
+erwartet = { kategorie_schluessel = "hotel_fruehstueck", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_7 für Speisen, VST_19 für Getränke", steuersatz = "je Position laut Beleg: 7 und 19", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }], zusammenfassende_meldung = false, guv_posten = "8", konto_skr04 = "6664", konto_skr03 = "4664", kuerzung_verpflegungspauschale = "5.60 je Frühstück" }
+
+[[fall]]
+id = "kat-aus-039"
+klasse = "Frühstück auf der Hotelrechnung, eigene Reise des Einzelunternehmers oder Freiberuflers: nicht abziehbar und mit der ungekürzten Pauschale abgegolten; Vorsteuer daraus ist StB-Frage, keine Eintragung ohne Entscheidung."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Verpflegungsmehraufwand“ (keine Kürzung beim Unternehmer), „Kategorien und Konten“ (Zeile `hotel_fruehstueck`), „Anwendung“ (Freiberufler, Frühstück 40,00, Vorsteuer 4,00 nur nach Rückfrage) und „Offene Punkte“ (StB-Frage Vorsteuer aus dem eigenen Hotelfrühstück)"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 5 EStG; BMF 23.12.2014 Rn. 10 bis 12; § 12 Abs. 2 Nr. 15, § 15 Abs. 1a UStG; Abschnitt 15.6 Abs. 1 Satz 3 UStAE"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotel, Frühstück", mandant = { art = "Einzelunternehmer, Freiberufler mit Einnahmenüberschussrechnung", besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }, reisender = "Unternehmer selbst; Rechnung auf ihn" }
+erwartet = { kategorie_schluessel = "hotel_fruehstueck", behandlung = "Vorsteuer nach Beleg", steuerschluessel = "VST_7 für Speisen, VST_19 für Getränke, nur nach Entscheidung der Person; sonst VST_KEINE", steuersatz = "je Position laut Beleg: 7 und 19", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, status = "nicht_berechenbar", grund = "StB-Frage der kb: ob Verpflegung des Unternehmers selbst unter § 12 Nr. 1 EStG fällt und damit § 15 Abs. 1a UStG den Abzug ausschließt; ohne Entscheidung der Person keine Eintragung." }], zusammenfassende_meldung = false, guv_posten = "8", konto_skr04 = "6672", konto_skr03 = "4672", betriebsausgabe = "nicht abziehbar; die Verpflegungspauschale bleibt ungekürzt" }
+
+[[fall]]
+id = "kat-aus-040"
+klasse = "Sammelposten auf der Hotelrechnung („Business-Package“, „Servicepauschale“): Betrag und Satz wie ausgewiesen in Kennzahl 66, kein eigener Ansatz von 15 Prozent; beim Unternehmer je Nacht 5,60 Euro Frühstücksanteil nicht abziehbar, der Rest Reisenebenkosten."
+quelle_kb = "kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Ergebnis“ (Sammelposten), „Anwendung“ (Schritte 1 und 3, Abwandlung mit Sammelposten), „Folgen für die Software“ (`hotel_sammelposten`) und „Offene Punkte“ (Steuersatz des Sammelpostens); kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Kategorien und Konten“ (`hotel_sammelposten`) und „Anwendung“ (Abwandlung Sammelposten: 2 × 15,00, davon 11,20 nicht abziehbar, 18,80 Reisenebenkosten)"
+norm = "§ 12 Abs. 2 Nr. 11 Satz 2, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 12.16 Abs. 12 UStAE; BMF 23.12.2014 Rn. 11; BMF 25.11.2020 Rz. 118"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotel, Servicepauschale oder Business-Package", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }, beleg = { positionen = [{ text = "Business-Package mit Frühstück, WLAN und Parken, 2 Nächte", netto = "30.00" }] } }
+erwartet = { kategorie_schluessel = "hotel_sammelposten", behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "wie ausgewiesen", steuersatz = { status = "nicht_berechenbar", grund = "Welcher Satz auf den Sammelposten anzuwenden ist, seit das Frühstück darin zum Teil ermäßigt ist, ist in der kb [nicht verifiziert]; die Software übernimmt den ausgewiesenen Satz und setzt keinen eigenen." }, kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", status = "nicht_berechenbar", grund = "Die kb nennt für den Sammelposten bei der GmbH kein Konto und keine Aufteilung." }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", aufteilung = [{ skr04 = "6672", skr03 = "4672", betrag = "11.20", art = "Frühstücksanteil, 2 × 5,60, nicht abziehbar" }, { skr04 = "6680", skr03 = "4676", betrag = "18.80", art = "Reisenebenkosten" }], guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-041"
+klasse = "Verpflegungspauschale einer Inlandsreise: keine Rechnung, keine Vorsteuer, keine Kennzahl; 14 Euro für An- und Abreisetag, 28 Euro je vollem Tag; beim Arbeitnehmer um gestellte Mahlzeiten gekürzt, beim Unternehmer nicht."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Verpflegungsmehraufwand“, „Vorsteuer aus Reisekosten“ (Pauschalen ohne Vorsteuer), „Kategorien und Konten“ (Zeile `reise_verpflegung_pauschale`), „Anwendung“ (56,00; GmbH 44,80 nach Kürzung um 2 × 5,60) und „Folgen für die Software“"
+norm = "§ 9 Abs. 4a Satz 3, 6 und 8, § 4 Abs. 5 Satz 1 Nr. 5, § 3 Nr. 16 EStG; R 9.6 Abs. 1 Satz 2 LStR; BMF 23.12.2014 Rn. 10 und 12; BMF 25.11.2020 Rz. 73"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Verpflegungspauschale für eine Geschäftsreise", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }, reise = { abreise = "2026-06-01T08:00", rueckkehr = "2026-06-03T18:00", uebernachtungen = 2, fruehstueck_gestellt = 2 } }
+erwartet = { kategorie_schluessel = "reise_verpflegung_pauschale", behandlung = "kein Vorsteuerabzug", steuerschluessel = "VST_KEINE", kennzahlen = [], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6664", skr03 = "4664", guv_posten = "8", betrag = "44.80" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6674", skr03 = "4674", guv_posten = "8", betrag = "56.00" }] }
+
+[[fall]]
+id = "kat-aus-042"
+klasse = "Stornokosten eines Hotels: nicht steuerbarer Schadensersatz, keine Vorsteuer und keine Kennzahl, auch wenn das Hotel Steuer ausweist; das Konto nennt die kb nicht."
+quelle_kb = "kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Ergebnis“ (Stornokosten), „Anwendung“ (Schritt 5) und „Folgen für die Software“ (Stornokosten `VST_KEINE`)"
+norm = "Abschnitt 12.16 Abs. 6 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Stornokosten Hotel", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = { status = "nicht_berechenbar", grund = "Die kb nennt Stornokosten als Zeilenart mit `VST_KEINE`, aber keinen Kategorieschlüssel." }, behandlung = "kein Vorsteuerabzug", steuerschluessel = "VST_KEINE", kennzahlen = [], zusammenfassende_meldung = false, konto_je_reisender = { status = "nicht_berechenbar", grund = "Die kb nennt kein Konto für Stornokosten." } }
+
+[[fall]]
+id = "kat-aus-043"
+klasse = "Kurtaxe oder Übernachtungsabgabe auf der Hotelrechnung: ertragsteuerlich Teil der Übernachtungskosten (Konten der Übernachtung); die umsatzsteuerliche Behandlung ist in der kb offen."
+quelle_kb = "kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Übernachtung“ (einschließlich Kurtaxe oder Tourismusabgabe, BMF 25.11.2020 Rz. 117) und „Kategorien und Konten“ (Zeile `hotel_uebernachtung`); kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Anwendung“ (Schritt 2) und „Offene Punkte“ (kommunale Übernachtungsabgabe)"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 5a Satz 2 EStG; BMF 25.11.2020 Rz. 117; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotel, Kurtaxe oder City-Tax", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+erwartet = { kategorie_schluessel = { status = "nicht_berechenbar", grund = "Die kb nennt für die Abgabe keinen eigenen Kategorieschlüssel; ertragsteuerlich zählt sie zur Übernachtung." }, behandlung = "Vorsteuer nach Beleg", vorschlag = "kein Vorsteuerabzug", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, status = "nicht_berechenbar", grund = "Umsatzsteuerliche Behandlung der kommunalen Übernachtungsabgabe in der kb [nicht verifiziert]; ohne ausgewiesene Steuer keine Kennzahl, mit ausgewiesener Steuer Rückfrage." }], zusammenfassende_meldung = false, konto_je_reisender = [{ reisender = "Arbeitnehmer der GmbH, auch Geschäftsführer", skr04 = "6660", skr03 = "4666", guv_posten = "8" }, { reisender = "Einzelunternehmer oder Freiberufler, eigene Reise", skr04 = "6680", skr03 = "4676", guv_posten = "8" }] }
+
+[[fall]]
+id = "kat-aus-044"
+klasse = "Tagungsraum auf der Hotelrechnung: keine Beherbergung, nicht nach § 12 Abs. 2 Nr. 11 UStG ermäßigt; Satz, Konto und Kategorie nennt die kb nicht, der Fall ist offen."
+quelle_kb = "kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Rechtsgrundlagen“ (Abschnitt 12.16 Abs. 5 UStAE: Überlassung von Tagungsräumen ist keine Beherbergung) und „Anwendung“ (Schritt 2: Tagungsraum als Zeilenart)"
+norm = "§ 12 Abs. 2 Nr. 11 UStG; Abschnitt 12.16 Abs. 5 UStAE; § 15 Abs. 1 Satz 1 Nr. 1 UStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb nennt den Tagungsraum nur als Zeilenart und als keine Beherbergung; Steuersatz, Konto und ob es Reisekosten sind, entscheidet sie nicht."
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Tagungsraum im Hotel", mandant = { besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" } }
+
+[[fall]]
+id = "kat-aus-045"
+klasse = "Abendessen oder Halbpension auf der Hotelrechnung: Verpflegung (Speisen 7, Getränke 19 Prozent ab 2026), keine Bewirtung; beim Arbeitnehmer der GmbH Vorsteuer in Kennzahl 66 und Kürzung der Pauschale um 11,20 Euro; das Konto nennt die kb nicht."
+quelle_kb = "kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Ergebnis“ (Aufteilungsgebot mit Halb- und Vollpension, Frühstück ab 2026) und „Rechtsgrundlagen“ (§ 12 Abs. 2 Nr. 15 UStG); kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitte „Übernachtung“ (Kürzung 11,20 Euro je Mittag- oder Abendessen) und „Verpflegungsmehraufwand“"
+norm = "§ 12 Abs. 1, Abs. 2 Nr. 11 Satz 2 und Nr. 15, § 15 Abs. 1 Satz 1 Nr. 1 UStG; Abschnitt 1.8 Abs. 13 Satz 1, Abschnitt 12.16 Abs. 8 UStAE; § 9 Abs. 4a Satz 8 EStG; BMF 25.11.2020 Rz. 73, 118"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotel, Abendessen oder Halbpension", mandant = { art = "GmbH", besteuerung = "Regelbesteuerung", vorsteuerabzug = "voll" }, reisender = "Geschäftsführer als Arbeitnehmer; Rechnung auf die GmbH" }
+erwartet = { kategorie_schluessel = { status = "nicht_berechenbar", grund = "Die kb nennt nur `hotel_fruehstueck`; für Mittag- und Abendessen auf der Hotelrechnung keinen Schlüssel." }, behandlung = "Vorsteuer aus Rechnung", steuerschluessel = "VST_7 für Speisen, VST_19 für Getränke", steuersatz = "je Position laut Beleg: 7 und 19", kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38, bedingung = "ja" }], zusammenfassende_meldung = false, guv_posten = "8", konto_skr04 = { status = "nicht_berechenbar", grund = "Die kb nennt das Verpflegungskonto nur für Frühstück und Pauschale." }, konto_skr03 = { status = "nicht_berechenbar", grund = "wie SKR04" }, kuerzung_verpflegungspauschale = "11.20 je Mittag- oder Abendessen" }
+
+[[fall]]
+id = "kat-aus-046"
+klasse = "Eine Hotelrechnung mit mehreren Kategorien (Übernachtung, Frühstück, Parken): je Zeile Kategorie, Steuerschlüssel und Konto; die Vorsteuer aller Zeilen in einer Summe in Kennzahl 66."
+quelle_kb = "kb/umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md, Abschnitte „Anwendung“ (Aufteilung durch ein lesendes Programm, Beispiel Muster Hotel: 260,00 netto, 21,80 Steuer, brutto 281,80); kb/einkommensteuer/reisekosten-als-betriebsausgabe.md, Abschnitt „Anwendung“ (Muster GmbH, Buchungen SKR04 und SKR03); kb/accounting/konten-je-funktion-skr03-skr04.md, Abschnitt „Anwendung“ (Verbindlichkeit 3300 / 1600)"
+norm = "§ 12 Abs. 1, Abs. 2 Nr. 11 und 15, § 15 Abs. 1 Satz 1 Nr. 1 UStG; § 14 Abs. 4 Satz 1 Nr. 7 und 8 UStG; Abschnitt 1.8 Abs. 13, Abschnitt 12.16 Abs. 8 UStAE"
+bezeichnung = { urteil = "zutreffend" }
+gegeben = { richtung = "Ausgabe", kategorie = "Hotelrechnung mit mehreren Positionen", mandant = { art = "GmbH", besteuerung = "Regelbesteuerung", zeitraumart = "Kalendermonat", vorsteuerabzug = "voll" }, reisender = "Geschäftsführer als Arbeitnehmer; Rechnung auf die GmbH, Gesamtbetrag über 250 Euro", beleg = { art = "Rechnung", leistungsdatum = "2026-06-03", positionen = [{ text = "Übernachtung, 2 × 100,00", netto = "200.00", steuersatz = "7", steuer = "14.00" }, { text = "Frühstück, Speisen, 2 × 15,00", netto = "30.00", steuersatz = "7", steuer = "2.10" }, { text = "Frühstück, Getränke, 2 × 5,00", netto = "10.00", steuersatz = "19", steuer = "1.90" }, { text = "Parkplatz, 2 × 10,00", netto = "20.00", steuersatz = "19", steuer = "3.80" }], brutto = "281.80" } }
+erwartet = { behandlung = "Vorsteuer aus Rechnung", zeilen = [{ position = 1, kategorie_schluessel = "hotel_uebernachtung", steuerschluessel = "VST_7" }, { position = 2, kategorie_schluessel = "hotel_fruehstueck", steuerschluessel = "VST_7" }, { position = 3, kategorie_schluessel = "hotel_fruehstueck", steuerschluessel = "VST_19" }, { position = 4, kategorie_schluessel = "hotel_nebenleistung", steuerschluessel = "VST_19" }], kennzahlen = [{ rolle = "Vorsteuer", kz = "66", zeile = 38 }], kennzahl_66 = "21.80", zusammenfassende_meldung = false, buchung_skr04 = [{ soll = "6660", betrag = "200.00" }, { soll = "6664", betrag = "40.00" }, { soll = "6650", betrag = "20.00" }, { soll = "1401", betrag = "16.10", steuerschluessel = "VST_7" }, { soll = "1406", betrag = "5.70", steuerschluessel = "VST_19" }, { haben = "3300", betrag = "281.80" }], buchung_skr03 = [{ soll = "4666", betrag = "200.00" }, { soll = "4664", betrag = "40.00" }, { soll = "4660", betrag = "20.00" }, { soll = "1571", betrag = "16.10", steuerschluessel = "VST_7" }, { soll = "1576", betrag = "5.70", steuerschluessel = "VST_19" }, { haben = "1600", betrag = "281.80" }] }
