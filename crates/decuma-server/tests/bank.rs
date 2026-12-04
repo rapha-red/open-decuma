@@ -2596,22 +2596,28 @@ mod bankzugang {
         i.ende().await;
     }
 
-    /// ADR 0058: only the policy's decision refusing the read waits a day; a `not_allowed` from
-    /// anywhere else (here a counted limit, in the handler the missing provider) is a failure the
-    /// operator reads, tried again at the next round, nothing parked.
+    /// ADR 0058: a counted limit of the installation's policy refusing the read waits a day like
+    /// its decision does: an attempt, no failure counted, not retried at the next round.
     #[tokio::test]
-    async fn only_the_policys_decision_makes_an_unattended_read_wait() {
+    async fn a_limit_refusal_waits_a_day_too() {
         let i = start().await;
         let (id, exec, asked) = sync_refused(&i, "grenze@example.com", false, true).await;
         let first = round_at(&i, &exec, &asked, "2026-02-03T09:00:00Z").await;
-        assert!(
-            round_at(&i, &exec, &asked, "2026-02-03T09:05:00Z").await > first,
-            "parked"
+        assert_eq!(
+            round_at(&i, &exec, &asked, "2026-02-03T09:05:00Z").await,
+            first,
+            "retried at the next round"
         );
         assert_eq!(
             state_of(&i, id).await,
-            ("active".into(), Some("2026-02-03T09:00:00Z".parse().unwrap()))
+            ("active".into(), Some("2026-02-04T09:00:00Z".parse().unwrap()))
         );
+        let failures: i32 = sqlx::query_scalar("select failure_count from bank_connection where id = $1")
+            .bind(id)
+            .fetch_one(&mut i.admin().await)
+            .await
+            .unwrap();
+        assert_eq!(failures, 0);
         i.ende().await;
     }
 
