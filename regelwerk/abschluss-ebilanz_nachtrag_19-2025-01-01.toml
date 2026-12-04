@@ -1,0 +1,142 @@
+# (c) XBRL Deutschland e.V. - see http://www.xbrl.de
+# Edited extract (element names only, converted to TOML, names unchanged), used under the XBRL Deutschland
+# e.V. terms (http://www.xbrl.de/taxonomies/2025-04-01/XBRL-de_Disclaimer.pdf), not under the repository licence.
+#
+# Nachtrag 19 to abschluss-ebilanz (regelwerk/README.md, "Nachtrag"): the travel Konten of employees (kontenrahmen
+# skr04_nachtrag_11, skr03_nachtrag_13) on the catch-all of GuV 8, marked as such: the kb table has no row for them
+# yet, and a Konto without one inherits the catch-all of its Posten (kb jahresabschluss/e-bilanz-kontenzuordnung-
+# und-ergebnisverwendung.md, "Regeln der Zuordnung", Regel 6, and "Zuordnung der Konten der Regeldaten": "Konten,
+# die die Regeldaten seither führen und die hier noch keine Zeile haben, folgen bis zu ihrer Zeile Regel 6").
+art = "abschluss"
+kennung = "ebilanz_nachtrag_19"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2026-12-31
+
+[quelle]
+url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip"
+abgerufen_am = 2026-11-29
+
+[verifikation]
+quelle = true
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "skr04.6650"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6650"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr03.4660"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4660"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr04.6660"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6660"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr03.4666"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4666"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr04.6663"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6663"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr03.4663"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4663"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr04.6664"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6664"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr03.4664"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4664"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr04.6668"
+typ = "zuordnung"
+kontenrahmen = "skr04"
+konto = "6668"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
+
+[[eintrag]]
+schluessel = "skr03.4668"
+typ = "zuordnung"
+kontenrahmen = "skr03"
+konto = "4668"
+soll = "is.netIncome.regular.operatingTC.otherCost.misc"
+haben = "is.netIncome.regular.operatingTC.otherCost.misc"
+auffang = true
+taxonomie = "6.9"
+norm = "kb jahresabschluss/e-bilanz-kontenzuordnung-und-ergebnisverwendung.md, Regeln der Zuordnung, Regel 6"
+quelle = { url = "https://www.esteuer.de/download/taxonomie_20250618/german-gaap-taxonomy-v6.9-2025-04-01-xbrl.zip", abgerufen_am = 2026-11-29 }
