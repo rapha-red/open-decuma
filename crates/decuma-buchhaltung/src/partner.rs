@@ -1127,7 +1127,7 @@ impl Command for ListeAbfrage {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "PartnerPruefenPayload")]
 #[serde(deny_unknown_fields)]
-pub struct PruefenPayload {
+pub struct CheckPayload {
     pub ust_idnr: String,
     #[serde(default)]
     #[serde(rename = "business_partner_id")]
@@ -1140,9 +1140,9 @@ impl Command for UstIdPruefen {
     const NAME: &'static str = "ust_idnr.check";
     const DESCRIPTION: &'static str = "Ask the official confirmation of a foreign USt-IdNr. (§ 18e UStG) through its port; with geschaeftspartner_id the answer is stored on that record. Never refuses for the answer.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = PruefenPayload;
+    type Payload = CheckPayload;
     type Output = UstIdErgebnis;
-    async fn handle(p: PruefenPayload, ctx: &mut Ctx) -> Result<UstIdErgebnis, Error> {
+    async fn handle(p: CheckPayload, ctx: &mut Ctx) -> Result<UstIdErgebnis, Error> {
         let n = normalisieren(&p.ust_idnr);
         let g = match p.geschaeftspartner_id {
             Some(id) => Some(einer(ctx, id).await?).filter(|g| g.ust_idnr.as_deref() == Some(n.as_str())),
@@ -1264,7 +1264,7 @@ pub struct PartnerImport {
 }
 
 /// The records of a contacts CSV (Windows-1252 or UTF-8, `;` or `,`), the header first.
-pub fn csv_lesen(bytes: &[u8]) -> Vec<Vec<String>> {
+pub fn read_csv(bytes: &[u8]) -> Vec<Vec<String>> {
     let text = crate::bankformat::latin1_oder_utf8(crate::bankformat::ohne_bom(bytes));
     let kopf = text.lines().next().unwrap_or_default();
     let trenn = if kopf.matches(';').count() >= kopf.matches(',').count() {
@@ -1289,7 +1289,7 @@ impl Command for Importieren {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(p.inhalt.as_bytes())
             .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
-        let saetze = csv_lesen(&bytes);
+        let saetze = read_csv(&bytes);
         let Some((namen, daten)) = saetze.split_first() else {
             return Err(validation("the file is empty", "Die Datei ist leer."));
         };

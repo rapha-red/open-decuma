@@ -163,7 +163,7 @@ pub struct VerfahrensdokumentationExportieren;
 
 impl Command for VerfahrensdokumentationExportieren {
     const NAME: &'static str = "verfahrensdokumentation.export";
-    const NUR_LESEND: bool = true;
+    const READ_ONLY: bool = true;
     const DESCRIPTION: &'static str = "The Verfahrensdokumentation of the Mandant as an OpenDocument text: what the software vouches for, each statement with the test that proves it and the version, and the operator's part as a template.";
     type Payload = Leer;
     type Output = Dateien;
@@ -260,7 +260,7 @@ pub struct PruefungExportieren;
 
 impl Command for PruefungExportieren {
     const NAME: &'static str = "check.export";
-    const NUR_LESEND: bool = true;
+    const READ_ONLY: bool = true;
     const DESCRIPTION: &'static str = "The data of a period for a tax audit (Datenüberlassung), unverdichtet as CSV: Buchungen and Buchungszeilen, Konten, Geschäftspartner, Rechnungen, the Belege with their hashes, and the description of every table and column. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial file).";
     type Payload = PruefungPayload;
     type Output = Dateien;

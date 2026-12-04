@@ -190,7 +190,7 @@ struct BeispielLesen;
 impl Command for BeispielLesen {
     const NAME: &'static str = "beispiel.lesen";
     const DESCRIPTION: &'static str = "Sample read-only Command.";
-    const NUR_LESEND: bool = true;
+    const READ_ONLY: bool = true;
     type Payload = Leer;
     type Output = Value;
     async fn handle(_: Leer, _: &mut Ctx) -> Result<Value, Error> {

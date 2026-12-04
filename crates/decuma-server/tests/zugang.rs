@@ -1488,13 +1488,13 @@ async fn an_api_schluessel_without_freigabeklassen_only_reads() {
     };
     let nur_lesen = tools(&lesen).await;
     assert!(nur_lesen.contains(&"mandant_get".to_string()), "{nur_lesen:?}");
-    // Its Commands are the exports (NUR_LESEND) only.
+    // Its Commands are the exports (READ_ONLY) only.
     let befehle: Vec<&String> = nur_lesen
         .iter()
         .filter(|n| {
             registry
                 .iter()
-                .any(|e| e.kind == decuma_commands::Kind::Command && !e.nur_lesend && e.name.replace('.', "_") == **n)
+                .any(|e| e.kind == decuma_commands::Kind::Command && !e.read_only && e.name.replace('.', "_") == **n)
         })
         .collect();
     assert!(befehle.is_empty(), "{befehle:?}");
@@ -1531,7 +1531,7 @@ fn every_write_command_has_a_freigabeklasse_or_is_for_persons() {
             e.kind == decuma_commands::Kind::Command
                 && e.scope == decuma_commands::Scope::Mandant
                 && e.freigabeklasse.is_none()
-                && !e.nur_lesend
+                && !e.read_only
                 && !e.human_inhaber_only
                 && !e.fuer_team
                 && e.run_by == decuma_commands::RunBy::Anyone
@@ -1610,14 +1610,14 @@ fn every_command_that_takes_bank_details_is_administration() {
     ];
     let falsch: Vec<String> = alle
         .iter()
-        .filter(|e| e.kind == decuma_commands::Kind::Command && !e.nur_lesend)
+        .filter(|e| e.kind == decuma_commands::Kind::Command && !e.read_only)
         .filter(|e| !e.human_inhaber_only && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone)
         .filter(|e| e.freigabeklasse != Some(Freigabeklasse::Administration))
         // Delivered Bankumsätze carry the counterparty's IBAN as a fact of a booked line, never a
         // payee anything pays to.
         .filter(|e| e.name != "bank_transaction.deliver")
         .filter_map(|e| {
-            let lesen = |p: &Value| e.payload_lesen(p).map_err(|x| x.message);
+            let lesen = |p: &Value| e.validate_payload(p).map_err(|x| x.message);
             let schema = decuma_commands::inline_schema(e.payload_schema);
             let oben: Vec<String> = schema["properties"]
                 .as_object()
@@ -1652,7 +1652,7 @@ fn every_command_that_takes_bank_details_is_administration() {
         let (name, pfad) = a.split_once(' ').unwrap();
         let (o, n) = pfad.split_once('.').unwrap();
         let e = alle.iter().find(|e| e.name == name).unwrap();
-        let lesen = |p: &Value| e.payload_lesen(p).map_err(|x| x.message);
+        let lesen = |p: &Value| e.validate_payload(p).map_err(|x| x.message);
         assert!(hat_feld(&lesen, &[o], n), "{a}");
     }
     #[derive(serde::Deserialize)]
@@ -1937,7 +1937,7 @@ async fn a_key_runs_only_the_commands_of_its_freigabeklassen() {
                 .policy
                 .decide(&mut tx, &Actor::ApiSchluessel { id: *id }, target, e, &json!({}), None)
                 .await;
-            let darf = e.nur_lesend
+            let darf = e.read_only
                 || (e.scope == decuma_commands::Scope::Mandant
                     && e.freigabeklasse.is_some()
                     && (e.freigabeklasse == *k

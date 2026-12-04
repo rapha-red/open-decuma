@@ -370,8 +370,7 @@ async fn bilanz_guv_and_bwa_equal_the_worked_example_of_the_kb() {
     // The export holds the rows of the screen, the totals under each side included.
     let mut q = bil("kleinst");
     q["format"] = json!("csv");
-    let rows =
-        decuma_commands::export::csv_lesen(i.q(&t, &m, "report.balance_sheet", q).await["csv"].as_str().unwrap());
+    let rows = decuma_commands::export::read_csv(i.q(&t, &m, "report.balance_sheet", q).await["csv"].as_str().unwrap());
     for (label, wert) in [("Summe Aktiva", "116950.32"), ("Summe Passiva", "116950.32")] {
         assert!(rows.iter().any(|r| r[2] == label && r[4] == wert), "{label} in the CSV");
     }
@@ -608,7 +607,7 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
     let mut q = jahr.clone();
     q["format"] = json!("csv");
     let csv = String::from_utf8(datei(&i.q(&t, &m, "report.trial_balance", q.clone()).await)).unwrap();
-    let rows = decuma_commands::export::csv_lesen(&csv);
+    let rows = decuma_commands::export::read_csv(&csv);
     q["format"] = json!("xlsx");
     let xlsx = datei(&i.q(&t, &m, "report.trial_balance", q.clone()).await);
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(xlsx.clone())).unwrap();
@@ -634,7 +633,7 @@ async fn the_seeded_year_reports_exports_and_liquiditaet() {
     // A filtered list exports exactly the filtered rows in all three formats.
     let gefiltert = json!({ "filter": { "konto": ["1800"] }, "format": "csv" });
     let j = i.q(&t, &m, "journal.list", gefiltert.clone()).await;
-    let n = decuma_commands::export::csv_lesen(j["csv"].as_str().unwrap()).len();
+    let n = decuma_commands::export::read_csv(j["csv"].as_str().unwrap()).len();
     let alle_zeilen: usize = i.q(&t, &m, "journal.list", json!({ "format": "csv" })).await["csv"]
         .as_str()
         .unwrap()

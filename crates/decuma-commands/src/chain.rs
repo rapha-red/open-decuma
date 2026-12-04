@@ -214,9 +214,9 @@ pub async fn verify(db: &mut PgConnection, target: Target) -> Result<Verificatio
 pub struct Leer {}
 
 /// Query: verify the Command-Log of the Mandant.
-pub struct VerlaufPruefen;
+pub struct HistoryCheck;
 
-impl Command for VerlaufPruefen {
+impl Command for HistoryCheck {
     const NAME: &'static str = "history.check";
     const DESCRIPTION: &'static str =
         "Verify the hash chain of the Mandant's Command-Log and report the first broken link.";
@@ -230,9 +230,9 @@ impl Command for VerlaufPruefen {
 }
 
 /// Query: verify the Command-Log of the Account.
-pub struct KontoVerlaufPruefen;
+pub struct AccountHistoryCheck;
 
-impl Command for KontoVerlaufPruefen {
+impl Command for AccountHistoryCheck {
     const NAME: &'static str = "account.history.check";
     const DESCRIPTION: &'static str =
         "Verify the hash chain of the Account's Command-Log and report the first broken link.";

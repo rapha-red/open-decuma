@@ -169,7 +169,7 @@ impl Command for Werkzeuge {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "BefehlPruefenPayload")]
 #[serde(deny_unknown_fields)]
-pub struct PruefenPayload {
+pub struct CheckPayload {
     /// The Command, for example `buchung.record`.
     #[serde(rename = "command")]
     pub befehl: String,
@@ -223,17 +223,17 @@ pub struct Pruefung {
 /// handler: nothing changes, nothing is logged, no confirmation is queued. The handler's own
 /// refusals (a closed period, a missing Beleg) show in the dry run of the Command itself
 /// (`dry_run: true`, [`crate::Executor::dry_run`]), which runs these checks first.
-pub struct BefehlPruefen;
+pub struct CommandCheck;
 
-impl Command for BefehlPruefen {
+impl Command for CommandCheck {
     const NAME: &'static str = "command.check";
     const DESCRIPTION: &'static str = "May I run this Command? Checks, without executing it, whether a Command with this payload would execute for you now, needs a human, or is refused: your rights, the Freigaberichtlinie and the form of the payload. It does not run the Command's own checks (handler_ran: false: a closed period, a missing Beleg, a wrong amount): for these send the Command itself with dry_run: true.";
     const KIND: Kind = Kind::Query;
-    type Payload = PruefenPayload;
+    type Payload = CheckPayload;
     type Output = Pruefung;
-    async fn handle(p: PruefenPayload, ctx: &mut Ctx) -> Result<Pruefung, Error> {
+    async fn handle(p: CheckPayload, ctx: &mut Ctx) -> Result<Pruefung, Error> {
         if let Some(o) = &p.origin {
-            crate::origin_pruefen(o)?;
+            crate::check_origin(o)?;
         }
         let sichtbar = sichtbar(ctx).await;
         let registry = ctx.registry.clone();

@@ -676,7 +676,7 @@ pub trait Command: Send + Sync + 'static {
     const DESCRIPTION: &'static str;
     const KIND: Kind = Kind::Command;
     const SCOPE: Scope = Scope::Mandant;
-    /// Every Command a program can run has one (ADR 0052); none only for exports (`NUR_LESEND`)
+    /// Every Command a program can run has one (ADR 0052); none only for exports (`READ_ONLY`)
     /// and the Commands of persons or the installation. Queries have none.
     const FREIGABEKLASSE: Option<Freigabeklasse> = None;
     /// Only a human who is the Inhaber may execute it, whatever the Freigaberichtlinie says.
@@ -714,7 +714,7 @@ pub trait Command: Send + Sync + 'static {
     const ANHALTEN: bool = false;
     /// Only hands out existing data as a download (an export): reading, so a credential that only
     /// reads (an API-Schlüssel without Freigabeklassen, ADR 0047) may run it. No Freigabeklasse.
-    const NUR_LESEND: bool = false;
+    const READ_ONLY: bool = false;
     /// Who executes it whatever the policy says ([`RunBy`]); anything but `Anyone` is no tool of
     /// a program (MCP `tools/list`, `access.commands`, `access.tools`).
     const RUN_BY: RunBy = RunBy::Anyone;
@@ -790,8 +790,8 @@ pub struct Entry {
     pub bei_nachfrage: Option<&'static str>,
     /// `Command::ANHALTEN`.
     pub anhalten: bool,
-    /// `Command::NUR_LESEND`.
-    pub nur_lesend: bool,
+    /// `Command::READ_ONLY`.
+    pub read_only: bool,
     /// `Command::RUN_BY`.
     pub run_by: RunBy,
     /// `Command::COLUMNS`.
@@ -811,7 +811,7 @@ pub struct Entry {
 
 impl Entry {
     /// Reads `payload` as this entry's payload, without running it (guards and dry runs).
-    pub fn payload_lesen(&self, payload: &Value) -> Result<(), Error> {
+    pub fn validate_payload(&self, payload: &Value) -> Result<(), Error> {
         (self.validate)(payload)
     }
 }
@@ -984,7 +984,7 @@ pub fn entry<C: Command>() -> Entry {
         freigabe_ort: C::FREIGABE_ORT,
         bei_nachfrage: C::BEI_NACHFRAGE,
         anhalten: C::ANHALTEN,
-        nur_lesend: C::NUR_LESEND,
+        read_only: C::READ_ONLY,
         run_by: C::RUN_BY,
         columns: C::COLUMNS,
         books_belege: C::BOOKS_BELEGE,
@@ -1074,14 +1074,14 @@ pub fn parse_flags(list: &str, declared: &[Flag]) -> Result<Vec<&'static str>, S
 /// The Commands and queries of this crate: verification of a chain, the dead-letter list.
 pub fn commands() -> Vec<Entry> {
     vec![
-        entry::<chain::VerlaufPruefen>(),
-        entry::<chain::KontoVerlaufPruefen>(),
+        entry::<chain::HistoryCheck>(),
+        entry::<chain::AccountHistoryCheck>(),
         entry::<outbox::UnzustellbareEvents>(),
         entry::<surface::Flags>(),
         entry::<surface::AccessFlags>(),
         entry::<surface::Befehle>(),
         entry::<surface::Werkzeuge>(),
-        entry::<surface::BefehlPruefen>(),
+        entry::<surface::CommandCheck>(),
         entry::<batch::CommandBatch>(),
     ]
 }
@@ -1342,7 +1342,7 @@ impl Ctx {
                     .de(format!("Diesen Befehl gibt es nicht: {name}"))
             })?;
         (entry.validate)(&payload)?;
-        run_by_pruefen(entry, &self.actor)?;
+        check_run_by(entry, &self.actor)?;
         if entry.human_inhaber_only {
             return Err(Error::new(
                 Code::NotAllowed,
@@ -1417,7 +1417,7 @@ impl Ctx {
         let Some(entry) = registry.get(name) else {
             return Ok(false);
         };
-        if entry.human_inhaber_only || run_by_pruefen(entry, &self.actor).is_err() {
+        if entry.human_inhaber_only || check_run_by(entry, &self.actor).is_err() {
             return Ok(false);
         }
         let policy = self.policy.clone();
@@ -1659,7 +1659,7 @@ impl Policy for HumansOnly {
 pub use decuma_ports::runtime::Origin;
 
 /// Refuses an origin outside the limits of [`Origin`] (`validation`).
-pub fn origin_pruefen(o: &Origin) -> Result<(), Error> {
+pub fn check_origin(o: &Origin) -> Result<(), Error> {
     let text = |t: &str, max: usize| {
         !t.trim().is_empty() && t.chars().count() <= max && !t.chars().any(|c| c.is_control() || format_zeichen(c))
     };
@@ -1843,10 +1843,10 @@ impl Executor {
     async fn execute_one(&self, mut call: Call, batch: Option<&batch::Batch>) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Command)?;
         if let Some(o) = &call.origin {
-            origin_pruefen(o)?;
+            check_origin(o)?;
         }
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
-        betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
+        betrag::check_money_amounts(entry.payload_schema, &call.payload)?;
         let asks = Arc::new(ask::Asks::new(self, call.target));
         let mut zeit = LockTime::default();
         let mut result = loop {
@@ -2082,7 +2082,7 @@ impl Executor {
     /// [`surface::Pruefung`]: what executing would answer now, with the handler's `output` (its
     /// warnings inside) or its refusal. When the policy asks a person, the answer is
     /// `braucht_menschen` with where to confirm, and no `output`. A read-only Command
-    /// (`NUR_LESEND`: its output is its effect, an export) has no dry run.
+    /// (`READ_ONLY`: its output is its effect, an export) has no dry run.
     pub async fn dry_run(&self, call: Call) -> Result<Value, Error> {
         if call.name == batch::NAME {
             self.lookup(&call, Kind::Command)?;
@@ -2115,7 +2115,7 @@ impl Executor {
             .next_de("Führe ihn ohne dry_run aus."));
         }
         // A read-only Command's output is its effect (an export): only executing hands it out, logged.
-        if entry.nur_lesend {
+        if entry.read_only {
             return Err(Error::new(
                 Code::Validation,
                 format!("{} has no dry run: what it returns is its result", entry.name),
@@ -2128,10 +2128,10 @@ impl Executor {
             .next_de("Führe ihn ohne dry_run aus."));
         }
         if let Some(o) = &call.origin {
-            origin_pruefen(o)?;
+            check_origin(o)?;
         }
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
-        betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
+        betrag::check_money_amounts(entry.payload_schema, &call.payload)?;
         let dry = self.services.get::<DryRunServices>().map_err(|_| {
             Error::new(Code::NotAllowed, "this installation offers no dry run of handlers")
                 .de("Diese Installation bietet keinen Probelauf.")
@@ -2247,9 +2247,9 @@ impl Executor {
     pub async fn query(&self, mut call: Call) -> Result<Value, Error> {
         let entry = self.lookup(&call, Kind::Query)?;
         // RUN_BY holds for a query as for a Command, before the policy and the handler.
-        run_by_pruefen(entry, &call.actor)?;
+        check_run_by(entry, &call.actor)?;
         betrag::normalisieren(entry.payload_schema, &mut call.payload)?;
-        betrag::geldbetraege_pruefen(entry.payload_schema, &call.payload)?;
+        betrag::check_money_amounts(entry.payload_schema, &call.payload)?;
         let mut tx = begin(&self.pool, call.target).await?;
         sqlx::query("set transaction read only").execute(&mut *tx).await?;
         self.policy.admit(&mut tx, &call.actor, call.target).await?;
@@ -2318,7 +2318,7 @@ async fn datei_anfuegen(
     let Some(csv) = v.get("csv").and_then(Value::as_str).map(str::to_string) else {
         return Ok(v);
     };
-    let rows = export::csv_lesen(&csv);
+    let rows = export::read_csv(&csv);
     if rows.len().saturating_sub(1) > export_max() {
         return Err(Error::new(
             Code::Conflict,
@@ -2397,7 +2397,7 @@ async fn datei_anfuegen(
 
 /// Who executes it whatever the policy says (RUN_BY), enforced for every policy and surface and
 /// inside another Command, not only in the handlers (security review of api-fix).
-fn run_by_pruefen(entry: &Entry, actor: &Actor) -> Result<(), Error> {
+fn check_run_by(entry: &Entry, actor: &Actor) -> Result<(), Error> {
     if entry.run_by.admits(actor) {
         return Ok(());
     }
@@ -2460,7 +2460,7 @@ pub(crate) async fn pruefen(
     {
         return Err(zweiter_faktor_fehlt(entry));
     }
-    run_by_pruefen(entry, &call.actor)?;
+    check_run_by(entry, &call.actor)?;
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
     let entscheidung = policy

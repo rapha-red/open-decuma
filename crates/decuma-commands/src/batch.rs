@@ -251,7 +251,7 @@ impl Executor {
                 .de("Gesammelt führt nur ein Mensch oder ein Programm aus."));
         }
         if let Some(o) = &call.origin {
-            crate::origin_pruefen(o)?;
+            crate::check_origin(o)?;
         }
         // Who has no access to the Mandant hears that, and nothing of it is taken (a slot least of all).
         let mut tx = crate::begin(&self.pool, call.target).await?;

@@ -35,7 +35,7 @@ pub struct Kopf {
 }
 
 /// Parses RFC 4180 CSV (as `liste.rs` writes it) into rows of fields.
-pub fn csv_lesen(text: &str) -> Vec<Vec<String>> {
+pub fn read_csv(text: &str) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let (mut row, mut field, mut quoted, mut chars) = (Vec::new(), String::new(), false, text.chars().peekable());
     while let Some(c) = chars.next() {
@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn csv_round_trip_and_cell_types() {
-        let rows = csv_lesen("a,b,c\r\n\"x, \"\"y\"\"\",'-200.00,2026-11-24\r\n");
+        let rows = read_csv("a,b,c\r\n\"x, \"\"y\"\"\",'-200.00,2026-11-24\r\n");
         assert_eq!(rows[1][0], "x, \"y\"");
         assert_eq!(zelle(&rows[1][1]), Zelle::Betrag("-200.00".into()));
         assert_eq!(

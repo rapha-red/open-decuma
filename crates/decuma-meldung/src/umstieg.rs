@@ -836,7 +836,7 @@ async fn kontakte_aufnehmen(
     };
     let mut numbers = BTreeMap::new();
     if let (Some(n), Some(m)) = (spalte("number"), spalte("name")) {
-        for z in decuma_buchhaltung::partner::csv_lesen(&bytes).iter().skip(1) {
+        for z in decuma_buchhaltung::partner::read_csv(&bytes).iter().skip(1) {
             if let (Some(nr), Some(name)) = (z.get(n), z.get(m))
                 && !nr.trim().is_empty()
             {
@@ -3113,7 +3113,7 @@ pub struct DatevExportieren;
 
 impl Command for DatevExportieren {
     const NAME: &'static str = "datev.export";
-    const NUR_LESEND: bool = true;
+    const READ_ONLY: bool = true;
     const DESCRIPTION: &'static str = "Export the Journal of a period as DATEV-Format Buchungsstapel (one per Wirtschaftsjahr, version 13, Windows-1252): gross lines with the BU-Schlüssel of the Mandant's mapping, a Storno as Generalumkehr. A Buchung the format cannot express fails the export and is named. Without the right \"Sieht Lohn\" a period with payroll is refused (never a partial stack). An unchanged period exports to identical bytes.";
     type Payload = DatevExportPayload;
     type Output = DatevExport;

@@ -767,7 +767,7 @@ async fn umstieg_im_laufenden_jahr() {
                 .unwrap(),
         )
         .unwrap();
-        decuma_commands::export::csv_lesen(&t)
+        decuma_commands::export::read_csv(&t)
     };
     let zeilen = csv("buchungszeile.csv");
     let spalte = |n: &str| zeilen[0].iter().position(|c| c == n).unwrap();
@@ -1111,7 +1111,7 @@ async fn generalumkehr_senkt_die_verkehrszahlen() {
         .iter()
         .find(|d| d["file_name"] == "buchungszeile.csv")
         .unwrap();
-    let csv = decuma_commands::export::csv_lesen(
+    let csv = decuma_commands::export::read_csv(
         &String::from_utf8(
             base64::engine::general_purpose::STANDARD
                 .decode(d["content"].as_str().unwrap())

@@ -72,7 +72,7 @@ impl Command for Basis {
         // capabilities, "Sieht Lohn" for a payroll Command and for a payroll row it names
         // (`not_found`, as its read).
         decuma_mandant::richtlinie::im_rahmen(ctx, entry, &p.payload).await?;
-        entry.payload_lesen(&p.payload)?;
+        entry.validate_payload(&p.payload)?;
         let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
         let rule = regel_dafuer(ctx, &p.command, &p.payload).await?;
         let precedent = match p.command.as_str() {

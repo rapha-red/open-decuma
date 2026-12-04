@@ -62,7 +62,7 @@ Links in the mails: `<public url>/#/registrieren/bestaetigen?token=...` and `<pu
 | `master_data.history` (query) | `{}` | `[{feld, gueltig_ab, wert, erfasst_am}]`, newest `gueltig_ab` first per field: the earlier values below a sheet |
 | `person.create` | `{vorname, nachname}` | `{id}` |
 | `betrieb.create` | `{bezeichnung, person_id}` | `{id}` |
-| `api_key.create` | `{bezeichnung, freigabeklassen, gueltig_bis?}` | `{id, token}`; `token` shown once. Empty `freigabeklassen`: the key only reads (queries and the exports marked `NUR_LESEND`; every other Command `not_allowed`, ADR 0047) |
+| `api_key.create` | `{bezeichnung, freigabeklassen, gueltig_bis?}` | `{id, token}`; `token` shown once. Empty `freigabeklassen`: the key only reads (queries and the exports marked `READ_ONLY`; every other Command `not_allowed`, ADR 0047) |
 | `api_key.list` (query) | `Listenabfrage` | `Liste` of `{id, bezeichnung, freigabeklassen, gueltig_bis, widerrufen_am, erstellt_am, status}` |
 | `api_key.revoke` | `{id}` | `{id}` |
 | `mandant.export` | `{}` | `{download_url, gueltig_bis, payroll_included}` (without "Sieht Lohn" a ZIP without payroll, section "Who sees payroll rows"); `download_url` is a path (`/v1/files/<ref>`) valid for 10 minutes for this session. The ZIP: `manifest.json` (SHA-256 per file), `tabellen/<table>.csv` and `.json` for every Mandant table, `verlauf/command_log.jsonl` (the chain), `belege/<sha256>` |

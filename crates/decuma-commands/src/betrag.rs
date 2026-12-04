@@ -177,7 +177,7 @@ fn geld(schema: &Value, name: &str, v: &Value) -> Result<(), Error> {
 /// Refuses an amount of money with more than two decimals: "1.000" is a thousand in German and one
 /// in the canonical form, so a third decimal is never read as cents. Rates, shares and quantities
 /// (`KEINE_GELDFELDER`) keep every decimal.
-pub fn geldbetraege_pruefen(
+pub fn check_money_amounts(
     schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
     payload: &Value,
 ) -> Result<(), Error> {
@@ -258,7 +258,7 @@ mod tests {
             #[serde(rename = "rows")]
             zeilen: Vec<Line>,
         }
-        let g = |v: Value| geldbetraege_pruefen(|g| g.subschema_for::<G>(), &v);
+        let g = |v: Value| check_money_amounts(|g| g.subschema_for::<G>(), &v);
         assert!(g(serde_json::json!({ "amount": "1.000", "rows": [] })).is_err());
         assert!(g(serde_json::json!({ "amount": 12.345, "rows": [] })).is_err());
         assert!(g(serde_json::json!({ "amount": "1", "rows": [{ "amount": "2.505", "text": "" }] })).is_err());

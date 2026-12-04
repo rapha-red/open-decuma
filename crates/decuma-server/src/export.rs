@@ -77,7 +77,7 @@ pub struct Exportieren;
 
 impl Command for Exportieren {
     const NAME: &'static str = "mandant.export";
-    const NUR_LESEND: bool = true;
+    const READ_ONLY: bool = true;
     const DESCRIPTION: &'static str = "Export every table, the Command-Log and the Belege of this Mandant as one ZIP with a manifest of SHA-256 hashes; without the right \"Sieht Lohn\" the same without payroll, marked as incomplete (payroll_included false); returns a download reference valid for 10 minutes for this session or key.";
     const SCOPE: Scope = Scope::Mandant;
     const SECRET: &'static [&'static str] = &["download_url"];
@@ -153,7 +153,7 @@ pub struct BelegeZip;
 
 impl Command for BelegeZip {
     const NAME: &'static str = "beleg.export_zip";
-    const NUR_LESEND: bool = true;
+    const READ_ONLY: bool = true;
     const DESCRIPTION: &'static str = "Download the original files of every Beleg of this Mandant as one ZIP (<Beleg number>/<page>-<sha256>); without the right \"Sieht Lohn\" without the Belege that touch payroll (payroll_included false); returns a reference valid for 10 minutes for this session or key.";
     const SCOPE: Scope = Scope::Mandant;
     const SECRET: &'static [&'static str] = &["download_url"];

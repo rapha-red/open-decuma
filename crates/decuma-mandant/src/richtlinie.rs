@@ -1100,8 +1100,8 @@ impl Policy for Richtlinie {
             let mut klassen = vec![];
             if kind == "api_schluessel" {
                 let (ks, app, ersteller) = schluessel(db, id).await?;
-                // An export only reads (NUR_LESEND, no Freigabeklasse).
-                if ks.is_empty() && !entry.nur_lesend {
+                // An export only reads (READ_ONLY, no Freigabeklasse).
+                if ks.is_empty() && !entry.read_only {
                     return Err(nur_lesen(app, entry));
                 }
                 klassen = ks;
@@ -1129,7 +1129,7 @@ impl Policy for Richtlinie {
             // A key runs only the Commands of its classes (ADR 0052): one without a class is a
             // person's or the installation's (or an export, allowed above); a Regel or the Agent asks.
             let Some(klasse) = entry.freigabeklasse else {
-                return if kind == "api_schluessel" && !entry.nur_lesend {
+                return if kind == "api_schluessel" && !entry.read_only {
                     Err(Error::new(Code::NotAllowed, "only a person runs this Command")
                         .de("Diesen Befehl führt nur ein Mensch aus.")
                         .with_reason(entry)
@@ -1282,7 +1282,7 @@ impl Policy for Richtlinie {
                     // (ADR 0047, 0052).
                     match &klassen {
                         Some(ks) if e.kind == Kind::Command => {
-                            e.nur_lesend || e.freigabeklasse.is_some_and(|k| in_klassen(ks, k))
+                            e.read_only || e.freigabeklasse.is_some_and(|k| in_klassen(ks, k))
                         }
                         _ => true,
                     }
