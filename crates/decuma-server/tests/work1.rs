@@ -4434,7 +4434,9 @@ async fn a_beleg_read_as_no_invoice_holds_its_vorsteuer() {
         json!({ "belegart": f(art), "aussteller": f("Muster Fachhandel"), "aussteller_anschrift": f("Marktplatz 1, 12345 Musterstadt"),
             "belegdatum": f("2026-03-30"), "brutto": f(brutto), "leistung": f("Bürostuhl"), "zeilen": [zeile] })
     };
-    let b = i.beleg_gelesen(&t, &m, "SO-1", bon("sonstiges", "250.01", Some("19"))).await;
+    let b = i
+        .beleg_gelesen(&t, &m, "SO-1", bon("sonstiges", "250.01", Some("19")))
+        .await;
     let mut w: Vec<String> = codes(&b)
         .into_iter()
         .filter_map(|c| c.strip_prefix("invoice_detail_missing.").map(String::from))
@@ -4453,9 +4455,15 @@ async fn a_beleg_read_as_no_invoice_holds_its_vorsteuer() {
         "{b}"
     );
     let v = i.vorgang(&t, &m, &b).await;
-    assert_eq!(v["held"], json!({ "codes": ["invoice_detail_missing", "not_an_invoice"] }), "{v}");
+    assert_eq!(
+        v["held"],
+        json!({ "codes": ["invoice_detail_missing", "not_an_invoice"] }),
+        "{v}"
+    );
     // Below the limit with the data of § 33 UStDV: no missing datum, still no invoice by its kind.
-    let b = i.beleg_gelesen(&t, &m, "SO-2", bon("sonstiges", "59.50", Some("19"))).await;
+    let b = i
+        .beleg_gelesen(&t, &m, "SO-2", bon("sonstiges", "59.50", Some("19")))
+        .await;
     assert!(codes(&b).contains(&"not_an_invoice".to_string()), "{b}");
     let v = i.vorgang(&t, &m, &b).await;
     assert_eq!(v["held"], json!({ "codes": ["not_an_invoice"] }), "{v}");
@@ -4468,7 +4476,9 @@ async fn a_beleg_read_as_no_invoice_holds_its_vorsteuer() {
     let b = i.beleg_gelesen(&t, &m, "SO-3", bon("sonstiges", "40.00", None)).await;
     assert!(i.vorgang(&t, &m, &b).await["held"].is_null(), "{b}");
     // The same receipt read as a Kleinbetragsrechnung passes.
-    let b = i.beleg_gelesen(&t, &m, "SO-4", bon("kleinbetragsrechnung", "71.40", Some("19"))).await;
+    let b = i
+        .beleg_gelesen(&t, &m, "SO-4", bon("kleinbetragsrechnung", "71.40", Some("19")))
+        .await;
     assert!(i.vorgang(&t, &m, &b).await["held"].is_null(), "{b}");
     i.ende().await;
 }
