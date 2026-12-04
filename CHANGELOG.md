@@ -13,6 +13,10 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 - `port_usage` now forces its row-level security like every other table with a policy (migration 0170); the isolation suite fails on any table that enables it without forcing.
 - Unattended bank reads that the installation's policy refuses are now recorded as an attempt: the next one follows a day later instead of at every round, without counting as a failure, and a Bankzugang whose consent has passed its end is still set to expired (without asking the provider).
 
+### Changed (internal)
+
+- German technical identifiers renamed to English (naming policy, ADR 0048): Rust names only, and the internal table `geheimnis` with the trigger function of issued invoices by migration 0171; the REST API, CLI, MCP tools and SDKs are unchanged; the manifest of a Mandant export now names that left-out table `secret`.
+
 ## [1.0.2] - 2026-12-03
 
 ### Security
