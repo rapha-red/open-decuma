@@ -2275,9 +2275,25 @@ mod bankzugang {
         i.ende().await;
     }
 
-    /// An installation's policy that refuses `bank_connection.sync` and counts the refusals; it
-    /// hands everything else to the open policy.
-    struct NoSync(Arc<dyn decuma_commands::Policy>, Arc<std::sync::atomic::AtomicUsize>);
+    /// An installation's policy that refuses `bank_connection.sync` in its decision (`decide`) or
+    /// in a counted limit (`limit`), and counts how often either is asked about it; it hands
+    /// everything else to the open policy.
+    struct NoSync {
+        open: Arc<dyn decuma_commands::Policy>,
+        decide: bool,
+        limit: bool,
+        asked: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl NoSync {
+        fn asked(&self, entry: &decuma_commands::Entry, refuse: bool) -> Option<decuma_commands::Error> {
+            if entry.name != "bank_connection.sync" {
+                return None;
+            }
+            self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            refuse.then(|| decuma_commands::Error::new(Code::NotAllowed, "not here"))
+        }
+    }
 
     impl decuma_commands::Policy for NoSync {
         fn admit<'a>(
@@ -2286,7 +2302,7 @@ mod bankzugang {
             actor: &'a Actor,
             target: Target,
         ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Access, decuma_commands::Error>> {
-            self.0.admit(db, actor, target)
+            self.open.admit(db, actor, target)
         }
         fn decide<'a>(
             &'a self,
@@ -2297,11 +2313,10 @@ mod bankzugang {
             payload: &'a Value,
             origin: Option<&'a decuma_commands::Origin>,
         ) -> decuma_commands::BoxFuture<'a, Result<decuma_commands::Decision, decuma_commands::Error>> {
-            if entry.name == "bank_connection.sync" {
-                self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                return Box::pin(async { Err(decuma_commands::Error::new(Code::NotAllowed, "not here")) });
+            if let Some(e) = self.asked(entry, self.decide) {
+                return Box::pin(async { Err(e) });
             }
-            self.0.decide(db, actor, target, entry, payload, origin)
+            self.open.decide(db, actor, target, entry, payload, origin)
         }
         fn limit<'a>(
             &'a self,
@@ -2311,7 +2326,10 @@ mod bankzugang {
             entry: &'a decuma_commands::Entry,
             payload: &'a Value,
         ) -> decuma_commands::BoxFuture<'a, Result<(), decuma_commands::Error>> {
-            self.0.limit(db, actor, target, entry, payload)
+            if let Some(e) = self.asked(entry, self.limit) {
+                return Box::pin(async { Err(e) });
+            }
+            self.open.limit(db, actor, target, entry, payload)
         }
         fn event_visible<'a>(
             &'a self,
@@ -2320,15 +2338,18 @@ mod bankzugang {
             target: Target,
             payload: &'a Value,
         ) -> decuma_commands::BoxFuture<'a, Result<bool, decuma_commands::Error>> {
-            self.0.event_visible(db, actor, target, payload)
+            self.open.event_visible(db, actor, target, payload)
         }
     }
 
     /// An active Bankzugang (completed at 2026-02-02 09:00, read then) and an executor whose
-    /// policy refuses `bank_connection.sync`, with its count of refusals.
+    /// policy refuses `bank_connection.sync` in its decision and/or a counted limit, with the
+    /// count of how often the policy was asked about it.
     async fn sync_refused(
         i: &I,
         email: &str,
+        decide: bool,
+        limit: bool,
     ) -> (Uuid, decuma_commands::Executor, Arc<std::sync::atomic::AtomicUsize>) {
         let (t, m) = i.gmbh(email).await;
         i.consent.set(account(
@@ -2347,7 +2368,12 @@ mod bankzugang {
         .await;
         let n = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mut exec = i.app.exec.clone();
-        exec.policy = Arc::new(NoSync(exec.policy.clone(), n.clone()));
+        exec.policy = Arc::new(NoSync {
+            open: exec.policy.clone(),
+            decide,
+            limit,
+            asked: n.clone(),
+        });
         (id.parse().unwrap(), exec, n)
     }
 
@@ -2356,10 +2382,11 @@ mod bankzugang {
     #[tokio::test]
     async fn a_refused_unattended_read_waits_a_day_and_counts_no_failure() {
         let i = start().await;
-        let (id, exec, refusals) = sync_refused(&i, "verweigert@example.com").await;
+        let (id, exec, asked) = sync_refused(&i, "verweigert@example.com", true, false).await;
         let at = |s: &str| i.clock.set(s.parse().unwrap());
         at("2026-02-03T09:00:00Z");
         assert_eq!(decuma_buchhaltung::bank_schedule::round(&exec).await.unwrap(), 0);
+        let first = asked.load(std::sync::atomic::Ordering::SeqCst);
         at("2026-02-03T09:05:00Z");
         assert_eq!(decuma_buchhaltung::bank_schedule::round(&exec).await.unwrap(), 0);
         let mut db = i.admin().await;
@@ -2372,9 +2399,10 @@ mod bankzugang {
             .fetch_one(&mut db)
             .await
             .unwrap();
+        assert!(first > 0);
         assert_eq!(
-            refusals.load(std::sync::atomic::Ordering::SeqCst),
-            1,
+            asked.load(std::sync::atomic::Ordering::SeqCst),
+            first,
             "retried at the next round"
         );
         assert_eq!(next, Some("2026-02-04T09:00:00Z".parse().unwrap()));
@@ -2388,7 +2416,7 @@ mod bankzugang {
     #[tokio::test]
     async fn a_refused_unattended_read_still_ends_an_expired_bankzugang() {
         let i = start().await;
-        let (id, exec, _) = sync_refused(&i, "abgelaufen@example.com").await;
+        let (id, exec, _) = sync_refused(&i, "abgelaufen@example.com", true, false).await;
         i.clock.set("2026-09-01T09:00:00Z".parse().unwrap());
         assert_eq!(decuma_buchhaltung::bank_schedule::round(&exec).await.unwrap(), 0);
         let mut db = i.admin().await;
@@ -2480,7 +2508,7 @@ mod bankzugang {
     #[tokio::test]
     async fn without_the_consent_port_sync_only_ends_an_expired_bankzugang() {
         let i = start().await;
-        let (id, _, _) = sync_refused(&i, "kein-anbieter@example.com").await;
+        let (id, _, _) = sync_refused(&i, "kein-anbieter@example.com", true, false).await;
         let ending = decuma_buchhaltung::bank_schedule::ending(&i.app.exec);
         let mut db = i.admin().await;
         let state = async |db: &mut PgConnection| -> (Value, i64, i64, i64) {
@@ -2524,6 +2552,99 @@ mod bankzugang {
         }
         assert_eq!(state(&mut db).await, before);
         assert_eq!((i.consent.reads().len(), i.consent.sessions()), (reads, sessions));
+        i.ende().await;
+    }
+
+    /// The state and the next unattended attempt of a Bankzugang.
+    async fn state_of(i: &I, id: Uuid) -> (String, Option<chrono::DateTime<chrono::Utc>>) {
+        sqlx::query_as("select state, next_attempt_at from bank_connection where id = $1")
+            .bind(id)
+            .fetch_one(&mut i.admin().await)
+            .await
+            .unwrap()
+    }
+
+    /// One round at `at`; how often the policy has been asked about `bank_connection.sync` since.
+    async fn round_at(
+        i: &I,
+        exec: &decuma_commands::Executor,
+        asked: &std::sync::atomic::AtomicUsize,
+        at: &str,
+    ) -> usize {
+        i.clock.set(at.parse().unwrap());
+        assert_eq!(decuma_buchhaltung::bank_schedule::round(exec).await.unwrap(), 0);
+        asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// ADR 0058: when ending an expired Bankzugang fails as well (here a counted limit of the
+    /// policy refuses it), the round tries again a day later, like a refused read, not every round.
+    #[tokio::test]
+    async fn a_failed_ending_is_tried_again_a_day_later() {
+        let i = start().await;
+        let (id, exec, asked) = sync_refused(&i, "ende-scheitert@example.com", true, true).await;
+        let first = round_at(&i, &exec, &asked, "2026-09-01T09:00:00Z").await;
+        assert_eq!(
+            round_at(&i, &exec, &asked, "2026-09-01T09:05:00Z").await,
+            first,
+            "retried at the next round"
+        );
+        assert!(
+            round_at(&i, &exec, &asked, "2026-09-02T09:00:00Z").await > first,
+            "not tried a day later"
+        );
+        assert_eq!(state_of(&i, id).await.0, "active");
+        i.ende().await;
+    }
+
+    /// ADR 0058: only the policy's decision refusing the read waits a day; a `not_allowed` from
+    /// anywhere else (here a counted limit, in the handler the missing provider) is a failure the
+    /// operator reads, tried again at the next round, nothing parked.
+    #[tokio::test]
+    async fn only_the_policys_decision_makes_an_unattended_read_wait() {
+        let i = start().await;
+        let (id, exec, asked) = sync_refused(&i, "grenze@example.com", false, true).await;
+        let first = round_at(&i, &exec, &asked, "2026-02-03T09:00:00Z").await;
+        assert!(
+            round_at(&i, &exec, &asked, "2026-02-03T09:05:00Z").await > first,
+            "parked"
+        );
+        assert_eq!(
+            state_of(&i, id).await,
+            ("active".into(), Some("2026-02-03T09:00:00Z".parse().unwrap()))
+        );
+        i.ende().await;
+    }
+
+    /// Without the consent port only the runner (`bank_sync`) ends an expired Bankzugang; another
+    /// program of the installation is refused like a person ("no provider").
+    #[tokio::test]
+    async fn without_the_consent_port_only_the_runner_ends_an_expired_bankzugang() {
+        let i = start().await;
+        let (id, _, _) = sync_refused(&i, "anderes-programm@example.com", true, false).await;
+        let mut exec = i.app.exec.clone();
+        exec.services = Arc::new((*exec.services).clone().without::<decuma_ports::bank::Consent>());
+        let mandant: Uuid = sqlx::query_scalar("select mandant_id from bank_connection where id = $1")
+            .bind(id)
+            .fetch_one(&mut i.admin().await)
+            .await
+            .unwrap();
+        i.clock.set("2026-09-01T09:00:00Z".parse().unwrap());
+        let r = exec
+            .execute(Call {
+                actor: Actor::System { name: "other".into() },
+                session: None,
+                address: None,
+                sprache: Default::default(),
+                target: Target::Mandant(MandantId(mandant)),
+                name: "bank_connection.sync".into(),
+                payload: json!({ "id": id }),
+                idempotency_key: None,
+                begruendung: Some("Test".into()),
+                origin: None,
+            })
+            .await;
+        assert_eq!(r.map_err(|e| e.code), Err(Code::NotAllowed));
+        assert_eq!(state_of(&i, id).await.0, "active");
         i.ende().await;
     }
 }

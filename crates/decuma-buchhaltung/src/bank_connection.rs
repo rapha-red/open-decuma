@@ -1008,7 +1008,7 @@ impl Command for BankConnectionSync {
         // policy refuses its reads (`bank_schedule`); everyone else needs the provider first.
         let consent = match port(ctx) {
             Ok(c) => Some(c),
-            Err(_) if matches!(ctx.actor, Actor::System { .. }) => None,
+            Err(_) if matches!(&ctx.actor, Actor::System { name } if name == crate::bank_schedule::RUNNER) => None,
             Err(e) => return Err(e),
         };
         let row = locked(ctx, p.id).await?;

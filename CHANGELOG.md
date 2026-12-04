@@ -6,11 +6,13 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Added
 
+- `decuma_server::bank_sync_on`: the `DECUMA_BANK_SYNC` switch, for a build that runs the round of unattended bank reads in a job of its own.
 - Belege: a date whose order of day and month the Beleg does not fix is worked through in both readings; where they differ, a person chooses (reading question with each reading and its period, failed check `date_reading_open` on the Voranmeldung of the earliest reading while the tax is owed by the Mandant); a program does not answer, withdraw, book past it on any path or close its case (`needs_human`).
 
 ### Fixed
 
 - `port_usage` now forces its row-level security like every other table with a policy (migration 0170); the isolation suite fails on any table that enables it without forcing.
+- Unattended bank reads: when ending a Bankzugang past its end fails, the next try follows a day later instead of at every round; only the installation's policy deciding against a read makes it wait a day (any other `not_allowed` is logged as a failure and tried again at the next round); without a provider of the consent port only the installation's runner of the reads ends an expired Bankzugang.
 - Unattended bank reads that the installation's policy refuses are now recorded as an attempt: the next one follows a day later instead of at every round, without counting as a failure, and a Bankzugang whose consent has passed its end is still set to expired (without asking the provider).
 
 ### Changed (internal)

@@ -13,7 +13,7 @@ use decuma_core::{MandantId, Uuid};
 use serde_json::json;
 
 /// The name of the runner's actor (`Actor::System`).
-const RUNNER: &str = "bank_sync";
+pub(crate) const RUNNER: &str = "bank_sync";
 /// One unattended read a day.
 const DAILY: Duration = Duration::hours(24);
 /// No unattended read sooner than this after the last attempt, failed ones included (the bank
@@ -70,10 +70,13 @@ pub fn due(h: &Health, now: DateTime<Utc>) -> Due {
     let mut reminders = vec![];
     if let Some(v) = h.valid_until {
         if now >= v {
-            // The read ends it without asking the bank (`bank_connection.sync`).
+            // The read ends it without asking the bank (`bank_connection.sync`). An ending that
+            // failed waits a day (`reads`): the only next attempt set a day or more after `v`, since
+            // every other is set before `v` and at most a day ahead.
+            let next = h.next_attempt_at.filter(|n| *n - DAILY >= v).unwrap_or(now);
             return Due {
-                sync: true,
-                next_attempt_at: Some(now),
+                sync: now >= next,
+                next_attempt_at: Some(next),
                 ..Due::default()
             };
         }
@@ -229,14 +232,16 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
                 Ok(_) => {}
                 // The installation's policy refuses the read: an attempt, but no failure (the bank
                 // was not asked), the next one a day later. A consent past its end still ends: a
-                // change of the record, no read.
-                Err(e) if e.code == Code::NotAllowed && ended => {
-                    if let Err(e) = ending(exec).execute(sync(target, id, "Einwilligung abgelaufen")).await {
-                        tracing::error!(bank_connection = %id, code = e.code.as_str(), "ending an expired bank connection failed");
+                // change of the record, no read; when that fails too, it is tried again a day later.
+                Err(e) if e.code == Code::NotAllowed && refused(exec, target, id).await? => {
+                    if ended {
+                        let Err(e) = ending(exec).execute(sync(target, id, "Einwilligung abgelaufen")).await else {
+                            continue;
+                        };
+                        tracing::error!(bank_connection = %id, code = e.code.as_str(), "ending an expired bank connection failed; next attempt in a day");
+                    } else {
+                        tracing::info!(bank_connection = %id, "unattended bank read refused by the installation's policy; next attempt in a day");
                     }
-                }
-                Err(e) if e.code == Code::NotAllowed => {
-                    tracing::info!(bank_connection = %id, "unattended bank read refused by the installation's policy; next attempt in a day");
                     let mut tx = decuma_commands::begin(&exec.pool, target).await?;
                     sqlx::query("update bank_connection set next_attempt_at = $2 where id = $1")
                         .bind(id)
@@ -251,6 +256,23 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
         }
     }
     Ok(n)
+}
+
+/// Whether the installation's policy decides against the runner's `bank_connection.sync` of this
+/// Bankzugang, as the executor asks it. Only that waits a day: a `not_allowed` from anywhere else (a
+/// counted limit, the handler, which says so without a provider) is a failure the operator reads.
+async fn refused(exec: &Executor, target: Target, id: Uuid) -> Result<bool, Error> {
+    let call = sync(target, id, "");
+    let Some(entry) = exec.registry.get(&call.name) else {
+        return Ok(false);
+    };
+    let mut tx = decuma_commands::begin(&exec.pool, target).await?;
+    let decided = exec
+        .policy
+        .decide(&mut tx, &call.actor, target, entry, &call.payload, None)
+        .await;
+    tx.rollback().await?;
+    Ok(decided.is_err())
 }
 
 /// `bank_connection.sync` of one Bankzugang as the installation.

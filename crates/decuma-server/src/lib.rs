@@ -1166,8 +1166,11 @@ pub fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
 }
 
 /// `DECUMA_BANK_SYNC`: unset, `on`, `true` or `1` reads; `off`, `false` or `0` does not (any case);
-/// anything else is refused at the start.
-fn bank_sync_on() -> Result<bool> {
+/// anything else is an error, which the start of `serve` and `decuma dev` refuses. Public for a build
+/// that runs [`decuma_buchhaltung::bank_schedule::round`] in a job of its own (its own health
+/// reporting per round) instead of [`bank_sync_job`]: it honours the same switch, as
+/// `bank_sync_on().unwrap_or(false)` there does.
+pub fn bank_sync_on() -> Result<bool> {
     let v = std::env::var("DECUMA_BANK_SYNC").unwrap_or_default();
     match v.trim().to_ascii_lowercase().as_str() {
         "" | "on" | "true" | "1" => Ok(true),
