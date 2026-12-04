@@ -11,7 +11,7 @@ use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::journal::{self, Neu, Seite, Zeile};
+use crate::journal::{self, Line, Neu, Seite};
 use crate::zahlung::{self, Art};
 use crate::{betrieb, regeln};
 
@@ -172,7 +172,7 @@ impl Command for Umbuchen {
                 .fold(p.datum, NaiveDate::max);
             let plan = journal::plan(ctx, b, datum, false).await?;
             let ust = journal::nicht_faellig(&plan)[&o.konto].clone();
-            let zeile = |konto: &str, seite| Zeile {
+            let zeile = |konto: &str, seite| Line {
                 konto: konto.into(),
                 seite,
                 betrag: o.steuer,

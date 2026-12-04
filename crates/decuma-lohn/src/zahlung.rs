@@ -5,7 +5,7 @@
 //! Satz 2 SGB IV; kb lohn/sozialversicherung-beitraege.md). The product initiates no payment.
 
 use chrono::{Datelike, NaiveDate};
-use decuma_buchhaltung::journal::{self, Neu, Seite, Zeile as JZeile};
+use decuma_buchhaltung::journal::{self, Line as JZeile, Neu, Seite};
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::Uuid;
 use decuma_mandant::fristen;

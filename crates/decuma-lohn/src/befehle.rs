@@ -3,7 +3,7 @@
 //! payroll capability (`ist_lohn`): a team member needs the right "Sieht Lohn" (Work 1).
 
 use chrono::{Datelike, Months, NaiveDate};
-use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile as JZeile};
+use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Line as JZeile, Neu, Seite};
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::Uuid;
 use rust_decimal::Decimal;

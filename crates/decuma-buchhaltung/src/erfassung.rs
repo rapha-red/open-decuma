@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::eingang::{self, Belegart, Feld, Felder, Vorschlag, ZeileFelder, Zustand};
-use crate::journal::{self, Basis, EigenbelegEingabe, Neu, Seite, Teil, Zeile};
+use crate::journal::{self, Basis, EigenbelegEingabe, Line, Neu, Seite, Teil};
 use crate::regeln::{self, Tage, satz_text};
 use crate::zahlung::{self, Art, Weg};
 use crate::{DE, betrieb, internal, json, not_found, validation};
@@ -1471,7 +1471,7 @@ pub(crate) async fn erfassen(
         Some(Bezahlt::Bank | Bezahlt::Card | Bezahlt::Bar | Bezahlt::PrivatAusgelegt)
     );
     let mut richtung: Option<String> = None;
-    let mut zeilen: Vec<Zeile> = vec![];
+    let mut zeilen: Vec<Line> = vec![];
     let mut brutto_summe = Betrag::ZERO;
     let mut satz_erster = None;
     let mut teile: Vec<Teil> = vec![];
@@ -2453,7 +2453,7 @@ pub(crate) async fn erfassen(
                 .find(|z| z.rolle == Some(journal::Rolle::Basis))
                 .map(|z| z.konto.clone())
                 .ok_or_else(|| crate::internal("credit note without base line"))?;
-            zeilen.push(Zeile {
+            zeilen.push(Line {
                 konto: erloes,
                 seite: Seite::Soll,
                 betrag: mehr,
@@ -2473,7 +2473,7 @@ pub(crate) async fn erfassen(
     } else {
         (Seite::Soll, -s)
     };
-    zeilen.push(Zeile {
+    zeilen.push(Line {
         konto: gegenkonto.clone(),
         seite,
         betrag,
@@ -3922,7 +3922,7 @@ pub(crate) async fn vorschlag_nach_korrektur(ctx: &mut Ctx, beleg: Uuid, felder:
 
 /// Revenue paid at once under Istversteuerung: the lines whose tax the Unternehmer owes are due
 /// on the day of payment (Abschnitt 13.6 Abs. 1 UStAE) and remember their Soll deciding day.
-pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Zeile], tag: NaiveDate) {
+pub fn bei_zahlung(plan: &journal::Plan, zeilen: &mut [Line], tag: NaiveDate) {
     for z in zeilen {
         let schuldet = z
             .steuerschluessel
@@ -4434,10 +4434,10 @@ fn mitbenutzung_abgelehnt(n: usize, code: &str) -> Error {
 
 /// Splits the lines of a capture used partly privately: the business share stays on its Konto and
 /// as Vorsteuer, the rest is a withdrawal on `entnahme` (kb gemischte-nutzung, "Fragt nach").
-fn mitbenutzung_aufteilen(zeilen: &mut Vec<Zeile>, m: crate::ausgaben::Mitbenutzung, entnahme: String) {
+fn mitbenutzung_aufteilen(zeilen: &mut Vec<Line>, m: crate::ausgaben::Mitbenutzung, entnahme: String) {
     use crate::ausgaben::Mitbenutzung as M;
     use journal::Rolle as R;
-    let privat = |x: &mut Zeile| {
+    let privat = |x: &mut Line| {
         x.konto = entnahme.clone();
         x.rolle = None;
         x.steuerschluessel = None;
@@ -4491,7 +4491,7 @@ async fn geschenk_vorsteuer(
     betrieb: Uuid,
     plan: &journal::Plan,
     tag: NaiveDate,
-    zeilen: &mut Vec<Zeile>,
+    zeilen: &mut Vec<Line>,
 ) -> Result<(), Error> {
     use decuma_einkommensteuer::betriebsausgaben::{GiftVat, gift_vorsteuer};
     use journal::Rolle as R;
@@ -4806,7 +4806,7 @@ async fn bewirtung_von_hand(
 /// Rn. 12; catalog re-lesen-023, number 2).
 fn bewirtung_aufteilen(
     e: &Erfassung,
-    zeilen: &mut Vec<Zeile>,
+    zeilen: &mut Vec<Line>,
     nicht_abziehbar: String,
     name_missing: bool,
 ) -> Result<(), Error> {

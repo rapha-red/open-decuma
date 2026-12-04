@@ -71,7 +71,7 @@ impl Rolle {
 
 /// A Buchungszeile as it is stored.
 #[derive(Clone, Debug)]
-pub struct Zeile {
+pub struct Line {
     pub konto: String,
     pub seite: Seite,
     pub betrag: Betrag,
@@ -373,7 +373,7 @@ pub struct Basis {
 
 /// Net amount, tax and gross of a derived line.
 pub struct Abgeleitet {
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     pub netto: Betrag,
     pub steuer: Betrag,
 }
@@ -405,7 +405,7 @@ pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error
         }
         let k = regel.konto_steuer.clone().unwrap_or_default();
         return Ok(Abgeleitet {
-            zeilen: vec![Zeile {
+            zeilen: vec![Line {
                 konto: k,
                 seite: b.seite,
                 betrag: b.betrag,
@@ -443,7 +443,7 @@ pub fn ableiten(plan: &Plan, b: &Basis, tage: &Tage) -> Result<Abgeleitet, Error
     if let (Some(satz), Some(typed)) = (regel.satz, b.steuer) {
         steuer_pruefen(regel, satz, netto, typed)?;
     }
-    let zeile = |konto: &str, seite, betrag, rolle| Zeile {
+    let zeile = |konto: &str, seite, betrag, rolle| Line {
         konto: konto.to_string(),
         seite,
         betrag,
@@ -770,7 +770,7 @@ pub fn zulassen(regel: &SchluesselRegel, st: Status, alle: &[SchluesselRegel]) -
 }
 
 /// Soll minus Haben of lines.
-pub fn saldo(zeilen: &[Zeile]) -> Betrag {
+pub fn saldo(zeilen: &[Line]) -> Betrag {
     zeilen
         .iter()
         .map(|z| if z.seite == Seite::Soll { z.betrag } else { -z.betrag })
@@ -797,7 +797,7 @@ pub fn nicht_faellig(plan: &Plan) -> BTreeMap<String, String> {
 /// deciding day stays in `leistung_meldedatum` for the payment that makes it due (kb
 /// jahresabschluss/abschlussbuchungen.md, Abschnitt 8, Istversteuerung Nummer 1 and 2).
 /// `ist`: Istversteuerung on a deciding day.
-pub fn nicht_faellig_buchen(plan: &Plan, zeilen: &mut [Zeile], ist: impl Fn(NaiveDate) -> bool) {
+pub fn nicht_faellig_buchen(plan: &Plan, zeilen: &mut [Line], ist: impl Fn(NaiveDate) -> bool) {
     let Ok(forderungen) = plan.konto_der_rolle("forderungen") else {
         return;
     };
@@ -830,7 +830,7 @@ pub struct Neu {
     pub betrieb: Uuid,
     pub datum: NaiveDate,
     pub text: String,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     pub belege: Vec<Uuid>,
     pub vorgang: Option<Uuid>,
     pub storno_von: Option<Uuid>,
@@ -867,7 +867,7 @@ pub fn konto_nur_fuer(plan: &Plan, konto: &str) -> Option<&'static str> {
     (block(entnahme) || block(einlage)).then_some("personengesellschaft")
 }
 
-async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Zeile]) -> Result<(), Error> {
+async fn rechtsform_pruefen(ctx: &mut Ctx, plan: &Plan, zeilen: &[Line]) -> Result<(), Error> {
     let nur: Vec<(&str, &'static str)> = zeilen
         .iter()
         .filter_map(|z| Some((z.konto.as_str(), konto_nur_fuer(plan, &z.konto)?)))
@@ -1019,7 +1019,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     // ja-wechsel-017 nr 3: a Saldenvortrag (9000 ff., no position) is the counter Konto of a
     // complete opening, never the balance of one Bankkonto alone (kb jahresabschluss/
     // jahreswechsel-eroeffnung-und-festschreibung.md, "Einstieg während des Geschäftsjahrs").
-    let vortrag = |z: &Zeile| plan.konten.get(&z.konto).is_some_and(|k| k.art == "vortrag");
+    let vortrag = |z: &Line| plan.konten.get(&z.konto).is_some_and(|k| k.art == "vortrag");
     if neu.storno_von.is_none() && neu.zeilen.iter().any(vortrag) {
         let bank: Vec<String> = sqlx::query_scalar("select konto from bankkonto where betrieb_id = $1")
             .bind(neu.betrieb)
@@ -1115,7 +1115,7 @@ pub async fn buchen(ctx: &mut Ctx, plan: &Plan, mut neu: Neu) -> Result<(Uuid, i
     }
     // The year lock of Year-end 1 (crate::sperre); the warnings of a closed or prepared year.
     let berichtigung = crate::sperre::pruefen(ctx, neu.betrieb, neu.datum).await?;
-    let anlagekonto = |z: &Zeile| {
+    let anlagekonto = |z: &Line| {
         z.seite == Seite::Soll
             && plan
                 .konten
@@ -1502,7 +1502,7 @@ pub(crate) async fn belegtage(ctx: &mut Ctx, beleg: Uuid) -> Result<Tage, Error>
 }
 
 /// The Vorsteuer from an invoice (Kennzahl 66) among lines, a reduction negative.
-fn vorsteuer_aus_rechnung(plan: &Plan, zeilen: &[Zeile]) -> Betrag {
+fn vorsteuer_aus_rechnung(plan: &Plan, zeilen: &[Line]) -> Betrag {
     zeilen
         .iter()
         .filter(|z| z.rolle == Some(Rolle::Vorsteuer))
@@ -1567,11 +1567,11 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
         crate::kleinunternehmer::status_umsatz(ctx, status, tage.leistung.unwrap_or(p.datum), None, korrektur_von)
             .await?;
     // Lines in order; a keyed line waits for the tax per invoice.
-    let mut zeilen: Vec<Result<Zeile, usize>> = Vec::new();
+    let mut zeilen: Vec<Result<Line, usize>> = Vec::new();
     let mut teile: Vec<Teil> = Vec::new();
     for z in &p.zeilen {
         match &z.steuerschluessel {
-            None => zeilen.push(Ok(Zeile {
+            None => zeilen.push(Ok(Line {
                 konto: z.konto.clone(),
                 seite: z.seite,
                 betrag: z.betrag,
@@ -1641,8 +1641,8 @@ pub(crate) async fn manuell(ctx: &mut Ctx, p: ManuelleBuchung, korrektur_von: Op
     for (b, vorsteuer) in per_beleg {
         crate::reading::vorsteuer_ceiling(ctx, &[b], None, vorsteuer).await?;
     }
-    let mut abgeleitet: Vec<Option<Vec<Zeile>>> = teile.into_iter().map(|t| Some(t.a.zeilen)).collect();
-    let zeilen: Vec<Zeile> = zeilen
+    let mut abgeleitet: Vec<Option<Vec<Line>>> = teile.into_iter().map(|t| Some(t.a.zeilen)).collect();
+    let zeilen: Vec<Line> = zeilen
         .into_iter()
         .flat_map(|z| match z {
             Ok(z) => vec![z],
@@ -1817,10 +1817,10 @@ type ZeileRow = (
 /// state before. A Buchung is reversed at most once; a Storno is not reversed.
 /// The lines of a Storno: each line on the other side. The reversal keeps the key, its version and
 /// the deciding day of each line, so it cancels the original in the original's Meldezeitraum.
-pub fn storno(zeilen: Vec<Zeile>) -> Vec<Zeile> {
+pub fn storno(zeilen: Vec<Line>) -> Vec<Line> {
     zeilen
         .into_iter()
-        .map(|z| Zeile {
+        .map(|z| Line {
             seite: z.seite.gegen(),
             ..z
         })
@@ -1898,7 +1898,7 @@ async fn stornieren_mit(
     let zeilen = storno(
         zeilen
             .into_iter()
-            .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks)| Zeile {
+            .map(|(konto, seite, betrag, s, ab, rolle, md, bz, lmd, ks)| Line {
                 konto,
                 seite: Seite::parse(&seite),
                 betrag,

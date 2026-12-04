@@ -22,7 +22,7 @@ use decuma_meldung::tx;
 use serde_json::{Value, json};
 
 use crate::euer::{self as eu, Anlagegut, Posten, Wiederkehrend};
-use crate::jahr_meldung::{Berechnung, Frage, Zeile, zwei};
+use crate::jahr_meldung::{Berechnung, Frage, Line, zwei};
 
 /// The labels of the lines of the Anlage EÜR 2026 the report fills (kb, "Anlage EÜR 2026"); another
 /// year reads them through `Formular::zeile_2026` (the labels are the same, the numbers move).
@@ -1237,7 +1237,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
     b.zeilen =
         x.e.zeilen
             .iter()
-            .map(|(z, v)| Zeile {
+            .map(|(z, v)| Line {
                 schluessel: format!("zeile_{z}"),
                 nr: Some(*z),
                 formularzeile: None,
@@ -1262,7 +1262,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>) -> Res
             .unwrap_or(b.zeilen.len());
         b.zeilen.insert(
             pos,
-            Zeile {
+            Line {
                 schluessel: format!("zeile_{z}_nicht_abziehbar"),
                 nr: Some(*z),
                 formularzeile: None,

@@ -65,7 +65,7 @@ impl Funktion {
 /// One line of a Buchungssatz: Soll or Haben of one Funktion.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "MonatZeile")]
-pub struct Zeile {
+pub struct Line {
     pub nr: u32,
     pub soll: bool,
     pub funktion: Funktion,
@@ -174,7 +174,7 @@ fn midijob_beitraege(
             sv::Zweig::Pflegeversicherung => w.d("sv.pv_satz")?,
             _ => w.d("sv.pv_zuschlag")?,
         };
-        zeilen.push(sv::Zeile {
+        zeilen.push(sv::Line {
             zweig: z.zweig,
             satz,
             bemessungsgrundlage: be,
@@ -189,7 +189,7 @@ fn midijob_beitraege(
         (sv::Zweig::UmlageU2, u.satz_u2, u2),
         (sv::Zweig::Insolvenzgeldumlage, w.d("sv.insolvenzgeld_satz")?, ins),
     ] {
-        zeilen.push(sv::Zeile {
+        zeilen.push(sv::Line {
             zweig,
             satz,
             bemessungsgrundlage: be,
@@ -219,7 +219,7 @@ pub struct Monat {
     pub beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>>,
     /// Lohnsteuer-Anmeldung: Kennzahl and value.
     pub lohnsteuer_anmeldung: Vec<(String, Decimal)>,
-    pub buchungen: Vec<Zeile>,
+    pub buchungen: Vec<Line>,
     /// Personalnummern whose regular yearly pay lies above the Versicherungspflichtgrenze while
     /// gesetzlich pflichtversichert (warning; the status is not changed).
     pub ueber_versicherungspflichtgrenze: Vec<u32>,
@@ -567,7 +567,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
     let mut buchungen = Vec::new();
     let mut z = |nr, soll, funktion, betrag: Decimal, text: &str| {
         if !betrag.is_zero() {
-            buchungen.push(Zeile {
+            buchungen.push(Line {
                 nr,
                 soll,
                 funktion,
@@ -671,11 +671,11 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
 
 /// The Buchungssätze of a Minijob month (kb lohn/minijob-und-midijob.md, "Buchungssätze zum
 /// Minijob-Beispiel"), all three Haben lines on the Konto of the soziale Sicherheit.
-pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: Decimal) -> Vec<Zeile> {
+pub fn minijob_buchungen(m: &crate::minijob::MinijobErgebnis, arbeitsentgelt: Decimal) -> Vec<Line> {
     let mut out = Vec::new();
     let mut z = |nr, soll, funktion, betrag: Decimal, text: &str| {
         if !betrag.is_zero() {
-            out.push(Zeile {
+            out.push(Line {
                 nr,
                 soll,
                 funktion,

@@ -5,14 +5,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDate;
-use decuma_buchhaltung::journal::{self, Basis, Rolle, Seite, Teil, Zeile as JZeile};
+use decuma_buchhaltung::journal::{self, Basis, Line as JZeile, Rolle, Seite, Teil};
 use decuma_buchhaltung::regeln::{Status, Tage};
 use decuma_buchhaltung::{erfassung, kleinunternehmer, ku_advance, zahlung};
 use decuma_commands::{Error, Sprache};
 use decuma_core::{Betrag, Uuid};
 use decuma_mandant::fristen::{self, Zeitraum};
 use decuma_mandant::mandant::Voranmeldungszeitraum;
-use decuma_meldung::formular::{self, Eingabe, Ergebnis, Zeile};
+use decuma_meldung::formular::{self, Eingabe, Ergebnis, Line};
 use serde::Deserialize;
 
 use crate::regeln::Regeln;
@@ -379,14 +379,14 @@ pub fn buchen(r: &Regeln, g: &Gegeben) -> Result<Vec<(NaiveDate, Vec<JZeile>)>, 
 }
 
 /// The lines as the engine reads them (only lines with a key).
-pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec<JZeile>)]) -> Vec<Zeile> {
+pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec<JZeile>)]) -> Vec<Line> {
     let st = Stammdaten(g);
     let mut out = vec![];
     for (n, (datum, zeilen)) in buchungen.iter().enumerate() {
         let uneinbringlich = zeilen.iter().any(|l| l.konto == "uneinbringlich");
         for (pos, l) in zeilen.iter().enumerate() {
             let Some(key) = &l.steuerschluessel else { continue };
-            let mut zeile = Zeile {
+            let mut zeile = Line {
                 buchung_id: Uuid::from_u128(n as u128 + 1),
                 nummer: n as i64 + 1,
                 datum: *datum,
@@ -415,7 +415,7 @@ pub fn lesen(r: &Regeln, g: &Gegeben, z: &Zeitraum, buchungen: &[(NaiveDate, Vec
     out
 }
 
-pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Zeile]) -> Ergebnis {
+pub fn rechnen(r: &Regeln, g: &Gegeben, z: &Zeitraum, zeilen: &[Line]) -> Ergebnis {
     let datum_wechsel = formular::kz70(
         &r.def,
         z.von,

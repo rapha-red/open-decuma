@@ -105,7 +105,7 @@ use decuma_commands::validation;
 /// One line of a scheme as shown and as entered.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "JahrMeldungZeile")]
-pub struct Zeile {
+pub struct Line {
     pub schluessel: String,
     /// The number in the scheme (R 7.1 KStR, the Rechenweg of the Gewerbesteuer, the line of the
     /// Anlage EÜR); none for a position of the E-Bilanz.
@@ -156,7 +156,7 @@ pub struct Berechnung {
     pub wartet: Option<Error>,
     /// A case this version does not support: shown, and the refusal of the Freigabe.
     pub nicht_unterstuetzt: Option<Error>,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     pub rueckfragen: Vec<Frage>,
     pub markierungen: Vec<Markierung>,
     /// Positive: to pay; negative: a refund; None: no amount (EÜR, E-Bilanz).
@@ -373,7 +373,7 @@ pub struct Jahresmeldung {
     pub version: i32,
     pub berichtigung: bool,
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     #[serde(rename = "questions")]
     pub rueckfragen: Vec<Frage>,
     #[serde(rename = "markers")]
@@ -695,7 +695,7 @@ pub struct Blattzeile {
 /// of the forms and their lines; a line several rows fill takes their sum (Anlage GK 90: Bewirtung
 /// and Geschenke; 201: Zeile 160 minus Zeile 156). The rows without a line follow in the order of
 /// the scheme, with their own value.
-pub fn blatt(zeilen: &[Zeile]) -> Vec<Blattzeile> {
+pub fn blatt(zeilen: &[Line]) -> Vec<Blattzeile> {
     const VORDRUCKE: [&str; 9] = [
         "KSt 1",
         "Anlage GK",

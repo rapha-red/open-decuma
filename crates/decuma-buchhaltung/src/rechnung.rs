@@ -2081,7 +2081,7 @@ fn beleg_aus(
         zeilen: r
             .positionen
             .iter()
-            .map(|p| crate::erechnung::Zeile {
+            .map(|p| crate::erechnung::Line {
                 bezeichnung: p.bezeichnung.clone(),
                 menge: p.menge,
                 einheit: p.einheit.clone(),
@@ -3259,14 +3259,14 @@ fn hin_und_zurueck(
     rolle: crate::journal::Rolle,
     von: Option<NaiveDate>,
     nach: NaiveDate,
-) -> [crate::journal::Zeile; 2] {
-    use crate::journal::{Seite, Zeile};
+) -> [crate::journal::Line; 2] {
+    use crate::journal::{Line, Seite};
     let (hin, zurueck) = if betrag > Betrag::ZERO {
         (Seite::Haben, Seite::Soll)
     } else {
         (Seite::Soll, Seite::Haben)
     };
-    let z = |seite, meldedatum| Zeile {
+    let z = |seite, meldedatum| Line {
         konto: konto.into(),
         seite,
         betrag: betrag.abs(),
@@ -3287,7 +3287,7 @@ async fn neu_buchen(
     o: &Roh,
     datum: NaiveDate,
     text: String,
-    zeilen: Vec<crate::journal::Zeile>,
+    zeilen: Vec<crate::journal::Line>,
     beleg: Uuid,
 ) -> Result<(), Error> {
     crate::journal::buchen(
@@ -3342,7 +3342,7 @@ async fn ausweis_14c_buchen(
         o.rechnungsdatum,
         datum,
     );
-    let soll = crate::journal::Zeile {
+    let soll = crate::journal::Line {
         konto: aufwand.into(),
         seite: crate::journal::Seite::Soll,
         betrag,
@@ -3693,7 +3693,7 @@ impl Command for ZustimmungErfassen {
             None,
             tag,
         );
-        let haben = crate::journal::Zeile {
+        let haben = crate::journal::Line {
             konto: aufwand,
             seite: crate::journal::Seite::Haben,
             betrag,

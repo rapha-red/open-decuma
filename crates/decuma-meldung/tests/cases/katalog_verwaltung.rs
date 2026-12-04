@@ -1331,7 +1331,7 @@ fn steuerbescheinigung(r: &Regeln, w: &decuma_verwaltung::zahlung::Werte, f: &Va
         .iter()
         .filter_map(Value::as_str)
         .collect();
-    let ist: Vec<&sb::Zeile> = z.iter().filter(|x| x.0 != sb::Rolle::Erlaeuterung).collect();
+    let ist: Vec<&sb::Line> = z.iter().filter(|x| x.0 != sb::Rolle::Erlaeuterung).collect();
     if ist.len() != soll_z.len() {
         diff.push(format!("{} lines, expected {}", ist.len(), soll_z.len()));
     }
@@ -1957,8 +1957,8 @@ fn folgt_aus(f: &Value) -> Result<(), String> {
     )
     .ok_or("Saetze")?;
     // Compares the marked lines with the expected deviations by label.
-    let pruefe = |z: &[bs::Zeile], soll_: &Value, diff: &mut Vec<String>| {
-        let abw: Vec<&bs::Zeile> = z.iter().filter(|x| !x.abweichung.is_zero()).collect();
+    let pruefe = |z: &[bs::Line], soll_: &Value, diff: &mut Vec<String>| {
+        let abw: Vec<&bs::Line> = z.iter().filter(|x| !x.abweichung.is_zero()).collect();
         let soll_v = soll_.as_array().cloned().unwrap_or_default();
         if abw.len() != soll_v.len() {
             diff.push(format!("{} deviations, expected {}", abw.len(), soll_v.len()));
@@ -5073,7 +5073,7 @@ pub fn est_bescheid(r: &Regeln, f: &Value) -> Result<(), String> {
             }
             let bes = karte(&at(g, "bescheid"));
             let x = bs::est_vergleich(&est, &k, &erkl, &bes);
-            let abw: Vec<&bs::Zeile> = x.zeilen.iter().filter(|z| !z.abweichung.is_zero()).collect();
+            let abw: Vec<&bs::Line> = x.zeilen.iter().filter(|z| !z.abweichung.is_zero()).collect();
             let soll_v = at(e, "abweichungen").as_array().cloned().unwrap_or_default();
             if abw.len() != soll_v.len() {
                 diff.push(format!("{} deviations, expected {}", abw.len(), soll_v.len()));

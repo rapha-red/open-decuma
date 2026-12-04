@@ -49,7 +49,7 @@ pub enum Markierung {
 /// One line of a Buchungssatz.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "BuchungenZeile")]
-pub struct Zeile {
+pub struct Line {
     pub konto: String,
     /// debit or credit (stored as soll or haben).
     #[serde(
@@ -63,16 +63,16 @@ pub struct Zeile {
     pub betrag: Betrag,
 }
 
-pub fn soll(konto: &str, betrag: Betrag) -> Zeile {
-    Zeile {
+pub fn soll(konto: &str, betrag: Betrag) -> Line {
+    Line {
         konto: konto.into(),
         seite: "soll".into(),
         betrag: crate::zwei(betrag),
     }
 }
 
-pub fn haben(konto: &str, betrag: Betrag) -> Zeile {
-    Zeile {
+pub fn haben(konto: &str, betrag: Betrag) -> Line {
+    Line {
         konto: konto.into(),
         seite: "haben".into(),
         betrag: crate::zwei(betrag),
@@ -91,7 +91,7 @@ pub fn waehrung_bewertung(
     bank: &str,
     ertrag: &str,
     aufwand: &str,
-) -> (Betrag, Vec<Zeile>, bool) {
+) -> (Betrag, Vec<Line>, bool) {
     let wert = crate::zwei(bestand / kurs);
     let d = wert - euro_saldo;
     let zeilen = if d > Betrag::ZERO {
@@ -105,7 +105,7 @@ pub fn waehrung_bewertung(
 }
 
 /// An expense against a balance Konto; a negative amount turns the sides (a claim, a release).
-pub fn aufwand_an(aufwand: &str, gegen: &str, betrag: Betrag) -> Vec<Zeile> {
+pub fn aufwand_an(aufwand: &str, gegen: &str, betrag: Betrag) -> Vec<Line> {
     if betrag < Betrag::ZERO {
         vec![soll(gegen, -betrag), haben(aufwand, -betrag)]
     } else {
@@ -130,7 +130,7 @@ pub fn afa_rechnung(bezeichnung: &str, ak: Betrag, jahre: u32, zwoelftel: u32, b
 
 /// Closing of the Umsatzsteuer Konten of the year onto the Konto of the current year (§ 16 Abs. 1
 /// and 2 UStG): every Konto with its balance turned, the rest on `ziel`. `salden`: Soll minus Haben.
-pub fn umsatzsteuer_abschluss(salden: &[(String, Betrag)], ziel: &str) -> (Vec<Zeile>, Betrag) {
+pub fn umsatzsteuer_abschluss(salden: &[(String, Betrag)], ziel: &str) -> (Vec<Line>, Betrag) {
     let mut z = vec![];
     let mut summe = Betrag::ZERO;
     for (k, s) in salden.iter().filter(|(k, s)| !s.is_zero() && k != ziel) {
@@ -240,7 +240,7 @@ pub fn ug_buchungen(
     gewinnvortrag: Betrag,
     verlustvortrag: Betrag,
     k: &UgKonten,
-) -> (Vec<Zeile>, Vec<Zeile>) {
+) -> (Vec<Line>, Vec<Line>) {
     if einstellung <= Betrag::ZERO {
         return (vec![], vec![]);
     }
@@ -273,7 +273,7 @@ pub fn ausfall_mit_wertberichtigung(
     steuer: Betrag,
     wertberichtigung: Betrag,
     k: (&str, &str, &str, &str, &str),
-) -> (Vec<Zeile>, Vec<Zeile>) {
+) -> (Vec<Line>, Vec<Line>) {
     let (v, _, rest) = decuma_buchhaltung::ausfall::wertberichtigung_teilen(netto, wertberichtigung);
     let mut aus = vec![];
     if v > Betrag::ZERO {

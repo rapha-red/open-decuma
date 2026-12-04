@@ -148,7 +148,7 @@ fn tx(ctx: &Ctx, en: impl Into<String>, de: impl Into<String>) -> String {
 
 /// A line of the Journal as the reports need it.
 #[derive(Clone, Debug)]
-pub struct Zeile {
+pub struct Line {
     pub datum: NaiveDate,
     pub konto: String,
     pub soll: Betrag,
@@ -164,7 +164,7 @@ pub struct Zeile {
     pub posten: Option<String>,
 }
 
-impl Zeile {
+impl Line {
     fn saldo(&self) -> Betrag {
         self.soll - self.haben
     }
@@ -175,7 +175,7 @@ impl Zeile {
 pub struct Basis {
     pub betrieb: Uuid,
     pub plan: Plan,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     pub wj_monat: u32,
     pub z: Zeitraum,
     pub v: Option<Zeitraum>,
@@ -236,7 +236,7 @@ impl Basis {
     fn bezeichnung(&self, nr: &str) -> String {
         self.konto(nr).map(|k| k.bezeichnung.clone()).unwrap_or_default()
     }
-    fn ks_ok(&self, z: &Zeile) -> bool {
+    fn ks_ok(&self, z: &Line) -> bool {
         self.kostenstelle.is_none_or(|k| z.kostenstelle == Some(k))
     }
     /// Contribution to the result per Erfolgskonto over a range (Erträge positive).
@@ -255,7 +255,7 @@ impl Basis {
     }
     /// The lines that make the balances on a day: up to it, and from the latest Saldenvortrag of a closed
     /// year on (the opening values replace what they carry; § 252 Abs. 1 Nr. 1 HGB).
-    pub fn bis(&self, bis: NaiveDate) -> impl Iterator<Item = &Zeile> {
+    pub fn bis(&self, bis: NaiveDate) -> impl Iterator<Item = &Line> {
         let ab = self.eroeffnung(bis);
         self.zeilen
             .iter()
@@ -525,7 +525,7 @@ pub async fn basis_mit(
                         _ => false,
                     };
                 let posten = jahr.or(bezahlt.or(eigen.then_some(o)).or(bank).map(|u| u.to_string()));
-                Zeile {
+                Line {
                     datum,
                     konto,
                     soll,

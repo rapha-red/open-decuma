@@ -12,7 +12,7 @@ use decuma_core::{Betrag, Uuid};
 use rust_decimal::RoundingStrategy;
 use serde::{Deserialize, Serialize};
 
-use crate::journal::{self, Buchung, Neu, Rolle, Seite, Zeile};
+use crate::journal::{self, Buchung, Line, Neu, Rolle, Seite};
 use crate::regeln;
 use crate::{DE, betrieb, not_found, validation};
 
@@ -681,7 +681,7 @@ pub(crate) async fn assumed_periods(ctx: &mut Ctx, buchungen: &[Uuid]) -> Result
 /// The lines a payment of a Forderung makes due under Istversteuerung: per line of the Rechnung
 /// whose tax the Unternehmer owes and whose Soll deciding day lies under Ist, the share as a pair
 /// on the same Konto (the key on one side), dated the payment day.
-async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Zeile>, Error> {
+async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: NaiveDate) -> Result<Vec<Line>, Error> {
     // A tax line on „Umsatzsteuer nicht fällig“ keeps its Soll deciding day in leistung_meldedatum.
     let rows = keyed_rows(ctx, p.buchung_id).await?;
     let b = betrieb(ctx, None).await?;
@@ -759,7 +759,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
                 );
             }
         }
-        let zeile = Zeile {
+        let zeile = Line {
             konto,
             seite: if seite == "haben" { Seite::Haben } else { Seite::Soll },
             betrag: b,
@@ -813,7 +813,7 @@ async fn ist_anteile(ctx: &mut Ctx, p: &OffenerPosten, betrag: Betrag, datum: Na
     {
         let diff = at_payment_month(ctx, &mut lines, &u, datum).await?;
         if !diff.is_zero() {
-            lines.push(Zeile {
+            lines.push(Line {
                 konto: plan.konto_der_regel(if diff > Betrag::ZERO { "4847" } else { "6881" })?,
                 seite: if diff > Betrag::ZERO { Seite::Haben } else { Seite::Soll },
                 betrag: diff.abs(),
@@ -852,7 +852,7 @@ impl AtPayment {
 /// at the rate of its month (§ 16 Abs. 6 Satz 2 UStG; kb umsatzsteuer/waehrungsumrechnung.md, "Nach
 /// Gewinnermittlung und Besteuerung"; catalog op-waehrung-022). The tax noted is released as noted;
 /// the difference (positive: a gain) is neither Entgelt nor tax.
-pub fn convert_at_payment(lines: &mut [Zeile], f: AtPayment) -> Betrag {
+pub fn convert_at_payment(lines: &mut [Line], f: AtPayment) -> Betrag {
     let mut diff = Betrag::ZERO;
     // Each due line follows the line that takes it off its Konto (ist_anteile_aus).
     for i in 1..lines.len() {
@@ -875,7 +875,7 @@ pub fn convert_at_payment(lines: &mut [Zeile], f: AtPayment) -> Betrag {
 /// Applies [`convert_at_payment`] with the recorded conversion of the invoice.
 async fn at_payment_month(
     ctx: &mut Ctx,
-    lines: &mut [Zeile],
+    lines: &mut [Line],
     umrechnung: &serde_json::Value,
     datum: NaiveDate,
 ) -> Result<Betrag, Error> {
@@ -1148,13 +1148,13 @@ pub fn zaehlt(
 /// `brutto`; `nicht_faellig` maps each Konto „Umsatzsteuer nicht fällig“ to the Umsatzsteuer Konto the
 /// due share goes to under Ist ([`journal::nicht_faellig`]).
 pub fn ist_anteile_aus(
-    zeilen: &[(Zeile, Zaehlt)],
+    zeilen: &[(Line, Zaehlt)],
     vorher: Betrag,
     betrag: Betrag,
     brutto: Betrag,
     datum: NaiveDate,
     nicht_faellig: &BTreeMap<String, String>,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     let mut out = Vec::new();
     // The tax line that follows a Bemessungsgrundlage line of the same key belongs to it.
     let steuer_danach = |i: usize| {
@@ -1180,7 +1180,7 @@ pub fn ist_anteile_aus(
             };
             if !anteil.is_zero() {
                 // Due with the payment, taken off on the line's own day: a pair on the same Konto.
-                out.push(Zeile {
+                out.push(Line {
                     betrag: anteil,
                     meldedatum: Some(tag),
                     bei_zahlung: false,
@@ -1189,7 +1189,7 @@ pub fn ist_anteile_aus(
                     leistung_meldedatum: z.meldedatum.filter(|_| *zaehlt == Zaehlt::Anzahlung),
                     ..z.clone()
                 });
-                out.push(Zeile {
+                out.push(Line {
                     seite: z.seite.gegen(),
                     betrag: anteil,
                     bei_zahlung: false,
@@ -1211,7 +1211,7 @@ pub fn ist_anteile_aus(
             }
             // The paid share leaves the line on its own day; its tax is due there as Nachsteuer, its base stays as
             // turnover without a key. One shape under Soll and Ist: under Ist the line itself never counts.
-            out.push(Zeile {
+            out.push(Line {
                 seite: z.seite.gegen(),
                 betrag: anteil,
                 bei_zahlung: false,
@@ -1219,7 +1219,7 @@ pub fn ist_anteile_aus(
                 ..z.clone()
             });
             let tax = z.rolle == Some(Rolle::Steuer);
-            out.push(Zeile {
+            out.push(Line {
                 konto: nicht_faellig.get(&z.konto).filter(|_| tax).unwrap_or(&z.konto).clone(),
                 betrag: anteil,
                 steuerschluessel: z.steuerschluessel.clone().filter(|_| tax),
@@ -1252,7 +1252,7 @@ pub fn ist_anteile_aus(
         } else {
             (z.seite, z.seite.gegen())
         };
-        out.push(Zeile {
+        out.push(Line {
             konto: z.konto.clone(),
             seite: gegen,
             betrag: anteil.abs(),
@@ -1269,7 +1269,7 @@ pub fn ist_anteile_aus(
         // Under Ist the tax moves from „Umsatzsteuer nicht fällig“ to the Umsatzsteuer Konto of its
         // rate (kb jahresabschluss/abschlussbuchungen.md, Abschnitt 8, Istversteuerung Nummer 2).
         let konto = nicht_faellig.get(&z.konto).filter(|_| ist).unwrap_or(&z.konto).clone();
-        out.push(Zeile {
+        out.push(Line {
             konto,
             seite: eigen,
             betrag: anteil.abs(),
@@ -1294,7 +1294,7 @@ pub(crate) async fn buchen(
     weg: Weg,
     konto: &str,
     bankkonto: Option<Uuid>,
-    extra: Vec<Zeile>,
+    extra: Vec<Line>,
     belege: Vec<Uuid>,
     text: String,
 ) -> Result<Gezahlt, Error> {
@@ -1325,7 +1325,7 @@ pub(crate) async fn buchen(
             (Art::Forderung, true) | (Art::Verbindlichkeit, false) => Seite::Haben,
             _ => Seite::Soll,
         };
-        zeilen.push(Zeile {
+        zeilen.push(Line {
             konto: plan.konto_der_rolle(p.art.rolle())?,
             seite,
             betrag: t.betrag.abs(),
@@ -1391,7 +1391,7 @@ pub(crate) async fn buchen(
     zeilen.extend(extra);
     let s = journal::saldo(&zeilen);
     if !s.is_zero() {
-        zeilen.push(Zeile {
+        zeilen.push(Line {
             konto: konto.into(),
             seite: if s > Betrag::ZERO { Seite::Haben } else { Seite::Soll },
             betrag: s.abs(),
@@ -1498,7 +1498,7 @@ pub(crate) async fn nach_korrektur(ctx: &mut Ctx, alt: Uuid, neu: Uuid) -> Resul
                 text,
                 zeilen: zeilen
                     .into_iter()
-                    .map(|(konto, seite, betrag, kostenstelle_id)| Zeile {
+                    .map(|(konto, seite, betrag, kostenstelle_id)| Line {
                         konto,
                         seite: Seite::parse(&seite),
                         betrag,

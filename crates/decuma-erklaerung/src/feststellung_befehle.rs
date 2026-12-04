@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::feststellung::{self as fe, Anlage, Beteiligter, Eingabe, Einordnung, Gewerbe, Herkunft, Zahlung};
-use crate::jahr_meldung::{Berechnung, Frage, Zeile, zwei};
+use crate::jahr_meldung::{Berechnung, Frage, Line, zwei};
 
 pub const FESTSTELLUNG: &str = "feststellungserklaerung";
 
@@ -551,7 +551,7 @@ fn zeilen(
     angaben: &BTreeMap<String, Value>,
     jahr: i32,
     sp: Sprache,
-) -> Vec<Zeile> {
+) -> Vec<Line> {
     let anlage = r.anlage;
     let linie = |z: u32, nr: Option<u32>, w: Betrag| -> Vec<(String, Betrag)> {
         if jahr != 2025 {
@@ -571,7 +571,7 @@ fn zeilen(
                  de: String,
                  herkunft: &str,
                  w: Option<Betrag>,
-                 f: Vec<(String, Betrag)>| Zeile {
+                 f: Vec<(String, Betrag)>| Line {
         formularzeile: f.first().map(|x| x.0.clone()),
         schluessel: k,
         // The line number only where the form lines of the year are known.

@@ -12,7 +12,7 @@ use decuma_mandant::fristen::{self, Land};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::bescheid::{self as bs, Bekanntgabeweg, Einspruchsfrist, Orte, Zeile};
+use crate::bescheid::{self as bs, Bekanntgabeweg, Einspruchsfrist, Line, Orte};
 use crate::einreichung::{self, Inhalt};
 use crate::{internal, validation};
 
@@ -145,9 +145,9 @@ pub struct Bescheid {
     pub frist_bis: Option<NaiveDate>,
     /// Lines that differ from the declared values.
     #[serde(rename = "deviations")]
-    pub abweichungen: Vec<Zeile>,
+    pub abweichungen: Vec<Line>,
     /// Every line compared, also where it agrees: the figures behind "no difference".
-    pub verglichen: Vec<Zeile>,
+    pub verglichen: Vec<Line>,
     /// Lines the Bescheid states without a declared value: shown as stated, not recomputed.
     pub shown_only: Vec<NurImBescheid>,
     /// Where the declared side comes from: uebermittelt (the snapshot of the released and
@@ -272,7 +272,7 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
             }
         },
     };
-    let abweichungen: Vec<Zeile> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
+    let abweichungen: Vec<Line> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
     // Abschlusszahlungen: one month after the Bekanntgabe (§ 36 Abs. 4 EStG over § 31 KStG).
     let faellig = match (k, l) {
         (Some(k), Some(l)) => bs::abschluss_faellig(
@@ -653,7 +653,7 @@ pub struct Vergleich {
     pub erklaert_meldung: Option<String>,
     /// One row per line: erklärt, Bescheid, Abweichung, and "folgt aus" where a formula explains it.
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// Differences of their own.
     pub eigene: usize,
     /// Differences that follow from another line.

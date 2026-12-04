@@ -12,7 +12,7 @@ use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::journal::{self, KLEINUNTERNEHMER, Neu, Rolle, Seite, Zeile};
+use crate::journal::{self, KLEINUNTERNEHMER, Line, Neu, Rolle, Seite};
 use crate::zahlung::{self, Zaehlt, faellig, faellig_basis};
 use crate::{DE, not_found, regeln};
 
@@ -150,7 +150,7 @@ impl Status {
 struct Supplied {
     supply: NaiveDate,
     /// The lines, their key's rule under own tax.
-    lines: Vec<Zeile>,
+    lines: Vec<Line>,
     kleinunternehmer: bool,
 }
 
@@ -458,7 +458,7 @@ async fn supplies(
         if !ku && !own {
             continue;
         }
-        let line = Zeile {
+        let line = Line {
             konto,
             seite: if seite == "haben" { Seite::Haben } else { Seite::Soll },
             betrag,
@@ -607,12 +607,12 @@ impl Command for SetAdvancePeriod {
 /// The lines that move an advance into the period of the answer: none when it counts there by the invoice. Under
 /// Sollversteuerung a pair like an Anzahlung, under Istversteuerung the share due like a payment of that day.
 pub fn lines(
-    supplied: &[Zeile],
+    supplied: &[Line],
     facts: &Facts,
     counts: Counts,
     (vorher, betrag, brutto): (Betrag, Betrag, Betrag),
     nicht_faellig: &std::collections::BTreeMap<String, String>,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     let day = facts.day(counts);
     if counts == Counts::NotTaxable {
         // Taken off the taxed turnover and put into that of § 19, gross.
@@ -620,13 +620,13 @@ pub fn lines(
         let mut gross = Betrag::ZERO;
         for l in supplied {
             gross += l.betrag;
-            out.push(Zeile {
+            out.push(Line {
                 seite: l.seite.gegen(),
                 ..l.clone()
             });
         }
         if let Some(l) = supplied.iter().find(|l| l.rolle == Some(Rolle::Basis)) {
-            out.push(Zeile {
+            out.push(Line {
                 betrag: gross,
                 steuerschluessel: Some(KLEINUNTERNEHMER.into()),
                 ..l.clone()
@@ -638,7 +638,7 @@ pub fn lines(
     if !facts.ist && supplied.iter().all(|l| l.meldedatum == Some(day)) {
         return Ok(vec![]);
     }
-    let with: Vec<(Zeile, Zaehlt)> = supplied.iter().map(|l| (l.clone(), zaehlt)).collect();
+    let with: Vec<(Line, Zaehlt)> = supplied.iter().map(|l| (l.clone(), zaehlt)).collect();
     zahlung::ist_anteile_aus(&with, vorher, betrag, brutto, day, nicht_faellig)
 }
 

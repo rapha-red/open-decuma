@@ -64,7 +64,7 @@ pub struct Formularzeile {
 struct Stand {
     jahr: i32,
     z: Zeitraum,
-    zeilen: Vec<formular::Zeile>,
+    zeilen: Vec<formular::Line>,
     def: Definition,
     ergebnis: Ergebnis,
     werte: BTreeMap<String, String>,
@@ -148,7 +148,7 @@ async fn zm_je_quartal(ctx: &mut Ctx, z: &Zeitraum) -> Result<BTreeMap<u32, Betr
 
 /// The movement of the tax Konten of the year: every line on a Konto the year's tax lines use,
 /// output tax on the Haben side minus Vorsteuer on the Soll side.
-async fn steuerkonten(ctx: &mut Ctx, zeilen: &[formular::Zeile], z: &Zeitraum) -> Result<Betrag, Error> {
+async fn steuerkonten(ctx: &mut Ctx, zeilen: &[formular::Line], z: &Zeitraum) -> Result<Betrag, Error> {
     let mut konten: Vec<String> = zeilen
         .iter()
         .filter(|l| matches!(l.rolle.as_deref(), Some("steuer" | "vorsteuer")))

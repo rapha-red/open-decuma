@@ -300,11 +300,11 @@ impl PaymentProvider {
     }
 }
 
-type Zeile = (Uuid, String, String, Option<String>, DateTime<Utc>);
+type Line = (Uuid, String, String, Option<String>, DateTime<Utc>);
 
 const SQL: &str = "select id, name, sitz, vereinnahmung, angelegt_am from zahlungsdienstleister";
 
-async fn aus_zeile(ctx: &mut Ctx, z: Zeile) -> Result<PaymentProvider, Error> {
+async fn aus_zeile(ctx: &mut Ctx, z: Line) -> Result<PaymentProvider, Error> {
     let answers: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
         "select contract, answered_at from zahlungsdienstleister_vertrag where zahlungsdienstleister_id = $1 order by nr",
     )
@@ -369,7 +369,7 @@ async fn aus_zeile(ctx: &mut Ctx, z: Zeile) -> Result<PaymentProvider, Error> {
 }
 
 pub(crate) async fn lesen(ctx: &mut Ctx, id: Uuid) -> Result<PaymentProvider, Error> {
-    let z: Option<Zeile> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SQL} where id = $1")))
+    let z: Option<Line> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SQL} where id = $1")))
         .bind(id)
         .fetch_optional(ctx.db())
         .await?;
@@ -1505,7 +1505,7 @@ pub(crate) async fn book_payout(
     u: &crate::bank::Bankumsatz,
     konto: &str,
     gesamt: Betrag,
-    extra: Vec<journal::Zeile>,
+    extra: Vec<journal::Line>,
 ) -> Result<Uuid, Error> {
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, u.buchungstag, true).await?;
@@ -1660,7 +1660,7 @@ pub(crate) async fn gebuehr_beantworten(ctx: &mut Ctx, rueckfrage: Uuid, antwort
         },
     )?
     .zeilen;
-    zeilen.push(journal::Zeile {
+    zeilen.push(journal::Line {
         konto: plan.konto_der_regel("6855")?,
         seite: Seite::Haben,
         betrag,
@@ -1771,7 +1771,7 @@ impl Command for List {
     type Payload = Leer;
     type Output = ProviderList;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<ProviderList, Error> {
-        let z: Vec<Zeile> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SQL} order by name, id")))
+        let z: Vec<Line> = sqlx::query_as(sqlx::AssertSqlSafe(format!("{SQL} order by name, id")))
             .fetch_all(ctx.db())
             .await?;
         let mut rows = vec![];

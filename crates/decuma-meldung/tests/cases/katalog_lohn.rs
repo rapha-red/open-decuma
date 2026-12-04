@@ -154,7 +154,7 @@ fn umlagen(ag: Option<&Value>) -> (Umlagen, bool) {
 }
 
 /// The expected lines (zweig, bemessungsgrundlage, arbeitnehmer, arbeitgeber) against the engine's.
-fn zeilen_vergleich(diff: &mut Vec<String>, soll: &[Value], ist: &[sv::Zeile]) {
+fn zeilen_vergleich(diff: &mut Vec<String>, soll: &[Value], ist: &[sv::Line]) {
     for z in soll {
         let zweig = s(z, "zweig").unwrap_or_default();
         let Some(i) = ist.iter().find(|x| x.zweig.name() == zweig) else {

@@ -16,7 +16,7 @@ use crate::{conflict, internal, validation};
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ZahlungsplanZeile")]
-pub struct Zeile {
+pub struct Line {
     /// Stable key of the row, to record it as paid.
     pub schluessel: String,
     pub steuerart: String,
@@ -81,7 +81,7 @@ pub struct Plan {
     #[serde(rename = "year")]
     pub jahr: i32,
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// Statutory days without amounts: the Vorauszahlungsbescheid is missing.
     #[serde(rename = "without_amount")]
     pub ohne_betrag: usize,
@@ -248,7 +248,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
                  gesetzlich: Option<NaiveDate>,
                  faellig,
                  betrag,
-                 zeitraum: &str| Zeile {
+                 zeitraum: &str| Line {
         verwendungszweck: format!("{stnr} {} {zeitraum}", steuer(steuerart)).trim().to_string(),
         schluessel,
         steuerart: steuerart.into(),
@@ -701,8 +701,8 @@ pub async fn fristen(ctx: &mut Ctx, jahr: i32) -> Result<Vec<fristen::Frist>, Er
     };
     // The Bankumsätze a direct debit is checked against: its debit and a credit bringing it back
     // (vw-zahl-017, zahlung::lastschrift).
-    type Zeile = (NaiveDate, Betrag, String, Option<String>, Option<String>);
-    let umsaetze: Vec<Zeile> = sqlx::query_as(
+    type Line = (NaiveDate, Betrag, String, Option<String>, Option<String>);
+    let umsaetze: Vec<Line> = sqlx::query_as(
         "select buchungstag, betrag, verwendungszweck, ende_zu_ende_referenz, return_reason from bankumsatz",
     )
     .fetch_all(ctx.db())
@@ -968,12 +968,12 @@ pub struct VermerkenPayload {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ZahlungsplanVermerkt")]
 pub struct Vermerkt {
-    pub zeile: Zeile,
+    pub zeile: Line,
     /// The Säumniszuschlag to expect when credited after the Schonfrist (§ 240 AO).
     pub saeumniszuschlag: Option<Betrag>,
 }
 
-async fn zeile_im_plan(ctx: &mut Ctx, jahr: i32, schluessel: &str) -> Result<Zeile, Error> {
+async fn zeile_im_plan(ctx: &mut Ctx, jahr: i32, schluessel: &str) -> Result<Line, Error> {
     plan(ctx, jahr)
         .await?
         .zeilen
@@ -1037,14 +1037,14 @@ pub fn abschlusszahlung(
 /// Kontenplan of the Betrieb). A kind the rule data do not name needs `konto`.
 async fn buchen(
     ctx: &mut Ctx,
-    z: &Zeile,
+    z: &Line,
     datum: NaiveDate,
     bank: &str,
     beleg: Uuid,
     konto: Option<String>,
     begruendung: Option<&str>,
 ) -> Result<Uuid, Error> {
-    use decuma_buchhaltung::journal::{self, Neu, Seite, Zeile as JZeile};
+    use decuma_buchhaltung::journal::{self, Line as JZeile, Neu, Seite};
     let betrag = z.betrag.ok_or_else(|| {
         conflict(
             "this row has no amount yet",
@@ -1279,7 +1279,7 @@ async fn buchen(
 /// find the final payment of a year: `art = 'bescheid'`, `steuerart`, `jahr` of the Bescheid.
 async fn festhalten(
     ctx: &mut Ctx,
-    z: &Zeile,
+    z: &Line,
     gezahlt_am: NaiveDate,
     umsatz: Option<Uuid>,
     buchung: Option<Uuid>,

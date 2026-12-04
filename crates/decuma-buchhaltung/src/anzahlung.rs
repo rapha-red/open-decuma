@@ -15,7 +15,7 @@ use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
 use crate::erechnung::Abzug;
-use crate::journal::{self, Neu, Rolle, Seite, Zeile};
+use crate::journal::{self, Line, Neu, Rolle, Seite};
 use crate::rechnung::{Position, Roh};
 use crate::{betrieb, regeln, validation};
 
@@ -24,8 +24,8 @@ use crate::{betrieb, regeln, validation};
 /// C. 3.), from the Kontenrahmen supplement `<kennung>.anzahlungen` (regelwerk/).
 pub(crate) const ERHALTENE_ANZAHLUNGEN: &str = "3250";
 
-fn zeile(konto: String, seite: Seite, betrag: Betrag) -> Zeile {
-    Zeile {
+fn zeile(konto: String, seite: Seite, betrag: Betrag) -> Line {
+    Line {
         konto,
         seite,
         betrag,
@@ -105,7 +105,7 @@ pub(crate) async fn zahlungszeilen(
     vorher: Betrag,
     betrag: Betrag,
     datum: NaiveDate,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     pruefen(ctx, positionen, datum).await?;
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, datum, false).await?;
@@ -189,7 +189,7 @@ pub(crate) async fn zahlungszeilen(
             if wert.is_zero() {
                 continue;
             }
-            out.push(Zeile {
+            out.push(Line {
                 steuerschluessel: Some(key.clone()),
                 steuerschluessel_ab: Some(ab),
                 rolle: Some(rolle),
@@ -462,7 +462,7 @@ pub(crate) async fn verrechnen(
             {
                 konto = nf.clone();
             }
-            zeilen.push(Zeile {
+            zeilen.push(Line {
                 steuerschluessel: Some(key),
                 steuerschluessel_ab: ab,
                 rolle: Some(if steuer { Rolle::Steuer } else { Rolle::Basis }),
@@ -949,7 +949,7 @@ pub(crate) async fn vorab(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Vorab>,
 /// deduct them, Satz 3), and their net amount leaves the Anzahlung Konto; the expense keeps the whole
 /// Entgelt, the Verbindlichkeit is the rest. Each must be paid: the Vorsteuer of an Anzahlung comes
 /// only from its invoice and payment.
-pub(crate) fn endrechnung_verrechnen(zeilen: &mut Vec<Zeile>, verknuepft: &[Geleistet]) -> Result<(), Error> {
+pub(crate) fn endrechnung_verrechnen(zeilen: &mut Vec<Line>, verknuepft: &[Geleistet]) -> Result<(), Error> {
     for g in verknuepft {
         if g.offen > Betrag::ZERO {
             return Err(validation(
@@ -999,8 +999,8 @@ pub(crate) fn endrechnung_verrechnen(zeilen: &mut Vec<Zeile>, verknuepft: &[Gele
 mod tests {
     use super::*;
 
-    fn z(konto: &str, seite: Seite, betrag: &str, rolle: Option<Rolle>, key: Option<&str>) -> Zeile {
-        Zeile {
+    fn z(konto: &str, seite: Seite, betrag: &str, rolle: Option<Rolle>, key: Option<&str>) -> Line {
+        Line {
             rolle,
             steuerschluessel: key.map(Into::into),
             ..zeile(konto.into(), seite, betrag.parse().unwrap())

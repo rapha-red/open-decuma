@@ -11,7 +11,7 @@ use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::bankformat::{self, Auszug, Profil, Saldo, Zeile};
+use crate::bankformat::{self, Auszug, Line, Profil, Saldo};
 use crate::eingang::{Belegart, Feld, Felder, Leer, Zustand, belegdaten_schreiben};
 use crate::journal::{neuer_beleg, plan};
 use crate::{DE, betrieb, internal, json, not_found, sha256, validation};
@@ -193,7 +193,7 @@ async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error>
         out.extend(zeilen.into_iter().map(|z| Gehalten {
             buchungstag: bis,
             betrag: z.betrag,
-            kennung: vec![],
+            line_id: vec![],
             bankreferenz: z.bankreferenz,
             ..Default::default()
         }));
@@ -853,21 +853,21 @@ fn zwei(b: Betrag) -> Betrag {
 
 /// The reference text as the identity reads it (ADR 0060): case folded, whitespace runs and the
 /// wrap separator "; " collapsed to one space, trimmed; the same payment wrapped differently by two
-/// sources reads the same. `decuma migrate` recomputes stored lines with it (`kennungen_erneuern`).
+/// sources reads the same. `decuma migrate` recomputes stored lines with it (`recompute_line_ids`).
 pub fn normalisiert(text: &str) -> String {
     let eng = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     eng(&eng(&text.to_lowercase()).replace("; ", " "))
 }
 
 /// The SHA-256 of booking day, amount, normalised reference text and rank.
-fn kennung(tag: NaiveDate, betrag: Betrag, text: &str, rang: u32) -> Vec<u8> {
+fn line_id(tag: NaiveDate, betrag: Betrag, text: &str, rang: u32) -> Vec<u8> {
     sha256(format!("{tag}|{}|{}|{rang}", zwei(betrag), normalisiert(text)).as_bytes())
 }
 
 /// The identity of each line: booking day, amount, normalised reference text and its rank among
 /// the identical lines of that day in the file (the "position" of the ticket, counted per day so
 /// that overlapping statements match; ADR 0027, 0060).
-pub fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
+pub fn line_ids(zeilen: &[Line]) -> Vec<Vec<u8>> {
     let mut gesehen: std::collections::HashMap<(NaiveDate, Betrag, String), u32> = Default::default();
     zeilen
         .iter()
@@ -876,34 +876,34 @@ pub fn kennungen(zeilen: &[Zeile]) -> Vec<Vec<u8>> {
                 .entry((z.buchungstag, zwei(z.betrag), normalisiert(&z.verwendungszweck)))
                 .or_insert(0);
             *rang += 1;
-            kennung(z.buchungstag, z.betrag, &z.verwendungszweck, *rang)
+            line_id(z.buchungstag, z.betrag, &z.verwendungszweck, *rang)
         })
         .collect()
 }
 
 /// Data step of `decuma migrate` (ADR 0060): recomputes the identity of every stored line with
-/// [`kennungen`]' rule, one transaction per Mandant as the owner (forced row-level security), the
+/// [`line_ids`]' rule, one transaction per Mandant as the owner (forced row-level security), the
 /// rank counted anew per Bankkonto, day, amount and normalised text in the order the lines came in.
 /// Idempotent: a line whose identity holds is not written. A collision fails the transaction at the
 /// unique key (bankkonto_id, kennung), loudly. Lines that only differ in case, spacing or wrapping and came by
 /// different deliveries were probably read twice before this rule: each such pair gets one Rückfrage
 /// `bankumsatz_doppelt` (once, never for a line kept by decide_held_back) for a person to check. Returns the number of Rückfragen opened.
 // ponytail: reads every line of a Mandant on each migrate; a done-marker when tables grow large.
-pub async fn kennungen_erneuern(owner: &sqlx::PgPool) -> Result<usize, String> {
+pub async fn recompute_line_ids(owner: &sqlx::PgPool) -> Result<usize, String> {
     let mandanten: Vec<Uuid> = sqlx::query_scalar("select id from mandant_verzeichnis order by id")
         .fetch_all(owner)
         .await
         .map_err(|e| e.to_string())?;
     let mut geoeffnet = 0;
     for m in mandanten {
-        geoeffnet += kennungen_erneuern_fuer(owner, m)
+        geoeffnet += recompute_line_ids_for(owner, m)
             .await
             .map_err(|e| format!("Mandant {m}: {e}"))?;
     }
     Ok(geoeffnet)
 }
 
-async fn kennungen_erneuern_fuer(owner: &sqlx::PgPool, m: Uuid) -> Result<usize, sqlx::Error> {
+async fn recompute_line_ids_for(owner: &sqlx::PgPool, m: Uuid) -> Result<usize, sqlx::Error> {
     type Row = (
         Uuid,
         Uuid,
@@ -943,7 +943,7 @@ async fn kennungen_erneuern_fuer(owner: &sqlx::PgPool, m: Uuid) -> Result<usize,
             let erste = &zeilen[stellen[0]];
             for (r, &i) in stellen.iter().enumerate() {
                 let z = &zeilen[i];
-                let k = kennung(z.2, z.3, &z.4, r as u32 + 1);
+                let k = line_id(z.2, z.3, &z.4, r as u32 + 1);
                 if k != z.5 {
                     neu.push((z.0, k));
                 }
@@ -1038,7 +1038,7 @@ async fn kennungen_erneuern_fuer(owner: &sqlx::PgPool, m: Uuid) -> Result<usize,
 pub struct Gehalten {
     pub buchungstag: NaiveDate,
     pub betrag: Betrag,
-    pub kennung: Vec<u8>,
+    pub line_id: Vec<u8>,
     pub bankreferenz: Option<String>,
     /// The counterparty, for pairing a fetched line (ADR 0060).
     pub name: Option<String>,
@@ -1090,7 +1090,7 @@ fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>], bekannt: &
         .iter()
         .filter(|g| {
             tage.contains(&g.buchungstag)
-                && !verbraucht.contains(g.kennung.as_slice())
+                && !verbraucht.contains(g.line_id.as_slice())
                 && !g.bankreferenz.as_deref().is_some_and(|r| referenzen.contains(r))
         })
         .collect();
@@ -1140,7 +1140,7 @@ fn per_referenz(gehalten: &[Gehalten], a: &Auszug) -> Vec<bool> {
 
 /// Which lines of a statement are new (their places in it), after the continuity checks; pure, so
 /// that a refusal leaves nothing. `gehalten`: every line held for the Bankkonto. A line is held
-/// already by its kennung or by the bank's reference.
+/// already by its line id or by the bank's reference.
 // ponytail: every line of the Bankkonto is read per import; a range query once accounts hold years.
 pub fn einordnen(
     anfangssaldo: Betrag,
@@ -1148,10 +1148,10 @@ pub fn einordnen(
     gehalten: &[Gehalten],
     a: &Auszug,
 ) -> Result<Einordnung, Error> {
-    let ids = kennungen(&a.zeilen);
+    let ids = line_ids(&a.zeilen);
     let referenz = per_referenz(gehalten, a);
-    let kennung = |i: usize| gehalten.iter().any(|g| g.kennung == ids[i]);
-    let bekannt: Vec<bool> = (0..ids.len()).map(|i| referenz[i] || kennung(i)).collect();
+    let held_by_id = |i: usize| gehalten.iter().any(|g| g.line_id == ids[i]);
+    let bekannt: Vec<bool> = (0..ids.len()).map(|i| referenz[i] || held_by_id(i)).collect();
     let gepaart = per_gegenueber(gehalten, a, &ids, &bekannt);
     let Some(s) = a.salden else {
         // Without balances nothing tells a repeated line from a second equal payment: a line equal
@@ -1160,10 +1160,10 @@ pub fn einordnen(
         // paired) is that line, re-read in the overlap (ADR 0058, 0060).
         let mut e = Einordnung::default();
         for (i, &per_ref) in referenz.iter().enumerate() {
-            if per_ref || (a.abgerufen && kennung(i)) {
+            if per_ref || (a.abgerufen && held_by_id(i)) {
             } else if gepaart[i] {
                 e.gepaart += 1;
-            } else if kennung(i) {
+            } else if held_by_id(i) {
                 e.vorgelegt.push(i);
             } else {
                 e.neu.push(i);
@@ -1365,8 +1365,8 @@ impl VorgelegteZeile {
         }
         self
     }
-    fn zeile(&self) -> Zeile {
-        Zeile {
+    fn zeile(&self) -> Line {
+        Line {
             buchungstag: self.buchungstag.unwrap_or_default(),
             valuta: self.valuta,
             betrag: self.betrag,
@@ -1442,8 +1442,8 @@ async fn umsatz_einfuegen(
     einlieferung: Uuid,
     beleg: Uuid,
     position: i32,
-    z: &Zeile,
-    kennung: &[u8],
+    z: &Line,
+    line_id: &[u8],
     angabe: Option<&KursAngabe>,
 ) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
@@ -1485,7 +1485,7 @@ async fn umsatz_einfuegen(
     .bind(&z.iban)
     .bind(&z.verwendungszweck)
     .bind(&z.bankreferenz)
-    .bind(kennung)
+    .bind(line_id)
     .bind(&z.ende_zu_ende_referenz)
     .bind(z.eintrag_betrag.map(zwei))
     .bind(fremd.map(|_| waehrung.clone()))
@@ -1643,10 +1643,10 @@ async fn einspielen(
     .fetch_all(ctx.db())
     .await?
     .into_iter()
-    .map(|(buchungstag, betrag, kennung, bankreferenz, name, iban)| Gehalten {
+    .map(|(buchungstag, betrag, line_id, bankreferenz, name, iban)| Gehalten {
         buchungstag,
         betrag,
-        kennung,
+        line_id,
         bankreferenz,
         name,
         iban,
@@ -1698,7 +1698,7 @@ async fn einspielen(
             b
         }
     };
-    let ids = kennungen(&a.zeilen);
+    let ids = line_ids(&a.zeilen);
     let mut neu = vec![];
     for &pos in &einordnung.neu {
         let z = &a.zeilen[pos];
@@ -2051,7 +2051,7 @@ impl Command for BankumsaetzeEinliefern {
                 ));
             }
             let t = |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
-            zeilen.push(Zeile {
+            zeilen.push(Line {
                 buchungstag: u.buchungstag,
                 valuta: u.valuta,
                 betrag: u.betrag,
@@ -2352,7 +2352,7 @@ fn jede_einmal(zeilen: &[VorgelegteZeile], nr: impl Iterator<Item = u32>) -> Res
 }
 
 /// Books a held-back line of an import; the next rank among the equal lines of its day keeps the
-/// kennung unique.
+/// line id unique.
 async fn vorgelegte_buchen(ctx: &mut Ctx, b: &serde_json::Value, v: &VorgelegteZeile) -> Result<Uuid, Error> {
     let (k, einlieferung, beleg) = (
         uuid_aus(b, "bankkonto_id")?,
@@ -2361,8 +2361,8 @@ async fn vorgelegte_buchen(ctx: &mut Ctx, b: &serde_json::Value, v: &VorgelegteZ
     );
     let tag = v.buchungstag.ok_or_else(|| internal("a line without booking day"))?;
     let mut rang = 1;
-    let kennung = loop {
-        let x = kennung(tag, v.betrag, &v.verwendungszweck, rang);
+    let line_id = loop {
+        let x = line_id(tag, v.betrag, &v.verwendungszweck, rang);
         let da: bool =
             sqlx::query_scalar("select exists(select 1 from bankumsatz where bankkonto_id = $1 and kennung = $2)")
                 .bind(k)
@@ -2374,11 +2374,11 @@ async fn vorgelegte_buchen(ctx: &mut Ctx, b: &serde_json::Value, v: &VorgelegteZ
         }
         rang += 1;
     };
-    let z = Zeile {
+    let z = Line {
         buchungstag: tag,
         ..v.zeile()
     };
-    umsatz_einfuegen(ctx, k, einlieferung, beleg, v.position, &z, &kennung, None).await
+    umsatz_einfuegen(ctx, k, einlieferung, beleg, v.position, &z, &line_id, None).await
 }
 
 async fn nach_entscheidung(ctx: &mut Ctx, b: &serde_json::Value, neu: &[Uuid]) -> Result<(), Error> {
@@ -2691,11 +2691,11 @@ mod tests {
     fn halten(a: &Auszug) -> Vec<Gehalten> {
         a.zeilen
             .iter()
-            .zip(kennungen(&a.zeilen))
-            .map(|(z, kennung)| Gehalten {
+            .zip(line_ids(&a.zeilen))
+            .map(|(z, line_id)| Gehalten {
                 buchungstag: z.buchungstag,
                 betrag: z.betrag,
-                kennung,
+                line_id,
                 bankreferenz: z.bankreferenz.clone(),
                 name: z.name.clone(),
                 iban: z.iban.clone(),
@@ -2742,8 +2742,8 @@ mod tests {
     }
 
     /// A line of a counterparty with an invented IBAN (check digits 00).
-    fn zeile(tag: &str, betrag: &str, text: &str, bankreferenz: Option<&str>) -> Zeile {
-        Zeile {
+    fn zeile(tag: &str, betrag: &str, text: &str, bankreferenz: Option<&str>) -> Line {
+        Line {
             buchungstag: d(tag),
             betrag: eur(betrag),
             name: Some("Muster Vermietung GmbH".into()),
@@ -2755,7 +2755,7 @@ mod tests {
     }
 
     /// A statement with balances from `anfang` (dated the day before the first line) to the sum.
-    fn auszug(anfang: &str, zeilen: Vec<Zeile>, abgerufen: bool) -> Auszug {
+    fn auszug(anfang: &str, zeilen: Vec<Line>, abgerufen: bool) -> Auszug {
         let von = zeilen.iter().map(|z| z.buchungstag).min().unwrap();
         let bis = zeilen.iter().map(|z| z.buchungstag).max().unwrap();
         let ende = eur(anfang) + zeilen.iter().map(|z| z.betrag).sum::<Betrag>();
@@ -2806,7 +2806,7 @@ mod tests {
             )],
             true,
         );
-        assert_eq!(kennungen(&datei.zeilen), kennungen(&abruf.zeilen));
+        assert_eq!(line_ids(&datei.zeilen), line_ids(&abruf.zeilen));
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &halten(&datei), &abruf).unwrap();
         assert_eq!(e, Einordnung::default());
     }
@@ -2831,7 +2831,7 @@ mod tests {
     /// of the overlap are known and counted, only the days after it are new.
     #[test]
     fn a_renewal_re_reading_the_overlap_adds_only_the_new_days() {
-        let tage: Vec<Zeile> = (1..=10)
+        let tage: Vec<Line> = (1..=10)
             .map(|t| {
                 zeile(
                     &format!("2027-03-{t:02}"),

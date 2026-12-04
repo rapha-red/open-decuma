@@ -124,7 +124,7 @@ pub struct Posten {
 
 /// The Buchungszeilen of `zeilen` that make a line, with their kind (the Auswahl of the kind, as
 /// the Voranmeldung counts its Kennzahl).
-pub fn auswaehlen(def: &Definition, zeilen: &[formular::Zeile]) -> Vec<(usize, String, Betrag)> {
+pub fn auswaehlen(def: &Definition, zeilen: &[formular::Line]) -> Vec<(usize, String, Betrag)> {
     let e = formular::Eingabe {
         von: NaiveDate::MIN,
         bis: NaiveDate::MAX,
@@ -267,7 +267,7 @@ pub fn mit_posten<'a>(perioden: &'a [Periode], posten: &[Posten]) -> Vec<&'a Per
 /// One line of the Meldung: a USt-IdNr. and a kind with the sum of its Buchungszeilen.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ZmZeile")]
-pub struct Zeile {
+pub struct Line {
     pub ust_idnr: String,
     /// L, S or D.
     #[serde(rename = "kind")]
@@ -301,7 +301,7 @@ pub fn ustid(s: Option<&str>) -> Option<String> {
 /// Sums the Posten of one Meldung per USt-IdNr. and kind (credit notes netted, negative and zero
 /// sums kept); Posten without a USt-IdNr. come back apart (where they do not cancel to zero per
 /// kind), they make no line.
-pub fn zeilen(def: &Definition, posten: &[Posten]) -> (Vec<Zeile>, Vec<Posten>) {
+pub fn zeilen(def: &Definition, posten: &[Posten]) -> (Vec<Line>, Vec<Posten>) {
     let mut by: BTreeMap<(String, String), Vec<Posten>> = BTreeMap::new();
     let mut ohne = Vec::new();
     for p in posten {
@@ -324,7 +324,7 @@ pub fn zeilen(def: &Definition, posten: &[Posten]) -> (Vec<Zeile>, Vec<Posten>) 
         .into_iter()
         .map(|((ust_idnr, art), posten)| {
             let exakt: Betrag = posten.iter().map(|p| p.betrag).sum();
-            Zeile {
+            Line {
                 bezeichnung: def.art(&art).map(|a| a.bezeichnung.clone()).unwrap_or_default(),
                 betrag: def.euro(exakt),
                 bestaetigt: posten.iter().all(|p| p.bestaetigt),
@@ -339,7 +339,7 @@ pub fn zeilen(def: &Definition, posten: &[Posten]) -> (Vec<Zeile>, Vec<Posten>) 
 }
 
 /// The values of the lines: key to amount in full euros.
-pub fn werte(zeilen: &[Zeile]) -> BTreeMap<String, String> {
+pub fn werte(zeilen: &[Line]) -> BTreeMap<String, String> {
     zeilen
         .iter()
         .map(|z| (schluessel(&z.ust_idnr, &z.art), z.betrag.normalize().to_string()))
@@ -506,7 +506,7 @@ struct Stand {
     meldung: String,
     p: Periode,
     def: Definition,
-    zeilen: Vec<Zeile>,
+    zeilen: Vec<Line>,
     ohne_ustid: Vec<Posten>,
     werte: BTreeMap<String, String>,
     meldezeilen: BTreeMap<String, String>,
@@ -966,7 +966,7 @@ pub struct Zusammenfassende {
     pub zustand: String,
     /// One line per USt-IdNr. and kind, each with its Buchungen.
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// The sum of the reported amounts; no payment follows.
     #[serde(rename = "total")]
     pub summe: Betrag,

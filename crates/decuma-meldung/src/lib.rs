@@ -27,7 +27,7 @@ pub mod umstieg;
 pub mod zeitraum;
 pub mod zm;
 
-use formular::{Definition, Ergebnis, Zeile};
+use formular::{Definition, Ergebnis, Line};
 
 pub const MELDUNGSART: &str = "umsatzsteuer_voranmeldung";
 /// The Meldungsart of the Umsatzsteuererklärung for the calendar year (none is built yet; a
@@ -271,7 +271,7 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
 
 /// The Buchungszeilen with a Steuerschlüssel whose deciding day lies in the period, and those
 /// without a deciding day booked in it.
-pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Zeile>, Error> {
+pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Line>, Error> {
     let v = Verlauf::laden(ctx).await?;
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -346,7 +346,7 @@ pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Resu
             .steuerschluessel
             .as_ref()
             .and_then(|k| regeln_ab[&ab].iter().find(|s| &s.schluessel == k));
-        let mut zeile = Zeile {
+        let mut zeile = Line {
             buchung_id: r.id,
             nummer: r.nummer,
             datum: r.datum,
@@ -395,7 +395,7 @@ pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Resu
 /// Satz 2 UStAE; kb soll-und-istversteuerung.md, Regel 12); only the rest follows that day. One booked under
 /// Istversteuerung carries no line that takes it off the invoice on the day of the supply: it is returned, and
 /// counts when that day is under Sollversteuerung.
-fn advance(zeile: &mut Zeile, supply: Option<NaiveDate>, of_posten: bool, requested: bool) -> Option<Zeile> {
+fn advance(zeile: &mut Line, supply: Option<NaiveDate>, of_posten: bool, requested: bool) -> Option<Line> {
     let vorab = zeile
         .meldedatum
         .zip(supply)
@@ -404,7 +404,7 @@ fn advance(zeile: &mut Zeile, supply: Option<NaiveDate>, of_posten: bool, reques
         return None;
     }
     zeile.ist = zeile.bei_zahlung;
-    (vorab && of_posten && zeile.bei_zahlung && zeile.ist_bei_zahlung).then(|| Zeile {
+    (vorab && of_posten && zeile.bei_zahlung && zeile.ist_bei_zahlung).then(|| Line {
         seite: if zeile.seite == "soll" { "haben" } else { "soll" }.into(),
         meldedatum: supply,
         bei_zahlung: false,
@@ -417,7 +417,7 @@ fn advance(zeile: &mut Zeile, supply: Option<NaiveDate>, of_posten: bool, reques
 /// at payment `leistung_meldedatum`, the day of the Rechnung it settles); a transmitted period
 /// keeps the Besteuerungsart it was sent with (`ist_fest`) for the days inside it.
 pub fn einordnen(
-    zeile: &mut Zeile,
+    zeile: &mut Line,
     regel: Option<&regeln::SchluesselRegel>,
     leistung_meldedatum: Option<NaiveDate>,
     z: &Zeitraum,
@@ -457,7 +457,7 @@ async fn ein_unternehmer(ctx: &mut Ctx) -> Result<(), Error> {
 pub struct Berechnet {
     pub version: regeln::Version,
     pub def: Definition,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     pub ergebnis: Ergebnis,
     pub werte: BTreeMap<String, String>,
     pub stand: Value,
@@ -1197,7 +1197,7 @@ async fn stand_rechnen(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> {
 
 /// Whether a period is due at all for the Kleinunternehmer status: not a Kleinunternehmer on its
 /// first or last day, or lines of a key a Kleinunternehmer declares too (§ 18 Abs. 4a UStG) lie in it.
-pub(crate) async fn kleinunternehmer_meldet(ctx: &mut Ctx, z: &Zeitraum, zeilen: &[Zeile]) -> Result<bool, Error> {
+pub(crate) async fn kleinunternehmer_meldet(ctx: &mut Ctx, z: &Zeitraum, zeilen: &[Line]) -> Result<bool, Error> {
     let von = regeln::status(ctx, z.von).await?.kleinunternehmer;
     if !von || !regeln::status(ctx, z.bis).await?.kleinunternehmer {
         return Ok(true);
@@ -1207,7 +1207,7 @@ pub(crate) async fn kleinunternehmer_meldet(ctx: &mut Ctx, z: &Zeitraum, zeilen:
 }
 
 /// The pure part of [`kleinunternehmer_meldet`]: `kleinunternehmer` on the first and last day.
-pub fn meldet(kleinunternehmer: bool, z: &Zeitraum, zeilen: &[Zeile], keys: &[regeln::SchluesselRegel]) -> bool {
+pub fn meldet(kleinunternehmer: bool, z: &Zeitraum, zeilen: &[Line], keys: &[regeln::SchluesselRegel]) -> bool {
     // A change to regular taxation inside the period makes it due (Abschnitt 19.1 Abs. 7 Satz 3 UStAE).
     !kleinunternehmer
         || zeilen.iter().any(|l| {

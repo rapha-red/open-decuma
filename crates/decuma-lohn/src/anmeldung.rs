@@ -1378,7 +1378,7 @@ pub struct ListePayload {
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "LstaZeile")]
-pub struct Zeile {
+pub struct Line {
     pub meldung: Option<String>,
     #[serde(rename = "period")]
     pub zeitraum: String,
@@ -1402,7 +1402,7 @@ pub struct Zeile {
 pub struct Liste {
     /// Newest period first.
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
 }
 
 pub struct ListeLesen;
@@ -1419,7 +1419,7 @@ impl Command for ListeLesen {
         let mut zeilen = vec![];
         for z in perioden(ctx, b).await?.into_iter().rev() {
             zeilen.push(match stand(ctx, Some(b), &z).await {
-                Ok(s) => Zeile {
+                Ok(s) => Line {
                     meldung: Some(s.meldung.clone()),
                     zeitraum: z,
                     zustand: s.zustand().into(),
@@ -1429,7 +1429,7 @@ impl Command for ListeLesen {
                     zahlung_bis: s.frist.as_ref().and_then(|f| f.zahlung_bis),
                     naechster_schritt: naechster_schritt(&s, sp),
                 },
-                Err(e) => Zeile {
+                Err(e) => Line {
                     meldung: None,
                     zeitraum: z,
                     zustand: "offen".into(),

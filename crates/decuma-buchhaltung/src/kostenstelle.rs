@@ -155,7 +155,7 @@ impl Command for Loeschen {
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "KostenstelleZeile")]
-pub struct Zeile {
+pub struct Line {
     #[serde(flatten)]
     pub kostenstelle: Kostenstelle,
     /// aktiv or archiviert.
@@ -179,12 +179,12 @@ impl Command for ListeAbfrage {
     const KIND: Kind = Kind::Query;
     const COLUMNS: Option<&'static decuma_commands::liste::Spalten> = Some(&LISTE);
     type Payload = Listenabfrage;
-    type Output = Liste<Zeile>;
-    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Zeile>, Error> {
+    type Output = Liste<Line>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste<Line>, Error> {
         let zeilen = alle(ctx)
             .await?
             .into_iter()
-            .map(|k| Zeile {
+            .map(|k| Line {
                 zustand: if k.archiviert_am.is_some() {
                     "archiviert"
                 } else {

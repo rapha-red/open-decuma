@@ -69,15 +69,15 @@ pub enum Rolle {
 }
 
 /// A line of the document: role, text, amount.
-pub type Zeile = (Rolle, String, Option<Betrag>);
+pub type Line = (Rolle, String, Option<Betrag>);
 
 pub const UEBERSCHRIFT: &str = "Steuerbescheinigung einer leistenden Körperschaft";
 
 /// The lines in the order of Muster II (2025). Kirchensteuer of 0 is left out (Rn. 3); the line
 /// of the Einlagekonto stays with 0,00.
-pub fn zeilen(d: &Daten) -> Vec<Zeile> {
+pub fn zeilen(d: &Daten) -> Vec<Line> {
     let tag = |x: NaiveDate| Sprache::De.tag(x);
-    let mut v: Vec<Zeile> = vec![
+    let mut v: Vec<Line> = vec![
         (Rolle::Schuldner, d.schuldner.clone(), None),
         (
             Rolle::Adressfeld,

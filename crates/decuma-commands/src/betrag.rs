@@ -198,7 +198,7 @@ mod tests {
 
     #[derive(Deserialize, schemars::JsonSchema)]
     #[allow(dead_code)]
-    struct Zeile {
+    struct Line {
         #[serde(rename = "amount")]
         betrag: decuma_core::Betrag,
         text: String,
@@ -210,7 +210,7 @@ mod tests {
         betrag: decuma_core::Betrag,
         optional: Option<decuma_core::Betrag>,
         #[serde(rename = "rows")]
-        zeilen: Vec<Zeile>,
+        zeilen: Vec<Line>,
         je_konto: BTreeMap<String, decuma_core::Betrag>,
         #[serde(rename = "note")]
         notiz: String,
@@ -256,7 +256,7 @@ mod tests {
             #[serde(rename = "exchange_rate")]
             kurs: Option<decuma_core::Betrag>,
             #[serde(rename = "rows")]
-            zeilen: Vec<Zeile>,
+            zeilen: Vec<Line>,
         }
         let g = |v: Value| geldbetraege_pruefen(|g| g.subschema_for::<G>(), &v);
         assert!(g(serde_json::json!({ "amount": "1.000", "rows": [] })).is_err());

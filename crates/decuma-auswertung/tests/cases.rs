@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
-use decuma_auswertung::{Basis, Form, Knoten, Zeile, Zeitraum};
+use decuma_auswertung::{Basis, Form, Knoten, Line, Zeitraum};
 use decuma_buchhaltung::journal::{self, Plan};
 use decuma_buchhaltung::regeln::{PositionRegel, Version};
 use decuma_core::{Betrag, Uuid};
@@ -208,7 +208,7 @@ fn every_case_of_the_report_logic() {
                 };
                 s += soll;
                 h += haben;
-                zeilen.push(Zeile {
+                zeilen.push(Line {
                     datum: bu.datum,
                     konto: konto.clone(),
                     soll,

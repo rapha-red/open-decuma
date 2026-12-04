@@ -45,7 +45,7 @@ fn formularzeile(f: &crate::Fall, r: &Regeln) -> Result<crate::Gedeckt, String> 
         .unwrap_or("1.00")
         .parse()
         .map_err(|_| "wert")?;
-    let mut z = vec![decuma_erklaerung::jahr_meldung::Zeile {
+    let mut z = vec![decuma_erklaerung::jahr_meldung::Line {
         schluessel: s("zeile")?.into(),
         nr: None,
         bezeichnung: String::new(),

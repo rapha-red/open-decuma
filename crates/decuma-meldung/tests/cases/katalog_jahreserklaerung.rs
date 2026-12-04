@@ -16,7 +16,7 @@ use decuma_erklaerung::ebilanz_teile::{
 use decuma_erklaerung::ertragsteuer::{self as est, Beteiligung, Eingaben, GewEingaben, Regeln};
 use decuma_erklaerung::ust;
 use decuma_mandant::fristen::Zeitraum;
-use decuma_meldung::formular::{self, Definition, Eingabe, Ergebnis, Zeile};
+use decuma_meldung::formular::{self, Definition, Eingabe, Ergebnis, Line};
 use decuma_regelwerk::Art;
 use std::collections::BTreeMap;
 use toml::Value;
@@ -589,7 +589,7 @@ fn gegeben(buchungen: &[(&str, Betrag, Option<Betrag>, String)], ist: bool, svz:
     .unwrap()
 }
 
-fn zeilen(r: &Alle, g: &Gegeben, z: &Zeitraum) -> Vec<Zeile> {
+fn zeilen(r: &Alle, g: &Gegeben, z: &Zeitraum) -> Vec<Line> {
     let bu = ustva::buchen(r, g).expect("buchen");
     ustva::lesen(r, g, z, &bu)
 }

@@ -9,7 +9,7 @@ use decuma_core::Betrag;
 use serde::{Deserialize, Serialize};
 
 use crate::ausgaben::{self, Anteil};
-use crate::journal::{self, Basis, Seite, Zeile};
+use crate::journal::{self, Basis, Line, Seite};
 use crate::regeln::Tage;
 use crate::zahlung::{Art, OffenerPosten};
 use crate::{DE, betrieb, validation};
@@ -67,7 +67,7 @@ pub(crate) async fn zeilen(
     p: &OffenerPosten,
     abzug: Betrag,
     tag: NaiveDate,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     if p.art == Art::Anzahlung {
         return Err(nicht_fuer_anzahlung());
     }
@@ -117,7 +117,7 @@ pub(crate) async fn korrektur(
     seite: Seite,
     erlaubt: &[&str],
     ziel: impl Fn(&str, &str) -> String,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, tag, true).await?;
     let rows: Vec<ZeileRow> = sqlx::query_as(
@@ -202,7 +202,7 @@ pub(crate) async fn pruefen_und_zeilen(
     p: &OffenerPosten,
     betrag: Betrag,
     tag: NaiveDate,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     match im_rahmen(ctx, p, betrag, tag).await? {
         Some((abzug, true)) => zeilen(ctx, p, abzug, tag).await,
         Some((_, false)) => Err(validation(

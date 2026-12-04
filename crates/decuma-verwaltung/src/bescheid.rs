@@ -119,7 +119,7 @@ pub fn abschluss_faellig(
 /// One line of the comparison.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "BescheidZeile")]
-pub struct Zeile {
+pub struct Line {
     /// The key of the declared value (a line of the Meldung or of the typed values).
     pub schluessel: String,
     /// The key of the line in the Bescheid (the formulas read these).
@@ -335,7 +335,7 @@ pub fn gewst_formeln(s: &decuma_abschluss::steuern::Saetze) -> Vec<Formel> {
 pub fn vergleich_alle(
     erklaert: &dyn Fn(&str) -> Option<Betrag>,
     bescheid: &dyn Fn(&str) -> Option<Betrag>,
-) -> Vec<Zeile> {
+) -> Vec<Line> {
     let z: Vec<(String, String, String)> = KST_ZEILEN
         .iter()
         .map(|(l, b, e)| ((*l).into(), (*b).into(), (*e).into()))
@@ -349,12 +349,12 @@ pub fn vergleich_zeilen(
     zeilen: &[(String, String, String)],
     erklaert: &dyn Fn(&str) -> Option<Betrag>,
     bescheid: &dyn Fn(&str) -> Option<Betrag>,
-) -> Vec<Zeile> {
+) -> Vec<Line> {
     zeilen
         .iter()
         .filter_map(|(label, b, e)| {
             let (x, y) = (erklaert(e)?, bescheid(b)?);
-            Some(Zeile {
+            Some(Line {
                 schluessel: e.clone(),
                 bescheid_schluessel: b.clone(),
                 bezeichnung: label.clone(),
@@ -375,7 +375,7 @@ pub fn vergleich_zeilen(
 /// differences. A line the Bescheid does not state is computed by its own formula, else it is the
 /// declared value (`erklaert`, by key of the Bescheid).
 pub fn markieren(
-    zeilen: &mut [Zeile],
+    zeilen: &mut [Line],
     formeln: &[Formel],
     bescheid: &dyn Fn(&str) -> Option<Betrag>,
     erklaert: &dyn Fn(&str) -> Option<Betrag>,
@@ -439,7 +439,7 @@ pub fn markieren(
 }
 
 /// The lines that differ.
-pub fn vergleich(erklaert: &dyn Fn(&str) -> Option<Betrag>, bescheid: &dyn Fn(&str) -> Option<Betrag>) -> Vec<Zeile> {
+pub fn vergleich(erklaert: &dyn Fn(&str) -> Option<Betrag>, bescheid: &dyn Fn(&str) -> Option<Betrag>) -> Vec<Line> {
     let mut z = vergleich_alle(erklaert, bescheid);
     z.retain(|z| !z.abweichung.is_zero());
     z
@@ -535,7 +535,7 @@ pub struct EstKontext<'a> {
 /// The comparison of an Einkommensteuerbescheid.
 #[derive(Clone, Debug)]
 pub struct EstVergleich {
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// Lines the Bescheid states without a declared value (Kirchensteuer per Person, Zinsen, a line
     /// the Erklärung does not hold): shown, not recomputed (label, amount).
     pub nur_im_bescheid: Vec<(String, Betrag)>,

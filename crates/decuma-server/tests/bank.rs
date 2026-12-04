@@ -1234,9 +1234,9 @@ async fn als_owner(i: &I, m: &str) -> sqlx::PgConnection {
 }
 
 /// Runs the data step of `decuma migrate` as the owner; returns the Rückfragen it opened.
-async fn kennungen_erneuern(i: &I) -> usize {
+async fn recompute_line_ids(i: &I) -> usize {
     let owner = decuma_store::connect_with(i.db.owner.clone()).await.unwrap();
-    let n = decuma_buchhaltung::bank::kennungen_erneuern(&owner).await.unwrap();
+    let n = decuma_buchhaltung::bank::recompute_line_ids(&owner).await.unwrap();
     owner.close().await;
     n
 }
@@ -1293,8 +1293,8 @@ async fn the_migration_recomputes_the_identity_of_held_lines() {
     .execute(&mut o)
     .await
     .unwrap();
-    assert_eq!(kennungen_erneuern(&i).await, 1);
-    assert_eq!(kennungen_erneuern(&i).await, 0, "idempotent, asked once");
+    assert_eq!(recompute_line_ids(&i).await, 1);
+    assert_eq!(recompute_line_ids(&i).await, 0, "idempotent, asked once");
     let frage: Uuid = sqlx::query_scalar("select id from rueckfrage where art = 'bankumsatz_doppelt'")
         .fetch_one(&mut o)
         .await
@@ -1410,7 +1410,7 @@ async fn rehash_then_redeliver(texte: [&str; 2], collate_c: bool) -> (u16, Value
     .unwrap();
     drop(o);
     if std::env::var("REV_SKIP_REHASH").is_err() {
-        kennungen_erneuern(&i).await;
+        recompute_line_ids(&i).await;
     }
     let r = i.cmd(&t, &m, "bank_transaction.deliver", lieferung).await;
     i.ende().await;

@@ -1440,7 +1440,7 @@ fn voll_zugeordnet() -> Error {
 }
 
 /// The fee the bank or a provider kept, as the Kategorie bankgebuehren books it.
-async fn gebuehr_zeilen(ctx: &mut Ctx, tag: NaiveDate, betrag: Betrag) -> Result<Vec<journal::Zeile>, Error> {
+async fn gebuehr_zeilen(ctx: &mut Ctx, tag: NaiveDate, betrag: Betrag) -> Result<Vec<journal::Line>, Error> {
     let b = betrieb(ctx, None).await?;
     let plan = journal::plan(ctx, b, tag, true).await?;
     let (_, kats) = regeln::kategorien(ctx, tag).await?;
@@ -1670,7 +1670,7 @@ async fn an_posten(
                 }
                 // Less came in, or more went out, than the Posten: a loss; else a gain.
                 let verlust = (u.betrag > Betrag::ZERO) == (diff > Betrag::ZERO);
-                extra = vec![journal::Zeile {
+                extra = vec![journal::Line {
                     // kb accounting/konten-je-funktion-skr03-skr04.md: the difference at payment
                     // (6880 and 4840 are for the valuation at the balance-sheet date).
                     konto: crate::zahlung::regel_konto(ctx, u.buchungstag, if verlust { "6881" } else { "4847" })
@@ -2097,7 +2097,7 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
         } else {
             (konto_w, konto.clone())
         };
-        let z = |k: String, s: Seite| journal::Zeile {
+        let z = |k: String, s: Seite| journal::Line {
             konto: k,
             seite: s,
             betrag: u.betrag.abs(),

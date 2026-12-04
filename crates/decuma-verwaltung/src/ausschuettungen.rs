@@ -8,7 +8,7 @@
 //! kb verwaltung/gewinnausschuettung-gmbh.md, kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md.
 
 use chrono::NaiveDate;
-use decuma_buchhaltung::journal::{self, Neu, Seite, Zeile as JZeile};
+use decuma_buchhaltung::journal::{self, Line as JZeile, Neu, Seite};
 use decuma_buchhaltung::regeln::KONTENRAHMEN;
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};

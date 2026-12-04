@@ -11,7 +11,7 @@ use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
 use crate::erfassung::{self, Bezahlt, Erfassung};
-use crate::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile};
+use crate::journal::{self, EigenbelegEingabe, Line, Neu, Seite};
 use crate::{DE, actor_json, betrieb, not_found, validation, zahlung};
 
 // Internal: kb, "Feste Vorgangsarten"
@@ -238,8 +238,8 @@ pub(crate) async fn nach_buchung(
     Ok(())
 }
 
-fn linie(konto: &str, seite: Seite, betrag: Betrag) -> Zeile {
-    Zeile {
+fn linie(konto: &str, seite: Seite, betrag: Betrag) -> Line {
+    Line {
         konto: konto.into(),
         seite,
         betrag,
@@ -628,7 +628,7 @@ async fn buchen(
     b: Uuid,
     datum: NaiveDate,
     text: String,
-    zeilen: Vec<Zeile>,
+    zeilen: Vec<Line>,
     beleg: Uuid,
 ) -> Result<(Uuid, Uuid), Error> {
     let plan = journal::plan(ctx, b, datum, true).await?;

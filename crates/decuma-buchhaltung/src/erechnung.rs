@@ -52,7 +52,7 @@ pub struct Kaeufer {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct Zeile {
+pub struct Line {
     pub bezeichnung: String,
     pub menge: Betrag,
     pub einheit: String,
@@ -119,7 +119,7 @@ pub struct Beleg {
     pub leistungszeitraum: Option<(NaiveDate, NaiveDate)>,
     pub absender: Absender,
     pub kaeufer: Kaeufer,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// BG-3: the Rechnung a 384 refers to (number, date).
     #[serde(default)]
     pub bezug: Option<(String, NaiveDate)>,
@@ -174,7 +174,7 @@ const AUSFUHR: &str = "Steuerfreie Ausfuhrlieferung";
 
 /// The category of a line of this Beleg: an export without the seller's USt-IdNr. is E with the
 /// same text and no code (BR-G-02 asks for BT-31; kb 3.2, "Ausfuhrlieferung, G oder E").
-fn kategorie_der_zeile(b: &Beleg, z: &Zeile) -> Option<(&'static str, Option<&'static str>, Option<&'static str>)> {
+fn kategorie_der_zeile(b: &Beleg, z: &Line) -> Option<(&'static str, Option<&'static str>, Option<&'static str>)> {
     match kategorie(&z.steuerschluessel)? {
         ("G", _, _) if leer(&b.absender.ust_idnr) => Some(("E", Some(AUSFUHR), None)),
         k => Some(k),
@@ -359,7 +359,7 @@ fn preis(b: Betrag) -> String {
 
 /// UN/ECE Rec. 20: hours as HUR, everything else as C62 ("one") with the unit in the name (kb 7.2
 /// names only these two codes).
-fn einheit(z: &Zeile) -> (&'static str, String) {
+fn einheit(z: &Line) -> (&'static str, String) {
     let e = z.einheit.trim().to_lowercase();
     if matches!(e.as_str(), "std" | "std." | "stunde" | "stunden" | "h") {
         ("HUR", z.bezeichnung.clone())

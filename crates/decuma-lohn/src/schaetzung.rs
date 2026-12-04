@@ -60,7 +60,7 @@ async fn tatsaechlich(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<Option<BTr
 /// One Einzugsstelle of a month under the procedure.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ContributionEstimateLine")]
-pub struct Zeile {
+pub struct Line {
     /// The key of the Beitragsnachweis (Betriebsnummer of the Krankenkasse, or Minijob-Zentrale).
     pub einzugsstelle: String,
     pub name: String,
@@ -85,7 +85,7 @@ pub struct Schaetzung {
     pub monat: String,
     /// None: nothing is estimated; the settled run is what is due.
     pub procedure: Option<Verfahren>,
-    pub lines: Vec<Zeile>,
+    pub lines: Vec<Line>,
 }
 
 struct Roh {
@@ -192,9 +192,9 @@ pub(crate) async fn berechnen(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<Sc
     let (procedure, jetzt) = monat(ctx, b, m).await?;
     let (_, vorher) = monat(ctx, b, m - Months::new(1)).await?;
     let rest = |r: &Roh| r.actual.zip(r.estimate).map(|(a, e)| a - e);
-    let mut lines: Vec<Zeile> = jetzt
+    let mut lines: Vec<Line> = jetzt
         .into_iter()
-        .map(|(k, r)| Zeile {
+        .map(|(k, r)| Line {
             restbeitrag: rest(&r),
             restbeitrag_previous_month: vorher.get(&k).and_then(rest).unwrap_or_default(),
             einzugsstelle: k,
@@ -210,7 +210,7 @@ pub(crate) async fn berechnen(ctx: &mut Ctx, b: Uuid, m: NaiveDate) -> Result<Sc
         if let Some(x) = rest(&r).filter(|x| !x.is_zero())
             && !lines.iter().any(|l| l.einzugsstelle == k)
         {
-            lines.push(Zeile {
+            lines.push(Line {
                 einzugsstelle: k,
                 name: r.name,
                 beitragsnachweis_due: None,

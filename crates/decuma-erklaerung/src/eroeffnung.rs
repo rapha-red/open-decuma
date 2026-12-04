@@ -16,7 +16,7 @@ use crate::ebilanz::{self as eb, Saldo};
 use crate::ebilanz_befehle::{Datei, lauf_fehler, mandant_daten};
 use crate::ebilanz_teile::{Anlagenspiegel, Bvv};
 use crate::ebilanz_xbrl::{self as xbrl, Bilanzart, Instanz};
-use crate::jahr_meldung::{Berechnung, Zeile};
+use crate::jahr_meldung::{Berechnung, Line};
 use decuma_meldung::tx;
 use serde_json::json;
 
@@ -304,7 +304,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         if v.is_none() && !(l.lauf.nil.contains(&p.name) && p.name.starts_with("bs.")) {
             continue;
         }
-        b.zeilen.push(Zeile {
+        b.zeilen.push(Line {
             schluessel: p.name.clone(),
             nr: None,
             formularzeile: None,

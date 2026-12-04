@@ -151,7 +151,7 @@ fn hash_deterministisch(r: &Regeln, z: &mut Zufall) -> Result<(), String> {
         );
         let b = ustva::buchen(r, &g).map_err(|e| e.message)?;
         let mut zeilen = ustva::lesen(r, &g, &zr, &b);
-        let stand = |zeilen: &[formular::Zeile]| {
+        let stand = |zeilen: &[formular::Line]| {
             let w = formular::werte(&r.def, &ustva::rechnen(r, &g, &zr, zeilen), None);
             decuma_meldung::hash(&decuma_meldung::stand_json(&r.def, &None, &zr, 1, &w))
         };

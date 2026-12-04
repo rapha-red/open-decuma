@@ -5,7 +5,7 @@
 //! functions. A case the product cannot take is listed in the catalog's `abweichungen.toml`.
 
 use decuma_buchhaltung::bank;
-use decuma_buchhaltung::bankformat::{self, Auszug, Datumsformat, Kodierung, Profil, Vorzeichen, Zeile};
+use decuma_buchhaltung::bankformat::{self, Auszug, Datumsformat, Kodierung, Line, Profil, Vorzeichen};
 use decuma_core::Betrag;
 use toml::Value;
 
@@ -79,7 +79,7 @@ fn bytes(format: &str, datei: &str) -> Vec<u8> {
     }
 }
 
-fn umsatz(ist: &Zeile, e: &Value, i: usize, alle: &[Zeile]) -> Result<(), String> {
+fn umsatz(ist: &Line, e: &Value, i: usize, alle: &[Line]) -> Result<(), String> {
     let mut d = vec![];
     let mut pruef = |r: Result<(), String>| {
         if let Err(x) = r {
@@ -133,7 +133,7 @@ fn umsatz(ist: &Zeile, e: &Value, i: usize, alle: &[Zeile]) -> Result<(), String
     if d.is_empty() { Ok(()) } else { Err(d.join("; ")) }
 }
 
-fn umsaetze(ist: &[Zeile], soll_: &[Value]) -> Result<(), String> {
+fn umsaetze(ist: &[Line], soll_: &[Value]) -> Result<(), String> {
     soll("number of lines", ist.len(), soll_.len())?;
     let d: Vec<String> = ist
         .iter()
@@ -176,9 +176,9 @@ fn auszug_kopf(a: &Auszug, e: &Value) -> Result<(), String> {
 
 /// The lines a predecessor statement left in the Bankkonto, and its opening balance.
 fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<bank::Gehalten>) {
-    let zeilen: Vec<Zeile> = liste(v, "umsaetze")
+    let zeilen: Vec<Line> = liste(v, "umsaetze")
         .iter()
-        .map(|u| Zeile {
+        .map(|u| Line {
             buchungstag: s(u, "buchungsdatum").unwrap().parse().unwrap(),
             betrag: betrag(s(u, "betrag").unwrap()),
             bankreferenz: s(u, "bankreferenz").map(String::from),
@@ -188,17 +188,17 @@ fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<bank::Gehalten>) {
     let summe: Betrag = zeilen.iter().map(|z| z.betrag).sum();
     let anfang = betrag(s(v, "schlusssaldo").unwrap()) - summe;
     let ab = zeilen.iter().map(|z| z.buchungstag).min().unwrap();
-    let k = bank::kennungen(&zeilen);
+    let k = bank::line_ids(&zeilen);
     (
         anfang,
         ab,
         zeilen
             .iter()
             .zip(k)
-            .map(|(z, kennung)| bank::Gehalten {
+            .map(|(z, line_id)| bank::Gehalten {
                 buchungstag: z.buchungstag,
                 betrag: z.betrag,
-                kennung,
+                line_id,
                 bankreferenz: z.bankreferenz.clone(),
                 ..Default::default()
             })
@@ -341,11 +341,11 @@ fn sammler(g: &Value, e: &Value, format: &str) -> Result<(), String> {
     let gehalten: Vec<bank::Gehalten> = a
         .zeilen
         .iter()
-        .zip(bank::kennungen(&a.zeilen))
-        .map(|(z, kennung)| bank::Gehalten {
+        .zip(bank::line_ids(&a.zeilen))
+        .map(|(z, line_id)| bank::Gehalten {
             buchungstag: z.buchungstag,
             betrag: z.betrag,
-            kennung,
+            line_id,
             bankreferenz: z.bankreferenz.clone(),
             ..Default::default()
         })
@@ -392,12 +392,12 @@ fn nacheinander(g: &Value, e: &Value, format: &str) -> Result<(), String> {
         let dazu: Betrag = ein.neu.iter().map(|&i| a.zeilen[i].betrag).sum();
         soll("sum read", dazu, betrag(s(soll_, "summe_eingelesen").unwrap_or("0")))?;
         summe += dazu;
-        let k = bank::kennungen(&a.zeilen);
+        let k = bank::line_ids(&a.zeilen);
         for &i in &ein.neu {
             gehalten.push(bank::Gehalten {
                 buchungstag: a.zeilen[i].buchungstag,
                 betrag: a.zeilen[i].betrag,
-                kennung: k[i].clone(),
+                line_id: k[i].clone(),
                 bankreferenz: a.zeilen[i].bankreferenz.clone(),
                 ..Default::default()
             });
@@ -626,12 +626,12 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                     soll(k, ist, betrag(w))?;
                 }
             }
-            let kn = bank::kennungen(&a.zeilen);
+            let kn = bank::line_ids(&a.zeilen);
             for &i in &ein.neu {
                 gehalten.push(bank::Gehalten {
                     buchungstag: a.zeilen[i].buchungstag,
                     betrag: a.zeilen[i].betrag,
-                    kennung: kn[i].clone(),
+                    line_id: kn[i].clone(),
                     bankreferenz: a.zeilen[i].bankreferenz.clone(),
                     ..Default::default()
                 });
@@ -640,7 +640,7 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                 gehalten.push(bank::Gehalten {
                     buchungstag: sa.ende.datum,
                     betrag: a.zeilen[i].betrag,
-                    kennung: vec![],
+                    line_id: vec![],
                     bankreferenz: a.zeilen[i].bankreferenz.clone(),
                     ..Default::default()
                 });

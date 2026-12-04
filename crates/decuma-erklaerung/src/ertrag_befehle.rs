@@ -761,9 +761,9 @@ fn markierung_titel(k: &str) -> &'static str {
 }
 
 /// The rows of a scheme as rows of the Meldung.
-pub fn zeilen(z: &[est::Zeile], sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Zeile> {
+pub fn zeilen(z: &[est::Line], sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Line> {
     z.iter()
-        .map(|z| crate::jahr_meldung::Zeile {
+        .map(|z| crate::jahr_meldung::Line {
             schluessel: z.schluessel.into(),
             nr: z.nr.map(u32::from),
             formularzeile: None,
@@ -778,8 +778,8 @@ pub fn zeilen(z: &[est::Zeile], sp: decuma_commands::Sprache) -> Vec<crate::jahr
         .collect()
 }
 
-fn rechenzeile(k: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_meldung::Zeile {
-    crate::jahr_meldung::Zeile {
+fn rechenzeile(k: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_meldung::Line {
+    crate::jahr_meldung::Line {
         schluessel: k.into(),
         nr: None,
         formularzeile: None,
@@ -862,7 +862,7 @@ pub async fn als_meldung(
             if let Some(g) = gezahlt
                 && !(einlagen + g).is_zero()
             {
-                b.zeilen.push(crate::jahr_meldung::Zeile {
+                b.zeilen.push(crate::jahr_meldung::Line {
                     herkunft: "berechnet".into(),
                     ..rechenzeile("einlagen_kapitalruecklage", einlagen + g, sp)
                 });
@@ -1091,8 +1091,8 @@ async fn kst_zusatz(
     })
 }
 
-fn zusatzzeile(k: &str, herkunft: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_meldung::Zeile {
-    crate::jahr_meldung::Zeile {
+fn zusatzzeile(k: &str, herkunft: &str, b: Betrag, sp: decuma_commands::Sprache) -> crate::jahr_meldung::Line {
+    crate::jahr_meldung::Line {
         herkunft: herkunft.into(),
         ..rechenzeile(k, b, sp)
     }
@@ -1106,7 +1106,7 @@ fn zusatzzeile(k: &str, herkunft: &str, b: Betrag, sp: decuma_commands::Sprache)
 /// Leistung or verdeckte Gewinnausschüttung in the year (a Leistung reduces it only above the
 /// ausschüttbarer Gewinn, § 27 Abs. 1 Satz 3 KStG, not computed here): the start plus the Einlagen of
 /// the year (Zeilen 91 and 95).
-pub fn kst_zusatzzeilen(x: &Eingaben, z: &KstZusatz, sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Zeile> {
+pub fn kst_zusatzzeilen(x: &Eingaben, z: &KstZusatz, sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Line> {
     let mut v = vec![];
     if let Some(n) = z.nebenleistungen.filter(|n| !n.is_zero()) {
         v.push(zusatzzeile("nebenleistungen", "angabe", n, sp));
@@ -1162,7 +1162,7 @@ pub fn kst_zusatzzeilen(x: &Eingaben, z: &KstZusatz, sp: decuma_commands::Sprach
 /// and e (shown without a line: Zeilen 53 and 55 are open), the donations and turnover and wages
 /// (Zeilen 92d, 94), the trade loss and the donations carried forward from the last notice (Zeilen 148,
 /// 150).
-pub fn gew_zusatzzeilen(x: &GewEingaben, sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Zeile> {
+pub fn gew_zusatzzeilen(x: &GewEingaben, sp: decuma_commands::Sprache) -> Vec<crate::jahr_meldung::Line> {
     let f = &x.finanzierungsentgelte;
     let mut v = vec![];
     for (k, w) in [
@@ -1348,7 +1348,7 @@ pub struct Blattangaben {
 pub fn formular(
     eintraege: &[Value],
     art: &str,
-    zeilen: &mut [crate::jahr_meldung::Zeile],
+    zeilen: &mut [crate::jahr_meldung::Line],
     a: &Blattangaben,
 ) -> Vec<&'static str> {
     let mut offen: Vec<&'static str> = vec![];

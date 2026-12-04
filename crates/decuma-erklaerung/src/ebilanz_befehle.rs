@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::ebilanz::{self as eb, Fehler, Saldo};
 use crate::ebilanz_teile::{self as teile, Anlagenspiegel, Bvv, BvvEingabe};
-use crate::jahr_meldung::{Berechnung, Frage, Zeile};
+use crate::jahr_meldung::{Berechnung, Frage, Line};
 
 use decuma_commands::conflict;
 
@@ -530,7 +530,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
         if v.is_none() && !e.lauf.nil.contains(&p.name) {
             continue;
         }
-        b.zeilen.push(Zeile {
+        b.zeilen.push(Line {
             schluessel: p.name.clone(),
             nr: None,
             formularzeile: None,
@@ -548,7 +548,7 @@ pub async fn als_meldung(ctx: &mut Ctx, jahr: i32) -> Result<Berechnung, Error> 
     // figure of the previous year come from the person, the rest from the books.
     if let Some(v) = &e.bvv {
         for (n, w) in v.fakten() {
-            b.zeilen.push(Zeile {
+            b.zeilen.push(Line {
                 schluessel: n.into(),
                 nr: None,
                 formularzeile: None,

@@ -165,7 +165,7 @@ impl Sofortart {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct Zeile {
+pub struct Line {
     /// The member of the row axis: a position of the Anlagevermögen.
     pub position: String,
     /// Column to value; None is NIL; a column not listed is not in the data set.
@@ -174,7 +174,7 @@ pub struct Zeile {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Anlagenspiegel {
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
 }
 
 /// The columns of a position with stock or movement.
@@ -255,7 +255,7 @@ pub fn anlagenspiegel(zeilen: &[(String, Spiegelzeile)], positionen: &[Position]
     Anlagenspiegel {
         zeilen: summen
             .into_iter()
-            .map(|(position, m)| Zeile {
+            .map(|(position, m)| Line {
                 position,
                 spalten: MUSS
                     .iter()

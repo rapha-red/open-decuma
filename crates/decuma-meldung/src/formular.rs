@@ -269,7 +269,7 @@ impl Definition {
 
 /// One Buchungszeile as the engine reads it.
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
-pub struct Zeile {
+pub struct Line {
     pub buchung_id: Uuid,
     #[serde(rename = "number")]
     pub nummer: i64,
@@ -317,7 +317,7 @@ pub struct Zeile {
 pub struct Eingabe<'a> {
     pub von: NaiveDate,
     pub bis: NaiveDate,
-    pub zeilen: &'a [Zeile],
+    pub zeilen: &'a [Line],
     /// The day of a change from the Kleinunternehmer status to regular taxation in this period
     /// (by the limit or the Verzicht), for Kennzahl 70.
     pub datum_wechsel: Option<NaiveDate>,
@@ -376,7 +376,7 @@ impl Ergebnis {
     }
 }
 
-pub(crate) fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
+pub(crate) fn zaehlt(z: &Line, a: &Auswahl, e: &Eingabe) -> bool {
     z.steuerschluessel.as_ref().is_some_and(|k| a.schluessel.contains(k))
         && z.rolle.as_deref() == Some(a.rolle.as_str())
         && z.meldedatum.is_some_and(|d| d >= e.von && d <= e.bis)
@@ -387,7 +387,7 @@ pub(crate) fn zaehlt(z: &Zeile, a: &Auswahl, e: &Eingabe) -> bool {
         && if z.ist_bei_zahlung && z.rolle.as_deref() != Some("nachsteuer") { z.bei_zahlung == z.ist } else { !z.bei_zahlung }
 }
 
-pub(crate) fn vorzeichen(z: &Zeile, a: &Auswahl) -> Betrag {
+pub(crate) fn vorzeichen(z: &Line, a: &Auswahl) -> Betrag {
     if z.seite == a.plus { z.betrag } else { -z.betrag }
 }
 
@@ -596,7 +596,7 @@ pub fn berechnen(d: &Definition, e: &Eingabe) -> Ergebnis {
                 .iter()
                 .filter(|g| f.abzug_von.contains(&g.feld.schluessel))
                 .map(|g| {
-                    let von_g = |z: &Zeile| {
+                    let von_g = |z: &Line| {
                         z.steuerschluessel
                             .as_ref()
                             .is_some_and(|k| g.feld.auswahl.iter().any(|a| a.schluessel.contains(k)))
@@ -1202,16 +1202,8 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap()
     }
 
-    fn zeile(
-        n: i64,
-        key: &str,
-        rolle: &str,
-        seite: &str,
-        betrag: &str,
-        meldedatum: Option<&str>,
-        datum: &str,
-    ) -> Zeile {
-        Zeile {
+    fn zeile(n: i64, key: &str, rolle: &str, seite: &str, betrag: &str, meldedatum: Option<&str>, datum: &str) -> Line {
+        Line {
             buchung_id: Uuid::from_u128(n as u128),
             nummer: n,
             datum: d(datum),
@@ -1233,7 +1225,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         }
     }
 
-    fn eingabe(zeilen: &[Zeile]) -> Eingabe<'_> {
+    fn eingabe(zeilen: &[Line]) -> Eingabe<'_> {
         Eingabe {
             von: d("2026-03-01"),
             bis: d("2026-03-31"),
@@ -1345,7 +1337,7 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
 
         // Istversteuerung (on the line's Soll deciding day): own output tax counts by the lines
         // posted at payment (Books 2), never by the Rechnung; under Soll the reverse.
-        let ist: Vec<Zeile> = z
+        let ist: Vec<Line> = z
             .iter()
             .cloned()
             .map(|mut x| {

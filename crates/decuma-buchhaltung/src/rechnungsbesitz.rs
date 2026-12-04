@@ -157,7 +157,7 @@ pub struct OffeneListe {
     pub belege: Vec<Offener>,
 }
 
-type Zeile = (Uuid, Value, DateTime<Utc>);
+type Line = (Uuid, Value, DateTime<Utc>);
 
 /// `invoice_receipt.pending`.
 pub struct Offen;
@@ -169,7 +169,7 @@ impl Command for Offen {
     type Payload = Leer;
     type Output = OffeneListe;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<OffeneListe, Error> {
-        let rows: Vec<Zeile> = sqlx::query_as(
+        let rows: Vec<Line> = sqlx::query_as(
             "select b.id, d.felder, b.eingang_am from beleg b
                join vorgang v on v.id = b.vorgang_id
                join lateral (select felder from belegdaten where beleg_id = b.id order by erfasst_am desc, nr desc limit 1) d on true

@@ -16,7 +16,7 @@ use base64::Engine;
 use chrono::{Datelike, NaiveDate};
 use decuma_belege::Ablage;
 use decuma_buchhaltung::datev::{self, Zuordnung};
-use decuma_buchhaltung::journal::{self, Basis, Neu, Plan, Seite, Zeile};
+use decuma_buchhaltung::journal::{self, Basis, Line, Neu, Plan, Seite};
 use decuma_buchhaltung::regeln::Tage;
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind, Sprache, Target};
 use decuma_core::{Betrag, Uuid};
@@ -1099,7 +1099,7 @@ pub fn saldenuebernahme(
     vortrag: &str,
     bank: &[String],
     sp: Sprache,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     eroeffnung_pruefen(m, sp)?;
     let werte: Vec<(&String, &Betrag)> = m.iter().filter(|(_, b)| !b.is_zero()).collect();
     if werte.iter().all(|(k, _)| bank.contains(k)) {
@@ -1115,7 +1115,7 @@ pub fn saldenuebernahme(
         .filter(|(_, b)| b.is_sign_positive())
         .map(|(_, b)| **b)
         .sum();
-    let mut zeilen: Vec<Zeile> = werte
+    let mut zeilen: Vec<Line> = werte
         .iter()
         .map(|(k, b)| {
             zeile(
@@ -1611,7 +1611,7 @@ pub struct Analyse {
 struct Entwurf {
     datum: NaiveDate,
     text: String,
-    zeilen: Vec<Zeile>,
+    zeilen: Vec<Line>,
     herkunft: Value,
 }
 
@@ -1667,8 +1667,8 @@ fn cent(b: Betrag) -> Betrag {
     b
 }
 
-fn zeile(konto: &str, seite: Seite, betrag: Betrag) -> Zeile {
-    Zeile {
+fn zeile(konto: &str, seite: Seite, betrag: Betrag) -> Line {
+    Line {
         konto: konto.into(),
         seite,
         betrag,
@@ -1903,7 +1903,7 @@ async fn analysieren(ctx: &mut Ctx, r: &Row) -> Result<Stand, Error> {
     let mut entwuerfe = vec![];
     let mut konten_neu: BTreeMap<String, (String, String)> = BTreeMap::new();
     let mut alle_zeilen = vec![];
-    let mut eb: (Vec<Zeile>, Vec<Value>, NaiveDate) = (vec![], vec![], NaiveDate::MAX);
+    let mut eb: (Vec<Line>, Vec<Value>, NaiveDate) = (vec![], vec![], NaiveDate::MAX);
     for (name, st) in &stapel {
         for z in &st.zeilen {
             alle_zeilen.push(z.clone());

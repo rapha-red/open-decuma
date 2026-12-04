@@ -557,14 +557,14 @@ fn op_books4(id: &str, f: &Value) -> Option<Result<(), String>> {
     }
     if id == "op-waehrung-022" {
         // The lines due with the payment of own revenue in a foreign currency under Istversteuerung.
-        use decuma_buchhaltung::journal::{Rolle, Seite, Zeile};
+        use decuma_buchhaltung::journal::{Line, Rolle, Seite};
         use decuma_buchhaltung::zahlung::{AtPayment, convert_at_payment};
         let x = |t: &str| t.parse::<decuma_core::Betrag>().unwrap();
         let (beleg, kurse) = (g.get("beleg")?, g.get("kurse")?.as_array()?);
         let (net, tax) = (b(beleg, "entgelt")?, b(beleg, "steuer")?);
         let rate = |i: usize| b(&kurse[i], "ein_euro_in_usd");
         let (bn, bt) = (a::umrechnen(net, rate(0)?), a::umrechnen(tax, rate(0)?));
-        let z = |konto: &str, seite, betrag, rolle: Option<Rolle>| Zeile {
+        let z = |konto: &str, seite, betrag, rolle: Option<Rolle>| Line {
             konto: konto.into(),
             seite,
             betrag,

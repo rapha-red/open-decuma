@@ -7,7 +7,7 @@
 //! already booked with the same amounts is left alone; a changed basis is a Storno and a new Buchung.
 
 use chrono::{Months, NaiveDate};
-use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile};
+use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Line, Neu, Seite};
 use decuma_buchhaltung::regeln::Tage;
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Sprache};
 use decuma_core::{Betrag, Uuid};
@@ -161,7 +161,7 @@ impl Command for CarPostPrivateUse {
                 },
             )?;
             let brutto = a.netto + a.steuer + ohne;
-            let zeile = |konto: String, seite: Seite, betrag: Betrag| Zeile {
+            let zeile = |konto: String, seite: Seite, betrag: Betrag| Line {
                 konto,
                 seite,
                 betrag,

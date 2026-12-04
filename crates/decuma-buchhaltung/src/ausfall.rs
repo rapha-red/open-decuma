@@ -8,7 +8,7 @@ use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::journal::{self, Neu, Rolle, Seite, Zeile};
+use crate::journal::{self, Line, Neu, Rolle, Seite};
 use crate::skonto::korrektur;
 use crate::zahlung::{self, Art, OffenerPosten, Weg};
 use crate::{DE, betrieb, validation};
@@ -263,7 +263,7 @@ impl Command for ForderungAusbuchen {
                 if x > Betrag::ZERO {
                     z.betrag -= x;
                     v -= x;
-                    neu.push(Zeile {
+                    neu.push(Line {
                         konto: ewb.clone(),
                         betrag: x,
                         ..z.clone()
@@ -313,8 +313,8 @@ impl Command for ForderungAusbuchen {
     }
 }
 
-pub(crate) fn geld(konto: &str, seite: Seite, betrag: Betrag) -> Zeile {
-    Zeile {
+pub(crate) fn geld(konto: &str, seite: Seite, betrag: Betrag) -> Line {
+    Line {
         konto: konto.into(),
         seite,
         betrag,
@@ -609,7 +609,7 @@ pub(crate) async fn vorsteuer_zeilen(
     betrag: Betrag,
     tag: NaiveDate,
     seite: Seite,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     let alle = korrektur(ctx, op, betrag, tag, seite, &["VST_19", "VST_7"], |_, konto| {
         konto.to_string()
     })

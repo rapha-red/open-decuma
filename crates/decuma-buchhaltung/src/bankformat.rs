@@ -25,7 +25,7 @@ pub struct Saldo {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Zeile {
+pub struct Line {
     pub buchungstag: NaiveDate,
     pub valuta: Option<NaiveDate>,
     /// Credit positive, debit negative.
@@ -90,7 +90,7 @@ pub struct Auszug {
     pub salden: Option<Salden>,
     /// MT940 whose opening balance has no date (`000000`): every line waits for it.
     pub anfangsdatum_fehlt: bool,
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// The currency of the account as the file states it (camt `Acct/Ccy`, MT940 the balances);
     /// none for CSV, which states none.
     pub waehrung: Option<String>,
@@ -920,7 +920,7 @@ fn camt(b: &[u8]) -> Result<Auszug, Error> {
                     .filter_map(|s| s.text(&["CdtrRefInf", "Ref"]))
                     .collect();
             }
-            Zeile {
+            Line {
                 buchungstag,
                 valuta,
                 betrag,
@@ -1028,7 +1028,7 @@ fn mt_saldo(v: &str, tag: &str) -> Result<(Betrag, Option<NaiveDate>, String), E
 /// letter of the currency, the amount, `N` and the three-character booking key, the customer
 /// reference and after `//` the bank reference. The booking date MMDD comes back apart: its year
 /// follows from the balances of the message.
-fn mt_umsatz(v: &str) -> Result<(Zeile, Option<(u32, u32)>), Error> {
+fn mt_umsatz(v: &str) -> Result<(Line, Option<(u32, u32)>), Error> {
     let erste = v.lines().next().unwrap_or_default();
     let f = || {
         kaputt(
@@ -1073,7 +1073,7 @@ fn mt_umsatz(v: &str) -> Result<(Zeile, Option<(u32, u32)>), Error> {
         .map(|(_, r)| r.trim().to_string())
         .filter(|r| !r.is_empty());
     Ok((
-        Zeile {
+        Line {
             buchungstag: valuta,
             valuta: Some(valuta),
             betrag: if soll { -b } else { b },
@@ -1088,7 +1088,7 @@ fn mt_umsatz(v: &str) -> Result<(Zeile, Option<(u32, u32)>), Error> {
 /// closing balance's): a booking date MMDD by the one year that puts it in the span (false: none
 /// or two, not guessed); without MMDD the closing day for a statement of one booking day, else the
 /// line waits (`buchungstag_offen`). Never the value date.
-pub fn datieren(z: &mut Zeile, von: NaiveDate, bis: NaiveDate) -> bool {
+pub fn datieren(z: &mut Line, von: NaiveDate, bis: NaiveDate) -> bool {
     z.buchungstag_offen = false;
     match z.buchungstag_ohne_jahr {
         Some((m, d)) => match buchungstag(m, d, von, bis) {
@@ -1131,7 +1131,7 @@ const SEPA: [&str; 10] = [
 ];
 
 /// Field `:86:`: structured (three digits, then subfields `?nn`) or free text.
-fn mt_info(z: &mut Zeile, zeilen: &[&str]) {
+fn mt_info(z: &mut Line, zeilen: &[&str]) {
     let roh = zeilen.concat();
     let strukturiert = roh.len() > 3 && roh[..3].bytes().all(|c| c.is_ascii_digit()) && roh[3..].starts_with('?');
     if !strukturiert {
@@ -1223,7 +1223,7 @@ fn mt940(zeilen: &[&str]) -> Result<Vec<Auszug>, Error> {
         nummer: Option<u32>,
         anfang: Option<(Betrag, Option<NaiveDate>, String)>,
         ende: Option<(Betrag, Option<NaiveDate>, String)>,
-        zeilen: Vec<(Zeile, Option<(u32, u32)>)>,
+        zeilen: Vec<(Line, Option<(u32, u32)>)>,
     }
     let mut teile: Vec<Teil> = vec![];
     for (tag, v) in &felder {
@@ -1500,7 +1500,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
             }
             _ => None,
         };
-        zeilen.push(Zeile {
+        zeilen.push(Line {
             original,
             buchungstag,
             valuta,
@@ -1526,7 +1526,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         });
     }
     // The running balance tells the order: oldest first, or newest first (then turned).
-    let vorwaerts = |z: &[Zeile], s: &[Betrag]| (1..z.len()).find(|&i| s[i - 1] + z[i].betrag != s[i]);
+    let vorwaerts = |z: &[Line], s: &[Betrag]| (1..z.len()).find(|&i| s[i - 1] + z[i].betrag != s[i]);
     if let Some(i) = vorwaerts(&zeilen, &salden) {
         zeilen.reverse();
         salden.reverse();

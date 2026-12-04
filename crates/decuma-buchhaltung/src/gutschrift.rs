@@ -847,7 +847,7 @@ impl decuma_commands::Command for ObjectionRecord {
     type Payload = ObjectionPayload;
     type Output = ObjectionRecorded;
     async fn handle(p: ObjectionPayload, ctx: &mut Ctx) -> Result<ObjectionRecorded, Error> {
-        use crate::journal::{Rolle, Seite, Zeile};
+        use crate::journal::{Line, Rolle, Seite};
         let Some((mehr, erklaert, erloes)) = declared_excess(ctx, p.buchung_id).await? else {
             return Err(crate::validation(
                 "this Buchung declared no excess of a self-billing credit note",
@@ -1027,7 +1027,7 @@ impl decuma_commands::Command for ObjectionRecord {
                 .clone()
                 .ok_or_else(|| crate::internal("key without tax Konto"))
         };
-        let z = |konto: String, seite, betrag, key: Option<&str>, rolle, meldedatum| Zeile {
+        let z = |konto: String, seite, betrag, key: Option<&str>, rolle, meldedatum| Line {
             konto,
             seite,
             betrag,
@@ -1090,7 +1090,7 @@ impl decuma_commands::Command for ObjectionRecord {
                 (konto, senkung.1, Rolle::Steuer),
             ] {
                 if betrag > Betrag::ZERO {
-                    zeilen.push(Zeile {
+                    zeilen.push(Line {
                         bei_zahlung: *ist && bezahlt,
                         leistung_meldedatum: Some(*leistung),
                         ..z(

@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{NaiveDate, NaiveDateTime};
-use decuma_buchhaltung::datev::{self, Ausfuhr, Satz, Stammdaten, Zeile, Zuordnung};
+use decuma_buchhaltung::datev::{self, Ausfuhr, Line, Satz, Stammdaten, Zuordnung};
 use decuma_core::Betrag;
 use toml::Value;
 
@@ -277,7 +277,7 @@ fn kennzahlen(r: &Regeln, tag: NaiveDate, st: &datev::Steuer, soll: Option<&Valu
     Ok(())
 }
 
-fn buchung(z: &Zeile) -> Value {
+fn buchung(z: &Line) -> Value {
     let mut t = toml::Table::new();
     t.insert("datum".into(), Value::String(z.datum.to_string()));
     t.insert("betrag".into(), Value::String(format!("{:.2}", z.betrag)));
@@ -296,7 +296,7 @@ fn buchung(z: &Zeile) -> Value {
     Value::Table(t)
 }
 
-fn steuer_zeilen(zeilen: &[Zeile], zu: &Zuordnung, laenge: usize) -> Result<Vec<Value>, String> {
+fn steuer_zeilen(zeilen: &[Line], zu: &Zuordnung, laenge: usize) -> Result<Vec<Value>, String> {
     let mut out = vec![];
     for (i, z) in zeilen.iter().enumerate() {
         match datev::steuer(z, zu, laenge, None) {
@@ -671,7 +671,7 @@ fn export(f: &Value, g: &Value) -> Result<(), String> {
                 s(w, "zeile_feld_114").unwrap_or_default(),
             )?;
         }
-        let gelesen: Vec<Zeile> = dateien
+        let gelesen: Vec<Line> = dateien
             .iter()
             .map(|x| datev::lesen(&x.name, &x.bytes).map(|s| s.zeilen))
             .collect::<Result<Vec<_>, _>>()

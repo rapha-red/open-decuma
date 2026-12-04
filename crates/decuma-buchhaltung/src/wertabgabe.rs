@@ -11,7 +11,7 @@ use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::{Betrag, Uuid};
 use serde::{Deserialize, Serialize};
 
-use crate::journal::{self, EigenbelegEingabe, Neu, Seite, Zeile};
+use crate::journal::{self, EigenbelegEingabe, Line, Neu, Seite};
 use crate::regeln::Tage;
 use crate::{DE, betrieb};
 
@@ -168,7 +168,7 @@ impl Command for WertabgabeBuchen {
                     },
                 )?;
                 let brutto = a.netto + a.steuer;
-                let mut zeilen = vec![Zeile {
+                let mut zeilen = vec![Line {
                     konto: z.gegenkonto.clone(),
                     seite: Seite::Soll,
                     betrag: brutto,

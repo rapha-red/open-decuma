@@ -1281,7 +1281,7 @@ pub(crate) async fn buchen(
         vorsteuer_abziehbar: true,
         kostenstelle_id: None,
     };
-    let zeile = |konto: String, seite, betrag| journal::Zeile {
+    let zeile = |konto: String, seite, betrag| journal::Line {
         konto,
         seite,
         betrag,

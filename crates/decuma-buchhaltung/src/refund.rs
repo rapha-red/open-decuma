@@ -13,15 +13,15 @@ use serde_json::json;
 
 use crate::abgleich::{self, Lage};
 use crate::bank::Bankumsatz;
-use crate::journal::{self, Neu, Rolle, Seite, Zeile};
+use crate::journal::{self, Line, Neu, Rolle, Seite};
 use crate::zahlung::{self, Art, Weg, faellig};
 use crate::{DE, betrieb, regeln, validation};
 
 /// The reversed lines of a refund of `amount`, after `before` was refunded of `paid`.
-pub fn lines(original: &[Zeile], paid: Betrag, before: Betrag, amount: Betrag, day: NaiveDate) -> Vec<Zeile> {
-    let mut out: Vec<Zeile> = original
+pub fn lines(original: &[Line], paid: Betrag, before: Betrag, amount: Betrag, day: NaiveDate) -> Vec<Line> {
+    let mut out: Vec<Line> = original
         .iter()
-        .map(|z| Zeile {
+        .map(|z| Line {
             seite: z.seite.gegen(),
             betrag: faellig(z.betrag, before + amount, paid) - faellig(z.betrag, before, paid),
             meldedatum: z.meldedatum.map(|m| m.max(day)),
@@ -252,7 +252,7 @@ pub(crate) async fn book(
                 .next_de("Erfasse die Gutschrift als Erstattung und ordne ihr den Bankumsatz zu."));
             }
         }
-        original.push(Zeile {
+        original.push(Line {
             konto: r.0,
             seite: if r.1 == "soll" { Seite::Soll } else { Seite::Haben },
             betrag: r.2,

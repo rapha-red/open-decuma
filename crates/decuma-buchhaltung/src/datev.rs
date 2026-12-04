@@ -191,7 +191,7 @@ pub struct Vorlauf {
 /// A booking line as read. `soll` and `haben` follow the Kennzeichen of field 2 (it refers to
 /// field 7); a Generalumkehr keeps them and lowers the turnover totals instead of raising them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-pub struct Zeile {
+pub struct Line {
     /// Line number in the file (the header is line 1).
     pub nr: usize,
     #[serde(rename = "date")]
@@ -227,7 +227,7 @@ pub struct Zeile {
 pub struct Stapel {
     pub vorlauf: Vorlauf,
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// UTF-8 (with a byte order mark) or Windows-1252.
     pub zeichensatz: String,
 }
@@ -591,7 +591,7 @@ pub fn lesen(datei: &str, bytes: &[u8]) -> Result<Stapel, Error> {
             .map(|x| x.trim_matches('"'))
             .filter(|x| !x.is_empty())
             .and_then(|x| x.replace(',', ".").parse().ok());
-        out.push(Zeile {
+        out.push(Line {
             nr,
             datum,
             betrag: b,
@@ -918,7 +918,7 @@ pub fn satz_text(b: Betrag) -> String {
 /// The treatment of a key for one line: answers under `<key>|43=` or `<key>|119=` first, then the
 /// key itself; field 43 and 119 resolved; the fourth digit from the right (kb "Vierte Stelle"):
 /// 6 before a key in 500-599 or 700-799 switches the Vorsteuer off, any other a Rückfrage.
-fn behandlung_des_schluessels(z: &Zeile, zu: &Zuordnung) -> Result<Behandlung, Offen> {
+fn behandlung_des_schluessels(z: &Line, zu: &Zuordnung) -> Result<Behandlung, Offen> {
     let bu = z.bu.as_str();
     let f43 = format!("{bu}|43={}", z.sachverhalt.as_deref().unwrap_or(""));
     let f119 = format!("{bu}|119={}", z.steuersatz.map(satz_text).unwrap_or_default());
@@ -986,7 +986,7 @@ fn behandlung_des_schluessels(z: &Zeile, zu: &Zuordnung) -> Result<Behandlung, O
 /// The tax of a line: a line with a tax key or on an automatic account is read by the table
 /// (gross, base with tax on top, or no tax). Rounding and the net account are never chosen here:
 /// without an answer they stay open.
-pub fn steuer(z: &Zeile, zu: &Zuordnung, laenge: usize, antwort: Option<&Antwort>) -> Result<Option<Steuer>, Offen> {
+pub fn steuer(z: &Line, zu: &Zuordnung, laenge: usize, antwort: Option<&Antwort>) -> Result<Option<Steuer>, Offen> {
     let konten = [&z.soll, &z.haben];
     let auto: Vec<&String> = konten.into_iter().filter(|k| zu.automatik.contains_key(*k)).collect();
     let (b, konto) = if !z.bu.is_empty() {
@@ -1060,7 +1060,7 @@ pub fn steuer(z: &Zeile, zu: &Zuordnung, laenge: usize, antwort: Option<&Antwort
 
 /// Debit and credit totals per account; a Generalumkehr lowers the totals of the opposite sides
 /// (the credit total of `soll`, the debit total of `haben`), so the balance moves as usual.
-pub fn verkehrszahlen(zeilen: &[Zeile]) -> BTreeMap<String, (Betrag, Betrag)> {
+pub fn verkehrszahlen(zeilen: &[Line]) -> BTreeMap<String, (Betrag, Betrag)> {
     let mut t: BTreeMap<String, (Betrag, Betrag)> = BTreeMap::new();
     for z in zeilen {
         if z.generalumkehr {
@@ -1087,7 +1087,7 @@ pub struct Eroeffnung {
     pub vollstaendig: bool,
 }
 
-pub fn eroeffnung(zeilen: &[Zeile], vortragskonten: &BTreeSet<String>) -> Eroeffnung {
+pub fn eroeffnung(zeilen: &[Line], vortragskonten: &BTreeSet<String>) -> Eroeffnung {
     let mut salden: BTreeMap<String, Betrag> = BTreeMap::new();
     let mut buchungen = 0;
     for z in zeilen {
@@ -1511,7 +1511,7 @@ fn belegfeld2_datum(b: &str) -> Option<NaiveDate> {
 }
 
 /// The lines of a batch on a Personenkonto of known kind, as invoice or payment.
-pub fn posten(zeilen: &[Zeile], laenge: usize) -> Vec<Posten> {
+pub fn posten(zeilen: &[Line], laenge: usize) -> Vec<Posten> {
     zeilen
         .iter()
         .filter_map(|z| {
@@ -1910,8 +1910,8 @@ pub struct Belegzuordnung {
 /// Lines that carry a Belegfeld 1 a single document belongs to: the one invoice with that number
 /// and the payments of it, or the one line with it. Two invoices (or two lines without a
 /// Personenkonto) with the number: none (the document goes to the Eingang).
-pub fn zeilen_zum_beleg<'a>(zeilen: &'a [Zeile], laenge: usize, belegfeld1: &str) -> Vec<&'a Zeile> {
-    let treffer: Vec<&Zeile> = zeilen
+pub fn zeilen_zum_beleg<'a>(zeilen: &'a [Line], laenge: usize, belegfeld1: &str) -> Vec<&'a Line> {
+    let treffer: Vec<&Line> = zeilen
         .iter()
         .filter(|z| !belegfeld1.is_empty() && z.belegfeld1 == belegfeld1)
         .collect();
@@ -1930,7 +1930,7 @@ pub fn zeilen_zum_beleg<'a>(zeilen: &'a [Zeile], laenge: usize, belegfeld1: &str
 /// Links documents to the lines of a batch: those of a package by the GUID of the Beleglink, single
 /// files by their name without extension equal to Belegfeld 1 (`zeilen_zum_beleg`).
 pub fn belege_zuordnen(
-    zeilen: &[Zeile],
+    zeilen: &[Line],
     laenge: usize,
     paket: &[(String, String)],
     einzeln: &[String],
@@ -1942,7 +1942,7 @@ pub fn belege_zuordnen(
     };
     for (g, datei) in paket {
         // A document without a GUID belongs to no Buchung.
-        let t: Vec<&Zeile> = zeilen
+        let t: Vec<&Line> = zeilen
             .iter()
             .filter(|x| !g.is_empty() && &x.beleglink_guid == g)
             .collect();

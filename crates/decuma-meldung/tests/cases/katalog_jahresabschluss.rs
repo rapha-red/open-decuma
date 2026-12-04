@@ -10,13 +10,13 @@ use std::sync::OnceLock;
 
 use chrono::{Datelike, NaiveDate};
 use decuma_abschluss::afa::{self, Herkunft, Linear, Zeitanteil};
-use decuma_abschluss::buchungen::{self, Markierung, Zeile as BZeile};
+use decuma_abschluss::buchungen::{self, Line as BZeile, Markierung};
 use decuma_abschluss::groesse::{self, Klasse, Merkmale};
 use decuma_abschluss::regeln::Regeln as Jahr;
 use decuma_abschluss::steuern::{self, Eingaben, Finanzierungsentgelte, Vorauszahlungen};
 use decuma_abschluss::verzeichnis::{self, Anlage, Frage};
 use decuma_abschluss::{fristen, pruefen, vortrag};
-use decuma_auswertung::{Basis, Form, Knoten, Zeile, Zeitraum};
+use decuma_auswertung::{Basis, Form, Knoten, Line, Zeitraum};
 use decuma_buchhaltung::anlage::{self, Behandlung};
 use decuma_buchhaltung::journal::{self, Plan};
 use decuma_buchhaltung::regeln::{PositionRegel, Version};
@@ -277,7 +277,7 @@ fn muster_basis() -> Basis {
     let mut zeilen = vec![];
     let mut zeile = |datum: NaiveDate, konto: &str, saldo: Betrag, p: &mut Plan| {
         konto_aufnehmen(p, konto);
-        zeilen.push(Zeile {
+        zeilen.push(Line {
             datum,
             konto: konto.into(),
             soll: saldo.max(Betrag::ZERO),
@@ -1532,7 +1532,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             ) {
                 for l in zeilen_von(bu) {
                     konto_aufnehmen(&mut basis.plan, &l.konto);
-                    basis.zeilen.push(Zeile {
+                    basis.zeilen.push(Line {
                         datum: st,
                         konto: l.konto.clone(),
                         soll: if l.seite == "soll" { l.betrag } else { Betrag::ZERO },
@@ -1982,7 +1982,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
         | "ja-steuer-046" | "ja-steuer-050" | "ja-steuer-051" => {
             use decuma_erklaerung::ertrag_befehle::{self as eb, Blattangaben};
             use decuma_erklaerung::ertragsteuer as est;
-            use decuma_erklaerung::jahr_meldung::{self as jm, Zeile as MZeile};
+            use decuma_erklaerung::jahr_meldung::{self as jm, Line as MZeile};
             let e = e.ok_or("erwartet")?;
             let jahr: i32 = s(g.get("mandant").ok_or("mandant")?, "wirtschaftsjahr")
                 .and_then(|x| x.parse().ok())
@@ -2354,7 +2354,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     .and_then(|x| x.parse().ok())
                     .ok_or("wirtschaftsjahr")?;
                 let zeile = formularzeilen(r, jahr).and_then(|z| {
-                    let mut zeilen = vec![decuma_erklaerung::jahr_meldung::Zeile {
+                    let mut zeilen = vec![decuma_erklaerung::jahr_meldung::Line {
                         schluessel: "einlagen_kapitalruecklage".into(),
                         nr: None,
                         bezeichnung: String::new(),
@@ -2673,7 +2673,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     .map(|z| {
                         let (konto, saldo) = (s(z, kr).unwrap(), b(z, "saldo").unwrap());
                         konto_aufnehmen(&mut p, konto);
-                        Zeile {
+                        Line {
                             datum: st,
                             konto: konto.into(),
                             soll: saldo.max(Betrag::ZERO),
@@ -3292,7 +3292,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                 let mut p = plan(kennung);
                 p.schluessel = r.schluessel.clone();
                 let k = |nr: &str| p.konto_der_regel(nr).unwrap();
-                let zeile = |konto: String, seite, betrag: &str, rolle: Option<journal::Rolle>| journal::Zeile {
+                let zeile = |konto: String, seite, betrag: &str, rolle: Option<journal::Rolle>| journal::Line {
                     konto,
                     seite,
                     betrag: betrag.parse().unwrap(),
@@ -3415,11 +3415,11 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
                     diff.push(format!("{kennung} 3816 position {:?}", konto.position));
                 }
                 // The payment moves the tax to the Umsatzsteuer Konto, dated the credit.
-                let ist: Vec<(journal::Zeile, decuma_buchhaltung::zahlung::Zaehlt)> = rechnung[1..]
+                let ist: Vec<(journal::Line, decuma_buchhaltung::zahlung::Zaehlt)> = rechnung[1..]
                     .iter()
                     .map(|z| {
                         (
-                            journal::Zeile {
+                            journal::Line {
                                 meldedatum: z.meldedatum.or(z.leistung_meldedatum),
                                 ..z.clone()
                             },

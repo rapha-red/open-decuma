@@ -75,7 +75,7 @@ pub enum Herkunft {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "ErtragsteuerZeile")]
-pub struct Zeile {
+pub struct Line {
     pub schluessel: &'static str,
     /// The number of the step in R 7.1 Abs. 1 KStR 2022 (Körperschaftsteuer) or in the Rechenweg.
     pub nr: Option<u8>,
@@ -194,7 +194,7 @@ pub struct Steuer {
 #[schemars(rename = "ErtragsteuerErgebnis")]
 pub struct Ergebnis {
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     #[serde(rename = "markers")]
     pub markierungen: Vec<Markierung>,
     #[serde(rename = "questions")]
@@ -216,8 +216,8 @@ pub struct Ergebnis {
     pub steuer: Option<Steuer>,
 }
 
-fn z(s: &'static str, nr: u8, norm: &'static str, h: Herkunft, b: Betrag) -> Zeile {
-    Zeile {
+fn z(s: &'static str, nr: u8, norm: &'static str, h: Herkunft, b: Betrag) -> Line {
+    Line {
         schluessel: s,
         nr: Some(nr),
         norm,
@@ -482,7 +482,7 @@ pub fn koerperschaftsteuer(e: &Eingaben, r: &Regeln) -> Ergebnis {
     zeilen.push(z("verlustabzug", 41, "§ 10d EStG; § 8d KStG", Angabe, -abzug));
     let einkommen = (gesamt - abzug).max(Betrag::ZERO);
     zeilen.push(z("einkommen", 42, "§ 8 Abs. 1 KStG", Rechenschritt, einkommen));
-    zeilen.push(Zeile {
+    zeilen.push(Line {
         schluessel: "freibetraege",
         nr: Some(43),
         norm: "§§ 24, 25 KStG",
@@ -558,7 +558,7 @@ pub struct GewEingaben {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 pub struct GewErgebnis {
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     #[serde(rename = "markers")]
     pub markierungen: Vec<Markierung>,
     #[serde(rename = "questions")]
@@ -767,7 +767,7 @@ pub fn gewerbesteuer(e: &GewEingaben, r: &Regeln) -> GewErgebnis {
         Rechenschritt,
         ertrag,
     ));
-    zeilen.push(Zeile {
+    zeilen.push(Line {
         schluessel: "freibetrag",
         nr: Some(7),
         norm: "§ 11 Abs. 1 Satz 3 Nr. 1 und 2 GewStG",

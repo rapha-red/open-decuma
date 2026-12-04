@@ -2727,7 +2727,7 @@ fn melden(r: &Regeln, k: &KFall, g: &Gegeben, periode: &str) -> Result<Option<La
         if kz != "61" {
             return Err(nicht_abbildbar("a Kennzahl other than 61 entered by hand"));
         }
-        zeilen.push(formular::Zeile {
+        zeilen.push(formular::Line {
             buchung_id: Uuid::from_u128(999),
             nummer: 999,
             datum: z.von,

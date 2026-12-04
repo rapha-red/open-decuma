@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use decuma_auswertung::{Basis, Berichtsabfrage, Form, Knoten};
 use decuma_buchhaltung::anlage::{Anlageart, Behandlung, Grenzen, Rundung, Wahl};
-use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Neu, Plan, Seite, Zeile};
+use decuma_buchhaltung::journal::{self, EigenbelegEingabe, Line, Neu, Plan, Seite};
 use decuma_buchhaltung::sperre::{self, Lage};
 use decuma_commands::liste::Format;
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind};
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::afa::{self, Herkunft, Linear};
-use crate::buchungen::{self, Art, Markierung, Zeile as BZeile};
+use crate::buchungen::{self, Art, Line as BZeile, Markierung};
 use crate::groesse::{self, Klasse, Merkmale};
 use crate::pruefen::{self, OffenerBeleg};
 use crate::regeln::Regeln;
@@ -1654,7 +1654,7 @@ impl Command for AnlageFertigstellen {
             None,
         )
         .await?;
-        let zeile = |konto: &str, seite| Zeile {
+        let zeile = |konto: &str, seite| Line {
             konto: konto.into(),
             seite,
             betrag,
@@ -3981,7 +3981,7 @@ async fn posten(ctx: &mut Ctx, j: &Jahr, x: &Vorschlag, ersetzt: Option<Uuid>) -
     let zeilen = x
         .zeilen
         .iter()
-        .map(|l| Zeile {
+        .map(|l| Line {
             konto: l.konto.clone(),
             seite: if l.seite == "soll" { Seite::Soll } else { Seite::Haben },
             betrag: l.betrag,
@@ -4333,7 +4333,7 @@ pub async fn werte(
     if vorschau {
         for x in v.iter().filter(|x| matches!(x.zustand.as_str(), "vorgeschlagen")) {
             for l in &x.zeilen {
-                b.zeilen.push(decuma_auswertung::Zeile {
+                b.zeilen.push(decuma_auswertung::Line {
                     datum: j.stichtag,
                     konto: l.konto.clone(),
                     soll: if l.seite == "soll" { l.betrag } else { Betrag::ZERO },
@@ -4865,7 +4865,7 @@ impl Command for FeststellungVermerken {
                     .await?
                 }
             };
-            let z = |konto: String, seite: Seite| Zeile {
+            let z = |konto: String, seite: Seite| Line {
                 konto,
                 seite,
                 betrag: x.einstellung_gewinnruecklagen,
@@ -5084,7 +5084,7 @@ async fn vortrag_buchen(ctx: &mut Ctx, j: &Jahr, hash: &str) -> Result<Uuid, Err
             (Seite::Haben, Seite::Soll)
         };
         for (konto, s) in [(z.konto.clone(), seite), (gegen.clone(), gseite)] {
-            zeilen.push(Zeile {
+            zeilen.push(Line {
                 konto,
                 seite: s,
                 betrag: z.saldo.abs(),

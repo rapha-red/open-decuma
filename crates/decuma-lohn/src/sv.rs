@@ -150,7 +150,7 @@ impl Zweig {
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "SvZeile")]
-pub struct Zeile {
+pub struct Line {
     pub zweig: Zweig,
     pub satz: Decimal,
     pub bemessungsgrundlage: Decimal,
@@ -186,7 +186,7 @@ pub struct Mitglied {
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct Beitraege {
     #[serde(rename = "rows")]
-    pub zeilen: Vec<Zeile>,
+    pub zeilen: Vec<Line>,
     /// Berufsständische Versorgung: the employer's Zuschuss (§ 172a SGB VI: the share he would bear
     /// under pension insurance) and its tax-free part (§ 3 Nr. 62 Satz 3 EStG: at most half the
     /// contribution).
@@ -335,7 +335,7 @@ pub fn auf_basis(
     let kv_satz = w.d("sv.kv_satz")?;
     let (pv_an, pv_ag) = pv_saetze(w, m)?;
     let zuschlag = || w.d("sv.pv_zuschlag");
-    let zeile = |zweig, satz, basis, gekappt, an, ag| Zeile {
+    let zeile = |zweig, satz, basis, gekappt, an, ag| Line {
         zweig,
         satz,
         bemessungsgrundlage: basis,
@@ -629,7 +629,7 @@ pub fn beitraege_einmalzahlung(
     u: &Umlagen,
     pflichtig_kv: Decimal,
     pflichtig_rv: Decimal,
-) -> Result<Vec<Zeile>, Error> {
+) -> Result<Vec<Line>, Error> {
     let mut b = auf_basis(
         w,
         m,

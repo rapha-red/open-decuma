@@ -1657,7 +1657,7 @@ fn every_command_that_takes_bank_details_is_administration() {
     }
     #[derive(serde::Deserialize)]
     #[allow(dead_code)]
-    struct Zeile {
+    struct Line {
         betrag: String,
         iban: Option<String>,
     }
@@ -1666,7 +1666,7 @@ fn every_command_that_takes_bank_details_is_administration() {
     struct Ohne {
         name: String,
         bic: Option<String>,
-        zeilen: Vec<Zeile>,
+        zeilen: Vec<Line>,
         werte: std::collections::BTreeMap<String, Value>,
     }
     #[derive(serde::Deserialize)]
