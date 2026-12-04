@@ -459,8 +459,14 @@ test('Eingang: nachträglich hochgeladene Rechnungen stehen unter ihrem Zeitraum
   }
   await page.goto('/#/eingang')
   const karte = page.getByTestId('rechnungsbesitz')
-  await expect(karte).toContainText('3 Rechnungen hast du erst später hochgeladen')
+  // collapsed: one line, no confirmation while the rows are hidden
+  await expect(karte).toContainText('3 Rechnungen, nachträglich hochgeladen')
+  await expect(karte).toContainText('Januar 2026: 2 · Februar 2026: 1')
+  await expect(karte.getByRole('button', { name: 'Alle bestätigen' })).toHaveCount(0)
+  await karte.getByRole('button', { name: 'Ansehen und bestätigen' }).click()
   await expect(karte.getByRole('heading', { level: 3 })).toHaveText(['Januar 2026 · 2 Belege', 'Februar 2026 · 1 Beleg'])
+  await expect(karte.getByRole('listitem')).toHaveCount(3)
+  await expect(karte.getByRole('button', { name: 'Alle bestätigen' })).toBeVisible()
   await a11y(page)
   if (isMobile) await keinQuerscrollen(page)
   // RB-2 reached the Unternehmer only in March: its own day, its own period
