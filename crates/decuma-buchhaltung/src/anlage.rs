@@ -779,19 +779,12 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     let (Some(to_euro), Some(net)) = (l.to_euro, net(l.line)) else {
         return MayBeAsset::Ask { proposed: None };
     };
-    let euro = |b: Betrag| cent(b * to_euro);
-    if euro(net + l.incidental) <= limit {
+    if cent((net + l.incidental) * to_euro) <= limit {
         return MayBeAsset::No;
     }
-    // Each position's net share with all incidental costs of the delivery within the limit: their
-    // split over several assets is not ruled, the whole is the upper bound (§ 255 Abs. 1 Satz 2 HGB).
-    // A position naming them is incidental cost, no item.
-    let (within, books) = itemised(l.line, l.positions)
-        .map(|items| {
-            let sum: Betrag = items.iter().map(|(_, a)| *a).sum();
-            let (costs, goods): (Vec<_>, Vec<_>) = items.iter().partition(|(p, _)| names_incidental(&p.text.wert));
-            let incidental = l.incidental + costs.iter().map(|(_, a)| *a * net / sum).sum::<Betrag>();
-            let within = !goods.is_empty() && goods.iter().all(|(_, a)| euro(*a * net / sum + incidental) <= limit);
+    let (within, books) = goods(l)
+        .map(|goods| {
+            let within = !goods.is_empty() && goods.iter().all(|(_, a)| *a <= limit);
             // Complete books: each position read as a title, none naming what is no complete book.
             let texts: Vec<&str> = l
                 .description
@@ -811,6 +804,95 @@ pub fn may_be_asset(l: &AssetLine, limit: Betrag) -> MayBeAsset {
     MayBeAsset::Ask {
         proposed: within.then_some(CONSUMPTION),
     }
+}
+
+/// The goods of a line whose positions are all read, each in euro: its net share with all incidental
+/// costs of the delivery, as their split over several assets is not ruled, the whole is the upper bound
+/// (§ 255 Abs. 1 Satz 2 HGB). A position naming them is incidental cost, no good.
+fn goods<'a>(l: &AssetLine<'a>) -> Option<Vec<(&'a PositionFelder, Betrag)>> {
+    let (to_euro, net) = (l.to_euro?, net(l.line)?);
+    let items = itemised(l.line, l.positions)?;
+    let sum: Betrag = items.iter().map(|(_, a)| *a).sum();
+    let (costs, goods): (Vec<_>, Vec<_>) = items.into_iter().partition(|(p, _)| names_incidental(&p.text.wert));
+    let incidental = l.incidental + costs.iter().map(|(_, a)| *a * net / sum).sum::<Betrag>();
+    Some(
+        goods
+            .into_iter()
+            .map(|(p, a)| (p, cent((a * net / sum + incidental) * to_euro)))
+            .collect(),
+    )
+}
+
+/// The read goods of a line above the limit on their own, `{text, net}` each: the question names them,
+/// so the person sees which item it is (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, Regel des
+/// Produkts zu Positionen).
+fn above_limit(l: &AssetLine, limit: Betrag) -> Vec<Value> {
+    let goods = goods(l).unwrap_or_default().into_iter();
+    goods
+        .filter(|(p, a)| *a > limit && p.text.wert.chars().any(char::is_alphabetic))
+        .map(|(p, a)| json!({ "text": p.text.wert, "net": a }))
+        .collect()
+}
+
+/// The sentence of the question on the goods above the limit of its lines, German and English; empty
+/// without one. A long text is cut.
+fn named_above(lines: &[Value], limit: Betrag) -> (String, String) {
+    let names: Vec<String> = lines
+        .iter()
+        .flat_map(|l| l["above_limit"].as_array().into_iter().flatten())
+        .filter_map(|p| p["text"].as_str())
+        .map(|t| {
+            let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+            match t.chars().count() > 60 {
+                true => format!("{}…", t.chars().take(59).collect::<String>().trim_end()),
+                false => t,
+            }
+        })
+        .collect();
+    let de = names.iter().map(|t| format!("„{t}“")).collect::<Vec<_>>().join(", ");
+    let en = names.iter().map(|t| format!("\"{t}\"")).collect::<Vec<_>>().join(", ");
+    let limit_de = crate::DE.eur(limit);
+    match names.len() {
+        0 => Default::default(),
+        1 => (
+            format!(" Darin liegt die Position {de} über {limit_de}."),
+            format!(" Within it, the position {en} is above {limit} euro."),
+        ),
+        _ => (
+            format!(" Darin liegen die Positionen {de} über {limit_de}."),
+            format!(" Within them, the positions {en} are above {limit} euro."),
+        ),
+    }
+}
+
+/// The read positions with the Beleg's only rate where theirs was not read: an invoice states the
+/// rate for its Entgelt (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, § 14 Abs. 4 Satz 1 Nr. 7
+/// and 8 UStG), so on a Beleg of one rate every position is of that rate. With several rates, or a row
+/// whose rate is not read, a position without one stays so: it may be of either, and the test of the
+/// positions stays shut (Frage ohne Vorschlag).
+fn of_the_only_rate<'a>(
+    rows: impl IntoIterator<Item = &'a ZeileFelder>,
+    positions: &[PositionFelder],
+) -> Vec<PositionFelder> {
+    let mut rates = rows.into_iter().map(|z| z.steuersatz.as_ref().map(|r| r.wert));
+    let rated = positions.iter().filter_map(|p| p.steuersatz.as_ref().map(|r| r.wert));
+    let only = match rates.next() {
+        Some(Some(first)) => rates.chain(rated.map(Some)).all(|r| r == Some(first)).then_some(first),
+        _ => None,
+    };
+    let Some(only) = only else {
+        return positions.to_vec();
+    };
+    positions
+        .iter()
+        .map(|p| PositionFelder {
+            steuersatz: p.steuersatz.clone().or(Some(Feld {
+                wert: only,
+                zustand: Zustand::BittePruefen,
+            })),
+            ..p.clone()
+        })
+        .collect()
 }
 
 const MONTHS: [&str; 21] = [
@@ -899,17 +981,19 @@ async fn find(
     };
     // The row as read where its price is the same (its net price also beside a gross one booked
     // without Vorsteuer), else as given.
-    let mut rows: Vec<Row> = given
+    let all: Vec<(Row, bool)> = given
         .zeilen
         .into_iter()
         .zip(&d.zeilen)
         .enumerate()
-        .filter(|(_, (_, e))| e.wirtschaftsgut.is_none())
         .map(|(n, (z, e))| {
             let read = f.zeilen.get(n).filter(|r| gross(r).is_some() && gross(r) == gross(&z));
-            (n + 1, e.kategorie.clone(), read.cloned().unwrap_or(z))
+            let row = (n + 1, e.kategorie.clone(), read.cloned().unwrap_or(z));
+            (row, e.wirtschaftsgut.is_none())
         })
         .collect();
+    let read_positions = of_the_only_rate(all.iter().map(|((.., z), _)| z), &f.positions);
+    let mut rows: Vec<Row> = all.into_iter().filter(|(_, open)| *open).map(|(r, _)| r).collect();
     // A Kategorie a program chose does not count (kb "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben"): a
     // line of a Beleg in another one than a person or the reading stored for it is judged by its amount alone, and
     // such lines merge whatever Kategorie they name; unless the Kategorie books no expense (its Konto by the
@@ -942,7 +1026,7 @@ async fn find(
             }
         }
     }
-    let (rows, positions) = lines(rows, &f.positions);
+    let (rows, positions) = lines(rows, &read_positions);
     let forced_rows: Vec<bool> = rows.iter().map(|r| judged && r.1.is_none()).collect();
     let description_read = f.leistung.as_ref().map(|l| l.wert.as_str());
     let mut found = Found {
@@ -958,24 +1042,20 @@ async fn find(
     };
     let mut proposals = vec![];
     for (i, (n, category, z)) in rows.iter().enumerate() {
-        let incidental = incidental_of(&rows, i, &f.positions);
-        let mut m = may_be_asset(
-            &AssetLine {
-                category: category.as_deref(),
-                line: z,
-                positions: &positions[i],
-                incidental,
-                period: [(&z.supply_from, &z.supply_to), (&f.supply_from, &f.supply_to)]
-                    .into_iter()
-                    .find_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
-                    .is_some_and(|(a, b)| {
-                        a < b && a.checked_add_months(chrono::Months::new(12)).is_some_and(|y| b < y)
-                    }),
-                description: description_read,
-                to_euro,
-            },
-            limit,
-        );
+        let incidental = incidental_of(&rows, i, &read_positions);
+        let line = AssetLine {
+            category: category.as_deref(),
+            line: z,
+            positions: &positions[i],
+            incidental,
+            period: [(&z.supply_from, &z.supply_to), (&f.supply_from, &f.supply_to)]
+                .into_iter()
+                .find_map(|(a, b)| Some((a.as_ref()?.wert, b.as_ref()?.wert)))
+                .is_some_and(|(a, b)| a < b && a.checked_add_months(chrono::Months::new(12)).is_some_and(|y| b < y)),
+            description: description_read,
+            to_euro,
+        };
+        let mut m = may_be_asset(&line, limit);
         let above = net(z)
             .zip(to_euro)
             .is_none_or(|(p, r)| cent((p + incidental) * r) > limit);
@@ -991,7 +1071,7 @@ async fn find(
         found.itemised.push(itemised(z, &positions[i]).is_some());
         found.lines.push(
             json!({ "line": n, "category": category, "netto": wert(&z.netto), "brutto": wert(&z.brutto),
-            "net": price, "currency": currency }),
+            "net": price, "currency": currency, "above_limit": above_limit(&line, limit) }),
         );
     }
     found.proposed = match proposals.first() {
@@ -1361,14 +1441,15 @@ pub(crate) async fn asset_guard(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<U
         ),
         (true, false) => ("über", "above"),
     };
+    let (named_de, named_en) = named_above(&found.lines, limit);
     let id = eingang::rueckfrage_anlegen(
         ctx,
         vorgang,
         ASSET_QUESTION,
         &[ASSET, CONSUMPTION, ONGOING],
         json!({
-            "frage_de": format!("{lines_de} {how_de} {limit_de} netto. Ist etwas davon ein Gegenstand, der länger als ein Jahr im Betrieb bleibt?"),
-            "frage_en": format!("{lines_en} {how_en} {limit} euro net. Is any of it an object that stays in the business for more than a year?"),
+            "frage_de": format!("{lines_de} {how_de} {limit_de} netto.{named_de} Ist etwas davon ein Gegenstand, der länger als ein Jahr im Betrieb bleibt?"),
+            "frage_en": format!("{lines_en} {how_en} {limit} euro net.{named_en} Is any of it an object that stays in the business for more than a year?"),
             "antwort_texte_de": { ASSET: "Ja, ein Wirtschaftsgut", CONSUMPTION: format!("Verbrauch oder einzelne Gegenstände bis {limit_de}"), ONGOING: "Laufende Leistung, kein Gegenstand" },
             "antwort_texte_en": { ASSET: "Yes, an asset", CONSUMPTION: format!("Consumables or single objects up to {limit} euro"), ONGOING: "An ongoing service, no object" },
             "beleg_id": beleg,
@@ -2029,7 +2110,18 @@ mod book_rule_tests {
     /// Rows `(Kategorie, rate, net)` of one Beleg judged as `find` judges them: what is asked, with
     /// its proposal.
     fn asked(rows: &[(&str, &str, &str)], positions: &[PositionFelder]) -> Vec<Option<&'static str>> {
-        let rows = rows
+        judged(rows, positions)
+            .into_iter()
+            .filter_map(|(m, _)| match m {
+                MayBeAsset::Ask { proposed } => Some(proposed),
+                MayBeAsset::No => None,
+            })
+            .collect()
+    }
+
+    /// The same, each line with the positions above the limit it names, and the question's sentence on them.
+    fn judged(rows: &[(&str, &str, &str)], positions: &[PositionFelder]) -> Vec<(MayBeAsset, String)> {
+        let rows: Vec<Row> = rows
             .iter()
             .enumerate()
             .map(|(n, (k, rate, net))| {
@@ -2041,6 +2133,7 @@ mod book_rule_tests {
                 (n + 1, Some(k.to_string()), z)
             })
             .collect();
+        let positions = &of_the_only_rate(rows.iter().map(|(.., z)| z), positions);
         let (rows, own) = lines(rows, positions);
         let line = |i: usize, z, p| AssetLine {
             category: rows[i].1.as_deref(),
@@ -2051,12 +2144,13 @@ mod book_rule_tests {
             description: None,
             to_euro: Some(Betrag::ONE),
         };
+        let limit = Betrag::from(250);
         let judged = rows.iter().zip(&own).enumerate();
-        let judged = judged.map(|(i, ((.., z), p))| may_be_asset(&line(i, z, p), Betrag::from(250)));
         judged
-            .filter_map(|m| match m {
-                MayBeAsset::Ask { proposed } => Some(proposed),
-                MayBeAsset::No => None,
+            .map(|(i, ((.., z), p))| {
+                let l = line(i, z, p);
+                let named = json!({ "above_limit": above_limit(&l, limit) });
+                (may_be_asset(&l, limit), named_above(&[named], limit).0)
             })
             .collect()
     }
@@ -2139,5 +2233,56 @@ mod book_rule_tests {
         ];
         assert!(asked(&rows, &books).is_empty());
         assert_eq!(asked(&rows, &[]), [Some(CONSUMPTION)]);
+    }
+
+    // l.130 "Sind alle Positionen des Steuersatzes gelesen …": an invoice states the rate for its
+    // Entgelt (rechnungsanforderungen-vorsteuer.md l.42, l.43), so on a Beleg of one rate a read
+    // position without a printed rate is one of that rate. Each piece with the shipping at most 250:
+    // the proposal; the same positions read with their rate: the same.
+    #[test]
+    fn unrated_positions_of_a_single_rate_beleg_are_of_its_rate() {
+        let rows = [(OFFICE, "19", "299.00")];
+        let p = [
+            ("Bürostuhl", "178.00"),
+            ("Schreibtischlampe", "42.00"),
+            ("Aktenregal", "69.00"),
+            ("Versandkosten", "10.00"),
+        ];
+        let unrated: Vec<_> = p.iter().map(|(t, a)| position(t, a)).collect();
+        assert_eq!(asked(&rows, &unrated), [Some(CONSUMPTION)]);
+        let rated: Vec<_> = p.iter().map(|(t, a)| at_19(t, a)).collect();
+        assert_eq!(asked(&rows, &rated), [Some(CONSUMPTION)]);
+    }
+
+    // l.130 "Ein Stückpreis über 250 Euro …: Frage ohne Vorschlag"; l.128 a device on a phone bill is
+    // asked: the question names the position above the limit, so the person sees which item it is.
+    #[test]
+    fn an_unrated_position_above_250_is_named_in_the_question() {
+        let rows = [("telefon_internet", "19", "588.95")];
+        let p = [
+            position("Grundgebühr Mobilfunk", "39.95"),
+            position("Smartphone Modell Beispiel X 128 GB", "549.00"),
+        ];
+        let judged = judged(&rows, &p);
+        assert_eq!(judged.len(), 1);
+        assert_eq!(judged[0].0, NONE);
+        assert_eq!(
+            judged[0].1,
+            " Darin liegt die Position „Smartphone Modell Beispiel X 128 GB“ über 250,00 €."
+        );
+    }
+
+    // A position without a rate on a Beleg of several rates may belong to either (l.130 "des
+    // Steuersatzes"): the per-position test stays shut, the question comes without proposal, even
+    // where the unrated positions add up to one line.
+    #[test]
+    fn unrated_positions_of_a_beleg_of_several_rates_give_no_proposal() {
+        let rows = [(OFFICE, "19", "299.00"), (BOOKS, "7", "100.00")];
+        let p = [
+            position("Bürostuhl", "178.00"),
+            position("Schreibtischlampe", "42.00"),
+            position("Aktenregal", "79.00"),
+        ];
+        assert_eq!(asked(&rows, &p), [None]);
     }
 }
