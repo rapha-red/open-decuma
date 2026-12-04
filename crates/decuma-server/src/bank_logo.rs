@@ -4,11 +4,11 @@
 //! bank list of the consent port, never from the request; the route runs the query
 //! `bank_connection.banks` with the caller's credentials, so it is open to exactly the callers that
 //! query is (a session names its Mandant in the header, as on every call; the app fetches the logo).
-//! Only https to a public address, no redirect, an image of at most 256 KiB; the fake of the tests
-//! and of `decuma dev` may list local addresses.
+//! Only https to a public address, no redirect, no proxy, a raster image of at most 256 KiB; only
+//! the router of `decuma dev` fetches local addresses too (those its fake lists).
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
@@ -25,8 +25,11 @@ use crate::App;
 
 /// The largest logo copied.
 const MAX_BYTES: usize = 256 * 1024;
-/// The image types copied; anything else is refused.
-const TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"];
+/// The image types copied; anything else is refused. No SVG: opened on its own (a blob: address in
+/// a new tab) it would render on this origin without the route's sandbox.
+const TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
+/// The longest a fetch takes, resolving the name included.
+const ZEIT: Duration = Duration::from_secs(5);
 /// The most bytes the cache holds in all.
 const CACHE_BYTES: usize = 16 * 1024 * 1024;
 
@@ -35,8 +38,8 @@ type Kopie = (DateTime<Utc>, Option<(&'static str, Bytes)>);
 // ponytail: one process-wide map of at most 16 MiB, cleared whole when the next copy would exceed it
 // (an LRU when that churns).
 static CACHE: LazyLock<Mutex<HashMap<String, Kopie>>> = LazyLock::new(Default::default);
-/// Each request holds a database connection while the banks query may read the provider's list:
-/// at most two at once, so a page of logos never drains the pool.
+/// The banks query holds a database connection while it may read the provider's list: at most two
+/// logo requests run it at once, so a page of logos never drains the pool.
 static GLEICHZEITIG: Semaphore = Semaphore::const_new(2);
 
 #[derive(Deserialize)]
@@ -48,15 +51,25 @@ pub struct Params {
     psu_type: Option<String>,
 }
 
+/// The route of `decuma serve`: never a local address.
 pub async fn laden(State(app): State<App>, Query(p): Query<Params>, headers: HeaderMap) -> Response {
-    let sprache = decuma_api::accept_language(&headers).unwrap_or_default();
-    match logo(&app, &p, &headers).await {
+    antwort(&app, &p, &headers, false).await
+}
+
+/// The route of `decuma dev`: also the local addresses of its fake.
+pub async fn laden_dev(State(app): State<App>, Query(p): Query<Params>, headers: HeaderMap) -> Response {
+    antwort(&app, &p, &headers, true).await
+}
+
+async fn antwort(app: &App, p: &Params, headers: &HeaderMap, lokal: bool) -> Response {
+    let sprache = decuma_api::accept_language(headers).unwrap_or_default();
+    match logo(app, p, headers, lokal).await {
         Ok((typ, inhalt)) => (
             [
                 (header::CONTENT_TYPE, typ),
                 (header::CACHE_CONTROL, "private, max-age=86400"),
                 (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-                // An SVG opened on its own runs nothing and submits nothing.
+                // Whatever the bytes are, opened on their own they run and submit nothing.
                 (
                     header::CONTENT_SECURITY_POLICY,
                     "default-src 'none'; style-src 'unsafe-inline'; sandbox",
@@ -65,16 +78,12 @@ pub async fn laden(State(app): State<App>, Query(p): Query<Params>, headers: Hea
             inhalt,
         )
             .into_response(),
-        Err(e) => decuma_api::problem(&e, sprache, decuma_api::is_web(&headers)),
+        Err(e) => decuma_api::problem(&e, sprache, decuma_api::is_web(headers)),
     }
 }
 
-async fn logo(app: &App, p: &Params, headers: &HeaderMap) -> Result<(&'static str, Bytes), Error> {
+async fn logo(app: &App, p: &Params, headers: &HeaderMap, lokal: bool) -> Result<(&'static str, Bytes), Error> {
     let caller = app.auth.authenticate(headers, Scope::Mandant, false).await?;
-    let _slot = GLEICHZEITIG
-        .acquire()
-        .await
-        .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
     let call = Call {
         actor: caller.actor,
         session: caller.session,
@@ -89,7 +98,13 @@ async fn logo(app: &App, p: &Params, headers: &HeaderMap) -> Result<(&'static st
         begruendung: None,
         origin: None,
     };
-    let banks = app.exec.query(call).await?;
+    let banks = {
+        let _slot = GLEICHZEITIG
+            .acquire()
+            .await
+            .map_err(|e| Error::new(Code::Internal, e.to_string()))?;
+        app.exec.query(call).await?
+    };
     let url = banks
         .as_array()
         .into_iter()
@@ -110,13 +125,9 @@ async fn logo(app: &App, p: &Params, headers: &HeaderMap) -> Result<(&'static st
             return kopie.clone().ok_or_else(keins);
         }
     }
-    let lokal = app
-        .exec
-        .services
-        .get::<decuma_ports::bank::Consent>()
-        .is_ok_and(|c| c.0.provider() == "fake");
-    let kopie = holen(&url, lokal)
+    let kopie = tokio::time::timeout(ZEIT, holen(&url, lokal))
         .await
+        .unwrap_or(Err("timeout"))
         .map_err(|e| tracing::info!(error = e, "bank logo not copied"))
         .ok();
     let mut cache = CACHE.lock().expect("logo cache");
@@ -134,8 +145,10 @@ async fn logo(app: &App, p: &Params, headers: &HeaderMap) -> Result<(&'static st
 async fn holen(url: &str, lokal: bool) -> Result<(&'static str, Bytes), &'static str> {
     let url = reqwest::Url::parse(url).map_err(|_| "no address")?;
     let mut client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(5))
-        .redirect(reqwest::redirect::Policy::none());
+        .timeout(ZEIT)
+        .redirect(reqwest::redirect::Policy::none())
+        // A proxy would resolve the name itself and pass by the address checked here.
+        .no_proxy();
     if !lokal {
         if url.scheme() != "https" {
             return Err("not https");
@@ -181,31 +194,40 @@ async fn holen(url: &str, lokal: bool) -> Result<(&'static str, Bytes), &'static
 }
 
 /// Whether an address is reachable on the public internet: not loopback, private, link-local,
-/// shared, documentation, multicast or unspecified.
+/// shared, reserved, benchmarking, documentation, multicast or unspecified, also not as an IPv4
+/// address inside IPv6 (mapped, compatible, NAT64, 6to4), which is judged by the IPv4 rules.
 fn oeffentlich(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(a) => {
-            let [o1, o2, ..] = a.octets();
+            let [o1, o2, o3, _] = a.octets();
             !(a.is_private()
                 || a.is_loopback()
                 || a.is_link_local()
-                || a.is_unspecified()
-                || a.is_broadcast()
                 || a.is_documentation()
                 || a.is_multicast()
                 || o1 == 0
-                || (o1 == 100 && o2 & 0xc0 == 64))
+                || o1 >= 240
+                || (o1 == 100 && o2 & 0xc0 == 64)
+                || (o1 == 198 && o2 & 0xfe == 18)
+                || (o1 == 192 && o2 == 0 && o3 == 0))
         }
-        IpAddr::V6(a) => match a.to_ipv4_mapped() {
-            Some(v4) => oeffentlich(v4.into()),
-            None => {
-                !(a.is_loopback()
-                    || a.is_unspecified()
-                    || a.is_multicast()
-                    || a.is_unique_local()
-                    || a.is_unicast_link_local())
+        IpAddr::V6(a) => {
+            let v4 = |hi: u16, lo: u16| IpAddr::V4(Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo)));
+            match a.segments() {
+                [0, 0, 0, 0, 0, 0 | 0xffff, hi, lo] | [0x64, 0xff9b, 0, 0, 0, 0, hi, lo] | [0x2002, hi, lo, ..] => {
+                    oeffentlich(v4(hi, lo))
+                }
+                s => {
+                    !(a.is_multicast()
+                        || a.is_unique_local()
+                        || a.is_unicast_link_local()
+                        || s[0] & 0xffc0 == 0xfec0
+                        || (s[0] == 0x64 && s[1] == 0xff9b)
+                        || (s[0] == 0x2001 && (s[1] < 0x200 || s[1] == 0xdb8))
+                        || (s[0] == 0x100 && s[1..4] == [0, 0, 0]))
+                }
             }
-        },
+        }
     }
 }
 
@@ -237,7 +259,46 @@ mod tests {
         ] {
             assert_eq!(holen(u, false).await.err(), Some("not a public address"), "{u}");
         }
-        assert!(oeffentlich("93.184.215.14".parse().unwrap()));
-        assert!(!oeffentlich("100.64.0.1".parse().unwrap()));
+    }
+
+    /// Every range that is not the public internet is refused, also an IPv4 address inside IPv6
+    /// (NAT64, 6to4, IPv4-compatible, mapped); a public address of either family is allowed.
+    #[test]
+    fn the_address_filter() {
+        for (ip, public) in [
+            ("93.184.215.14", true),
+            ("2606:4700::1111", true),
+            ("64:ff9b::5db8:d70e", true),
+            ("127.0.0.1", false),
+            ("10.0.0.1", false),
+            ("172.16.0.1", false),
+            ("192.168.0.1", false),
+            ("169.254.169.254", false),
+            ("100.64.0.1", false),
+            ("0.0.0.1", false),
+            ("192.0.0.8", false),
+            ("192.0.2.1", false),
+            ("198.18.0.1", false),
+            ("198.19.255.255", false),
+            ("240.0.0.1", false),
+            ("255.255.255.255", false),
+            ("224.0.0.1", false),
+            ("::1", false),
+            ("::", false),
+            ("fd00::1", false),
+            ("fe80::1", false),
+            ("fec0::1", false),
+            ("ff02::1", false),
+            ("2001:db8::1", false),
+            ("::ffff:192.168.0.1", false),
+            ("::10.0.0.1", false),
+            ("64:ff9b::a00:1", false),
+            ("64:ff9b:1::1", false),
+            ("2002:a00:1::1", false),
+            ("2002:7f00:1::1", false),
+            ("2001::1", false),
+        ] {
+            assert_eq!(oeffentlich(ip.parse().unwrap()), public, "{ip}");
+        }
     }
 }

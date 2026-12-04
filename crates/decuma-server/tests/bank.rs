@@ -2716,6 +2716,15 @@ async fn the_logo_of_a_listed_bank_is_served_from_this_origin() {
             axum::routing::get(|| async { ([(CONTENT_TYPE, "image/png")], vec![0u8; 300 * 1024]) }),
         )
         .route(
+            "/svg",
+            axum::routing::get(|| async {
+                (
+                    [(CONTENT_TYPE, "image/svg+xml")],
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+                )
+            }),
+        )
+        .route(
             "/moved",
             axum::routing::get(|| async { (axum::http::StatusCode::FOUND, [(LOCATION, "/png")]) }),
         );
@@ -2723,21 +2732,25 @@ async fn the_logo_of_a_listed_bank_is_served_from_this_origin() {
     let o = format!("http://{}", l.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(l, origin).await.unwrap() });
     let i = start().await;
+    // The fake's local addresses are fetched only by `decuma dev`; the served router guards always.
+    let dl = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dev = format!("http://{}", dl.local_addr().unwrap());
+    let dev_router = decuma_server::dev_router(i.app.clone(), i.clock.clone());
+    tokio::spawn(async move { axum::serve(dl, dev_router).await.unwrap() });
     let (t, m) = i.gmbh("logo@example.com").await;
     let (_, fremd) = i.gmbh("logo-fremd@example.com").await;
     i.consent.set_logo("Musterbank", &format!("{o}/png"));
     i.consent.set_logo("Beispielbank", &format!("{o}/html"));
     i.consent.set_logo("Geschäftsbank Muster", &format!("{o}/big"));
     i.consent.set_logo("Privatbank Beispiel", &format!("{o}/moved"));
-    let get = |country: &str, name: &str, auth: bool, mandant: &str| {
-        let url = reqwest::Url::parse_with_params(
-            &format!("{}/v1/bank_logo", i.url),
-            [("country", country), ("name", name)],
-        )
-        .unwrap();
+    let logo = |base: &str, country: &str, name: &str, auth: bool, mandant: &str| {
+        let url =
+            reqwest::Url::parse_with_params(&format!("{base}/v1/bank_logo"), [("country", country), ("name", name)])
+                .unwrap();
         let r = i.http.get(url).header("decuma-mandant", mandant);
         if auth { r.bearer_auth(&t) } else { r }.send()
     };
+    let get = |country: &str, name: &str, auth: bool, mandant: &str| logo(&dev, country, name, auth, mandant);
 
     let r = get("DE", "Musterbank", true, &m).await.unwrap();
     assert_eq!(r.status(), 200);
@@ -2766,5 +2779,19 @@ async fn the_logo_of_a_listed_bank_is_served_from_this_origin() {
     // Another Mandant's or no credentials: nothing, not even a listed bank's logo.
     assert_eq!(get("DE", "Musterbank", true, &fremd).await.unwrap().status(), 404);
     assert_eq!(get("DE", "Musterbank", false, &m).await.unwrap().status(), 401);
+    // No SVG: opened on its own it would render on this origin.
+    i.consent.set_logo("Musterbank", &format!("{o}/svg"));
+    assert_eq!(get("DE", "Musterbank", true, &m).await.unwrap().status(), 404);
+    // The served router fetches no local address, whatever the port is, and has no dev route.
+    i.consent.set_logo("Musterbank", &format!("{o}/png?served"));
+    assert_eq!(logo(&i.url, "DE", "Musterbank", true, &m).await.unwrap().status(), 404);
+    let setzen = |base: &str| {
+        i.http
+            .put(format!("{base}/dev/bank_consent/logo"))
+            .json(&json!({ "name": "Musterbank", "url": format!("{o}/png") }))
+            .send()
+    };
+    assert_eq!(setzen(&i.url).await.unwrap().status(), 404);
+    assert_eq!(setzen(&dev).await.unwrap().status(), 200);
     i.ende().await;
 }

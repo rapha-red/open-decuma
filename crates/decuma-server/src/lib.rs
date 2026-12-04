@@ -767,10 +767,12 @@ impl App {
 
 /// Routes of `decuma serve`: health, and the REST API generated from the registry.
 pub fn router(app: App) -> Router {
-    routes(app, true)
+    routes(app, false)
 }
 
-fn routes(app: App, secure_cookie: bool) -> Router {
+/// `dev`: the routes of `decuma dev` (session cookie without `Secure`, the fake's local logo
+/// addresses fetched).
+fn routes(app: App, dev: bool) -> Router {
     // The body limit of the upload route lies 1 MB above the file limit, so that the Command
     // refuses an oversized file with its own `detail`; a far larger body is cut off by axum.
     let upload_limit = app
@@ -782,7 +784,7 @@ fn routes(app: App, secure_cookie: bool) -> Router {
     let api = decuma_api::router(Api {
         exec: app.exec.clone(),
         auth: app.auth.clone(),
-        secure_cookie,
+        secure_cookie: !dev,
     });
     Router::new()
         .route("/health", get(health))
@@ -791,7 +793,14 @@ fn routes(app: App, secure_cookie: bool) -> Router {
             post(dateien::hochladen).layer(DefaultBodyLimit::max(upload_limit)),
         )
         .route("/v1/files/{ref}", get(export::laden))
-        .route("/v1/bank_logo", get(bank_logo::laden))
+        .route(
+            "/v1/bank_logo",
+            if dev {
+                get(bank_logo::laden_dev)
+            } else {
+                get(bank_logo::laden)
+            },
+        )
         .route(
             "/v1/inbox/{mandant}",
             post(eingang_webhook).layer(DefaultBodyLimit::max(upload_limit)),
@@ -893,7 +902,7 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
     let einrichtung = Router::new()
         .route("/dev/einrichtungslink", post(einrichtungslink))
         .with_state(app.clone());
-    routes(app, false).merge(dev).merge(einrichtung)
+    routes(app, true).merge(dev).merge(einrichtung)
 }
 
 /// `decuma setup-link` of a dev instance, for the browser tests of the first access.
