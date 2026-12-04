@@ -107,6 +107,12 @@ pub const TYPEN: &[Typ] = &[
         felder: &[("bankkonto_id", Id), ("anzahl", Text)],
     },
     Typ {
+        typ: "bank_transaction.duplicates_marked",
+        beschreibung: "doppelt eingelesene Bankumsätze markiert wurden",
+        beschreibung_en: "bank transactions read twice were marked",
+        felder: &[("bankkonto_id", Id), ("anzahl", Text)],
+    },
+    Typ {
         typ: "transmission.result",
         beschreibung: "eine Übermittlung ein Ergebnis hat",
         beschreibung_en: "a transmission has a result",

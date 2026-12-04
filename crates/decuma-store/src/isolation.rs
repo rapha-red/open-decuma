@@ -136,9 +136,11 @@ pub async fn findings(conn: &mut PgConnection, tables_toml: &str) -> Result<Vec<
 }
 
 async fn probe(conn: &mut PgConnection, t: &str, s: &Scope, unseeded_ok: bool, out: &mut Vec<String>) -> Result<()> {
-    // Exactly the standard policy: an additional permissive policy would widen it.
+    // Exactly the standard policy: an additional permissive policy would widen it. A restrictive
+    // one can only narrow it (bankumsatz hides a line marked as read twice, migration 0172).
     let policies: Vec<(String, String, Option<String>, Option<String>)> = sqlx::query_as(
-        "select policyname::text, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = $1",
+        "select policyname::text, cmd, qual, with_check from pg_policies
+          where schemaname = 'public' and tablename = $1 and permissive = 'PERMISSIVE'",
     )
     .bind(t)
     .fetch_all(&mut *conn)

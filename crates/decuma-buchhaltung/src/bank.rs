@@ -2856,32 +2856,158 @@ mod tests {
         assert_eq!(e.neu, [8, 9], "{e:?}");
     }
 
-    /// ADR 0060: a fetched line without bank reference that matches a held line on booking day,
-    /// amount and counterparty is paired silently, though its text differs; the same line from a
-    /// file without balances stays held for the person (ADR 0027).
+    // ---------- ADR 0060, amended 2026-12-04: a file line and a fetched line of one payment ----------
+    //
+    // Source of every case below: GoBD Rz. 36 (Geschäftsvorfälle "vollzählig und lückenlos"
+    // aufzuzeichnen) and Rz. 40 (completeness by technical controls), § 146 Abs. 1 Satz 1 AO, § 239
+    // Abs. 2 HGB (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Belege ohne Buchung am
+    // Jahresende", Grundlage): one payment is recorded once, none is lost; and kb
+    // banking/kontoauszugsformate-camt-und-mt940.md, "CSV-Profile": a line no rule tells apart from a
+    // held one is presented to the person and neither booked nor counted until decided. The pairing
+    // rule itself is a rule of the product (ADR 0060).
+
+    /// A line as a bank's CSV export gives it: no bank reference, no IBAN, the name cut short.
+    fn csv(tag: &str, betrag: &str, text: &str) -> Line {
+        Line {
+            name: Some("Muster Vermietung Gmb".into()),
+            iban: None,
+            ..zeile(tag, betrag, text, None)
+        }
+    }
+
+    /// The same payment fetched live: the provider's entry reference, IBAN and full name, the text
+    /// with its SEPA prefix.
+    fn abgerufen(tag: &str, betrag: &str, text: &str, referenz: &str) -> Line {
+        zeile(tag, betrag, &format!("SVWZ+{text}"), Some(referenz))
+    }
+
+    /// A fee without any counterparty, as both sources give it.
+    fn gebuehr(tag: &str, referenz: Option<&str>) -> Line {
+        Line {
+            buchungstag: d(tag),
+            betrag: eur("-9.90"),
+            verwendungszweck: "Kontofuehrung".into(),
+            bankreferenz: referenz.map(String::from),
+            ..Default::default()
+        }
+    }
+
+    fn datei(anfang: &str, zeilen: Vec<Line>) -> Auszug {
+        Auszug {
+            format: "csv",
+            ..auszug(anfang, zeilen, false)
+        }
+    }
+
+    fn ohne_salden(mut a: Auszug) -> Auszug {
+        a.salden = None;
+        a
+    }
+
+    /// Exactly one match per line: rent (name cut short in the file), a fee without counterparty
+    /// and a credit; the fetch of the same bookings adds no line and opens nothing.
     #[test]
-    fn a_fetched_line_without_bank_reference_pairs_a_file_line_held_for_a_file() {
-        let datei = auszug(
+    fn a_fetch_knows_every_line_a_csv_file_holds_once() {
+        let mut gutschrift = csv("2027-03-03", "1200.00", "Rechnung 17");
+        gutschrift.name = None;
+        let held = halten(&datei(
             "1000.00",
-            vec![zeile("2027-03-01", "-850.00", "Miete Maerz", Some("AV-1"))],
-            false,
-        );
-        let gehalten = halten(&datei);
+            vec![csv("2027-03-01", "-850.00", "Miete Maerz"), gebuehr("2027-03-02", None), gutschrift],
+        ));
         let abruf = auszug(
             "1000.00",
-            vec![zeile("2027-03-01", "-850.00", "Dauerauftrag Miete", None)],
+            vec![
+                abgerufen("2027-03-01", "-850.00", "Miete Maerz", "E1"),
+                gebuehr("2027-03-02", Some("E2")),
+                abgerufen("2027-03-03", "1200.00", "Rechnung 17", "E3"),
+            ],
             true,
         );
-        let e = einordnen(eur("1000.00"), d("2027-02-01"), &gehalten, &abruf).unwrap();
-        assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 1));
-        let mut ohne_salden = auszug(
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 3), "{e:?}");
+    }
+
+    /// Two equal payments on one day in the file, the fetch brings both: both known (first with
+    /// first); it brings three: one is new.
+    #[test]
+    fn two_equal_csv_payments_pair_by_rank_and_a_third_is_new() {
+        let held = halten(&datei(
             "1000.00",
-            vec![zeile("2027-03-01", "-850.00", "Miete Maerz", None)],
-            false,
+            vec![csv("2027-03-01", "-40.00", "Parkhaus 03/27"), csv("2027-03-01", "-40.00", "Parkhaus 03/27")],
+        ));
+        let p = |r: &str| abgerufen("2027-03-01", "-40.00", "PARKHAUS 03/27", r);
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &auszug("1000.00", vec![p("E1"), p("E2")], true)).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 2), "{e:?}");
+        let e = einordnen(
+            eur("1000.00"),
+            d("2027-02-01"),
+            &held,
+            &auszug("1000.00", vec![p("E1"), p("E2"), p("E3")], true),
+        )
+        .unwrap();
+        assert_eq!((e.neu, e.vorgelegt, e.gepaart), (vec![2], vec![], 2));
+    }
+
+    /// Another amount on the same day is another payment: new, and no hint.
+    #[test]
+    fn a_fetched_line_with_another_amount_is_new() {
+        let held = halten(&datei("1000.00", vec![csv("2027-03-01", "-850.00", "Miete Maerz")]));
+        let abruf = auszug(
+            "1000.00",
+            vec![
+                abgerufen("2027-03-01", "-850.00", "Miete Maerz", "E1"),
+                abgerufen("2027-03-01", "-860.00", "Miete Maerz Garage", "E2"),
+            ],
+            true,
         );
-        ohne_salden.salden = None;
-        let e = einordnen(eur("1000.00"), d("2027-02-01"), &gehalten, &ohne_salden).unwrap();
-        assert_eq!((e.vorgelegt, e.gepaart), (vec![0], 0));
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
+        assert_eq!((e.neu, e.vorgelegt, e.gepaart), (vec![1], vec![], 1));
+    }
+
+    /// Same day and amount, but a text the file line does not share: nothing decides it, so the
+    /// line is held back for the person (with the held line as hint), never merged and never
+    /// stored twice silently; with balances that close without it, and without balances.
+    #[test]
+    fn a_different_text_is_held_back_for_the_person() {
+        let held = halten(&datei("1000.00", vec![csv("2027-03-01", "-850.00", "Miete Maerz")]));
+        let abruf = auszug("1000.00", vec![abgerufen("2027-03-01", "-850.00", "Dauerauftrag 4711", "E1")], true);
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt, e.gepaart), (0, vec![0], 0), "{e:?}");
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &ohne_salden(abruf)).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt, e.gepaart), (0, vec![0], 0), "{e:?}");
+    }
+
+    /// The provider dates a line by its value date when the bank gives no booking date, a day or
+    /// two off the file's booking day: with the same text and counterparty and exactly one such
+    /// line on either side it is the held line; with two held candidates it is held back.
+    #[test]
+    fn a_shifted_day_pairs_only_one_to_one() {
+        let held = halten(&datei("1000.00", vec![csv("2027-03-02", "-850.00", "Miete Maerz")]));
+        let abruf = ohne_salden(auszug("1000.00", vec![abgerufen("2027-03-03", "-850.00", "Miete Maerz", "E1")], true));
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 1), "{e:?}");
+        let zwei_ = halten(&datei(
+            "1000.00",
+            vec![csv("2027-03-01", "-850.00", "Miete Maerz"), csv("2027-03-05", "-850.00", "Miete Maerz")],
+        ));
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &zwei_, &abruf).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt, e.gepaart), (0, vec![0], 0), "{e:?}");
+        let fern = ohne_salden(auszug("1000.00", vec![abgerufen("2027-03-05", "-850.00", "Miete Maerz", "E1")], true));
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &fern).unwrap();
+        assert_eq!((e.neu, e.gepaart), (vec![0], 0), "three days apart is another payment");
+    }
+
+    /// Symmetry: the fetch came first, the file of the same bookings follows; its lines are known.
+    #[test]
+    fn a_csv_file_after_a_fetch_knows_its_lines() {
+        let held = halten(&auszug(
+            "1000.00",
+            vec![abgerufen("2027-03-01", "-850.00", "Miete Maerz", "E1"), gebuehr("2027-03-02", Some("E2"))],
+            true,
+        ));
+        let file = datei("1000.00", vec![csv("2027-03-01", "-850.00", "Miete Maerz"), gebuehr("2027-03-02", None)]);
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &file).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 2), "{e:?}");
     }
 
     /// ADR 0060 with ADR 0027: a known bank reference with another amount is not the held line; the

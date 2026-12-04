@@ -1378,6 +1378,196 @@ async fn a_fetched_delivery_pairs_silently_and_lines_before_the_start_open_no_vo
     i.ende().await;
 }
 
+/// A CSV profile and a file of five lines as a bank's portal exports them: no bank reference, no
+/// IBAN, a name cut short or none; two equal parking fees on one day.
+async fn csv_datei(i: &I, t: &str, m: &str, k: &str) -> Value {
+    let profil = json!({
+        "trennzeichen": ";", "encoding": "utf-8", "kopfzeilen": 1, "datumsformat": "TT.MM.JJJJ",
+        "dezimaltrenner": ",", "tausendertrenner": ".",
+        "columns": { "posting_date": 1, "value_date": 2, "remittance_info": 3, "name": 4, "amount": 5 },
+        "vorzeichen": { "kind": "im_betrag" },
+        "ueberschriften": ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"],
+    });
+    let p = i
+        .ok(t, m, "bank_profile.create", json!({ "name": "Muster CSV", "profile": profil }))
+        .await["profile_id"]
+        .clone();
+    let csv = "Buchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n\
+               20.01.2026;20.01.2026;Miete Januar;Muster Vermietung Gmb;-850,00\n\
+               21.01.2026;21.01.2026;Kontofuehrung;;-9,90\n\
+               22.01.2026;22.01.2026;Parkhaus;Muster Parkhaus GmbH;-40,00\n\
+               22.01.2026;22.01.2026;Parkhaus;Muster Parkhaus GmbH;-40,00\n\
+               23.01.2026;23.01.2026;Strom Januar;Muster Energie;-60,00\n";
+    let r = i
+        .ok(
+            t,
+            m,
+            "bank_file.import",
+            json!({ "bank_account_id": k, "content": b64(csv.as_bytes()), "profile_id": p }),
+        )
+        .await;
+    assert_eq!(r["rows_new"], 5, "{r}");
+    r
+}
+
+/// The same bookings fetched live (entry reference, IBAN, full name, the provider's text), `shift`
+/// days later than the file's; the energy line with another text; a new line after them.
+fn abruf(k: &str, shift: u64) -> Value {
+    let tag = |d: &str| {
+        (d.parse::<chrono::NaiveDate>().unwrap() + chrono::Days::new(shift)).to_string()
+    };
+    let z = |d: &str, betrag: &str, text: &str, name: Option<&str>, r: &str| {
+        json!({ "posting_date": tag(d), "amount": betrag, "name": name, "iban": name.map(|_| iban(3)),
+                "remittance_info": text, "bank_reference": r })
+    };
+    json!({ "bank_account_id": k, "source": "fetch", "umsaetze": [
+        z("2026-01-20", "-850.00", "SVWZ+Miete Januar EREF+M1", Some("Muster Vermietung GmbH"), "E1"),
+        z("2026-01-21", "-9.90", "Kontofuehrung", None, "E2"),
+        z("2026-01-22", "-40.00", "PARKHAUS", Some("Muster Parkhaus GmbH"), "E3"),
+        z("2026-01-22", "-40.00", "PARKHAUS", Some("Muster Parkhaus GmbH"), "E4"),
+        z("2026-01-23", "-60.00", "Abschlag 0815", Some("Muster Energie AG"), "E5"),
+        z("2026-01-24", "-12.00", "Porto", Some("Muster Post AG"), "E6") ] })
+}
+
+async fn zahlen(o: &mut sqlx::PgConnection) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "select (select count(*) from bankumsatz), (select count(*) from vorgang), (select count(*) from buchung)",
+    )
+    .fetch_one(o)
+    .await
+    .unwrap()
+}
+
+/// ADR 0060, amended 2026-12-04. Source: GoBD Rz. 36 and 40, § 146 Abs. 1 Satz 1 AO, § 239 Abs. 2
+/// HGB (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Belege ohne Buchung am Jahresende"):
+/// one payment is recorded once; kb banking/kontoauszugsformate-camt-und-mt940.md, "CSV-Profile": a
+/// line no rule decides is presented, neither booked nor counted. A fetch after a CSV file of the
+/// same bookings stores no line twice and opens no Vorgang for them, a file line booked already
+/// included; the line with another text waits in the Rückfrage with the file line as hint; the next
+/// daily read asks nothing again; another Bankkonto is never matched.
+#[tokio::test]
+async fn a_fetch_after_a_csv_file_adds_no_line_twice() {
+    let i = start().await;
+    let (t, m) = i.gmbh("dateiabruf@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let datei = csv_datei(&i, &t, &m, &k).await;
+    let eb = json!({ "rationale": "Die Bank stellt keine Rechnung aus", "empfaenger": "Musterbank", "zweck": "Kontoführung" });
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.clarify",
+        json!({ "bank_transaction_id": datei["bank_transaction_ids"][1], "answer": "kein_beleg", "category": "bankgebuehren", "eigenbeleg": eb }),
+    )
+    .await;
+    let mut o = als_owner(&i, &m).await;
+    let vorher = zahlen(&mut o).await;
+    let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 0)).await;
+    assert_eq!(
+        (r["rows_new"].as_u64(), r["rows_paired"].as_u64(), r["rows_presented"].as_u64()),
+        (Some(1), Some(4), Some(1)),
+        "{r}"
+    );
+    let nachher = zahlen(&mut o).await;
+    assert_eq!(
+        (nachher.0 - vorher.0, nachher.1 - vorher.1, nachher.2 - vorher.2),
+        (1, 2, 0),
+        "one new line with its Vorgang, one Rückfrage of the held-back line, no Buchung"
+    );
+    let bezug: Value = sqlx::query_scalar("select bezug from rueckfrage where art = 'bankumsaetze_vorgelegt'")
+        .fetch_one(&mut o)
+        .await
+        .unwrap();
+    let z = &bezug["zeilen"][0];
+    assert_eq!(z["possible_duplicate_of"], datei["bank_transaction_ids"][4], "{bezug}");
+    assert!(
+        z["hint"].as_str().unwrap().starts_with("Möglicherweise schon aus der Datei vom"),
+        "{bezug}"
+    );
+    let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 0)).await;
+    assert_eq!(
+        (r["rows_new"].as_u64(), r["rows_presented"].as_u64()),
+        (Some(0), Some(0)),
+        "the daily overlap: {r}"
+    );
+    let k2 = i.bankkonto(&t, &m, 2).await;
+    let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k2, 0)).await;
+    assert_eq!((r["rows_new"].as_u64(), r["rows_paired"].as_u64()), (Some(6), Some(0)), "{r}");
+    i.ende().await;
+}
+
+/// ADR 0060, amended 2026-12-04, the repair: lines a fetch stored a second time before the rule
+/// (made here by a fetch 8 days later moved back to the file's days) are listed by a dry run,
+/// then marked: they leave lists and balance, their Vorgang is closed, nothing is deleted (a
+/// Bankumsatz is insert-only, ADR 0027; a deletion mark, logged: § 146 Abs. 4 AO, GoBD Rz. 59 and
+/// 110). A booked one is listed and left; the line with another text is not paired. A later read
+/// of the same bookings adds nothing.
+#[tokio::test]
+async fn mark_duplicates_marks_untouched_lines_read_twice() {
+    let i = start().await;
+    let (t, m) = i.gmbh("doppelt@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    csv_datei(&i, &t, &m, &k).await;
+    let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 8)).await;
+    assert_eq!(r["rows_new"], 6, "{r}");
+    let mut o = als_owner(&i, &m).await;
+    sqlx::raw_sql(
+        "alter table bankumsatz disable trigger insert_only;
+         update bankumsatz set buchungstag = buchungstag - 8 where bankreferenz like 'E_';
+         alter table bankumsatz enable trigger insert_only;",
+    )
+    .execute(&mut o)
+    .await
+    .unwrap();
+    let e3: String = sqlx::query_scalar("select id::text from bankumsatz where bankreferenz = 'E3'")
+        .fetch_one(&mut o)
+        .await
+        .unwrap();
+    let eb = json!({ "rationale": "Parkschein verloren", "empfaenger": "Muster Parkhaus GmbH", "zweck": "Parken" });
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.clarify",
+        json!({ "bank_transaction_id": e3, "answer": "kein_beleg", "category": "bankgebuehren", "eigenbeleg": eb }),
+    )
+    .await;
+    let zeilen = i.umsaetze(&t, &m).await.as_array().unwrap().len();
+    let probe = i
+        .ok(&t, &m, "bank_transaction.mark_duplicates", json!({ "bank_account_id": k }))
+        .await;
+    let aktionen: Vec<&str> = probe["rows"].as_array().unwrap().iter().map(|r| r["action"].as_str().unwrap()).collect();
+    assert_eq!(
+        (probe["applied"].as_bool(), probe["marked"].as_u64(), probe["left"].as_u64(), aktionen),
+        (Some(false), Some(3), Some(2), vec!["mark", "mark", "booked", "mark", "ambiguous"]),
+        "{probe}"
+    );
+    assert_eq!(probe["rows"][0]["original_source"], "file", "{probe}");
+    assert!(probe["rows"][0].get("amount").is_none(), "no amounts in the list: {probe}");
+    assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), zeilen, "a dry run changes nothing");
+    let r = i
+        .ok(&t, &m, "bank_transaction.mark_duplicates", json!({ "bank_account_id": k, "apply": true }))
+        .await;
+    assert_eq!(r["marked"], 3, "{r}");
+    assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), zeilen - 3);
+    let (gehalten, markiert, geschlossen, ereignisse): (i64, i64, i64, i64) = sqlx::query_as(
+        "select (select count(*) from bankumsatz), (select count(*) from bankumsatz_duplicate),
+                (select count(*) from vorgang v join bankumsatz_vorgang bv on bv.vorgang_id = v.id
+                   join bankumsatz_duplicate d on d.umsatz_id = bv.umsatz_id
+                  where v.zustand = 'erledigt_ohne_buchung' and v.erledigt_grund = 'bankumsatz_doppelt'),
+                (select count(*) from event where type = 'bank_transaction.duplicates_marked')",
+    )
+    .fetch_one(&mut o)
+    .await
+    .unwrap();
+    assert_eq!((gehalten, markiert, geschlossen, ereignisse), (11, 3, 3, 1));
+    let r = i
+        .ok(&t, &m, "bank_transaction.mark_duplicates", json!({ "bank_account_id": k }))
+        .await;
+    assert_eq!((r["marked"].as_u64(), r["left"].as_u64()), (Some(0), Some(2)), "{r}");
+    let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 0)).await;
+    assert_eq!(r["rows_new"], 0, "{r}");
+    i.ende().await;
+}
+
 /// Review dedup40: after the data step of `decuma migrate` a held line must carry the identity the Rust import computes,
 /// so delivering the identical lines again knows all of them. `collate_c` simulates a database whose
 /// LC_CTYPE is C (SQL lower() folds ASCII only).
