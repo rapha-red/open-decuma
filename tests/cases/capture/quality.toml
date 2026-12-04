@@ -4,7 +4,7 @@
 # equivalence class. No tax rule is involved; the source is the ADR.
 #
 # gegeben.seiten: the pages of one document, each a capture (width, height, scale, angle, shift,
-# blur, light, glare, paper, background, landscape, seed, format). erwartet: angenommen, and
+# blur, light, glare, paper, background, landscape, fine, seed, format). erwartet: angenommen, and
 # problem + seite (1-based) when refused; orientation (portrait/landscape), seiten and
 # seitenverhaeltnis (width / height of every prepared page, within 1.5 %: upright and cropped to the
 # page, whose proportions are 1 : 1.414) when accepted.
@@ -61,6 +61,38 @@ titel = "Blendlicht auf dem Beleg"
 klasse = "above the glare limit"
 [[fall.gegeben.seiten]]
 glare = 0.15
+[fall.erwartet]
+angenommen = false
+problem = "glare"
+seite = 1
+
+[[fall]]
+id = "capture.prepare.bright_fine_print"
+titel = "Heller, sauberer Bon mit feiner Schrift"
+klasse = "bright paper (just under a scan's white) with fine print and no spot: the single bright pixels a JPEG leaves along the strokes are no glare"
+[[fall.gegeben.seiten]]
+width = 600
+height = 860
+scale = 0.9
+paper = 244
+fine = true
+[fall.erwartet]
+angenommen = true
+orientation = "portrait"
+seiten = 1
+seitenverhaeltnis = 0.707
+
+[[fall]]
+id = "capture.gate.glare_bright_paper"
+titel = "Blendlicht auf hellem Bon mit feiner Schrift"
+klasse = "the same bright paper with a burnt-out spot over about 3 % of the page: above the glare limit"
+[[fall.gegeben.seiten]]
+width = 600
+height = 860
+scale = 0.9
+paper = 244
+fine = true
+glare = 0.12
 [fall.erwartet]
 angenommen = false
 problem = "glare"

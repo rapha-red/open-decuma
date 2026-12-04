@@ -27,6 +27,8 @@ pub struct Capture {
     pub background: u8,
     /// The page lies across (landscape).
     pub landscape: bool,
+    /// The lines are fine print: strokes two pixels wide, two apart, as on a small Kassenbon.
+    pub fine: bool,
     /// Varies the lines, so that two captures differ.
     pub seed: u32,
     /// `jpeg` (default) or `png`.
@@ -47,6 +49,7 @@ impl Default for Capture {
             paper: 225,
             background: 45,
             landscape: false,
+            fine: false,
             seed: 1,
             format: "jpeg".into(),
         }
@@ -74,7 +77,7 @@ impl Capture {
             }
             let g = if self.glare > 0.0 && ((u - 0.6) * dw).hypot((v - 0.4) * dh) < self.glare * dw {
                 255
-            } else if self.text(u, v) {
+            } else if self.text(u, v) && !(self.fine && (u * dw) as u32 % 4 >= 2) {
                 35
             } else {
                 self.paper
