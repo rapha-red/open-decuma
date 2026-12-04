@@ -20,6 +20,7 @@ use decuma_ports::{
 };
 use sqlx::PgPool;
 
+mod bank_logo;
 mod dateien;
 pub mod einmal;
 pub mod export;
@@ -790,6 +791,7 @@ fn routes(app: App, secure_cookie: bool) -> Router {
             post(dateien::hochladen).layer(DefaultBodyLimit::max(upload_limit)),
         )
         .route("/v1/files/{ref}", get(export::laden))
+        .route("/v1/bank_logo", get(bank_logo::laden))
         .route(
             "/v1/inbox/{mandant}",
             post(eingang_webhook).layer(DefaultBodyLimit::max(upload_limit)),
@@ -877,6 +879,7 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
         dev = dev.merge(
             Router::new()
                 .route("/dev/bank_consent", put(dateien::bank_consent_setzen))
+                .route("/dev/bank_consent/logo", put(dateien::bank_logo_setzen))
                 .with_state(fake),
         );
     }

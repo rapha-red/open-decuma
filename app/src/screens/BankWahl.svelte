@@ -2,10 +2,10 @@
   // The bank picker (#42, ADR 0058/0059), a sheet over the screen it was opened from
   // (`#/konto/unternehmen/bank/verbinden`, `?renews=<id>` for a new consent of an earlier
   // Bankzugang): search by name, country (Germany preselected), business or personal, the logos the
-  // provider gives (shown as initials until the CSP allows them). The chosen bank leads to one step with what happens next and the place where an
+  // provider gives (copied by this server, initials where there is none). The chosen bank leads to one step with what happens next and the place where an
   // extension of the installation may add a block before the bank (`bank_connection.start`, may hold
   // the step back); then the account holder goes to the bank, which sends them to /bank/callback.
-  import { command, query, type Schemas } from '../lib/api'
+  import { command, query, datei, type Schemas } from '../lib/api'
   import { t, lang } from '../lib/i18n.svelte'
   import { route } from '../lib/router.svelte'
   import { zurueck } from '../lib/buch'
@@ -51,6 +51,28 @@
   })
   const treffer = $derived((banken ?? []).filter((b) => b.name.toLowerCase().includes(suche.trim().toLowerCase())))
   const kuerzel = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  // The logo as this server copies it, fetched once it scrolls into view with the credentials of every
+  // call (the instance takes the session cookie only from the app) and shown as a blob: address,
+  // released when the picker closes; initials where there is none or it does not load.
+  const logos = $state<Record<string, string | null>>({})
+  const blobs: string[] = []
+  $effect(() => () => blobs.forEach((u) => URL.revokeObjectURL(u)))
+  function logoLaden(node: HTMLElement, b: Bank) {
+    const key = `${b.country} ${b.name}`
+    if (!b.logo || key in logos) return
+    const o = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting || key in logos) return
+      o.disconnect()
+      logos[key] = null
+      datei(`/v1/bank_logo?${new URLSearchParams({ country: b.country, name: b.name, psu_type: art })}`).then((blob) => {
+        const u = URL.createObjectURL(blob)
+        blobs.push(u)
+        logos[key] = u
+      }, () => {})
+    })
+    o.observe(node)
+    return { destroy: () => o.disconnect() }
+  }
 
   async function weiter() {
     if (!gewaehlt) return
@@ -68,8 +90,10 @@
 </script>
 
 {#snippet logo(b: Bank)}
-  <!-- ponytail: initials only; the provider's logo (b.logo) needs its origin allowed by the CSP or a same-origin copy -->
-  <span class="logo" aria-hidden="true">{kuerzel(b.name)}</span>
+  {@const src = logos[`${b.country} ${b.name}`]}
+  <span class="logo" aria-hidden="true" use:logoLaden={b}>
+    {#if src}<img {src} alt="" onerror={() => (logos[`${b.country} ${b.name}`] = null)} />{:else}{kuerzel(b.name)}{/if}
+  </span>
 {/snippet}
 
 <Sheet title={t(renews ? 'bzg.w.renew' : 'bzg.w.titel')} sub={t('bzg.w.zeile')} close={schliessen} trail={[[t('bank.titel'), schliessen]]}>
@@ -155,6 +179,13 @@
     background: var(--chrome);
     font-size: var(--fs-sm);
     font-weight: var(--fw-semibold);
+    overflow: hidden;
+  }
+  .logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #fff;
   }
   @media (max-width: 760px) {
     .filter {

@@ -405,6 +405,8 @@ struct FakeState {
     /// The next call of `statement` and `accounts` fails with this code.
     failing: Option<String>,
     reads: Vec<StatementRange>,
+    /// Logo addresses by bank name.
+    logos: HashMap<String, String>,
 }
 
 /// The fake of `decuma dev` and the tests (`PUT /dev/bank_consent`): `start` answers the redirect
@@ -444,6 +446,10 @@ impl ConsentFake {
         let mut v: Vec<_> = s.sessions.iter().map(|(k, v)| (k.clone(), *v)).collect();
         v.sort();
         v
+    }
+    /// The bank `name` lists this logo address from now on.
+    pub fn set_logo(&self, name: &str, url: &str) {
+        self.0.lock().expect("fake lock").logos.insert(name.into(), url.into());
     }
     /// The ranges read so far.
     pub fn reads(&self) -> Vec<StatementRange> {
@@ -490,13 +496,14 @@ impl BankConsent for ConsentFake {
         country: &'a str,
         psu_type: Option<PsuType>,
     ) -> BoxFuture<'a, Result<Vec<BankInfo>, ConsentError>> {
+        let logos = self.0.lock().expect("fake lock").logos.clone();
         let list = FAKE_BANKS
             .iter()
             .filter(|(_, c, types)| *c == country && psu_type.is_none_or(|p| types.contains(&p)))
             .map(|(name, c, _)| BankInfo {
                 name: (*name).into(),
                 country: (*c).into(),
-                logo: None,
+                logo: logos.get(*name).cloned(),
             })
             .collect();
         Box::pin(async move { Ok(list) })
