@@ -69,6 +69,8 @@
   {:else}
     <h1>{r.end_reason?.startsWith('cancelled_at_bank') ? t('bzg.r.abbruch') : t('bzg.r.nicht')}</h1>
     <p>{r.end_reason === 'already_connected' ? t('bzg.r.schon') : t('bzg.r.nicht.zeile')}</p>
+    <!-- The reasons the answer gives (a wrapper of the consent port adds its own); "not set up" is the heading already. -->
+    <Warnungen warnungen={r.warnings?.filter((w) => w.code !== 'bank_connection_failed')} />
     <p class="actions left">{#if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/eingang/import">{t('bzg.datei')}</a></p>
   {/if}
   {#if begriff() === 'mandant' && app.mandant}<p class="small quiet">{app.mandant.display_name}</p>{/if}
