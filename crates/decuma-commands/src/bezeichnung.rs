@@ -191,6 +191,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Über Bankumsätze entschieden",
     ),
     (
+        "bank_transaction.mark_duplicates",
+        "Bankumsätze read twice marked",
+        "Doppelt eingelesene Bankumsätze markiert",
+    ),
+    (
         "bank_transaction.propose_category",
         "Kategorie proposed",
         "Kategorie vorgeschlagen",

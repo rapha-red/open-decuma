@@ -200,6 +200,7 @@ fn vorgaenger(v: &Value) -> (Betrag, chrono::NaiveDate, Vec<bank::Gehalten>) {
                 betrag: z.betrag,
                 line_id,
                 bankreferenz: z.bankreferenz.clone(),
+                aus_datei: true,
                 ..Default::default()
             })
             .collect(),
@@ -347,6 +348,7 @@ fn sammler(g: &Value, e: &Value, format: &str) -> Result<(), String> {
             betrag: z.betrag,
             line_id,
             bankreferenz: z.bankreferenz.clone(),
+            aus_datei: true,
             ..Default::default()
         })
         .collect();
@@ -399,6 +401,7 @@ fn nacheinander(g: &Value, e: &Value, format: &str) -> Result<(), String> {
                 betrag: a.zeilen[i].betrag,
                 line_id: k[i].clone(),
                 bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                aus_datei: true,
                 ..Default::default()
             });
         }
@@ -633,6 +636,7 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                     betrag: a.zeilen[i].betrag,
                     line_id: kn[i].clone(),
                     bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                    aus_datei: true,
                     ..Default::default()
                 });
             }
@@ -642,6 +646,7 @@ pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
                     betrag: a.zeilen[i].betrag,
                     line_id: vec![],
                     bankreferenz: a.zeilen[i].bankreferenz.clone(),
+                    aus_datei: true,
                     ..Default::default()
                 });
             }

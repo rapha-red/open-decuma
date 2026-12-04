@@ -2945,7 +2945,7 @@ mod tests {
             &auszug("1000.00", vec![p("E1"), p("E2"), p("E3")], true),
         )
         .unwrap();
-        assert_eq!((e.neu, e.vorgelegt, e.gepaart), (vec![2], vec![], 2));
+        assert_eq!((e.neu.clone(), e.vorgelegt.clone(), e.gepaart), (vec![2], vec![], 2));
     }
 
     /// Another amount on the same day is another payment: new, and no hint.
@@ -2961,7 +2961,7 @@ mod tests {
             true,
         );
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
-        assert_eq!((e.neu, e.vorgelegt, e.gepaart), (vec![1], vec![], 1));
+        assert_eq!((e.neu.clone(), e.vorgelegt.clone(), e.gepaart), (vec![1], vec![], 1));
     }
 
     /// Same day and amount, but a text the file line does not share: nothing decides it, so the
@@ -2972,9 +2972,9 @@ mod tests {
         let held = halten(&datei("1000.00", vec![csv("2027-03-01", "-850.00", "Miete Maerz")]));
         let abruf = auszug("1000.00", vec![abgerufen("2027-03-01", "-850.00", "Dauerauftrag 4711", "E1")], true);
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
-        assert_eq!((e.neu.len(), e.vorgelegt, e.gepaart), (0, vec![0], 0), "{e:?}");
+        assert_eq!((e.neu.len(), e.vorgelegt.clone(), e.gepaart), (0, vec![0], 0), "{e:?}");
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &ohne_salden(abruf)).unwrap();
-        assert_eq!((e.neu.len(), e.vorgelegt, e.gepaart), (0, vec![0], 0), "{e:?}");
+        assert_eq!((e.neu.len(), e.vorgelegt.clone(), e.gepaart), (0, vec![0], 0), "{e:?}");
     }
 
     /// The provider dates a line by its value date when the bank gives no booking date, a day or
@@ -2991,10 +2991,10 @@ mod tests {
             vec![csv("2027-03-01", "-850.00", "Miete Maerz"), csv("2027-03-05", "-850.00", "Miete Maerz")],
         ));
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &zwei_, &abruf).unwrap();
-        assert_eq!((e.neu.len(), e.vorgelegt, e.gepaart), (0, vec![0], 0), "{e:?}");
+        assert_eq!((e.neu.len(), e.vorgelegt.clone(), e.gepaart), (0, vec![0], 0), "{e:?}");
         let fern = ohne_salden(auszug("1000.00", vec![abgerufen("2027-03-05", "-850.00", "Miete Maerz", "E1")], true));
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &fern).unwrap();
-        assert_eq!((e.neu, e.gepaart), (vec![0], 0), "three days apart is another payment");
+        assert_eq!((e.neu.clone(), e.gepaart), (vec![0], 0), "three days apart is another payment");
     }
 
     /// Symmetry: the fetch came first, the file of the same bookings follows; its lines are known.
