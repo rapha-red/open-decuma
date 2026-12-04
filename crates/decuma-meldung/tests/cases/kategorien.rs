@@ -299,7 +299,11 @@ fn pruefen(
         _ => {}
     }
     // The rule data have no traveller (module doc): the sole trader's own trip is not served.
-    if f.gegeben.reisender.as_deref().is_some_and(|x| x.starts_with("Unternehmer")) {
+    if f.gegeben
+        .reisender
+        .as_deref()
+        .is_some_and(|x| x.starts_with("Unternehmer"))
+    {
         return Err(format!(
             "{s}: the rule data have no traveller; the Kategorie books the employee's Konto, the case is the sole trader's own trip"
         ));
@@ -375,7 +379,11 @@ fn pruefen(
     if let Some(t) = &e.steuerschluessel {
         let genannt: Vec<&str> = t
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-            .filter(|w| w.contains('_') && w.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_'))
+            .filter(|w| {
+                w.contains('_')
+                    && w.chars()
+                        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+            })
             .collect();
         if genannt == [t.as_str()] && t != soll {
             return Err(format!("{s}: key {soll}, catalog {t}"));
@@ -433,7 +441,9 @@ fn pruefen(
         // Open in the kb: nothing presents it as settled, the Kategorie asks.
         if kz.status.is_some() {
             if k.nachfrage.is_none() {
-                return Err(format!("{s}: Kz {nr} is open in the kb, but the Kategorie does not ask"));
+                return Err(format!(
+                    "{s}: Kz {nr} is open in the kb, but the Kategorie does not ask"
+                ));
             }
             continue;
         }
@@ -490,7 +500,11 @@ fn pruefen(
         }
     }
     // Last, the amounts of an allowance, computed by the engine of the Betriebsausgaben.
-    if let Some(b) = reisender.and_then(|row| row.get("betrag")).and_then(toml::Value::as_str).or(e.betrag.as_deref()) {
+    if let Some(b) = reisender
+        .and_then(|row| row.get("betrag"))
+        .and_then(toml::Value::as_str)
+        .or(e.betrag.as_deref())
+    {
         let ist = pauschale(f)?;
         if ist != b.parse().map_err(|_| "betrag")? {
             return Err(format!("{s}: allowance {ist}, catalog {b}"));
@@ -517,16 +531,29 @@ fn pauschale(f: &Fall) -> Result<decuma_core::Betrag, String> {
     let p = decuma_einkommensteuer::Parameter::aus_inhalt(2026, &serde_json::Value::Array(inhalt));
     let ergebnis: rust_decimal::Decimal = match (&f.gegeben.fahrt, &f.gegeben.reise) {
         (Some(x), None) => {
-            if text(x, "fahrzeug") != "privater Kraftwagen" || x.get("fahrt_nachgewiesen").and_then(toml::Value::as_bool) != Some(true) {
+            if text(x, "fahrzeug") != "privater Kraftwagen"
+                || x.get("fahrt_nachgewiesen").and_then(toml::Value::as_bool) != Some(true)
+            {
                 return Err("Kilometer only for a private car with a log".into());
             }
-            let km = x.get("kilometer").and_then(toml::Value::as_integer).ok_or("kilometer")?;
+            let km = x
+                .get("kilometer")
+                .and_then(toml::Value::as_integer)
+                .ok_or("kilometer")?;
             rust_decimal::Decimal::from(km) * p.d("kfz", "kilometersatz_pkw").map_err(|e| e.to_string())?
         }
         (None, Some(x)) => {
-            let zeit = |k: &str| chrono::NaiveDateTime::parse_from_str(&text(x, k), "%Y-%m-%dT%H:%M").map_err(|e| format!("{k}: {e}"));
-            if x.get("fruehstueck_gestellt").and_then(toml::Value::as_integer).unwrap_or(0) > 0 {
-                return Err("not built: the reduction of the employee's Verpflegungspauschale for a meal provided".into());
+            let zeit = |k: &str| {
+                chrono::NaiveDateTime::parse_from_str(&text(x, k), "%Y-%m-%dT%H:%M").map_err(|e| format!("{k}: {e}"))
+            };
+            if x.get("fruehstueck_gestellt")
+                .and_then(toml::Value::as_integer)
+                .unwrap_or(0)
+                > 0
+            {
+                return Err(
+                    "not built: the reduction of the employee's Verpflegungspauschale for a meal provided".into(),
+                );
             }
             let t = BusinessTrip {
                 departure: zeit("abreise")?,
@@ -577,11 +604,17 @@ fn zeilen_pruefen(
             .ok_or_else(|| format!("{s}: no rate {satz}"))?;
         let soll = key_aus(&e.behandlung, &satz)?;
         if *key != text(z, "steuerschluessel") || key != soll {
-            return Err(format!("position {nr}: {s} books {key}, catalog {}", text(z, "steuerschluessel")));
+            return Err(format!(
+                "position {nr}: {s} books {key}, catalog {}",
+                text(z, "steuerschluessel")
+            ));
         }
         let regel = r.schluessel.iter().find(|x| &x.schluessel == key).ok_or("key")?;
         if regel.zusammenfassende_meldung != e.zusammenfassende_meldung {
-            return Err(format!("{key}: Zusammenfassende Meldung {}", regel.zusammenfassende_meldung));
+            return Err(format!(
+                "{key}: Zusammenfassende Meldung {}",
+                regel.zusammenfassende_meldung
+            ));
         }
         for kz in &e.kennzahlen {
             let Some(n) = &kz.kz else { continue };
@@ -664,7 +697,12 @@ fn gebucht(r: &Regeln, zeilen: &[(&KategorieRegel, &toml::Value)]) -> Result<Geb
 
 /// The catalog's lines against the Buchung: SKR04 as they stand, SKR03 each through the Konto of the
 /// SKR03 list that stands for an SKR04 Konto (`skr04`).
-fn vergleichen(ist: &Gebucht, skr04: &[toml::Value], skr03: &[toml::Value], konten03: &[KontoRegel]) -> Result<(), String> {
+fn vergleichen(
+    ist: &Gebucht,
+    skr04: &[toml::Value],
+    skr03: &[toml::Value],
+    konten03: &[KontoRegel],
+) -> Result<(), String> {
     let summe = |zeilen: &[toml::Value], uebersetzen: bool| -> Result<Gebucht, String> {
         let mut soll = Gebucht::new();
         for z in zeilen {
@@ -766,7 +804,8 @@ pub fn alle(r: &Regeln) -> (usize, usize, Vec<String>, Vec<String>) {
             let id = v.get("id").and_then(|x| x.as_str()).unwrap_or_default().to_string();
             let neu = ids.insert(id.clone());
             let res = match v.try_into::<Fall>() {
-                Ok(f) => pruefen(r, &kats, &konten, &konten03, &f).map_err(|e| format!("[{} | {}]: {e}", f.quelle_kb, f.norm)),
+                Ok(f) => pruefen(r, &kats, &konten, &konten03, &f)
+                    .map_err(|e| format!("[{} | {}]: {e}", f.quelle_kb, f.norm)),
                 Err(e) => Err(e.to_string()),
             };
             match (res, bekannt.remove(id.as_str())) {
