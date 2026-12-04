@@ -2688,3 +2688,62 @@ mod bankzugang {
         i.ende().await;
     }
 }
+
+/// The bank picker's logos come from this origin: only the logo of a bank the port lists, only an
+/// image, at most 256 KiB, and only for a caller the banks query admits.
+#[tokio::test]
+async fn the_logo_of_a_listed_bank_is_served_from_this_origin() {
+    use axum::http::header::CONTENT_TYPE;
+    let png = b"\x89PNG\r\n\x1a\n synthetic".to_vec();
+    let bild = png.clone();
+    let origin = axum::Router::new()
+        .route(
+            "/png",
+            axum::routing::get(move || async move { ([(CONTENT_TYPE, "image/png")], bild) }),
+        )
+        .route(
+            "/html",
+            axum::routing::get(|| async { ([(CONTENT_TYPE, "text/html")], "<script></script>") }),
+        )
+        .route(
+            "/big",
+            axum::routing::get(|| async { ([(CONTENT_TYPE, "image/png")], vec![0u8; 300 * 1024]) }),
+        );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let o = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, origin).await.unwrap() });
+    let i = start().await;
+    let (t, m) = i.gmbh("logo@example.com").await;
+    i.consent.set_logo("Musterbank", &format!("{o}/png"));
+    i.consent.set_logo("Beispielbank", &format!("{o}/html"));
+    i.consent.set_logo("Geschäftsbank Muster", &format!("{o}/big"));
+    let get = |name: &str, auth: bool| {
+        let url = reqwest::Url::parse_with_params(
+            &format!("{}/v1/bank_logo", i.url),
+            [("country", "DE"), ("name", name), ("mandant", m.as_str())],
+        )
+        .unwrap();
+        let r = i.http.get(url);
+        if auth { r.bearer_auth(&t) } else { r }.send()
+    };
+
+    // The Mandant named in the query, as an <img> sends it.
+    let r = get("Musterbank", true).await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.headers()["content-type"], "image/png");
+    assert_eq!(r.headers()["cache-control"], "public, max-age=86400");
+    assert_eq!(r.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(r.bytes().await.unwrap().to_vec(), png);
+    // A name the port did not list, a page that is no image, an image over the cap: none.
+    for name in [
+        "Unbekannte Bank",
+        "Beispielbank",
+        "Geschäftsbank Muster",
+        "Privatbank Beispiel",
+    ] {
+        assert_eq!(get(name, true).await.unwrap().status(), 404, "{name}");
+    }
+    // Without credentials nothing, not even a listed bank's logo.
+    assert_eq!(get("Musterbank", false).await.unwrap().status(), 401);
+    i.ende().await;
+}
