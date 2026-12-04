@@ -274,9 +274,11 @@ async fn voll(
         waehrung,
         anfangssaldo_eur,
         saldo: Saldo {
-            betrag: anfangssaldo + summe.unwrap_or_default() + warten.iter().map(|g| g.betrag).sum::<Betrag>(),
+            betrag: anfangssaldo
+                + summe.unwrap_or_default()
+                + warten.iter().filter(|g| !g.offen).map(|g| g.betrag).sum::<Betrag>(),
             datum: letzter
-                .max(warten.iter().map(|g| g.buchungstag).max())
+                .max(warten.iter().filter(|g| !g.offen).map(|g| g.buchungstag).max())
                 .unwrap_or(eroeffnet_am),
         },
     })
@@ -1143,7 +1145,10 @@ const VERSATZ_TAGE: i64 = 2;
 
 /// Letters and digits in lower case: what two sources of one payment share of a text or a name.
 fn kompakt(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// The same text read by two sources: equal letters and digits, or one inside the other (a source
@@ -1479,7 +1484,11 @@ pub fn einordnen(
 
 /// What a held-back line may be, in the words of its Rückfrage.
 fn hinweis(g: &Gehalten) -> String {
-    let quelle = if g.aus_datei { "aus der Datei" } else { "aus einer früheren Lieferung" };
+    let quelle = if g.aus_datei {
+        "aus der Datei"
+    } else {
+        "aus einer früheren Lieferung"
+    };
     let vom = g.eingegangen.map(|t| format!(" vom {}", DE.tag(t))).unwrap_or_default();
     let wer = g.name.as_deref().map(|n| format!(", {n}")).unwrap_or_default();
     format!(
@@ -1552,7 +1561,7 @@ pub struct VorgelegteZeile {
     /// read already; None while open.
     #[serde(default)]
     pub uebernommen: Option<bool>,
-    /// A held Bankumsatz this line may be, which no rule decides (ADR 0060), and the hint naming it.
+    /// A held Bankumsatz this line may be, which no rule decides, and the hint naming it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub possible_duplicate_of: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2350,7 +2359,7 @@ impl Command for BankimportSaldoPruefen {
         let warten: Betrag = wartend(ctx, k.bankkonto_id)
             .await?
             .iter()
-            .filter(|g| bis.is_none_or(|b| g.buchungstag <= b))
+            .filter(|g| !g.offen && bis.is_none_or(|b| g.buchungstag <= b))
             .map(|g| g.betrag)
             .sum();
         let gehalten = k.anfangssaldo + summe.unwrap_or_default() + warten;
@@ -3084,7 +3093,12 @@ mod tests {
         Line {
             buchungstag: d(tag),
             betrag: eur("-9.90"),
-            verwendungszweck: if referenz.is_some() { "Entgelt Kontofuehrung" } else { "Kontofuehrung" }.into(),
+            verwendungszweck: if referenz.is_some() {
+                "Entgelt Kontofuehrung"
+            } else {
+                "Kontofuehrung"
+            }
+            .into(),
             bankreferenz: referenz.map(String::from),
             ..Default::default()
         }
@@ -3110,7 +3124,11 @@ mod tests {
         gutschrift.name = None;
         let held = halten(&datei(
             "1000.00",
-            vec![csv("2027-03-01", "-850.00", "Miete Maerz"), gebuehr("2027-03-02", None), gutschrift],
+            vec![
+                csv("2027-03-01", "-850.00", "Miete Maerz"),
+                gebuehr("2027-03-02", None),
+                gutschrift,
+            ],
         ));
         let abruf = auszug(
             "1000.00",
@@ -3131,10 +3149,19 @@ mod tests {
     fn two_equal_csv_payments_pair_by_rank_and_a_third_is_new() {
         let held = halten(&datei(
             "1000.00",
-            vec![csv("2027-03-01", "-40.00", "Parkhaus 03/27"), csv("2027-03-01", "-40.00", "Parkhaus 03/27")],
+            vec![
+                csv("2027-03-01", "-40.00", "Parkhaus 03/27"),
+                csv("2027-03-01", "-40.00", "Parkhaus 03/27"),
+            ],
         ));
         let p = |r: &str| abgerufen("2027-03-01", "-40.00", "PARKHAUS 03/27", r);
-        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &auszug("1000.00", vec![p("E1"), p("E2")], true)).unwrap();
+        let e = einordnen(
+            eur("1000.00"),
+            d("2027-02-01"),
+            &held,
+            &auszug("1000.00", vec![p("E1"), p("E2")], true),
+        )
+        .unwrap();
         assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 2), "{e:?}");
         let e = einordnen(
             eur("1000.00"),
@@ -3168,7 +3195,11 @@ mod tests {
     #[test]
     fn a_different_text_is_held_back_for_the_person() {
         let held = halten(&datei("1000.00", vec![csv("2027-03-01", "-850.00", "Miete Maerz")]));
-        let abruf = auszug("1000.00", vec![abgerufen("2027-03-01", "-850.00", "Dauerauftrag 4711", "E1")], true);
+        let abruf = auszug(
+            "1000.00",
+            vec![abgerufen("2027-03-01", "-850.00", "Dauerauftrag 4711", "E1")],
+            true,
+        );
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
         assert_eq!((e.neu.len(), e.vorgelegt.clone(), e.gepaart), (0, vec![0], 0), "{e:?}");
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &ohne_salden(abruf)).unwrap();
@@ -3181,18 +3212,33 @@ mod tests {
     #[test]
     fn a_shifted_day_pairs_only_one_to_one() {
         let held = halten(&datei("1000.00", vec![csv("2027-03-02", "-850.00", "Miete Maerz")]));
-        let abruf = ohne_salden(auszug("1000.00", vec![abgerufen("2027-03-03", "-850.00", "Miete Maerz", "E1")], true));
+        let abruf = ohne_salden(auszug(
+            "1000.00",
+            vec![abgerufen("2027-03-03", "-850.00", "Miete Maerz", "E1")],
+            true,
+        ));
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
         assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 1), "{e:?}");
         let zwei_ = halten(&datei(
             "1000.00",
-            vec![csv("2027-03-01", "-850.00", "Miete Maerz"), csv("2027-03-05", "-850.00", "Miete Maerz")],
+            vec![
+                csv("2027-03-01", "-850.00", "Miete Maerz"),
+                csv("2027-03-05", "-850.00", "Miete Maerz"),
+            ],
         ));
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &zwei_, &abruf).unwrap();
         assert_eq!((e.neu.len(), e.vorgelegt.clone(), e.gepaart), (0, vec![0], 0), "{e:?}");
-        let fern = ohne_salden(auszug("1000.00", vec![abgerufen("2027-03-05", "-850.00", "Miete Maerz", "E1")], true));
+        let fern = ohne_salden(auszug(
+            "1000.00",
+            vec![abgerufen("2027-03-05", "-850.00", "Miete Maerz", "E1")],
+            true,
+        ));
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &fern).unwrap();
-        assert_eq!((e.neu.clone(), e.gepaart), (vec![0], 0), "three days apart is another payment");
+        assert_eq!(
+            (e.neu.clone(), e.gepaart),
+            (vec![0], 0),
+            "three days apart is another payment"
+        );
     }
 
     /// Symmetry: the fetch came first, the file of the same bookings follows; its lines are known.
@@ -3200,10 +3246,16 @@ mod tests {
     fn a_csv_file_after_a_fetch_knows_its_lines() {
         let held = halten(&auszug(
             "1000.00",
-            vec![abgerufen("2027-03-01", "-850.00", "Miete Maerz", "E1"), gebuehr("2027-03-02", Some("E2"))],
+            vec![
+                abgerufen("2027-03-01", "-850.00", "Miete Maerz", "E1"),
+                gebuehr("2027-03-02", Some("E2")),
+            ],
             true,
         ));
-        let file = datei("1000.00", vec![csv("2027-03-01", "-850.00", "Miete Maerz"), gebuehr("2027-03-02", None)]);
+        let file = datei(
+            "1000.00",
+            vec![csv("2027-03-01", "-850.00", "Miete Maerz"), gebuehr("2027-03-02", None)],
+        );
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &file).unwrap();
         assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 2), "{e:?}");
     }

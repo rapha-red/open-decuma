@@ -13374,6 +13374,103 @@
         ],
         "type": "string"
       },
+      "DuplicateRow": {
+        "properties": {
+          "action": {
+            "description": "`mark`, or why the line is left: `ambiguous` (no rule decides which line it is), `booked`,\n`assigned` (an assignment, a tax payment or a payout names it), `proposed`, `answered`, `closed`.",
+            "type": "string"
+          },
+          "bank_transaction_id": {
+            "description": "The later line, stored a second time.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "case_ids": {
+            "description": "The Vorgänge of the later line.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "counterparty": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_id": {
+            "description": "The earlier line of the other source it repeats (with `ambiguous`: the one it may repeat).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "original_posting_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "original_received_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_source": {
+            "description": "`file` or `api`: how the earlier line came, and the day its delivery arrived.",
+            "type": "string"
+          },
+          "posting_date": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_transaction_id",
+          "posting_date",
+          "original_id",
+          "original_posting_date",
+          "original_source",
+          "case_ids",
+          "action"
+        ],
+        "type": "object"
+      },
+      "DuplicatesMarked": {
+        "properties": {
+          "applied": {
+            "type": "boolean"
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "left": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "marked": {
+            "description": "Rows with action `mark`: marked (applied) or to be marked (dry run).",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bank_account_id",
+          "applied",
+          "marked",
+          "left",
+          "rows"
+        ],
+        "type": "object"
+      },
       "Durchsucht": {
         "properties": {
           "felder": {
@@ -31766,6 +31863,24 @@
         ],
         "type": "object"
       },
+      "MarkDuplicates": {
+        "additionalProperties": false,
+        "properties": {
+          "apply": {
+            "default": false,
+            "description": "false (the default): a dry run that only lists. true: marks every row listed with action `mark`.",
+            "type": "boolean"
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_account_id"
+        ],
+        "type": "object"
+      },
       "MarkPayoutPayload": {
         "additionalProperties": false,
         "properties": {
@@ -47631,6 +47746,12 @@
               "null"
             ]
           },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "iban": {
             "type": [
               "string",
@@ -47662,6 +47783,14 @@
             "description": "Its place in the file.",
             "format": "int32",
             "type": "integer"
+          },
+          "possible_duplicate_of": {
+            "description": "A held Bankumsatz this line may be, which no rule decides (ADR 0060), and the hint naming it.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "posting_date": {
             "description": "None: the file names none (the value date is a hint only).",
@@ -56502,6 +56631,103 @@
           }
         ],
         "summary": "Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key.",
+        "tags": [
+          "bank_transaction"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_transaction.mark_duplicates": {
+      "post": {
+        "operationId": "bank_transaction.mark_duplicates",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MarkDuplicates"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatesMarked"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default). With apply true it marks each pair the rule decides whose later line is untouched (no Buchung, no assignment, no proposal, no answered question): the line leaves balances, lists and matching and its Vorgang is closed; nothing is deleted. A line no rule decides is listed as ambiguous and left.",
         "tags": [
           "bank_transaction"
         ],

@@ -136,8 +136,8 @@ impl Command for BankTransactionMarkDuplicates {
             .await?;
             let action = match (entschieden, zugeordnet, faelle.iter().find_map(|(_, g)| g.as_deref())) {
                 (false, _, _) => "ambiguous",
-                (_, true, _) => "assigned",
                 (_, _, Some("booked")) => "booked",
+                (_, true, _) => "assigned",
                 (_, _, Some("proposed")) => "proposed",
                 (_, _, Some("answered")) => "answered",
                 (_, _, Some(_)) => "closed",
@@ -210,7 +210,11 @@ async fn markieren(
     let notiz = format!(
         "Derselbe Bankumsatz wie der vom {} aus {} (doppelt eingelesen).",
         crate::DE.tag(frueh.buchungstag),
-        if frueh.aus_datei { "der Datei" } else { "einer früheren Lieferung" }
+        if frueh.aus_datei {
+            "der Datei"
+        } else {
+            "einer früheren Lieferung"
+        }
     );
     for (v, _) in faelle {
         crate::eingang::erledigen(ctx, *v, CLOSED_AS_DUPLICATE, Some(&notiz)).await?;

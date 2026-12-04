@@ -179,6 +179,8 @@ Commands:
           The Abgleich of one Bankumsatz: what it is linked to, or its candidates by rules with the reason for each, and its question.
   bank_transaction.list
           The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums.
+  bank_transaction.mark_duplicates
+          One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default).
   bank_transaction.mark_payout
           Mark a bank credit not linked yet as the payout of a payment provider.
   bank_transaction.propose_category

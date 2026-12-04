@@ -1389,7 +1389,12 @@ async fn csv_datei(i: &I, t: &str, m: &str, k: &str) -> Value {
         "ueberschriften": ["Buchungstag", "Valuta", "Verwendungszweck", "Gegenpartei", "Betrag"],
     });
     let p = i
-        .ok(t, m, "bank_profile.create", json!({ "name": "Muster CSV", "profile": profil }))
+        .ok(
+            t,
+            m,
+            "bank_profile.create",
+            json!({ "name": "Muster CSV", "profile": profil }),
+        )
         .await["profile_id"]
         .clone();
     let csv = "Buchungstag;Valuta;Verwendungszweck;Gegenpartei;Betrag\n\
@@ -1413,9 +1418,7 @@ async fn csv_datei(i: &I, t: &str, m: &str, k: &str) -> Value {
 /// The same bookings fetched live (entry reference, IBAN, full name, the provider's text), `shift`
 /// days later than the file's; the energy line with another text; a new line after them.
 fn abruf(k: &str, shift: u64) -> Value {
-    let tag = |d: &str| {
-        (d.parse::<chrono::NaiveDate>().unwrap() + chrono::Days::new(shift)).to_string()
-    };
+    let tag = |d: &str| (d.parse::<chrono::NaiveDate>().unwrap() + chrono::Days::new(shift)).to_string();
     let z = |d: &str, betrag: &str, text: &str, name: Option<&str>, r: &str| {
         json!({ "posting_date": tag(d), "amount": betrag, "name": name, "iban": name.map(|_| iban(3)),
                 "remittance_info": text, "bank_reference": r })
@@ -1423,8 +1426,8 @@ fn abruf(k: &str, shift: u64) -> Value {
     json!({ "bank_account_id": k, "source": "fetch", "umsaetze": [
         z("2026-01-20", "-850.00", "SVWZ+Miete Januar EREF+M1", Some("Muster Vermietung GmbH"), "E1"),
         z("2026-01-21", "-9.90", "Entgelt Kontofuehrung", None, "E2"),
-        z("2026-01-22", "-40.00", "PARKHAUS", Some("Muster Parkhaus GmbH"), "E3"),
-        z("2026-01-22", "-40.00", "PARKHAUS", Some("Muster Parkhaus GmbH"), "E4"),
+        z("2026-01-22", "-40.00", "PARKHAUS TICKET", Some("Muster Parkhaus GmbH"), "E3"),
+        z("2026-01-22", "-40.00", "PARKHAUS TICKET", Some("Muster Parkhaus GmbH"), "E4"),
         z("2026-01-23", "-60.00", "Abschlag 0815", Some("Muster Energie AG"), "E5"),
         z("2026-01-24", "-12.00", "Porto", Some("Muster Post AG"), "E6") ] })
 }
@@ -1463,7 +1466,11 @@ async fn a_fetch_after_a_csv_file_adds_no_line_twice() {
     let vorher = zahlen(&mut o).await;
     let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 0)).await;
     assert_eq!(
-        (r["rows_new"].as_u64(), r["rows_paired"].as_u64(), r["rows_presented"].as_u64()),
+        (
+            r["rows_new"].as_u64(),
+            r["rows_paired"].as_u64(),
+            r["rows_presented"].as_u64()
+        ),
         (Some(1), Some(4), Some(1)),
         "{r}"
     );
@@ -1480,7 +1487,10 @@ async fn a_fetch_after_a_csv_file_adds_no_line_twice() {
     let z = &bezug["zeilen"][0];
     assert_eq!(z["possible_duplicate_of"], datei["bank_transaction_ids"][4], "{bezug}");
     assert!(
-        z["hint"].as_str().unwrap().starts_with("Möglicherweise schon aus der Datei vom"),
+        z["hint"]
+            .as_str()
+            .unwrap()
+            .starts_with("Möglicherweise schon aus der Datei vom"),
         "{bezug}"
     );
     let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 0)).await;
@@ -1491,7 +1501,11 @@ async fn a_fetch_after_a_csv_file_adds_no_line_twice() {
     );
     let k2 = i.bankkonto(&t, &m, 2).await;
     let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k2, 0)).await;
-    assert_eq!((r["rows_new"].as_u64(), r["rows_paired"].as_u64()), (Some(6), Some(0)), "{r}");
+    assert_eq!(
+        (r["rows_new"].as_u64(), r["rows_paired"].as_u64()),
+        (Some(6), Some(0)),
+        "{r}"
+    );
     i.ende().await;
 }
 
@@ -1533,19 +1547,51 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
     .await;
     let zeilen = i.umsaetze(&t, &m).await.as_array().unwrap().len();
     let probe = i
-        .ok(&t, &m, "bank_transaction.mark_duplicates", json!({ "bank_account_id": k }))
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.mark_duplicates",
+            json!({ "bank_account_id": k }),
+        )
         .await;
-    let aktionen: Vec<&str> = probe["rows"].as_array().unwrap().iter().map(|r| r["action"].as_str().unwrap()).collect();
+    let aktionen: Vec<&str> = probe["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["action"].as_str().unwrap())
+        .collect();
     assert_eq!(
-        (probe["applied"].as_bool(), probe["marked"].as_u64(), probe["left"].as_u64(), aktionen),
-        (Some(false), Some(3), Some(2), vec!["mark", "mark", "booked", "mark", "ambiguous"]),
+        (
+            probe["applied"].as_bool(),
+            probe["marked"].as_u64(),
+            probe["left"].as_u64(),
+            aktionen
+        ),
+        (
+            Some(false),
+            Some(3),
+            Some(2),
+            vec!["mark", "mark", "booked", "mark", "ambiguous"]
+        ),
         "{probe}"
     );
     assert_eq!(probe["rows"][0]["original_source"], "file", "{probe}");
-    assert!(probe["rows"][0].get("amount").is_none(), "no amounts in the list: {probe}");
-    assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), zeilen, "a dry run changes nothing");
+    assert!(
+        probe["rows"][0].get("amount").is_none(),
+        "no amounts in the list: {probe}"
+    );
+    assert_eq!(
+        i.umsaetze(&t, &m).await.as_array().unwrap().len(),
+        zeilen,
+        "a dry run changes nothing"
+    );
     let r = i
-        .ok(&t, &m, "bank_transaction.mark_duplicates", json!({ "bank_account_id": k, "apply": true }))
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.mark_duplicates",
+            json!({ "bank_account_id": k, "apply": true }),
+        )
         .await;
     assert_eq!(r["marked"], 3, "{r}");
     assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), zeilen - 3);
@@ -1561,7 +1607,12 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
     .unwrap();
     assert_eq!((gehalten, markiert, geschlossen, ereignisse), (11, 3, 3, 1));
     let r = i
-        .ok(&t, &m, "bank_transaction.mark_duplicates", json!({ "bank_account_id": k }))
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.mark_duplicates",
+            json!({ "bank_account_id": k }),
+        )
         .await;
     assert_eq!((r["marked"].as_u64(), r["left"].as_u64()), (Some(0), Some(2)), "{r}");
     let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 0)).await;
@@ -1582,8 +1633,8 @@ async fn rehash_then_redeliver(texte: [&str; 2], collate_c: bool) -> (u16, Value
         "umsaetze": [
             { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[0] },
             { "posting_date": "2026-01-16", "amount": "-5.00", "remittance_info": texte[1] } ] });
-    let r = i.ok(&t, &m, "bank_transaction.deliver", lieferung.clone()).await;
-    assert_eq!(r["rows_new"], 2, "{r}");
+    // The column is C before the server reads it (as in such a database), not changed under its
+    // cached statements.
     let mut o = als_owner(&i, &m).await;
     if collate_c {
         sqlx::raw_sql(r#"alter table bankumsatz alter column verwendungszweck type text collate "C""#)
@@ -1591,6 +1642,8 @@ async fn rehash_then_redeliver(texte: [&str; 2], collate_c: bool) -> (u16, Value
             .await
             .unwrap();
     }
+    let r = i.ok(&t, &m, "bank_transaction.deliver", lieferung.clone()).await;
+    assert_eq!(r["rows_new"], 2, "{r}");
     sqlx::raw_sql(
         "alter table bankumsatz disable trigger insert_only;
          update bankumsatz set kennung = sha256(convert_to(buchungstag::text || '|' || betrag::text || '|' || verwendungszweck || '|1', 'UTF8'));
