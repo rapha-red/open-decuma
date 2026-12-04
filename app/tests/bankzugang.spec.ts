@@ -23,10 +23,8 @@ const test = basis.extend<object, { instanz: string }>({
 
 /** An obviously invented IBAN (check digits 00), built at runtime. */
 const iban = (n: number) => `DE00${String(n).padStart(18, '0')}`
-/** A 1x1 PNG. */
-const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
 
-test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen, Status, Jetzt abrufen, Neu verbinden, Trennen @desktop', async ({ page }) => {
+test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen, Status, Jetzt abrufen, Neu verbinden, Trennen @desktop', async ({ page, instanz }) => {
   await page.request.put('/dev/clock', { data: { time: START } })
   const { email, mandant } = await konto(page, { mandant: 'Muster GmbH' })
   const h = { 'Decuma-Mandant': mandant! }
@@ -41,17 +39,10 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   }
   expect((await page.request.put('/dev/bank_consent', { data: konto1 })).status()).toBe(200)
 
-  // Logos: the provider gives two (one of them does not load), this server serves the copy.
-  await page.route('**/v1/queries/bank_connection.banks', async (route) => {
-    const banks = await (await route.fetch()).json()
-    for (const b of banks) if (b.name === 'Musterbank' || b.name === 'Geschäftsbank Muster') b.logo = 'https://logos.example/x.png'
-    await route.fulfill({ json: banks })
-  })
-  await page.route('**/v1/bank_logo?*', (route) =>
-    new URL(route.request().url()).searchParams.get('name') === 'Musterbank'
-      ? route.fulfill({ contentType: 'image/png', body: Buffer.from(PNG, 'base64') })
-      : route.fulfill({ status: 404 }),
-  )
+  // Logos: the provider lists two, one of them an address with no image behind it; the instance
+  // copies them and the app shows the copy (nothing stubbed between browser and instance).
+  for (const [name, pfad] of [['Musterbank', '/favicon-32.png'], ['Geschäftsbank Muster', '/nicht-da.png']])
+    expect((await page.request.put('/dev/bank_consent/logo', { data: { name, url: new URL(pfad, instanz).href } })).status()).toBe(200)
 
   // The empty Bankumsatz table leads to the picker; Germany and Geschäftskonto are preselected.
   await page.goto('/#/ausgaben/zahlungen')
@@ -61,7 +52,7 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   await expect(wahl.getByRole('button', { name: 'Geschäftskonto' })).toHaveAttribute('aria-pressed', 'true')
   await expect(wahl.getByRole('button', { name: 'Geschäftsbank Muster', exact: true })).toBeVisible()
   await expect(wahl.getByRole('button', { name: 'Privatbank Beispiel', exact: true })).toHaveCount(0)
-  await expect(wahl.getByRole('button', { name: 'Musterbank', exact: true }).locator('img')).toHaveJSProperty('naturalWidth', 1)
+  await expect(wahl.getByRole('button', { name: 'Musterbank', exact: true }).locator('img')).toHaveJSProperty('naturalWidth', 32)
   await expect(wahl.getByRole('button', { name: 'Geschäftsbank Muster', exact: true }).locator('.logo')).toHaveText('GM')
   await expect(wahl.getByRole('button', { name: 'Beispielbank', exact: true }).locator('.logo')).toHaveText('B')
   await wahl.getByLabel('Bank suchen').fill('muster')

@@ -2689,13 +2689,16 @@ mod bankzugang {
     }
 }
 
-/// The bank picker's logos come from this origin: only the logo of a bank the port lists, only an
-/// image, at most 256 KiB, and only for a caller the banks query admits.
+/// The bank picker's logos come from this origin: only the logo of a bank the port lists for the
+/// caller's Mandant, only an image, at most 256 KiB, no redirect followed, a failure remembered.
 #[tokio::test]
 async fn the_logo_of_a_listed_bank_is_served_from_this_origin() {
-    use axum::http::header::CONTENT_TYPE;
+    use axum::http::header::{CONTENT_TYPE, LOCATION};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let png = b"\x89PNG\r\n\x1a\n synthetic".to_vec();
     let bild = png.clone();
+    let html_hits = Arc::new(AtomicUsize::new(0));
+    let hits = html_hits.clone();
     let origin = axum::Router::new()
         .route(
             "/png",
@@ -2703,47 +2706,65 @@ async fn the_logo_of_a_listed_bank_is_served_from_this_origin() {
         )
         .route(
             "/html",
-            axum::routing::get(|| async { ([(CONTENT_TYPE, "text/html")], "<script></script>") }),
+            axum::routing::get(move || async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                ([(CONTENT_TYPE, "text/html")], "<script></script>")
+            }),
         )
         .route(
             "/big",
             axum::routing::get(|| async { ([(CONTENT_TYPE, "image/png")], vec![0u8; 300 * 1024]) }),
+        )
+        .route(
+            "/moved",
+            axum::routing::get(|| async { (axum::http::StatusCode::FOUND, [(LOCATION, "/png")]) }),
         );
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let o = format!("http://{}", l.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(l, origin).await.unwrap() });
     let i = start().await;
     let (t, m) = i.gmbh("logo@example.com").await;
+    let (_, fremd) = i.gmbh("logo-fremd@example.com").await;
     i.consent.set_logo("Musterbank", &format!("{o}/png"));
     i.consent.set_logo("Beispielbank", &format!("{o}/html"));
     i.consent.set_logo("Geschäftsbank Muster", &format!("{o}/big"));
-    let get = |name: &str, auth: bool| {
+    i.consent.set_logo("Privatbank Beispiel", &format!("{o}/moved"));
+    let get = |country: &str, name: &str, auth: bool, mandant: &str| {
         let url = reqwest::Url::parse_with_params(
             &format!("{}/v1/bank_logo", i.url),
-            [("country", "DE"), ("name", name), ("mandant", m.as_str())],
+            [("country", country), ("name", name)],
         )
         .unwrap();
-        let r = i.http.get(url);
+        let r = i.http.get(url).header("decuma-mandant", mandant);
         if auth { r.bearer_auth(&t) } else { r }.send()
     };
 
-    // The Mandant named in the query, as an <img> sends it.
-    let r = get("Musterbank", true).await.unwrap();
+    let r = get("DE", "Musterbank", true, &m).await.unwrap();
     assert_eq!(r.status(), 200);
     assert_eq!(r.headers()["content-type"], "image/png");
-    assert_eq!(r.headers()["cache-control"], "public, max-age=86400");
+    assert_eq!(r.headers()["cache-control"], "private, max-age=86400");
     assert_eq!(r.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(
+        r.headers()["content-security-policy"],
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    );
     assert_eq!(r.bytes().await.unwrap().to_vec(), png);
-    // A name the port did not list, a page that is no image, an image over the cap: none.
-    for name in [
-        "Unbekannte Bank",
-        "Beispielbank",
-        "Geschäftsbank Muster",
-        "Privatbank Beispiel",
+    // A name the port did not list, a page that is no image, an image over the cap, a redirect, a
+    // listed bank without a logo: none.
+    for (country, name) in [
+        ("DE", "Unbekannte Bank"),
+        ("DE", "Beispielbank"),
+        ("DE", "Geschäftsbank Muster"),
+        ("DE", "Privatbank Beispiel"),
+        ("FR", "Banque Exemple"),
     ] {
-        assert_eq!(get(name, true).await.unwrap().status(), 404, "{name}");
+        assert_eq!(get(country, name, true, &m).await.unwrap().status(), 404, "{name}");
     }
-    // Without credentials nothing, not even a listed bank's logo.
-    assert_eq!(get("Musterbank", false).await.unwrap().status(), 401);
+    // The page that is no image is not fetched again on the next request.
+    assert_eq!(get("DE", "Beispielbank", true, &m).await.unwrap().status(), 404);
+    assert_eq!(html_hits.load(Ordering::SeqCst), 1);
+    // Another Mandant's or no credentials: nothing, not even a listed bank's logo.
+    assert_eq!(get("DE", "Musterbank", true, &fremd).await.unwrap().status(), 404);
+    assert_eq!(get("DE", "Musterbank", false, &m).await.unwrap().status(), 401);
     i.ende().await;
 }

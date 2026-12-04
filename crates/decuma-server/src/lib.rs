@@ -879,6 +879,7 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
         dev = dev.merge(
             Router::new()
                 .route("/dev/bank_consent", put(dateien::bank_consent_setzen))
+                .route("/dev/bank_consent/logo", put(dateien::bank_logo_setzen))
                 .with_state(fake),
         );
     }

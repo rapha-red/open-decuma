@@ -1230,6 +1230,7 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
     let erwartet: std::collections::BTreeSet<String> = [
         "/dev/bank",
         "/dev/bank_consent",
+        "/dev/bank_consent/logo",
         "/dev/clock",
         "/dev/einrichtungslink",
         "/dev/email",

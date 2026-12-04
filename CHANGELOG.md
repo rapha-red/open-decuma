@@ -6,7 +6,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Added
 
-- Bank picker: the banks' logos instead of initials, copied by the server (`GET /v1/bank_logo?country=&name=`, the same callers as `bank_connection.banks`; only a logo the provider lists, only an image up to 256 KiB, kept for a day), so the browser contacts no third party.
+- Bank picker: the banks' logos instead of initials, copied by the server (`GET /v1/bank_logo?country=&name=`, the same callers as `bank_connection.banks`; only a logo the provider lists, only over https from a public address, no redirect, only an image up to 256 KiB, kept for a day), so the browser contacts no third party.
 - `decuma_server::bank_sync_on`: the `DECUMA_BANK_SYNC` switch, for a build that runs the round of unattended bank reads in a job of its own.
 - Belege: a date whose order of day and month the Beleg does not fix is worked through in both readings; where they differ, a person chooses (reading question with each reading and its period, failed check `date_reading_open` on the Voranmeldung of the earliest reading while the tax is owed by the Mandant); a program does not answer, withdraw, book past it on any path or close its case (`needs_human`).
 

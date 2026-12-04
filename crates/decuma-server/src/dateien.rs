@@ -172,6 +172,21 @@ pub async fn bank_consent_setzen(
     Ok(Json(serde_json::json!({})))
 }
 
+#[derive(serde::Deserialize)]
+pub struct FakeLogo {
+    name: String,
+    url: String,
+}
+
+/// `PUT /dev/bank_consent/logo` `{name, url}`: the logo address the consent fake lists for a bank.
+pub async fn bank_logo_setzen(
+    State(fake): State<Arc<decuma_ports::bank::ConsentFake>>,
+    Json(b): Json<FakeLogo>,
+) -> Json<serde_json::Value> {
+    fake.set_logo(&b.name, &b.url);
+    Json(serde_json::json!({}))
+}
+
 /// `GET /dev/lesung`: the readings the fake gave.
 pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde_json::Value>> {
     Json(fake.gelesen())
