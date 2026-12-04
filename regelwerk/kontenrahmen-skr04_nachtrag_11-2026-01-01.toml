@@ -1,0 +1,84 @@
+# Nachtrag to kontenrahmen-skr04 2026 (regelwerk/README.md, "Nachtrag"): the Konten of the travel costs of
+# employees, the Geschäftsführer of a GmbH included, for the travel and lodging Kategorien (kategorie
+# ausgaben_nachtrag_4; kb einkommensteuer/reisekosten-als-betriebsausgabe.md, "Kategorien und Konten", column
+# GmbH; publisher's list 2026, SKR04 page 24, SKR03 page 23). GuV 8 (§ 275 Abs. 2 Nr. 8 HGB). The E-Bilanz takes
+# them through its ranges of the other operating expenses; the Anlage EÜR asks for their line (Zeile 31 for
+# travel of employees, kb "Rechtsgrundlagen"). The sole trader's own travel Konten (6670 to 6680) are not
+# added: no Kategorie books them yet. Labels are the project's own.
+art = "kontenrahmen"
+kennung = "skr04_nachtrag_11"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-29
+
+[verifikation]
+quelle = true # kb document above, stable, checked twice
+zweite_ableitung = true # kat-aus-028 to kat-aus-046
+golden_tests = false
+
+[[eintrag]]
+schluessel = "6650"
+bezeichnung = "Reisekosten Arbeitnehmer, Reisenebenkosten"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 9 Abs. 1 Satz 3 Nr. 4a, 5a, Abs. 4a, § 3 Nr. 16 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "6660"
+bezeichnung = "Reisekosten Arbeitnehmer, Übernachtung"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 9 Abs. 1 Satz 3 Nr. 4a, 5a, Abs. 4a, § 3 Nr. 16 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "6663"
+bezeichnung = "Reisekosten Arbeitnehmer, Fahrtkosten"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 9 Abs. 1 Satz 3 Nr. 4a, 5a, Abs. 4a, § 3 Nr. 16 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "6664"
+bezeichnung = "Reisekosten Arbeitnehmer, Verpflegungsmehraufwand"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 9 Abs. 1 Satz 3 Nr. 4a, 5a, Abs. 4a, § 3 Nr. 16 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "6668"
+bezeichnung = "Kilometergeld an Arbeitnehmer"
+klasse = 6
+art = "aufwand"
+posten = "GuV 8."
+position = "guv.8"
+norm = "§ 275 Abs. 2 Nr. 8 HGB; § 9 Abs. 1 Satz 3 Nr. 4a, 5a, Abs. 4a, § 3 Nr. 16 EStG"
+nummer_geprueft = true
+[eintrag.quelle]
+url = "https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf"
+abgerufen_am = 2026-11-29
