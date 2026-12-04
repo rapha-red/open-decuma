@@ -110,6 +110,12 @@ async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation(
         ["tombstone: insert-only, but decuma_app may update, delete or truncate"]
     );
 
+    // A global table with a policy must have row-level security enabled and forced.
+    let f = findings_after(&db, "alter table port_usage no force row level security").await;
+    assert_eq!(f, ["port_usage: row-level security enabled but not forced"]);
+    let f = findings_after(&db, "alter table port_usage disable row level security").await;
+    assert_eq!(f, ["port_usage: has a policy but row-level security is disabled"]);
+
     // A widened policy is caught by the structure check and by the probes with real rows.
     let f = findings_after(&db, "create policy wide on mandant using (true) with check (true)").await;
     assert!(

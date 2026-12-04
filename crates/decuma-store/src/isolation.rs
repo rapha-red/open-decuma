@@ -67,7 +67,8 @@ pub async fn findings(conn: &mut PgConnection, tables_toml: &str) -> Result<Vec<
         "select c.relname::text as name, c.relrowsecurity as rls, c.relforcerowsecurity as forced,
                 exists(select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'mandant_id' and not a.attisdropped) as m,
                 exists(select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'account_id' and not a.attisdropped) as a,
-                exists(select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'insert_only') as io
+                exists(select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'insert_only') as io,
+                exists(select 1 from pg_policy p where p.polrelid = c.oid) as pol
          from pg_class c
          where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and not c.relispartition
          order by 1",
@@ -82,8 +83,11 @@ pub async fn findings(conn: &mut PgConnection, tables_toml: &str) -> Result<Vec<
             with_trigger.insert(name.clone());
         }
         let scope = if global.contains(&name) {
-            if row.get::<bool, _>("rls") && !row.get::<bool, _>("forced") {
+            let (rls, forced) = (row.get::<bool, _>("rls"), row.get::<bool, _>("forced"));
+            if rls && !forced {
                 out.push(format!("{name}: row-level security enabled but not forced"));
+            } else if row.get::<bool, _>("pol") && !rls {
+                out.push(format!("{name}: has a policy but row-level security is disabled"));
             }
             // A global table may name an Account (sign-in lookup) but never holds Mandant data.
             if row.get::<bool, _>("m") {
