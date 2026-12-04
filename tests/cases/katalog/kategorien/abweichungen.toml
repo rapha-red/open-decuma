@@ -10,3 +10,43 @@ herleitung = "Not built: the rule data have no Kategorie for another service of 
 id = "kat-aus-027"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the rule data have no Kategorie for another service of a business outside the EU; the Konto follows the kind of expense, the Steuerschlüssel of the line (RC_AUSLAND_19) is a choice a Kategorie with a Konto per kind does not have."
+
+[[abweichung]]
+id = "kat-aus-038"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the reduction of the employee's Verpflegungspauschale by 5.60 for a breakfast provided (§ 9 Abs. 4a Satz 8 EStG) has no computation here. The Kategorie hotel_fruehstueck itself (VST_7 and VST_19, Kennzahl 66, Konto 6664 / 4664, no Bewirtung) is checked before and by kat-aus-046."
+
+[[abweichung]]
+id = "kat-aus-039"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the rule data have no traveller; hotel_fruehstueck books the employee's Konto 6664 with Vorsteuer. The sole trader's own breakfast (not deductible on 6672 / 4672, Vorsteuer only on the person's decision) needs the traveller."
+
+[[abweichung]]
+id = "kat-aus-040"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the kb names no Konto for the package item of a hotel bill booked by a GmbH, and the sole trader's split (breakfast share 6672, rest 6680) needs the traveller; no Kategorie hotel_sammelposten."
+
+[[abweichung]]
+id = "kat-aus-041"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the employee's allowance after the reduction for meals provided (56.00 less 2 x 5.60 = 44.80, § 9 Abs. 4a Satz 8 EStG) has no computation here; the sole trader's 56.00 is what per_diem gives. The Kategorie reise_verpflegung_pauschale (VST_KEINE, Konto 6664 / 4664) is checked before."
+
+[[abweichung]]
+id = "kat-aus-042"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the kb names no Kategorie key and no Konto for hotel cancellation costs (VST_KEINE)."
+
+[[abweichung]]
+id = "kat-aus-043"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the kb names no Kategorie key for the Kurtaxe or city tax, and its Umsatzsteuer is open there."
+
+[[abweichung]]
+id = "kat-aus-044"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the kb names the meeting room only as a kind of line that is no lodging; no Kategorie key, rate or Konto."
+
+[[abweichung]]
+id = "kat-aus-045"
+urteil = "nicht_gebaut"
+herleitung = "Not built: the kb names no Kategorie key and no Konto for lunch, dinner or half board on a hotel bill."
