@@ -249,6 +249,11 @@ urteil = "nicht_gebaut"
 herleitung = "Not built: a position has no quantity and unit price, so number 1 is asked without the proposal (anlage::may_be_asset); the others are built."
 
 [[abweichung]]
+id = "ja-anlage-066"
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible through anlage::may_be_asset, the function this runner calls for a line: the rows of one Kategorie and rate become the line, their parts its positions, in the check of a proposal or capture (anlage::find). Checked by the unit tests of anlage.rs book_rule_tests (numbers 1 to 5: a_line_read_as_rows_of_one_kategorie_and_rate_is_one_line, rows_of_one_line_at_most_250_together_are_not_asked, rows_of_another_rate_are_another_line, a_row_of_a_service_is_no_part_of_the_line, shipping_in_a_row_of_its_own_counts_against_each_part) and number 1 from the reading to the question by crates/decuma-server/tests/work1.rs (a_line_read_as_two_rows_is_asked_as_one)."
+
+[[abweichung]]
 id = "ja-anlage-062"
 urteil = "fix_engine"
 herleitung = "The engine computes without asking: software is held against the limit of 800 with its gross cost (anlage::einordnen_art), 952.00 is an intangible asset; which value counts under R 5.5 EStR is open, the case expects the question with both ways."

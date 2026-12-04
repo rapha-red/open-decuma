@@ -864,7 +864,7 @@ struct Found {
     data: Option<Uuid>,
 }
 
-/// `by_row`: a capture of a program, whose split of one read line into several counts as the one.
+/// `by_row`: a capture of a program, whose Kategorien count only where a person or the reading stored them.
 async fn find(
     ctx: &mut Ctx,
     betrieb: Uuid,
@@ -899,7 +899,7 @@ async fn find(
     };
     // The row as read where its price is the same (its net price also beside a gross one booked
     // without Vorsteuer), else as given.
-    let mut rows: Vec<(usize, Option<String>, ZeileFelder)> = given
+    let mut rows: Vec<Row> = given
         .zeilen
         .into_iter()
         .zip(&d.zeilen)
@@ -942,9 +942,7 @@ async fn find(
             }
         }
     }
-    if judged || (by_row && (id.is_none() || d.zeilen.len() > f.zeilen.len())) {
-        rows = merged(rows);
-    }
+    let (rows, positions) = lines(rows, &f.positions);
     let forced_rows: Vec<bool> = rows.iter().map(|r| judged && r.1.is_none()).collect();
     let description_read = f.leistung.as_ref().map(|l| l.wert.as_str());
     let mut found = Found {
@@ -965,7 +963,7 @@ async fn find(
             &AssetLine {
                 category: category.as_deref(),
                 line: z,
-                positions: &f.positions,
+                positions: &positions[i],
                 incidental,
                 period: [(&z.supply_from, &z.supply_to), (&f.supply_from, &f.supply_to)]
                     .into_iter()
@@ -990,7 +988,7 @@ async fn find(
         let alone = price.zip(to_euro).map(|(p, r)| cent(p * r) > limit);
         found.known &= alone.is_some();
         found.incidental |= alone == Some(false);
-        found.itemised.push(itemised(z, &f.positions).is_some());
+        found.itemised.push(itemised(z, &positions[i]).is_some());
         found.lines.push(
             json!({ "line": n, "category": category, "netto": wert(&z.netto), "brutto": wert(&z.brutto),
             "net": price, "currency": currency }),
@@ -1013,18 +1011,25 @@ async fn find(
     Ok(Some(found))
 }
 
-/// Rows of one Kategorie and rate as one: a line split into several is still that line.
-fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option<String>, ZeileFelder)> {
-    let mut out: Vec<(usize, Option<String>, ZeileFelder)> = vec![];
+/// A row of a proposal or capture: its number, its Kategorie, its fields.
+type Row = (usize, Option<String>, ZeileFelder);
+
+/// Rows of one Kategorie and rate as one line: "die Zeile" is what the positions of one rate add up
+/// to (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, Regel des Produkts zu Positionen), so a line read
+/// or split as several rows is still that line. Each line with the positions its test reads: the read
+/// ones, or, where it has several rows and no position of its rate is read (nor one whose rate is
+/// not), its rows as positions by their net amounts; their text is not read, so they are no complete
+/// books. Rows whose Kategorie does not count are one line whatever their rate.
+fn lines(rows: Vec<Row>, read: &[PositionFelder]) -> (Vec<Row>, Vec<Vec<PositionFelder>>) {
+    let mut out: Vec<(Row, Vec<Betrag>)> = vec![];
     for (n, k, z) in rows {
-        let rate = wert(&z.steuersatz);
-        // Rows whose Kategorie does not count are one line whatever their rate.
+        let (rate, part) = (wert(&z.steuersatz), net(&z));
         match out
             .iter_mut()
-            .find(|(_, c, o)| *c == k && (k.is_none() || wert(&o.steuersatz) == rate))
+            .find(|((_, c, o), _)| *c == k && (k.is_none() || wert(&o.steuersatz) == rate))
         {
-            None => out.push((n, k, z)),
-            Some((.., o)) => {
+            None => out.push(((n, k, z), part.into_iter().collect())),
+            Some(((.., o), parts)) => {
                 let sum = |x: Option<Betrag>, y: Option<Betrag>| {
                     Some(Feld {
                         wert: x? + y?,
@@ -1033,10 +1038,37 @@ fn merged(rows: Vec<(usize, Option<String>, ZeileFelder)>) -> Vec<(usize, Option
                 };
                 let (nets, grosses) = (sum(net(o), net(&z)), sum(gross(o), gross(&z)));
                 (o.netto, o.brutto, o.steuer) = (nets, grosses, None);
+                parts.extend(part);
             }
         }
     }
-    out
+    out.into_iter()
+        .map(|(row, parts)| {
+            let rate = &row.2.steuersatz;
+            let of_rate = read
+                .iter()
+                .any(|p| p.steuersatz.is_none() || wert(&p.steuersatz) == wert(rate));
+            let positions = match row.1.is_some() && parts.len() > 1 && !of_rate {
+                true => parts
+                    .into_iter()
+                    .map(|a| PositionFelder {
+                        text: Feld {
+                            wert: String::new(),
+                            zustand: Zustand::BittePruefen,
+                        },
+                        steuersatz: rate.clone(),
+                        brutto: Some(Feld {
+                            wert: a,
+                            zustand: Zustand::Gelesen,
+                        }),
+                        drink: None,
+                    })
+                    .collect(),
+                false => read.to_vec(),
+            };
+            (row, positions)
+        })
+        .unzip()
 }
 
 /// Whether the newest record of a Beleg is a program's correction.
@@ -1992,5 +2024,120 @@ mod book_rule_tests {
         ];
         assert_eq!(incidental_of(&rows, 0, &positions), Betrag::from(10));
         assert_eq!(incidental_of(&rows, 1, &positions), Betrag::ZERO);
+    }
+
+    /// Rows `(Kategorie, rate, net)` of one Beleg judged as `find` judges them: what is asked, with
+    /// its proposal.
+    fn asked(rows: &[(&str, &str, &str)], positions: &[PositionFelder]) -> Vec<Option<&'static str>> {
+        let rows = rows
+            .iter()
+            .enumerate()
+            .map(|(n, (k, rate, net))| {
+                let z = ZeileFelder {
+                    netto: Some(read(net.parse().unwrap())),
+                    steuersatz: Some(read(rate.parse().unwrap())),
+                    ..Default::default()
+                };
+                (n + 1, Some(k.to_string()), z)
+            })
+            .collect();
+        let (rows, own) = lines(rows, positions);
+        let line = |i: usize, z, p| AssetLine {
+            category: rows[i].1.as_deref(),
+            line: z,
+            positions: p,
+            incidental: incidental_of(&rows, i, positions),
+            period: false,
+            description: None,
+            to_euro: Some(Betrag::ONE),
+        };
+        let judged = rows.iter().zip(&own).enumerate();
+        let judged = judged.map(|(i, ((.., z), p))| may_be_asset(&line(i, z, p), Betrag::from(250)));
+        judged
+            .filter_map(|m| match m {
+                MayBeAsset::Ask { proposed } => Some(proposed),
+                MayBeAsset::No => None,
+            })
+            .collect()
+    }
+
+    fn at_19(text: &str, amount: &str) -> PositionFelder {
+        PositionFelder {
+            steuersatz: Some(read("19".parse().unwrap())),
+            ..position(text, amount)
+        }
+    }
+
+    const OFFICE: &str = "buerobedarf";
+
+    // "Die Zeile" is what all positions of one rate add up to, within one Kategorie (l.112, l.130): a
+    // line read as two rows, each part at most 250, is asked with the proposal (ja-anlage-066 nr 1).
+    #[test]
+    fn a_line_read_as_rows_of_one_kategorie_and_rate_is_one_line() {
+        let rows = [(OFFICE, "19", "220.00"), (OFFICE, "19", "60.00")];
+        assert_eq!(asked(&rows, &[]), [Some(CONSUMPTION)]);
+    }
+
+    // l.130 "Liegt die ganze Zeile bei höchstens 250 Euro netto, wird nicht gefragt" (ja-anlage-061 nr 5,
+    // ja-anlage-066 nr 2).
+    #[test]
+    fn rows_of_one_line_at_most_250_together_are_not_asked() {
+        let rows = [(OFFICE, "19", "200.00"), (OFFICE, "19", "50.00")];
+        assert!(asked(&rows, &[]).is_empty());
+    }
+
+    // l.130 "Ein Stückpreis über 250 Euro … Frage ohne Vorschlag": a part above the limit bounds no piece.
+    #[test]
+    fn a_part_above_250_asks_without_proposal() {
+        let rows = [(OFFICE, "19", "300.00"), (OFFICE, "19", "60.00")];
+        assert_eq!(asked(&rows, &[]), [None]);
+    }
+
+    // Positions "des Steuersatzes" (l.130): rows of another rate are another line (§ 22 Abs. 2 Nr. 1
+    // Satz 2 UStG; ja-anlage-066 nr 3).
+    #[test]
+    fn rows_of_another_rate_are_another_line() {
+        let rows = [(OFFICE, "19", "200.00"), (OFFICE, "7", "100.00")];
+        assert!(asked(&rows, &[]).is_empty());
+    }
+
+    // A Kategorie that cannot hold an object is no part of the line (l.112, l.125; ja-anlage-066 nr 4).
+    #[test]
+    fn a_row_of_a_service_is_no_part_of_the_line() {
+        let rows = [(OFFICE, "19", "200.00"), ("beratung", "19", "100.00")];
+        assert!(asked(&rows, &[]).is_empty());
+    }
+
+    // Shipping of the delivery in a row of its own counts whole against each part (l.130, § 255 Abs. 1
+    // Satz 2 HGB): 120 + 120 with 15 is asked, each part with it 135 (ja-anlage-066 nr 5).
+    #[test]
+    fn shipping_in_a_row_of_its_own_counts_against_each_part() {
+        let rows = [
+            (OFFICE, "19", "120.00"),
+            (OFFICE, "19", "120.00"),
+            ("porto", "19", "15.00"),
+        ];
+        assert_eq!(asked(&rows, &[]), [Some(CONSUMPTION)]);
+    }
+
+    // Read positions of the rate win over the parts (l.130): one position of 280 is a single price
+    // above the limit.
+    #[test]
+    fn read_positions_of_the_rate_win_over_the_rows() {
+        let rows = [(OFFICE, "19", "220.00"), (OFFICE, "19", "60.00")];
+        assert_eq!(asked(&rows, &[at_19("Drucker", "280.00")]), [None]);
+    }
+
+    // Read complete books are not asked (l.131, ja-anlage-064 nr 1); parts are no read titles, so the
+    // same rows without positions are asked with the proposal.
+    #[test]
+    fn only_read_books_spare_the_question_not_parts() {
+        let rows = [(BOOKS, "19", "150.00"), (BOOKS, "19", "136.00")];
+        let books = [
+            at_19("Handbuch Umsatzsteuer", "150.00"),
+            at_19("Lehrbuch Bilanzrecht", "136.00"),
+        ];
+        assert!(asked(&rows, &books).is_empty());
+        assert_eq!(asked(&rows, &[]), [Some(CONSUMPTION)]);
     }
 }

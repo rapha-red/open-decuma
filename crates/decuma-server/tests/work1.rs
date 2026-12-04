@@ -1720,6 +1720,48 @@ async fn a_possible_asset_is_asked_before_the_expense_is_proposed() {
     i.ende().await;
 }
 
+/// A line read as two rows of one Kategorie and rate is one line for the question about an asset
+/// (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, Regel des Produkts zu Positionen: "die Zeile" is
+/// what the positions of one rate add up to): 220 + 60 is asked, each part at most 250 gives the
+/// proposal `consumption`, no Vorschlag is released; a program's capture of the same rows waits for
+/// the answer (a Kategorie chosen does not settle it).
+#[tokio::test]
+async fn a_line_read_as_two_rows_is_asked_as_one() {
+    use decuma_commands::Code;
+    let i = start().await;
+    let (t, m) = i.gmbh("zwei-zeilen@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let row = |net: &str, tax: &str, gross: &str| json!({ "netto": f(net), "steuersatz": f("19"), "steuer": f(tax), "brutto": f(gross), "kategorie": f("buerobedarf") });
+    let mut x = complete_invoice("ZR-1", "Toner und Papier", "280.00", Some("buerobedarf"));
+    x["zeilen"] = json!([row("220.00", "41.80", "261.80"), row("60.00", "11.40", "71.40")]);
+    let b = i.beleg_gelesen(&t, &m, "ZR-1", x).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let q = v["questions"].as_array().unwrap().iter();
+    let q: Vec<_> = q.filter(|q| q["state"] == "offen").collect();
+    assert_eq!(
+        (q.len(), q[0]["kind"].as_str(), q[0]["proposed_answer"].as_str()),
+        (1, Some("asset_or_consumption"), Some("consumption")),
+        "{v}"
+    );
+    assert!(v["proposal"].is_null(), "{v}");
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let rows: Vec<Value> = ["220.00", "60.00"]
+        .iter()
+        .map(|net| json!({ "category": "buerobedarf", "netto": net, "steuersatz": "19" }))
+        .collect();
+    let capture = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+        "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": "ZR-1", "rows": rows } });
+    let e = i.exec_als(agent, &m, "buchung.record", capture).await.unwrap_err();
+    assert_eq!(
+        (e.code, e.next_command()),
+        (Code::NeedsHuman, Some("question.answer")),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
 /// A person's `ongoing_service` holds for the same issuer, Kategorie, description and positions, at
 /// no higher price while no positions are read, until revoked; a program's answer holds nothing
 /// (same kb section; ja-anlage-060 no. 5, 6 and 14).
