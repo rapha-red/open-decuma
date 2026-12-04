@@ -4412,6 +4412,66 @@ async fn the_invoice_checks_of_the_capture_hold_a_read_beleg() {
     i.ende().await;
 }
 
+/// A Beleg read as `sonstiges` that shows a tax rate gets no ready Vorsteuer: the capture refuses
+/// Vorsteuer on that kind ("no invoice", § 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG), so the reading holds
+/// it too (kb buchfuehrung/hinweise-beim-lesen-eines-belegs.md: a document without invoice character
+/// "hält die Vorsteuer an"). Whether it is an invoice follows what it bills, not its name (§ 14 Abs. 1
+/// UStG), so the invoice check runs by its amount: a cent above the small-amount limit with only the
+/// data of § 33 UStDV warns per missing datum (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md,
+/// "Kleinbetragsrechnung und Fahrausweis": "250,01 nicht", "Rechnung über 250 Euro mit nur den
+/// Mindestangaben", "Folgen für die Software"; catalog re-eingang-004). Without tax shown nothing changes.
+#[tokio::test]
+async fn a_beleg_read_as_no_invoice_holds_its_vorsteuer() {
+    let i = start().await;
+    let (t, m) = i.gmbh("sonstiges-lesen@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let bon = |art: &str, brutto: &str, satz: Option<&str>| {
+        let mut zeile = json!({ "kategorie": f("buerobedarf"), "brutto": f(brutto) });
+        if let Some(s) = satz {
+            zeile["steuersatz"] = f(s);
+        }
+        json!({ "belegart": f(art), "aussteller": f("Muster Fachhandel"), "aussteller_anschrift": f("Marktplatz 1, 12345 Musterstadt"),
+            "belegdatum": f("2026-03-30"), "brutto": f(brutto), "leistung": f("Bürostuhl"), "zeilen": [zeile] })
+    };
+    let b = i.beleg_gelesen(&t, &m, "SO-1", bon("sonstiges", "250.01", Some("19"))).await;
+    let mut w: Vec<String> = codes(&b)
+        .into_iter()
+        .filter_map(|c| c.strip_prefix("invoice_detail_missing.").map(String::from))
+        .collect();
+    w.sort();
+    assert_eq!(
+        w,
+        [
+            "entgelt",
+            "leistungszeitpunkt",
+            "name_anschrift_empfaenger",
+            "rechnungsnummer",
+            "steuernummer_leistender",
+            "steuersatz_und_betrag"
+        ],
+        "{b}"
+    );
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["held"], json!({ "codes": ["invoice_detail_missing", "not_an_invoice"] }), "{v}");
+    // Below the limit with the data of § 33 UStDV: no missing datum, still no invoice by its kind.
+    let b = i.beleg_gelesen(&t, &m, "SO-2", bon("sonstiges", "59.50", Some("19"))).await;
+    assert!(codes(&b).contains(&"not_an_invoice".to_string()), "{b}");
+    let v = i.vorgang(&t, &m, &b).await;
+    assert_eq!(v["held"], json!({ "codes": ["not_an_invoice"] }), "{v}");
+    let mut e = v["proposal"]["erfassung"].clone();
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-30");
+    let (s, r) = i.cmd(&t, &m, "buchung.record", e).await;
+    assert!(s == 422 && r.to_string().contains("keine Rechnung"), "{r}");
+    // No tax shown: no Vorsteuer can arise, nothing holds.
+    let b = i.beleg_gelesen(&t, &m, "SO-3", bon("sonstiges", "40.00", None)).await;
+    assert!(i.vorgang(&t, &m, &b).await["held"].is_null(), "{b}");
+    // The same receipt read as a Kleinbetragsrechnung passes.
+    let b = i.beleg_gelesen(&t, &m, "SO-4", bon("kleinbetragsrechnung", "71.40", Some("19"))).await;
+    assert!(i.vorgang(&t, &m, &b).await["held"].is_null(), "{b}");
+    i.ende().await;
+}
+
 /// The E-Rechnung status of every Beleg (review od-ext-reading-gaps 2): an XML invoice file that
 /// is no well-formed XML is no E-Rechnung but a sonstige Rechnung, with its validation report kept
 /// (kb accounting/e-rechnung-erzeugen-xrechnung-und-zugferd.md, section 6 "Validierung"; catalog
