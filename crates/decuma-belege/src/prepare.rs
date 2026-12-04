@@ -396,12 +396,19 @@ fn measure(g: &GrayImage) -> Found {
     } else {
         (paper.iter().enumerate().map(|(i, &c)| i as u64 * c).sum::<u64>() as f64 / n_paper as f64) as f32
     };
-    // Burnt-out highlights on paper that is not itself white (a scan's white is the paper).
+    // Burnt-out highlights on paper that is not itself white (a scan's white is the paper): a
+    // clipped pixel counts only when its eight neighbours are clipped too, so the single bright
+    // pixels a JPEG leaves along fine print on bright paper are no glare.
     let n_inner: u64 = inner.iter().sum();
     let glare = if n_paper == 0 || percentile(&paper, 0.5) >= 245 {
         0.0
     } else {
-        inner[250..].iter().sum::<u64>() as f32 / n_inner as f32
+        let clipped = |x: u32, y: u32| g.get_pixel(x, y).0[0] >= 250;
+        let burnt = (y0.max(1)..=y1.min(h - 2))
+            .flat_map(|y| (x0.max(1)..=x1.min(w - 2)).map(move |x| (x, y)))
+            .filter(|&(x, y)| clipped(x, y) && (y - 1..=y + 1).all(|j| (x - 1..=x + 1).all(|i| clipped(i, j))))
+            .count();
+        burnt as f32 / n_inner as f32
     };
     // The steepest 0.2 % of the steps between neighbours, relative to the contrast: about 1 for a
     // hard edge, falling as the edge is spread over more pixels.

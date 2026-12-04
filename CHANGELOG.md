@@ -11,6 +11,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- Capture quality gate: glare counts only burnt-out patches (a clipped pixel whose neighbours are clipped too), so a clean photo of bright paper with fine print is no longer refused as glare; a burnt-out spot over more than the limit (`max_glare`, unchanged at 2 % of the document) is still refused.
 - Unattended bank reads: a database error while reading one Mandant's Bankzugänge is logged with the Mandant and the round goes on with the next Mandant, instead of ending the round for all.
 - The question whether a line may be an asset judges the line of one Kategorie and rate, also when it was read as several rows: 220 € + 60 € of Bürobedarf at 19 % is asked (no proposal is released before the answer), with the proposal `consumption` when no position of that rate is read and each row is at most 250 € net; read positions of the rate decide over the rows.
 - `port_usage` now forces its row-level security like every other table with a policy (migration 0170); the isolation suite fails on any table that enables it without forcing.
