@@ -1,6 +1,6 @@
 # Oracles: external validators run locally
 
-`e-rechnung-pruefen.sh <file.xml|file.pdf> [...]` checks e-invoice files with the official open validators and prints one line per file: `OK <file>` or `ABGELEHNT <file>: <rule ids>`. Exit 0: all accepted; 1: at least one rejected; 2: setup error (download, checksum, neither `java` nor `docker`).
+`e-rechnung-pruefen.sh <file.xml|file.pdf> [...]` checks e-invoice files with the official open validators and prints one line per file: `OK <file>` or `ABGELEHNT <file>: <rule ids>`; for an accepted XML file also `MELDUNGEN <file>: <n>`, the errors and warnings in the validator's report. Exit 0: all accepted; 1: at least one rejected; 2: setup error (download, checksum, neither `java` nor `docker`).
 
 | Input | Tool (Apache-2.0) | Proves | Does not prove |
 |---|---|---|---|

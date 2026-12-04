@@ -3,7 +3,8 @@
 #   *.xml  KoSIT validator with the XRechnung validator configuration
 #   *.pdf  Mustang CLI (ZUGFeRD / Factur-X: PDF/A through veraPDF, embedded XML)
 # Usage: e-rechnung-pruefen.sh <file.xml|file.pdf> [...]
-# Prints "OK <file>" or "ABGELEHNT <file>: <rule ids>" per file.
+# Prints "OK <file>" or "ABGELEHNT <file>: <rule ids>" per file; for an accepted XML file also
+# "MELDUNGEN <file>: <n>", the number of errors and warnings in the validator's report.
 # Exit: 0 all accepted, 1 at least one rejected, 2 usage or setup error.
 # Needs curl, sha256sum, and java (11 or newer) or docker (scripts/orakel/README.md).
 set -eu
@@ -106,7 +107,10 @@ for f in "$@"; do
     n=$((n + 1))
     if cached "$f"; then
         c=$((c + 1)); u=$(cat "$VCACHE/$(key "$f")")
-        if [ "$u" = OK ]; then echo "OK $f"; else echo "ABGELEHNT $f: ${u#ABGELEHNT: }"; rc=1; fi
+        case $u in
+            OK*) echo "OK $f"; m=${u#OK}; [ -z "$m" ] || echo "MELDUNGEN $f:$m" ;;
+            *) echo "ABGELEHNT $f: ${u#ABGELEHNT: }"; rc=1 ;;
+        esac
         continue
     fi
     v=$((v + 1))
@@ -114,7 +118,10 @@ for f in "$@"; do
         *.[xX][mM][lL])
             r=$WORK/out/$n-report.xml
             # Acceptance is <rep:accept> or <rep:reject> inside <rep:assessment>.
-            if grep -q '<rep:accept>' "$r" 2>/dev/null; then echo OK >"$VCACHE/$(key "$f")"; echo "OK $f"; continue; fi
+            if grep -q '<rep:accept>' "$r" 2>/dev/null; then
+                m=$(grep -oE '<rep:message [^>]*level="(error|warning)"' "$r" | wc -l)
+                echo "OK $m" >"$VCACHE/$(key "$f")"; echo "OK $f"; echo "MELDUNGEN $f: $m"; continue
+            fi
             if [ ! -f "$r" ]; then
                 cat "$WORK/kosit.log" >&2; why="no report (validator output above)"
             else

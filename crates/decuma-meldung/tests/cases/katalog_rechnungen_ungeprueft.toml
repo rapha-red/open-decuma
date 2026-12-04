@@ -53,6 +53,8 @@
 "re-eingang-044" = ["kennzahl", "vorsteuer"]
 "re-eingang-045" = ["ergebnis[].vorschlag", "ergebnis[].vorsteuer", "ergebnis[].vorsteuer_ohne_antwort"]
 "re-eingang-046" = ["ergebnis[].frage_empfaenger", "ergebnis[].liste_vor_der_voranmeldung", "ergebnis[].vorsteuer"]
+# nicht_gedeckt[]: what the oracle does not cover (amounts of the visible part against the data set, an official confirmation of the carrier file) is a statement about the oracle, not an output of it: nothing in the run to compare it with.
+"re-format-008" = ["nicht_gedeckt[]"]
 "re-frist-002" = ["warnung_bei_fehlender_rechnung"]
 "re-frist-006" = ["kennzeichnung", "moeglicher_spaeterer_tag.status"]
 "re-frist-007" = ["ausgestellt", "tatbestand_26a_abs_2_nr_1_ustg"]

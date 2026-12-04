@@ -265,54 +265,56 @@ pub(crate) fn stufe3_zeilen(text: &str) {
 /// The verdict line of the oracle script per file: every file of every format case, one call per
 /// script (the first file costs the JVM or Arelle start). Runs only with DECUMA_ORAKEL=1.
 fn orakel_urteil(datei: &str) -> Option<String> {
-    static URTEILE: std::sync::OnceLock<Option<BTreeMap<String, String>>> = std::sync::OnceLock::new();
-    URTEILE
-        .get_or_init(|| {
-            if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
-                return None;
-            }
-            let mut dateien: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-            for e in walk(&wurzel().join("tests/cases")) {
-                let Ok(d) = toml::from_str::<Datei>(&std::fs::read_to_string(&e).unwrap_or_default()) else {
-                    continue;
-                };
-                for f in d.fall.iter().filter(|f| f.art.as_deref() == Some("format")) {
-                    if let Ok(g) = gegeben::<FormatGegeben>(f)
-                        && let Some(skript) = orakel_skript(&g.format)
-                    {
-                        dateien.entry(skript).or_default().extend(g.datei);
-                    }
-                }
-            }
-            let mut text = String::new();
-            for (skript, d) in &dateien {
-                if let Ok(out) = std::process::Command::new(wurzel().join("scripts/orakel").join(skript))
-                    .current_dir(wurzel())
-                    // The day date rules compare with (elster-pruefen.sh: no period in the future).
-                    .env("DECUMA_HEUTE", "2026-11-28")
-                    .args(d)
-                    .output()
+    orakel_text()?
+        .lines()
+        .find(|l| l.strip_prefix("OK ") == Some(datei) || l.starts_with(&format!("ABGELEHNT {datei}:")))
+        .map(str::to_string)
+}
+
+/// The errors and warnings the validator reported for an accepted file (`MELDUNGEN <file>: <n>`).
+fn orakel_meldungen(datei: &str) -> Option<i64> {
+    orakel_text()?
+        .lines()
+        .find_map(|l| l.strip_prefix(&format!("MELDUNGEN {datei}: "))?.parse().ok())
+}
+
+/// The output of every oracle script on the files of the format cases, once per run.
+fn orakel_text() -> Option<&'static str> {
+    static TEXT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| {
+        if std::env::var("DECUMA_ORAKEL").as_deref() != Ok("1") {
+            return None;
+        }
+        let mut dateien: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+        for e in walk(&wurzel().join("tests/cases")) {
+            let Ok(d) = toml::from_str::<Datei>(&std::fs::read_to_string(&e).unwrap_or_default()) else {
+                continue;
+            };
+            for f in d.fall.iter().filter(|f| f.art.as_deref() == Some("format")) {
+                if let Ok(g) = gegeben::<FormatGegeben>(f)
+                    && let Some(skript) = orakel_skript(&g.format)
                 {
-                    text.push_str(&String::from_utf8_lossy(&out.stdout));
+                    dateien.entry(skript).or_default().extend(g.datei);
                 }
             }
-            oracle_cache_count(&text);
-            stufe3_zeilen(&text);
-            Some(
-                dateien
-                    .values()
-                    .flatten()
-                    .filter_map(|d| {
-                        let l = text.lines().find(|l| {
-                            l.strip_prefix("OK ") == Some(d.as_str()) || l.starts_with(&format!("ABGELEHNT {d}:"))
-                        })?;
-                        Some((d.clone(), l.to_string()))
-                    })
-                    .collect(),
-            )
-        })
-        .as_ref()
-        .and_then(|m| m.get(datei).cloned())
+        }
+        let mut text = String::new();
+        for (skript, d) in &dateien {
+            if let Ok(out) = std::process::Command::new(wurzel().join("scripts/orakel").join(skript))
+                .current_dir(wurzel())
+                // The day date rules compare with (elster-pruefen.sh: no period in the future).
+                .env("DECUMA_HEUTE", "2026-11-28")
+                .args(d)
+                .output()
+            {
+                text.push_str(&String::from_utf8_lossy(&out.stdout));
+            }
+        }
+        oracle_cache_count(&text);
+        stufe3_zeilen(&text);
+        Some(text)
+    })
+    .as_deref()
 }
 
 fn walk(dir: &Path) -> Vec<PathBuf> {

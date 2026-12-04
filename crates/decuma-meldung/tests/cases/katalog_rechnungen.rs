@@ -4,6 +4,8 @@
 //! validator's verdict on the files the writers produce. A case the product cannot take is listed
 //! with our derivation in the catalog's `abweichungen.toml`, never counted as passed.
 
+use std::collections::BTreeSet;
+
 use chrono::NaiveDate;
 use decuma_buchhaltung::partner::{self, Geschaeftspartner};
 use decuma_buchhaltung::regeln::KategorieRegel;
@@ -3000,40 +3002,69 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
 /// The catalog's oracle cases against the files the writer cases of `tests/cases/einnahmen/`
 /// produce (`target/orakel/`), each with its verdict from the validator.
 fn format_fall(id: &str, e: &Value) -> Result<(), String> {
-    let dateien: &[(&str, Option<&str>)] = match id {
-        "re-format-001" => &[("xrechnung-standard-ubl.xml", None)],
-        "re-format-002" => &[("xrechnung-standard-cii.xml", None), ("zugferd-standard.xml", None)],
-        "re-format-003" => &[("xrechnung-steuer-falsch-cii.xml", Some("BR-CO-17"))],
+    let dateien: &[&str] = match id {
+        "re-format-001" => &["xrechnung-standard-ubl.xml"],
+        "re-format-002" => &["xrechnung-standard-cii.xml", "zugferd-standard.xml"],
+        "re-format-003" => &["xrechnung-steuer-falsch-cii.xml"],
         "re-format-004" => &[
-            ("xrechnung-kleinunternehmer-ubl.xml", None),
-            ("xrechnung-kleinunternehmer-cii.xml", None),
+            "xrechnung-kleinunternehmer-ubl.xml",
+            "xrechnung-kleinunternehmer-cii.xml",
         ],
-        "re-format-005" => &[("xrechnung-ohne-bt29-cii.xml", Some("BR-CO-26"))],
+        "re-format-005" => &["xrechnung-ohne-bt29-cii.xml"],
         // Owner decision 2026-11-24: the hybrid invoice the product writes, through Mustang and veraPDF.
-        "re-format-008" => &[("zugferd-standard.pdf", None)],
-        "re-format-006" => &[
-            ("xrechnung-reverse-charge-ubl.xml", None),
-            ("xrechnung-reverse-charge-cii.xml", None),
-        ],
+        "re-format-008" => &["zugferd-standard.pdf"],
+        "re-format-006" => &["xrechnung-reverse-charge-ubl.xml", "xrechnung-reverse-charge-cii.xml"],
         x => return Err(format!("not expressible: no oracle run for {x}")),
     };
-    let regeln: Vec<&str> = liste(e, "regeln").iter().filter_map(Value::as_str).collect();
-    for (d, regel) in dateien {
+    for (n, d) in (1..).zip(dateien.iter()) {
         let pfad = format!("target/orakel/{d}");
         let Some(urteil) = crate::orakel_urteil(&pfad) else {
             return Err(OHNE_ORAKEL.into());
         };
-        match (urteil.split_once(": "), regel) {
-            (None, None) => {}
-            (Some((_, ist)), Some(_)) => {
-                // Rejected: every rule the catalog names is in the report.
-                for r in &regeln {
-                    if !ist.split(", ").any(|x| x == *r) {
-                        return Err(format!("{d}: rejected with {ist}, {r} missing"));
-                    }
-                }
-            }
-            (ist, _) => return Err(format!("{d}: validator {ist:?}, expected {regel:?}")),
+        // One expectation per file (`ergebnis[]` by nr), else one for all files.
+        let x = if e.get("ergebnis").is_some_and(Value::is_array) {
+            nr(e, n)?
+        } else {
+            e
+        };
+        let regeln = urteil
+            .split_once(": ")
+            .map(|(_, r)| r.split(", ").collect::<BTreeSet<_>>());
+        let ergebnis = if regeln.is_some() {
+            "zurückgewiesen"
+        } else {
+            "angenommen"
+        };
+        soll(&format!("{d}: ergebnis"), Some(ergebnis), s(x, "ergebnis"))?;
+        if let Some(m) = x.get("meldungen") {
+            soll(
+                &format!("{d}: meldungen"),
+                crate::orakel_meldungen(&pfad),
+                m.as_integer(),
+            )?;
+        }
+        if x.get("regeln").is_some() {
+            let k: BTreeSet<&str> = liste(x, "regeln").iter().filter_map(Value::as_str).collect();
+            soll(&format!("{d}: regeln"), regeln, Some(k))?;
+        }
+        if let Some(a) = x.get("ausgabe") {
+            // The call the case names, on this file alone: its verdict line and its exit code.
+            let out = std::process::Command::new(crate::wurzel().join("scripts/orakel/e-rechnung-pruefen.sh"))
+                .current_dir(crate::wurzel())
+                .arg(&pfad)
+                .output()
+                .map_err(|x| format!("{d}: {x}"))?;
+            let text = String::from_utf8_lossy(&out.stdout);
+            let zeile = text
+                .lines()
+                .find(|l| l.contains(&pfad))
+                .map(|l| l.replace(&pfad, "<datei.pdf>"));
+            soll(&format!("{d}: ausgabe"), zeile.as_deref(), a.as_str())?;
+            soll(
+                &format!("{d}: rueckgabewert"),
+                out.status.code().map(i64::from),
+                x.get("rueckgabewert").and_then(Value::as_integer),
+            )?;
         }
     }
     Ok(())
