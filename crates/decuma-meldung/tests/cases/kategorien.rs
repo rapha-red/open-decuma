@@ -454,12 +454,14 @@ fn pruefen(
                 .ok_or_else(|| format!("{s}: the kb names no Konto for the employee's trip"))?,
         ),
     };
-    let feld = |x: &str, oben: Option<&toml::Value>| match reisender {
-        Some(row) => row.get(x).and_then(toml::Value::as_str),
-        None => oben.and_then(toml::Value::as_str),
-    };
-    let skr04 = feld("skr04", e.konto_skr04.as_ref());
-    let guv = feld("guv_posten", e.guv_posten.as_ref());
+    fn feld<'a>(reisender: Option<&'a toml::Value>, x: &str, oben: Option<&'a toml::Value>) -> Option<&'a str> {
+        match reisender {
+            Some(row) => row.get(x).and_then(toml::Value::as_str),
+            None => oben.and_then(toml::Value::as_str),
+        }
+    }
+    let skr04 = feld(reisender, "skr04", e.konto_skr04.as_ref());
+    let guv = feld(reisender, "guv_posten", e.guv_posten.as_ref());
     let konto = konten
         .iter()
         .find(|x| x.nummer == k.konto)
@@ -469,7 +471,7 @@ fn pruefen(
     {
         return Err(format!("{s}: Konto {}, catalog {nr}", k.konto));
     }
-    if let Some(nr) = feld("skr03", e.konto_skr03.as_ref()) {
+    if let Some(nr) = feld(reisender, "skr03", e.konto_skr03.as_ref()) {
         skr03_pruefen(konten03, &k.konto, nr).map_err(|x| format!("{s}: {x}"))?;
     }
     // Where the kb names no Konto the number comes from the publisher's SKR04 list for 2026, checked
