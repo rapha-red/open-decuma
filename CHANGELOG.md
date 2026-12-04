@@ -13,6 +13,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- Bank return screen: a Bankzugang that was not set up shows the warnings of `bank_connection.complete` (such as the reason a wrapper of the consent port adds) above "Erneut versuchen".
 - Capture quality gate: glare counts only burnt-out patches (a clipped pixel whose neighbours are clipped too), so a clean photo of bright paper with fine print is no longer refused as glare; a burnt-out spot over more than the limit (`max_glare`, unchanged at 2 % of the document) is still refused.
 - The question whether a line may be an asset: on a Beleg of one rate, a read position without a printed rate counts as one of that rate, so an invoice that prints its rate only in the totals still gets the test of each position and the proposal `consumption` when every piece with the incidental costs is at most 250 € net; with several rates such a position still leaves the question without a proposal.
 - Unattended bank reads: a database error while reading one Mandant's Bankzugänge is logged with the Mandant and the round goes on with the next Mandant, instead of ending the round for all.

@@ -168,3 +168,29 @@ test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten 
   await page.goto('/#/konto/unternehmen/bank')
   await expect(page.getByRole('dialog', { name: 'Bank', exact: true }).getByRole('link', { name: 'Bank verbinden' })).toBeVisible()
 })
+
+test('Bankzugang: eine Rückkehr ohne Bankzugang zeigt die Hinweise der Antwort über "Erneut versuchen" @desktop', async ({ page }) => {
+  await page.request.put('/dev/clock', { data: { time: START } })
+  const { mandant } = await konto(page, { mandant: 'Hinweis GmbH' })
+  const s = await api(page.request, 'commands', 'bank_connection.start', { aspsp_name: 'Musterbank', aspsp_country: 'DE', psu_type: 'business' }, { 'Decuma-Mandant': mandant! })
+  const state = new URL(s.body.url).searchParams.get('state')!
+  // A wrapper of the consent port adds its reason to the failed Bankzugang as a warning.
+  const hinweis = 'Die Bestätigung bei deiner Bank ist noch nicht abgeschlossen. Verbinde noch einmal.'
+  await page.route('**/v1/commands/bank_connection.complete', async (route) => {
+    const res = await route.fetch()
+    const r = await res.json()
+    r.warnings = [...(r.warnings ?? []), { code: 'provider_hint', text: hinweis }]
+    await route.fulfill({ response: res, json: r })
+  })
+  // The fake refuses this code: the Bankzugang ends failed.
+  await page.goto(`/bank/callback?state=${encodeURIComponent(state)}&code=refused`)
+  await expect(page.getByRole('heading', { name: 'Der Bankzugang wurde nicht eingerichtet' })).toBeVisible()
+  const hinweise = page.getByRole('status').filter({ hasText: hinweis })
+  await expect(hinweise).toBeVisible()
+  // The Command's own "not set up" is the heading already; the warning sits above the actions.
+  await expect(page.locator('[data-code="bank_connection_failed"]')).toHaveCount(0)
+  const oben = await hinweise.boundingBox()
+  const nochmal = await page.getByRole('link', { name: 'Erneut versuchen' }).boundingBox()
+  expect(oben!.y).toBeLessThan(nochmal!.y)
+  await a11y(page)
+})
