@@ -8,9 +8,11 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 - `decuma_server::bank_sync_on`: the `DECUMA_BANK_SYNC` switch, for a build that runs the round of unattended bank reads in a job of its own.
 - Belege: a date whose order of day and month the Beleg does not fix is worked through in both readings; where they differ, a person chooses (reading question with each reading and its period, failed check `date_reading_open` on the Voranmeldung of the earliest reading while the tax is owed by the Mandant); a program does not answer, withdraw, book past it on any path or close its case (`needs_human`).
+- The question whether a line may be an asset names the read position above the expense limit that leaves it without a proposal ("Darin liegt die Position „…“ über 250,00 €."), and its lines carry them as `above_limit` (`{text, net}` each).
 
 ### Fixed
 
+- The question whether a line may be an asset: on a Beleg of one rate, a read position without a printed rate counts as one of that rate, so an invoice that prints its rate only in the totals still gets the test of each position and the proposal `consumption` when every piece with the incidental costs is at most 250 € net; with several rates such a position still leaves the question without a proposal.
 - Unattended bank reads: a database error while reading one Mandant's Bankzugänge is logged with the Mandant and the round goes on with the next Mandant, instead of ending the round for all.
 - The question whether a line may be an asset judges the line of one Kategorie and rate, also when it was read as several rows: 220 € + 60 € of Bürobedarf at 19 % is asked (no proposal is released before the answer), with the proposal `consumption` when no position of that rate is read and each row is at most 250 € net; read positions of the rate decide over the rows.
 - `port_usage` now forces its row-level security like every other table with a policy (migration 0170); the isolation suite fails on any table that enables it without forcing.
