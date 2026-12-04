@@ -1,0 +1,187 @@
+# Nachtrag 4 to kategorie ausgaben 2026 (regelwerk/README.md, "Nachtrag"): Kategorien of travel and lodging with
+# the keys of the kb table (kb einkommensteuer/reisekosten-als-betriebsausgabe.md, "Kategorien und Konten",
+# "Vorsteuer aus Reisekosten" and "Folgen für die Software"; kb umsatzsteuer/hotelrechnung-uebernachtung-und-
+# nebenleistungen.md, "Ergebnis" and "Folgen für die Software"; catalog kat-aus-028 to -046).
+# - Rates: rail 7 percent without a distance limit, a ticket without a rate counts at 7 (§ 12 Abs. 2 Nr. 10
+#   Buchst. a UStG, § 35 Abs. 2 UStDV); bus within a municipality or up to 50 km 7, above 19, the ticket's
+#   rate decides and a long-distance ticket without 19 is asked; taxi by the same distance, but a receipt is no
+#   ticket: the rate printed decides, without one no Vorsteuer (Abschnitt 12.14 Abs. 5, 15.5 Abs. 7 UStAE); a
+#   flight is not reduced: Vorsteuer only with 19 percent stated, preselected none; across the border none unless
+#   a certificate under § 34 Abs. 2 UStDV, whose figures the person states (§ 26 Abs. 3 UStG); rental car
+#   without driver taken over in Germany 19, taken over abroad none (§ 3a Abs. 3 Nr. 2 UStG); hotel stay 7, parking
+#   and internet 19, breakfast from 2026 food 7 and drinks 19 (§ 12 Abs. 2 Nr. 11 and 15 UStG); breakfast is
+#   Verpflegung, never Bewirtung. The allowances (Kilometer, Verpflegung) carry no Vorsteuer.
+# - Konten: the rule data have no traveller. Every Kategorie books the Konto of an employee, the Geschäftsführer of
+#   a GmbH included (column GmbH of the kb table; kontenrahmen skr04_nachtrag_11, skr03_nachtrag_13). Known
+#   limitation: the sole trader's or freelancer's own trip (Konten 6672 to 6680 / 4672 to 4676, own breakfast not
+#   deductible with Vorsteuer only on the person's decision; catalog kat-aus-039) is not served by these
+#   Kategorien.
+# - Not built, the kb names no key or no Konto: the package item of a hotel bill (`hotel_sammelposten`, no Konto
+#   for a GmbH), hotel cancellation costs, Kurtaxe, meeting room, dinner or half board (kat-aus-040, -042 to
+#   -045); the employee's reduction of the Verpflegungspauschale for meals provided (kat-aus-038, -041).
+art = "kategorie"
+kennung = "ausgaben_nachtrag_4"
+gueltig_ab = 2026-01-01
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-12-04
+
+[verifikation]
+quelle = true # kb documents above, stable, checked twice
+zweite_ableitung = true # kat-aus-028 to kat-aus-046
+golden_tests = false
+
+[[eintrag]]
+schluessel = "reise_bahn"
+satz = "Bahnfahrkarte für eine Geschäftsreise"
+richtung = "ausgabe"
+konto = "6663"
+steuerschluessel = { "7" = "VST_7" }
+help = ["Bahn im Nah- und Fernverkehr: 7 Prozent ohne Streckengrenze; ein Fahrausweis ohne Steuersatz gilt mit 7 Prozent.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__35.html"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "reise_bus_nah"
+satz = "Bus im Nahverkehr (innerhalb der Gemeinde oder bis 50 km) auf einer Geschäftsreise"
+richtung = "ausgabe"
+konto = "6663"
+steuerschluessel = { "7" = "VST_7" }
+help = ["Nahverkehr heißt innerhalb einer Gemeinde oder höchstens 50 Kilometer laut Fahrausweis; darüber „Fernbus“.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "reise_bus_fern"
+satz = "Fernbus (über 50 km) auf einer Geschäftsreise"
+richtung = "ausgabe"
+konto = "6663"
+steuerschluessel = { "19" = "VST_19" }
+nachfrage = "Welchen Steuersatz nennt der Fahrausweis? Über 50 km gilt 19 Prozent; Vorsteuer gibt es nur, wenn er auf dem Fahrausweis steht."
+rueckfrage_je_satz = { "7" = "Der Fahrausweis nennt 7 Prozent; über 50 km gilt 19 Prozent. Ist die Strecke kürzer, nimm „Bus im Nahverkehr“; sonst kläre es mit dem Aussteller." }
+help = ["Linienbus über 50 Kilometer laut Fahrausweis.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__34.html"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "reise_taxi"
+satz = "Taxi auf einer Geschäftsreise"
+richtung = "ausgabe"
+konto = "6663"
+steuerschluessel = { "7" = "VST_7", "19" = "VST_19", "0" = "VST_KEINE" }
+nachfrage = "Welchen Steuersatz nennt die Quittung? Innerhalb der Gemeinde oder bis 50 km 7 Prozent, darüber 19 Prozent. Nennt sie keinen, gibt es keine Vorsteuer (0)."
+help = ["Die Taxiquittung ist kein Fahrausweis: Vorsteuer nur mit Steuersatz auf der Quittung, nie herausgerechnet.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__33.html"
+abgerufen_am = 2026-12-04
+
+[[eintrag]]
+schluessel = "reise_flug_inland"
+satz = "Flug innerhalb Deutschlands"
+richtung = "ausgabe"
+konto = "6663"
+steuerschluessel = { "19" = "VST_19", "0" = "VST_KEINE" }
+nachfrage = "Steht auf dem Flugschein der Steuersatz von 19 Prozent? Nur dann gibt es Vorsteuer; ohne Angabe keine (0)."
+vorschlag = "0"
+help = ["Start und Ziel in Deutschland; ein Flug ist nicht ermäßigt.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__35.html"
+abgerufen_am = 2026-12-04
+
+[[eintrag]]
+schluessel = "reise_flug_ausland"
+satz = "Flug ins Ausland oder aus dem Ausland"
+richtung = "ausgabe"
+konto = "6663"
+steuerschluessel = { "0" = "VST_KEINE", "19" = "VST_19" }
+nachfrage = "Liegt eine Bescheinigung der Fluggesellschaft über den Anteil im Inland und dessen Steuersatz vor? Ohne sie keine Vorsteuer (0); mit ihr gib Satz und Steuer des Inlandsanteils an, Decuma rechnet sie nicht heraus."
+vorschlag = "0"
+help = ["Start oder Ziel im Ausland.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__26.html"
+abgerufen_am = 2026-12-04
+
+[[eintrag]]
+schluessel = "reise_mietwagen"
+satz = "Mietwagen auf einer Geschäftsreise"
+richtung = "ausgabe"
+konto = "6663"
+steuerschluessel = { "19" = "VST_19", "0" = "VST_KEINE" }
+nachfrage = "Wo wurde der Wagen übernommen? In Deutschland 19 Prozent laut Rechnung; im Ausland keine deutsche Vorsteuer (0)."
+help = ["Gemieteter Wagen ohne Fahrer, bis 30 Tage; Rechnung mit Umsatzsteuer nötig. Mit Fahrer oder länger: nicht diese Kategorie.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__3a.html"
+abgerufen_am = 2026-12-04
+
+[[eintrag]]
+schluessel = "reise_kilometer_pauschale"
+satz = "Kilometergeld für eine Geschäftsreise mit dem Privatwagen"
+richtung = "ausgabe"
+konto = "6668"
+steuerschluessel = { "0" = "VST_KEINE" }
+help = ["Nur für ein Fahrzeug, das nicht zum Betriebsvermögen gehört, und mit Fahrtnachweis (Datum, Ziel, Kilometer, Anlass); keine Vorsteuer.", "Bucht die Erstattung an einen Arbeitnehmer, auch den Geschäftsführer; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/brkg_2005/__5.html"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "reise_verpflegung_pauschale"
+satz = "Verpflegungspauschale für eine Geschäftsreise"
+richtung = "ausgabe"
+konto = "6664"
+steuerschluessel = { "0" = "VST_KEINE" }
+help = ["Berechnet aus Abreise, Rückkehr und Übernachtungen, nie aus Restaurantbelegen; keine Vorsteuer.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "einkommensteuer/reisekosten-als-betriebsausgabe.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__9.html"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "hotel_uebernachtung"
+satz = "Hotel, Übernachtung auf einer Geschäftsreise"
+richtung = "ausgabe"
+konto = "6660"
+steuerschluessel = { "7" = "VST_7" }
+rueckfrage_je_satz = { "19" = "Die Rechnung weist die Übernachtung mit 19 Prozent aus; für die Beherbergung gilt 7 Prozent. Kläre es mit dem Hotel; Decuma ändert den Satz nicht selbst." }
+help = ["Nur die Übernachtung; Frühstück, Parken und Internet auf derselben Rechnung je Zeile mit ihrer Kategorie.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "hotel_nebenleistung"
+satz = "Hotel, Parken oder Internet"
+richtung = "ausgabe"
+konto = "6650"
+steuerschluessel = { "19" = "VST_19" }
+rueckfrage_je_satz = { "7" = "Die Rechnung weist Parken oder Internet mit 7 Prozent aus; diese Leistungen sind nicht ermäßigt. Kläre es mit dem Hotel; Decuma ändert den Satz nicht selbst." }
+help = ["Parkplatz oder Internet im Hotel, nicht Frühstück und nicht Minibar.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-29
+
+[[eintrag]]
+schluessel = "hotel_fruehstueck"
+satz = "Hotel, Frühstück"
+richtung = "ausgabe"
+konto = "6664"
+steuerschluessel = { "7" = "VST_7", "19" = "VST_19" }
+help = ["Frühstück auf der Hotelrechnung einer Reise ist Verpflegung, keine Bewirtung: Speisen 7, Getränke 19 Prozent. Frühstück mit Geschäftspartnern ist Bewirtung.", "Bucht auf das Konto für Reisen von Arbeitnehmern, auch des Geschäftsführers; nicht für die eigene Reise eines Einzelunternehmers oder Freiberuflers."]
+kb = "umsatzsteuer/hotelrechnung-uebernachtung-und-nebenleistungen.md"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__12.html"
+abgerufen_am = 2026-11-29

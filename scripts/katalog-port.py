@@ -24,8 +24,9 @@ KATALOGE = {
 }
 PROSA = {"klasse", "grund", "anmerkung", "kandidaten", "bestimmt", "schritte", "kalender", "hinweis", "beschreibung"}
 # The category catalog keeps its class sentence and reasons (its runner reads them); help texts,
-# questions, remarks and conditions are prose (a condition is kept as the marker "ja").
-PROSA_KATEGORIEN = {"anmerkung", "kandidaten", "fragen", "nicht_anbieten", "offen"}
+# questions, remarks, the settled statements of an open case and conditions are prose (a condition is
+# kept as the marker "ja").
+PROSA_KATEGORIEN = {"anmerkung", "kandidaten", "fragen", "nicht_anbieten", "offen", "bestimmt"}
 # In the invoice catalog `beschreibung` names a listed draft, recipient or issuer, in the year-end
 # catalog the asset or the Beleg (Notebook, Server, Bürostuhl): a given fact.
 PROSA_RECHNUNGEN = PROSA - {"beschreibung"}

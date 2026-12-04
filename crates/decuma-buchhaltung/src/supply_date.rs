@@ -376,7 +376,8 @@ pub fn from_reading(f: &mut Felder, e_invoice: bool) {
 }
 
 /// Whether the category alone says that the period bills a service, which counts with its last day
-/// (kb Nummer 1c, "Ware oder sonstige Leistung": software, telephone, rent, advice, advertising).
+/// (kb Nummer 1c, "Ware oder sonstige Leistung": software, telephone, rent, advice, advertising;
+/// carriage and lodging of a trip, kb einkommensteuer/reisekosten-als-betriebsausgabe.md).
 pub fn service_category(category: &str) -> bool {
     [
         "software",
@@ -398,6 +399,8 @@ pub fn service_category(category: &str) -> bool {
         "versicherung",
         "bankgebuehren",
         "werbung",
+        "reise",
+        "hotel",
         // Energy and water count with the last day of the reading period, whatever the unit (number 2).
         "strom",
         "gas",
@@ -866,7 +869,11 @@ mod tests {
             time_unit("Wartung, 3 Monate") && time_unit("12,5 Std. Beratung") && !time_unit("Büromaterial, 3 Stück")
         );
         assert!(!time_unit("Monatskalender 2026"));
-        assert!(service_category("software_inland") && !service_category("buerobedarf"));
+        assert!(
+            service_category("software_inland")
+                && service_category("hotel_uebernachtung")
+                && !service_category("buerobedarf")
+        );
         assert!(prepaid_open(d("2026-04-02"), d("2026-03-28")) && !prepaid_open(d("2026-03-30"), d("2026-03-28")));
     }
 }
