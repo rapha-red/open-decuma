@@ -1250,6 +1250,8 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
         "/oauth/token",
         "/oauth/register",
         "/oauth/revoke",
+        // The bank picker's logos: a copy of the address the consent port lists, nothing else.
+        "/v1/bank_logo",
         "/v1/commands/{name}",
         "/v1/files",
         "/v1/files/{ref}",

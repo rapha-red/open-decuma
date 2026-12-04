@@ -877,12 +877,21 @@ fn app_operations(known: &BTreeSet<&str>) -> BTreeSet<String> {
                 }
             }
         }
+        // `bank_logo`: an image copy of the logo address bank_connection.banks gives a key as well.
         for (k, _) in s.match_indices("/v1/") {
             let rest = &s[k + 4..];
             assert!(
-                ["commands/", "queries/", "files", "openapi.json", "${kind}/", "${K}/"]
-                    .iter()
-                    .any(|p| rest.starts_with(p)),
+                [
+                    "commands/",
+                    "queries/",
+                    "files",
+                    "openapi.json",
+                    "${kind}/",
+                    "${K}/",
+                    "bank_logo"
+                ]
+                .iter()
+                .any(|p| rest.starts_with(p)),
                 "{}: the app calls a route outside the registry: {}",
                 f.display(),
                 &rest[..rest.len().min(40)]
