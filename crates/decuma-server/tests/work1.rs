@@ -7310,6 +7310,76 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
 /// Signing secrets are encrypted at rest, shown once and left out of the export (the manifest
 /// says so); without the instance key a webhook is refused with a FIX message; an invitation link
 /// kept without SMTP is encrypted, handed out again unchanged, and gone after acceptance.
+/// Upgrade over migration 0171: a database at 0169 holds secrets in `geheimnis`; after `migrate`
+/// the same rows are in `secret`, still behind forced row-level security, and still open.
+#[tokio::test]
+async fn secrets_of_an_older_database_survive_the_rename_and_still_open() {
+    use decuma_commands::secret_store::{self, SecretStore};
+    let url = crate::common::admin_url();
+    let before = decuma_store::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            decuma_store::MIGRATOR
+                .iter()
+                .filter(|m| m.version < 171)
+                .cloned()
+                .collect(),
+        ),
+        ..decuma_store::Migrator::DEFAULT
+    };
+    let db = DevDatabase::create_with(&url, &before).await.unwrap();
+    let (m, other, id) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let store = SecretStore::with_key([7; 32]);
+    // The associated data as every release since 0013 wrote it: Mandant, kind and id.
+    let blob = store
+        .encrypt(b"whsec_muster", format!("{m}/webhook/{id}").as_bytes())
+        .unwrap();
+    let mut admin = PgConnection::connect_with(&db.admin).await.unwrap();
+    // No Mandant row is needed for the secret itself: foreign keys off for the fixture only.
+    sqlx::query("set session_replication_role = replica")
+        .execute(&mut admin)
+        .await
+        .unwrap();
+    sqlx::query("insert into geheimnis (mandant_id, art, ref_id, wert) values ($1, 'webhook', $2, $3)")
+        .bind(m)
+        .bind(id)
+        .bind(&blob)
+        .execute(&mut admin)
+        .await
+        .unwrap();
+
+    let owner = decuma_store::connect_with(db.owner.clone()).await.unwrap();
+    decuma_store::migrate(&owner).await.unwrap();
+    owner.close().await;
+
+    let rows: Vec<(Uuid, String, Uuid, Vec<u8>)> = sqlx::query_as("select mandant_id, kind, ref_id, value from secret")
+        .fetch_all(&mut admin)
+        .await
+        .unwrap();
+    assert_eq!(rows, [(m, "webhook".to_string(), id, blob)]);
+    let (rls, forced, old): (bool, bool, Option<String>) = sqlx::query_as(
+        "select relrowsecurity, relforcerowsecurity, to_regclass('geheimnis')::text from pg_class where oid = 'secret'::regclass",
+    )
+    .fetch_one(&mut admin)
+    .await
+    .unwrap();
+    assert!(rls && forced && old.is_none());
+    // Through the application role: the Mandant reads its secret, another Mandant sees nothing.
+    let app = decuma_store::connect_with(db.app.clone()).await.unwrap();
+    let mut tx = decuma_store::begin_mandant(&app, MandantId(m)).await.unwrap();
+    let read = secret_store::read(&store, &mut tx, m, "webhook", id).await.unwrap();
+    assert_eq!(read.as_deref(), Some("whsec_muster"));
+    tx.rollback().await.unwrap();
+    let mut tx = decuma_store::begin_mandant(&app, MandantId(other)).await.unwrap();
+    assert_eq!(
+        secret_store::read(&store, &mut tx, other, "webhook", id).await.unwrap(),
+        None
+    );
+    tx.rollback().await.unwrap();
+    app.close().await;
+    admin.close().await.unwrap();
+    db.drop().await.unwrap();
+}
+
 #[tokio::test]
 async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     let i = start().await;
