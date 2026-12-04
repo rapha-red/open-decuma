@@ -7307,7 +7307,7 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
     i.ende().await;
 }
 
-/// Upgrade over migration 0171: a database at 0169 holds secrets in `geheimnis`; after `migrate`
+/// Upgrade over migration 0171: a database migrated up to 0170 holds secrets in `geheimnis`; after `migrate`
 /// the same rows are in `secret`, still behind forced row-level security, and still open.
 #[tokio::test]
 async fn secrets_of_an_older_database_survive_the_rename_and_still_open() {
