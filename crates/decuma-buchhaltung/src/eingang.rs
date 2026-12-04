@@ -1717,7 +1717,7 @@ async fn einnahme_vorschlag(ctx: &mut Ctx, beleg: Uuid, f: &Felder) -> Result<Op
     // Abschnitt 14c.1 Abs. 2 Satz 1 UStAE; to a business customer, Abschnitt 14c.1 Abs. 1a), corrected
     // by a corrected invoice (kb umsatzsteuer/storno-und-14c.md, case b1 and "Kleinunternehmer");
     // his way of declaring it is open there and § 18 Abs. 1 to 4 UStG do not apply to him (§ 19
-    // Abs. 1 Satz 2 UStG): no proposal (income_categories), a neutral pointer (EX-030).
+    // Abs. 1 Satz 2 UStG): no proposal (income_categories), a neutral pointer.
     if ku
         && f.zeilen.iter().any(|z| {
             z.steuersatz.as_ref().is_some_and(|s| s.wert > Betrag::ZERO)

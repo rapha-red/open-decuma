@@ -1369,7 +1369,7 @@ async fn the_decision_port_proposes_a_kategorie_asks_when_unsure_and_never_beats
     i.ende().await;
 }
 
-/// A Kleinunternehmer gets the Kategorie proposal too (EX-021, EX-050): without Vorsteuer, the gross
+/// A Kleinunternehmer gets the Kategorie proposal too: without Vorsteuer, the gross
 /// amount is the expense (kb umsatzsteuer/kleinunternehmer-19-ustg.md, "Vorsteuer, § 15 UStG";
 /// § 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG).
 #[tokio::test]
@@ -5379,7 +5379,7 @@ async fn a_restaurant_bill_held_by_a_dish_at_19_percent_holds_the_hand_capture()
     i.ende().await;
 }
 
-/// A reading flag that decides whether an amount is declared holds the proposal (ADR 0039; EX-011):
+/// A reading flag that decides whether an amount is declared holds the proposal (ADR 0039):
 /// an Irish issuer showing German tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md,
 /// "Rückfragen bei einer Rechnung aus dem Ausland"; catalog ustva-rc-falscher-ausweis-001/-002)
 /// gets no Vorsteuer proposal, from the decision port or from a Kategorie the reader put on the

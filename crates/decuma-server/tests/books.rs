@@ -2771,7 +2771,7 @@ async fn the_checks_hold_a_reading_that_does_not_fit() {
     );
     assert!(codes(&b).contains(&"kind_by_total".to_string()));
     assert_eq!(bereit(&i, &b).await, 1);
-    // A Kleinunternehmer's own invoice showing tax (EX-030; kb storno-und-14c.md, b1): no
+    // A Kleinunternehmer's own invoice showing tax (kb storno-und-14c.md, b1): no
     // proposal, a neutral pointer to correct it.
     let (t2, m2) = i.gmbh("checks-ku@example.com").await;
     i.ok(
