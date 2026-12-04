@@ -143,6 +143,10 @@ struct ProviderPayment {
 struct Mandant {
     #[serde(default)]
     art: String,
+    /// "Rechnungen liegen mir in der Regel am Rechnungsdatum vor": the Voranmeldung cases state it
+    /// off, so a Beleg caught up later is asked (on: re-eingang-049 of the invoice catalog).
+    #[serde(default)]
+    einstellung_rechnung_am_rechnungsdatum: Option<bool>,
     #[serde(default)]
     vorsteuerabzug: Option<String>,
     #[serde(default)]
@@ -3717,6 +3721,9 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
         return Ok(Gedeckt::new());
     }
     if k.erwartet_ablehnung.is_some() {
+        if k.gegeben.mandant.einstellung_rechnung_am_rechnungsdatum == Some(true) {
+            return Err("the setting on is run by re-eingang-049, not here".into());
+        }
         return match ustva::buchen(r, &g) {
             // A Beleg caught up in a later month without the day of receipt: the Rückfrage offers the
             // Belegdatum as the proposal the person confirms (kb belegfunktion-und-aufbewahrung.md,

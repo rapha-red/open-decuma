@@ -1,6 +1,8 @@
 <script lang="ts">
   // "Rechnungseingang bestätigen" (#141): Belege whose invoice date and Eingang in Decuma lie in
-  // different periods, each with the invoice date as the proposal, grouped by the period that
+  // different periods and which the setting "Rechnungen liegen mir in der Regel am Rechnungsdatum
+  // vor" does not decide (off, period filed, two years; the reason beside the date), each with the
+  // invoice date as the proposal, grouped by the period that
   // results. One button confirms the whole list as shown (`invoice_receipt.confirm`); "Tag ändern"
   // confirms one Beleg with another day and names the period that results. Nothing is set without
   // that. Shown only when there is something to confirm.
@@ -9,6 +11,7 @@
   import { toast } from './toast.svelte'
   import Refusal from './Refusal.svelte'
   import { zeitraumName } from './lohn'
+  import type { Key } from './strings'
 
   type B = Schemas['Offener']
   let { geaendert, reload = 0 }: { geaendert?: () => void; reload?: number } = $props()
@@ -52,6 +55,8 @@
     const was = [b.supply_date_proposal ? t('besitz.leistung') : '', b.card_payment_day ? t('besitz.karte') : ''].filter(Boolean).join(', ')
     return was && `(${b.receipt_asked ? t('besitz.auch', { was }) : was})`
   }
+  // Why the setting does not decide this Beleg; off is said by the card itself.
+  const grund = (b: B) => (b.asked_because && b.asked_because !== 'setting_off' ? t(`besitz.grund.${b.asked_because}` as Key) : '')
   const alle = () => senden(belege.map((b) => ({ beleg_id: b.beleg_id, rechnung_erhalten_am: b.receipt_asked ? b.proposal : undefined, supply_date: b.supply_date_proposal ?? undefined })))
   const einer = (b: B) => senden([{ beleg_id: b.beleg_id, rechnung_erhalten_am: b.receipt_asked ? erhalten : undefined, supply_date: b.supply_date_proposal ? leistung : undefined }])
   function aendern(b: B) {
@@ -82,7 +87,7 @@
           {#each zeilen as b (b.beleg_id)}
             <li>
               <span class="wer">{b.issuer ?? t('besitz.ohne_aussteller')}{#if b.rechnungsnummer}<span class="quiet small">{b.rechnungsnummer}</span>{/if}</span>
-              <span class="tag">{datum(b.proposal)}{#if auch(b)}<span class="quiet small">{auch(b)}</span>{/if}</span>
+              <span class="tag">{datum(b.proposal)}{#if grund(b)}<span class="quiet small">{grund(b)}</span>{/if}{#if auch(b)}<span class="quiet small">{auch(b)}</span>{/if}</span>
               <button type="button" class="link-btn small" aria-expanded={offen === b.beleg_id} onclick={() => aendern(b)}>{t('besitz.aendern')}<span class="sr"> {b.issuer ?? ''} {b.rechnungsnummer ?? ''}</span></button>
               {#if offen === b.beleg_id}
                 <form class="aendern" onsubmit={(e) => (e.preventDefault(), einer(b))}>

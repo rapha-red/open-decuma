@@ -2958,6 +2958,74 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        "re-eingang-049" => {
+            use chrono::Datelike;
+            use decuma_buchhaltung::regeln::{
+                LatestPossession as L, ReceiptAsked as A, Tage, besitz_entscheidet, invoice_date_counts, latest_possession,
+                vorsteuer_day,
+            };
+            // The first Beleg the setting decides carries the one-time notice.
+            let mut notice = true;
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let issued = tag(b, "rechnungsdatum")?;
+                let eingang = tag(b, "eingang_in_decuma")?;
+                // A small Beleg without a day of the supply: that day is asked with the Belegdatum as
+                // the proposal (kb "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4).
+                let supply = tag(b, "leistungsdatum").ok();
+                if supply.is_none() {
+                    soll(&format!("Beleg {n}: supply asked"), Some(true), x.get("frage_tag_der_leistung").and_then(Value::as_bool))?;
+                    soll(&format!("Beleg {n}: supply proposal"), Some(issued), tag(x, "vorschlag_tag_der_leistung").ok())?;
+                }
+                let supply = supply.unwrap_or(issued);
+                let latest = tag(b, "spaetestens").unwrap_or(eingang);
+                let decided = !besitz_entscheidet(&Tage {
+                    leistung: Some(supply),
+                    rechnung: Some(issued),
+                    erhalten: None,
+                    eingang: Some(eingang),
+                }) || latest_possession(supply, issued, latest, None) == L::Decided;
+                let day = vorsteuer_day(supply, issued, None);
+                let period = format!("{}-{:02}", day.year(), day.month());
+                let transmitted = liste(b, "uebermittelt").iter().any(|u| u.as_str() == Some(period.as_str()));
+                let on = b.get("einstellung_rechnung_am_rechnungsdatum").and_then(Value::as_bool) == Some(true);
+                let r = if decided { Ok(()) } else { invoice_date_counts(on, supply, issued, latest, None, transmitted) };
+                soll(&format!("Beleg {n}: asked"), r.is_err(), x.get("frage").and_then(Value::as_bool) == Some(true))?;
+                match r {
+                    Ok(()) => {
+                        soll(&format!("Beleg {n}: day"), Some(issued), tag(x, "besitz").ok())?;
+                        soll(&format!("Beleg {n}: source"), Some("Einstellung"), s(x, "besitz_herkunft"))?;
+                        if let Some(z) = s(x, "zeitraum") {
+                            soll(&format!("Beleg {n}: period"), period.as_str(), z)?;
+                        }
+                        if let Some(v) = s(x, "vorsteuer") {
+                            soll(&format!("Beleg {n}: Vorsteuer"), s(b, "steuer"), Some(v))?;
+                        }
+                        if let Some(h) = x.get("hinweis_einstellung").and_then(Value::as_bool) {
+                            soll(&format!("Beleg {n}: notice"), notice, h)?;
+                        }
+                        notice = false;
+                    }
+                    Err(a) => {
+                        soll(&format!("Beleg {n}: proposal"), Some(issued), tag(x, "vorschlag").ok())?;
+                        let grund = match a {
+                            A::SettingOff => None,
+                            A::PeriodTransmitted => Some("Zeitraum schon übermittelt"),
+                            A::TwoCalendarYears => Some("Zeiträume in zwei Kalenderjahren"),
+                        };
+                        if let Some(g) = s(x, "grund") {
+                            soll(&format!("Beleg {n}: reason"), grund, Some(g))?;
+                        }
+                    }
+                }
+                // Until the answer the Vorsteuer is in no Voranmeldung.
+                if let Some(v) = s(x, "vorsteuer_in_voranmeldung") {
+                    soll(&format!("Beleg {n}: held"), "0.00", v)?;
+                }
+            }
+            Ok(())
+        }
         "re-eingang-036" => {
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;

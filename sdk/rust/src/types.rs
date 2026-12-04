@@ -2762,6 +2762,10 @@ pub struct Beleg {
     /// `not_a_beleg`, `recapture`, `flagged`); null without a reading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading_outcome: Option<ReadingOutcome>,
+    /// The day the invoice reached the Unternehmer, where one is decided: by an answer or by the
+    /// setting invoice_held_from_invoice_date, with the earlier day after a change and the period.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt_day: Option<ReceiptDay>,
     pub replaced: Vec<uuid::Uuid>,
     /// Booked without Vorsteuer, waiting for the corrected invoice: the missing details.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4963,6 +4967,25 @@ pub struct EingangEingeliefert {
 pub struct EingangEinstellungen {
     /// The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked).
     pub dubletten: Dubletten,
+    /// "Rechnungen liegen mir in der Regel am Rechnungsdatum vor" (default on): a Beleg uploaded
+    /// later takes its Belegdatum as the day the invoice reached you, except where that period is
+    /// transmitted or the possible periods lie in two calendar years; off, the day is asked
+    /// (invoice_receipt.pending). Every change is logged with person and time.
+    pub invoice_held_from_invoice_date: bool,
+    /// Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not
+    /// dismissed yet.
+    pub invoice_held_notice: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EingangEinstellungenSetzen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dubletten: Option<Dubletten>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_held_from_invoice_date: Option<bool>,
+    /// true dismisses the one-time notice of invoice_held_from_invoice_date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invoice_held_notice_seen: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -11713,6 +11736,10 @@ pub struct OffeneSaldenpruefung {
 /// One Beleg whose day of receipt decides its period.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Offener {
+    /// Why it is asked: the setting `invoice_held_from_invoice_date` is off, the period that results
+    /// is transmitted, or the possible periods lie in two calendar years.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_because: Option<ReceiptAsked>,
     pub beleg_id: uuid::Uuid,
     pub belegdatum: chrono::NaiveDate,
     /// Paid with the card to the Bankkonto (the Vorschlag's `paid` is `card`): the Belegdatum as
@@ -13078,6 +13105,31 @@ pub struct ReadingQuestion {
     /// The option key to preselect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposed: Option<String>,
+}
+
+/// Why the day of possession is asked although neither its bounds nor a latest provable day decide
+/// the period.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ReceiptAsked {
+    #[serde(rename = "setting_off")]
+    SettingOff,
+    #[serde(rename = "period_transmitted")]
+    PeriodTransmitted,
+    #[serde(rename = "two_calendar_years")]
+    TwoCalendarYears,
+}
+
+/// The day of possession that counts for a Beleg, as its detail shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReceiptDay {
+    /// Given by the setting `invoice_held_from_invoice_date`, not by an answer of a person.
+    pub by_setting: bool,
+    pub day: chrono::NaiveDate,
+    /// The day that counted before it was changed; it stays visible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<chrono::NaiveDate>,
+    /// The period of the Vorsteuer with this day.
+    pub period: String,
 }
 
 /// What shows the recipient's possession; a direct debit or card charge of the supplier is none (the
@@ -18201,7 +18253,7 @@ pub type HomeOfficeSetDaysPayload = SetDays;
 pub type HomeOfficeSetDaysOutput = HomeOfficeDays;
 pub type InboxDeliverWebhookPayload = WebhookPayload;
 pub type InboxDeliverWebhookOutput = WebhookEingeliefert;
-pub type InboxSetSettingsPayload = EingangEinstellungen;
+pub type InboxSetSettingsPayload = EingangEinstellungenSetzen;
 pub type InboxSetSettingsOutput = EingangEinstellungen;
 pub type InboxWebhookCreatePayload = Leer;
 pub type InboxWebhookCreateOutput = EingangNeu;
@@ -20321,10 +20373,10 @@ impl crate::Client {
     ) -> Result<crate::Outcome<WebhookEingeliefert>, crate::Error> {
         self.command("inbox.deliver_webhook", payload, opts).await
     }
-    /// Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
+    /// Set the inbox settings; a field left out keeps its value. dubletten: ablehnen (no second Beleg) or zulassen (a second Beleg, marked). invoice_held_from_invoice_date: the standing declaration that invoices are held from their invoice date (off: the day is asked for every Beleg uploaded later; a day already given stays). invoice_held_notice_seen: true dismisses its one-time notice.
     pub async fn inbox_set_settings(
         &self,
-        payload: &EingangEinstellungen,
+        payload: &EingangEinstellungenSetzen,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<EingangEinstellungen>, crate::Error> {
         self.command("inbox.set_settings", payload, opts).await
@@ -22330,7 +22382,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ListeVorgangszeile>, crate::Error> {
         self.query("inbox.list", payload).await
     }
-    /// The settings of the inbox: what happens to the same file sent twice.
+    /// The settings of the inbox: what happens to the same file sent twice, and whether invoices are held from their invoice date (invoice_held_from_invoice_date) with its one-time notice.
     pub async fn inbox_settings(&self, payload: &Leer) -> Result<crate::Outcome<EingangEinstellungen>, crate::Error> {
         self.query("inbox.settings", payload).await
     }
@@ -22401,7 +22453,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Rechnungsangaben>, crate::Error> {
         self.query("invoice_details.get", payload).await
     }
-    /// The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.
+    /// The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), and which the setting invoice_held_from_invoice_date (inbox.settings) does not decide (it is off, the period is transmitted, or the possible periods lie in two calendar years: asked_because): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.
     pub async fn invoice_receipt_pending(&self, payload: &Leer) -> Result<crate::Outcome<OffeneListe>, crate::Error> {
         self.query("invoice_receipt.pending", payload).await
     }

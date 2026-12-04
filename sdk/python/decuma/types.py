@@ -1561,6 +1561,7 @@ class Beleg(TypedDict):
     pages: list[SeiteInfo]
     reading_failure: NotRequired[str | None]
     reading_outcome: NotRequired[ReadingOutcome | None]
+    receipt_day: NotRequired[ReceiptDay | None]
     replaced: list[str]
     wartet_auf_berichtigung: NotRequired[str | None]
 
@@ -2743,6 +2744,14 @@ class EingangEingeliefert(TypedDict):
 
 class EingangEinstellungen(TypedDict):
     dubletten: Dubletten
+    invoice_held_from_invoice_date: bool
+    invoice_held_notice: bool
+
+
+class EingangEinstellungenSetzen(TypedDict):
+    dubletten: NotRequired[Dubletten | None]
+    invoice_held_from_invoice_date: NotRequired[bool | None]
+    invoice_held_notice_seen: NotRequired[bool | None]
 
 
 class EingangInfo(TypedDict):
@@ -6640,6 +6649,7 @@ class OffeneSaldenpruefung(TypedDict):
 
 class Offener(TypedDict):
     "One Beleg whose day of receipt decides its period."
+    asked_because: NotRequired[ReceiptAsked | None]
     beleg_id: str
     belegdatum: str
     card_payment_day: NotRequired[str | None]
@@ -7424,6 +7434,14 @@ class ReadingQuestion(TypedDict):
     kind: QuestionKind
     options: NotRequired[list[QuestionOption]]
     proposed: NotRequired[str | None]
+
+
+class ReceiptDay(TypedDict):
+    "The day of possession that counts for a Beleg, as its detail shows it."
+    by_setting: bool
+    day: str
+    earlier: NotRequired[str | None]
+    period: str
 
 
 class ReceivedLatest(TypedDict):
@@ -10292,6 +10310,7 @@ ProviderFact = Literal["connected_since", "buyer_bears_risk", "ist_supplies_reco
 PsuType = Literal["business", "personal"]
 QuestionKind = Literal["supply_date", "tax_amount", "category", "asset_kind", "hospitality", "document_kind", "missing_supply_date", "other_recipient", "issue_date"]
 ReadingOutcome = ReadingOutcomeFilled | ReadingOutcomeQuestion | ReadingOutcomeNotABeleg | ReadingOutcomeRecapture | ReadingOutcomeFlagged
+ReceiptAsked = Literal["setting_off", "period_transmitted", "two_calendar_years"]
 ReceiptEvidence = Literal["email_time", "receipt_stamp", "portal_log", "own_transfer", "own_letter"]
 RechnungGrund = Literal["entgelt_geaendert", "steuer_zu_hoch", "steuer_zu_niedrig", "unberechtigter_steuerausweis", "angaben_falsch", "neu_ausstellen"]
 Rechnungsart = Literal["rechnung", "anzahlung", "schluss"]
@@ -10663,7 +10682,7 @@ HomeOfficeSetDaysPayload = SetDays
 HomeOfficeSetDaysOutput = HomeOfficeDays
 InboxDeliverWebhookPayload = WebhookPayload
 InboxDeliverWebhookOutput = WebhookEingeliefert
-InboxSetSettingsPayload = EingangEinstellungen
+InboxSetSettingsPayload = EingangEinstellungenSetzen
 InboxSetSettingsOutput = EingangEinstellungen
 InboxWebhookCreatePayload = Leer
 InboxWebhookCreateOutput = EingangNeu
@@ -12109,8 +12128,8 @@ class Methods:
         "A request of the inbound webhook becomes a delivery (the route of the installation only)."
         return self.command("inbox.deliver_webhook", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def inbox_set_settings(self, payload: EingangEinstellungen, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangEinstellungen:
-        "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked)."
+    def inbox_set_settings(self, payload: EingangEinstellungenSetzen | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangEinstellungen:
+        "Set the inbox settings; a field left out keeps its value. dubletten: ablehnen (no second Beleg) or zulassen (a second Beleg, marked). invoice_held_from_invoice_date: the standing declaration that invoices are held from their invoice date (off: the day is asked for every Beleg uploaded later; a day already given stays). invoice_held_notice_seen: true dismisses its one-time notice."
         return self.command("inbox.set_settings", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def inbox_webhook_create(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangNeu:
@@ -13218,7 +13237,7 @@ class Methods:
         return self.query("inbox.list", payload)
 
     def inbox_settings(self, payload: Leer | None = None) -> EingangEinstellungen:
-        "The settings of the inbox: what happens to the same file sent twice."
+        "The settings of the inbox: what happens to the same file sent twice, and whether invoices are held from their invoice date (invoice_held_from_invoice_date) with its one-time notice."
         return self.query("inbox.settings", payload)
 
     def inbox_webhook_get(self, payload: Leer | None = None) -> EingangInfo | None:
@@ -13274,7 +13293,7 @@ class Methods:
         return self.query("invoice_details.get", payload)
 
     def invoice_receipt_pending(self, payload: Leer | None = None) -> OffeneListe:
-        "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm."
+        "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), and which the setting invoice_held_from_invoice_date (inbox.settings) does not decide (it is off, the period is transmitted, or the possible periods lie in two calendar years: asked_because): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm."
         return self.query("invoice_receipt.pending", payload)
 
     def issuer_answer_list(self, payload: Leer | None = None) -> IssuerAnswers:

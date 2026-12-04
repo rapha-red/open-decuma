@@ -2387,28 +2387,60 @@ pub enum Dubletten {
     Zulassen,
 }
 
-#[derive(Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, schemars::JsonSchema)]
 pub struct EingangEinstellungen {
     /// The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked).
     pub dubletten: Dubletten,
+    /// "Rechnungen liegen mir in der Regel am Rechnungsdatum vor" (default on): a Beleg uploaded
+    /// later takes its Belegdatum as the day the invoice reached you, except where that period is
+    /// transmitted or the possible periods lie in two calendar years; off, the day is asked
+    /// (invoice_receipt.pending). Every change is logged with person and time.
+    pub invoice_held_from_invoice_date: bool,
+    /// Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not
+    /// dismissed yet.
+    pub invoice_held_notice: bool,
+}
+
+#[derive(Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EingangEinstellungenSetzen {
+    #[serde(default)]
+    pub dubletten: Option<Dubletten>,
+    #[serde(default)]
+    pub invoice_held_from_invoice_date: Option<bool>,
+    /// true dismisses the one-time notice of invoice_held_from_invoice_date.
+    #[serde(default)]
+    pub invoice_held_notice_seen: Option<bool>,
 }
 
 pub use decuma_commands::chain::Leer;
+
+async fn einstellungen(ctx: &mut Ctx) -> Result<EingangEinstellungen, Error> {
+    let d = dubletten_einstellung(ctx).await?;
+    let (on, notice): (bool, bool) = sqlx::query_as(
+        "select coalesce((select invoice_held_from_invoice_date from eingang_einstellung), true),
+                coalesce((select invoice_held_from_invoice_date and invoice_held_notice_seen_at is null from eingang_einstellung), true)
+                  and exists(select 1 from rechnungsbesitz where by_setting)",
+    )
+    .fetch_one(ctx.db())
+    .await?;
+    Ok(EingangEinstellungen {
+        dubletten: serde_json::from_value(Value::String(d)).map_err(internal)?,
+        invoice_held_from_invoice_date: on,
+        invoice_held_notice: notice,
+    })
+}
 
 pub struct Einstellungen;
 
 impl Command for Einstellungen {
     const NAME: &'static str = "inbox.settings";
-    const DESCRIPTION: &'static str = "The settings of the inbox: what happens to the same file sent twice.";
+    const DESCRIPTION: &'static str = "The settings of the inbox: what happens to the same file sent twice, and whether invoices are held from their invoice date (invoice_held_from_invoice_date) with its one-time notice.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = EingangEinstellungen;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<EingangEinstellungen, Error> {
-        let d = dubletten_einstellung(ctx).await?;
-        Ok(EingangEinstellungen {
-            dubletten: serde_json::from_value(Value::String(d)).map_err(internal)?,
-        })
+        einstellungen(ctx).await
     }
 }
 
@@ -2418,20 +2450,32 @@ impl Command for EinstellungenSetzen {
     const NAME: &'static str = "inbox.set_settings";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).";
-    type Payload = EingangEinstellungen;
+    const DESCRIPTION: &'static str = "Set the inbox settings; a field left out keeps its value. dubletten: ablehnen (no second Beleg) or zulassen (a second Beleg, marked). invoice_held_from_invoice_date: the standing declaration that invoices are held from their invoice date (off: the day is asked for every Beleg uploaded later; a day already given stays). invoice_held_notice_seen: true dismisses its one-time notice.";
+    type Payload = EingangEinstellungenSetzen;
     type Output = EingangEinstellungen;
-    async fn handle(p: EingangEinstellungen, ctx: &mut Ctx) -> Result<EingangEinstellungen, Error> {
+    async fn handle(p: EingangEinstellungenSetzen, ctx: &mut Ctx) -> Result<EingangEinstellungen, Error> {
+        let dubletten = match &p.dubletten {
+            Some(d) => Some(json(d)?.as_str().unwrap_or("ablehnen").to_string()),
+            None => None,
+        };
         sqlx::query(
-            "insert into eingang_einstellung (mandant_id, dubletten, geaendert_am) values ($1, $2, $3)
-             on conflict (mandant_id) do update set dubletten = excluded.dubletten, geaendert_am = excluded.geaendert_am",
+            "insert into eingang_einstellung (mandant_id, dubletten, geaendert_am, invoice_held_from_invoice_date, invoice_held_notice_seen_at)
+             values ($1, coalesce($2, 'ablehnen'), $3, coalesce($4, true), case when $5 then $3 end)
+             on conflict (mandant_id) do update set
+               dubletten = coalesce($2, eingang_einstellung.dubletten),
+               invoice_held_from_invoice_date = coalesce($4, eingang_einstellung.invoice_held_from_invoice_date),
+               invoice_held_notice_seen_at = case when $5 then coalesce(eingang_einstellung.invoice_held_notice_seen_at, $3)
+                                                  else eingang_einstellung.invoice_held_notice_seen_at end,
+               geaendert_am = excluded.geaendert_am",
         )
         .bind(ctx.target.id())
-        .bind(json(&p.dubletten)?.as_str().unwrap_or("ablehnen"))
+        .bind(dubletten)
         .bind(ctx.now)
+        .bind(p.invoice_held_from_invoice_date)
+        .bind(p.invoice_held_notice_seen == Some(true))
         .execute(ctx.db())
         .await?;
-        Ok(p)
+        einstellungen(ctx).await
     }
 }
 
@@ -2871,6 +2915,9 @@ pub struct Beleg {
     /// Every record, newest first.
     #[serde(rename = "history")]
     pub verlauf: Vec<Belegdaten>,
+    /// The day the invoice reached the Unternehmer, where one is decided: by an answer or by the
+    /// setting invoice_held_from_invoice_date, with the earlier day after a change and the period.
+    pub receipt_day: Option<crate::rechnungsbesitz::ReceiptDay>,
     pub buchungen: Vec<Uuid>,
     /// Booked without Vorsteuer, waiting for the corrected invoice: the missing details.
     pub wartet_auf_berichtigung: Option<String>,
@@ -3073,6 +3120,7 @@ pub(crate) async fn beleg_lesen(ctx: &mut Ctx, id: Uuid) -> Result<Beleg, Error>
         vorgang_id,
         belegdaten: verlauf.first().cloned(),
         verlauf,
+        receipt_day: crate::rechnungsbesitz::receipt_day(ctx, beleg_id).await?,
         buchungen,
     })
 }

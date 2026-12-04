@@ -450,9 +450,11 @@ test('Zahlungen: das Banner zählt die nicht abgeglichenen Bankumsätze und füh
 
 // Rechnungseingang beim Nacherfassen (#141; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag
 // des Rechnungsbesitzes beim Nacherfassen", Nr. 2): the list shows each Beleg under the period that
-// results; one day is changed on its own, the rest is confirmed with one click.
+// results; one day is changed on its own, the rest is confirmed with one click. With the setting
+// "Rechnungen liegen mir in der Regel am Rechnungsdatum vor" off (Nr. 7: on, nothing is asked).
 test('Eingang: nachträglich hochgeladene Rechnungen stehen unter ihrem Zeitraum; ein Tag wird geändert, der Rest mit einem Klick bestätigt', async ({ page, isMobile }) => {
   const { mandant: m, h } = await mandant(page)
+  ok(await api(page.request, 'commands', 'inbox.set_settings', { invoice_held_from_invoice_date: false }, h))
   for (const [nr, d] of [['RB-1', '2026-01-12'], ['RB-2', '2026-01-26'], ['RB-3', '2026-02-09']]) {
     const e = await einliefern(page.request, m, [pdf()], 'application/pdf')
     ok(await api(page.request, 'commands', 'beleg_data.correct', { beleg_id: e.beleg_id, belegdaten: { belegart: 'rechnung', issuer: 'Muster Software Ltd', rechnungsnummer: nr, belegdatum: d, leistungsdatum: d, rows: [{ category: 'buerobedarf', netto: '100.00', steuersatz: '19' }] } }, h))
@@ -478,4 +480,23 @@ test('Eingang: nachträglich hochgeladene Rechnungen stehen unter ihrem Zeitraum
   await karte.getByRole('button', { name: 'Alle bestätigen' }).click()
   await expect(karte).toBeHidden()
   expect((await api(page.request, 'queries', 'invoice_receipt.pending', {}, h)).body.belege).toEqual([])
+})
+
+// The setting on (Nr. 7): a Rechnung caught up later books with its invoice date, a one-time notice
+// on the Eingang names the setting, and the Beleg shows its day of receipt with "Tag ändern".
+test('Eingang: Rechnungsdatum als Eingangstag nach der Einstellung, Hinweis einmal, Zeile am Beleg', async ({ page, isMobile }) => {
+  const { mandant: m, h } = await mandant(page)
+  const e = await einliefern(page.request, m, [pdf()], 'application/pdf')
+  ok(await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, paid: 'noch_offen', belegdaten: { belegart: 'rechnung', issuer: 'Muster Software Ltd', rechnungsnummer: 'RS-1', belegdatum: '2026-01-12', leistungsdatum: '2026-01-12', rows: [{ category: 'buerobedarf', netto: '100.00', steuersatz: '19' }] } }, h))
+  await page.goto('/#/eingang')
+  const hinweis = page.getByTestId('besitz-hinweis')
+  await expect(hinweis).toContainText('Später hochgeladene Rechnungen zählen ab ihrem Rechnungsdatum.')
+  await expect(page.getByTestId('rechnungsbesitz')).toHaveCount(0)
+  await a11y(page)
+  if (isMobile) await keinQuerscrollen(page)
+  await hinweis.getByRole('button', { name: 'Verstanden' }).click()
+  await expect(hinweis).toBeHidden()
+  await page.goto(`/#/eingang/${e.case_id}`)
+  await expect(page.getByTestId('eingangstag')).toContainText('Eingangstag: Rechnungsdatum (nach deiner Einstellung) · Zeitraum Januar 2026')
+  await expect(page.getByTestId('eingangstag').getByRole('button', { name: 'Tag ändern' })).toBeVisible()
 })

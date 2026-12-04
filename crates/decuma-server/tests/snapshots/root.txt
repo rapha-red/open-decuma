@@ -548,9 +548,9 @@ Commands:
   inbox.list
           The inbox: the cases with state, one line, amount and the next step; unless sorted, what waits for a person comes first (question, new, read, proposal), then booked and closed, the newest first within each.
   inbox.set_settings
-          Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).
+          Set the inbox settings; a field left out keeps its value.
   inbox.settings
-          The settings of the inbox: what happens to the same file sent twice.
+          The settings of the inbox: what happens to the same file sent twice, and whether invoices are held from their invoice date (invoice_held_from_invoice_date) with its one-time notice.
   inbox_webhook.create
           Create or rotate the inbound webhook of the Mandant; the secret is shown once.
   inbox_webhook.get

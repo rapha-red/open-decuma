@@ -5,6 +5,11 @@
 //! proposal and counts only once the person confirms it, one confirmation may cover many Belege
 //! when the list shows each with the period that results. A resulting period already transmitted
 //! names the berichtigte Voranmeldung or the Jahreserklärung as the next step.
+//!
+//! The Mandant's standing declaration "Rechnungen liegen mir in der Regel am Rechnungsdatum vor"
+//! (inbox.settings `invoice_held_from_invoice_date`, on by default; kb Nummer 7 and 8): while it is
+//! on, the Belegdatum is the day without a question, recorded as given by the setting, except where
+//! the period that results is transmitted or the possible periods lie in two calendar years.
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind};
@@ -13,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::eingang::Leer;
+use crate::regeln::{self, ReceiptAsked};
 use crate::{DE, actor_json, validation};
 
 /// The confirmed day of a Beleg, the newest confirmation counting.
@@ -56,6 +62,93 @@ pub(crate) async fn supply_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<Optio
     let antwort: serde_json::Value = serde_json::from_str(&antwort).map_err(crate::internal)?;
     let tag = antwort["days"][nr.to_string()].as_str().unwrap_or(&datum);
     Ok(tag.parse().ok())
+}
+
+/// The Mandant's standing declaration that invoices are held from their invoice date (default on).
+pub(crate) async fn held_from_invoice_date(ctx: &mut Ctx) -> Result<bool, Error> {
+    Ok(sqlx::query_scalar("select invoice_held_from_invoice_date from eingang_einstellung")
+        .fetch_optional(ctx.db())
+        .await?
+        .unwrap_or(true))
+}
+
+/// Whether the setting gives the Belegdatum (`issued`) as the day of possession of a Beleg whose
+/// bounds do not decide its period; else why the day is asked (kb Nummer 7 and 8).
+pub(crate) async fn by_setting(
+    ctx: &mut Ctx,
+    supply: NaiveDate,
+    issued: NaiveDate,
+    latest: NaiveDate,
+    paid: Option<NaiveDate>,
+) -> Result<Result<(), ReceiptAsked>, Error> {
+    let on = held_from_invoice_date(ctx).await?;
+    let (_, transmitted) = zeitraum_und_schritt(ctx, regeln::vorsteuer_day(supply, issued, paid)).await?;
+    Ok(regeln::invoice_date_counts(on, supply, issued, latest, paid, transmitted.is_some()))
+}
+
+/// Records the Belegdatum as the day of possession given by the setting: a fact of the Beleg like an
+/// answer, marked as the setting's, which a later answer replaces visibly (GoBD Rz. 111).
+pub(crate) async fn record_by_setting(ctx: &mut Ctx, beleg: Uuid, day: NaiveDate) -> Result<(), Error> {
+    sqlx::query(
+        "insert into rechnungsbesitz (mandant_id, id, beleg_id, erhalten_am, vorschlag, actor, erfasst_am, by_setting)
+         values ($1, $2, $3, $4, true, $5, $6, true)",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(beleg)
+    .bind(day)
+    .bind(actor_json(ctx)?)
+    .bind(ctx.now)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
+}
+
+/// The day of possession that counts for a Beleg, as its detail shows it.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct ReceiptDay {
+    pub day: NaiveDate,
+    /// Given by the setting `invoice_held_from_invoice_date`, not by an answer of a person.
+    pub by_setting: bool,
+    /// The day that counted before it was changed; it stays visible.
+    pub earlier: Option<NaiveDate>,
+    /// The period of the Vorsteuer with this day.
+    pub period: String,
+}
+
+/// The day of possession of a Beleg: the day its current Buchung was captured with, else the newest
+/// recorded one (an answer or the setting); none where nothing decided it.
+pub(crate) async fn receipt_day(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<ReceiptDay>, Error> {
+    let rows: Vec<(NaiveDate, bool)> = sqlx::query_as(
+        "select erhalten_am, by_setting from rechnungsbesitz where beleg_id = $1 and erhalten_am is not null
+         order by erfasst_am desc, nr desc limit 2",
+    )
+    .bind(beleg)
+    .fetch_all(ctx.db())
+    .await?;
+    let booked: Option<NaiveDate> = sqlx::query_scalar::<_, Option<NaiveDate>>(
+        "select (x.erfassung->'belegdaten'->>'rechnung_erhalten_am')::date from buchung_beleg bb join buchung x on x.id = bb.buchung_id
+          where bb.beleg_id = $1 and x.storno_von is null and not exists(select 1 from buchung s where s.storno_von = x.id)
+          order by x.nummer desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?
+    .flatten();
+    let (day, by_setting, earlier) = match (booked, rows.first()) {
+        (Some(d), Some(r)) => (d, false, Some(r.0).filter(|e| *e != d)),
+        (Some(d), None) => (d, false, None),
+        (None, Some(r)) => (r.0, r.1, rows.get(1).map(|x| x.0).filter(|e| *e != r.0)),
+        (None, None) => return Ok(None),
+    };
+    let supply = crate::journal::belegtage(ctx, beleg).await?.leistung.unwrap_or(day);
+    let (period, _) = zeitraum_und_schritt(ctx, regeln::vorsteuer_day(supply, day, None)).await?;
+    Ok(Some(ReceiptDay {
+        day,
+        by_setting,
+        earlier,
+        period,
+    }))
 }
 
 /// The Voranmeldungszeitraum of a day (`monat`, `quartal`, `befreit`) from the master data.
@@ -131,6 +224,9 @@ pub struct Offener {
     pub naechster_schritt: Option<String>,
     /// The day of receipt decides the period and is asked (else only the day of the supply is).
     pub receipt_asked: bool,
+    /// Why it is asked: the setting `invoice_held_from_invoice_date` is off, the period that results
+    /// is transmitted, or the possible periods lie in two calendar years.
+    pub asked_because: Option<ReceiptAsked>,
     /// A Kleinbetragsrechnung or Fahrausweis that names no day of the supply: the Belegdatum as the
     /// proposal for that day, valid only once confirmed (`supply_date`).
     pub supply_date_proposal: Option<NaiveDate>,
@@ -164,7 +260,7 @@ pub struct Offen;
 
 impl Command for Offen {
     const NAME: &'static str = "invoice_receipt.pending";
-    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.";
+    const DESCRIPTION: &'static str = "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), and which the setting invoice_held_from_invoice_date (inbox.settings) does not decide (it is off, the period is transmitted, or the possible periods lie in two calendar years: asked_because): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = OffeneListe;
@@ -199,7 +295,16 @@ impl Command for Offen {
             };
             // The rule of the Vorsteuer keys: a question only where the bounds disagree; the day of
             // the supply of a small Beleg that names none is asked in the same list.
-            let receipt_asked = crate::regeln::besitz_entscheidet(&tage);
+            let mut receipt_asked = crate::regeln::besitz_entscheidet(&tage);
+            let karte = mit_karte(ctx, beleg_id).await?.then_some(belegdatum);
+            // The setting gives the Belegdatum where nothing else asks (kb Nummer 7 and 8).
+            let mut asked_because = None;
+            if receipt_asked {
+                match by_setting(ctx, leistung.unwrap_or(belegdatum), belegdatum, eingang, karte).await? {
+                    Ok(()) => receipt_asked = false,
+                    Err(a) => asked_because = Some(a),
+                }
+            }
             let supply = (leistung.is_none()
                 && supply_confirmed(ctx, beleg_id).await?.is_none()
                 && !crate::supply_date::question(
@@ -213,7 +318,6 @@ impl Command for Offen {
             if !receipt_asked && supply.is_none() {
                 continue;
             }
-            let karte = mit_karte(ctx, beleg_id).await?.then_some(belegdatum);
             // Paid by card on the Belegdatum: the Vorsteuer once invoice and payment are given.
             let tag = leistung
                 .map_or(belegdatum, |l| l.max(belegdatum))
@@ -231,6 +335,7 @@ impl Command for Offen {
                 zeitraum,
                 naechster_schritt,
                 receipt_asked,
+                asked_because,
                 supply_date_proposal: supply,
                 card_payment_day: karte,
             });
