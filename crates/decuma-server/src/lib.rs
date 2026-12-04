@@ -767,12 +767,36 @@ impl App {
 
 /// Routes of `decuma serve`: health, and the REST API generated from the registry.
 pub fn router(app: App) -> Router {
-    routes(app, false)
+    routes(
+        app,
+        Routing {
+            secure_cookie: true,
+            dev: false,
+        },
+    )
 }
 
-/// `dev`: the routes of `decuma dev` (session cookie without `Secure`, the fake's local logo
-/// addresses fetched).
-fn routes(app: App, dev: bool) -> Router {
+/// The routes exactly as `decuma serve` builds them for its public address.
+pub fn serve_router(app: App, public_url: &str) -> Router {
+    routes(
+        app,
+        Routing {
+            // Plain http (this machine, the home network) cannot carry a Secure cookie.
+            secure_cookie: !public_url.trim().starts_with("http://"),
+            dev: false,
+        },
+    )
+}
+
+/// How the routes are built; named fields, so that the two cannot be swapped.
+struct Routing {
+    /// The session cookie carries `Secure`.
+    secure_cookie: bool,
+    /// The routes of `decuma dev`: the bank logo route fetches the fake's local addresses too.
+    dev: bool,
+}
+
+fn routes(app: App, Routing { secure_cookie, dev }: Routing) -> Router {
     // The body limit of the upload route lies 1 MB above the file limit, so that the Command
     // refuses an oversized file with its own `detail`; a far larger body is cut off by axum.
     let upload_limit = app
@@ -784,7 +808,7 @@ fn routes(app: App, dev: bool) -> Router {
     let api = decuma_api::router(Api {
         exec: app.exec.clone(),
         auth: app.auth.clone(),
-        secure_cookie: !dev,
+        secure_cookie,
     });
     Router::new()
         .route("/health", get(health))
@@ -902,7 +926,15 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
     let einrichtung = Router::new()
         .route("/dev/einrichtungslink", post(einrichtungslink))
         .with_state(app.clone());
-    routes(app, true).merge(dev).merge(einrichtung)
+    routes(
+        app,
+        Routing {
+            secure_cookie: false,
+            dev: true,
+        },
+    )
+    .merge(dev)
+    .merge(einrichtung)
 }
 
 /// `decuma setup-link` of a dev instance, for the browser tests of the first access.

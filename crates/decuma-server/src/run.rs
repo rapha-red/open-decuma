@@ -63,8 +63,7 @@ pub async fn run(build: &dyn Build) -> Result<u8> {
             let app = app
                 .mit_registrierung(registrierung)
                 .mit_version(crate::Version::of(&build.migrator()));
-            // Plain http (this machine, the home network) cannot carry a Secure cookie.
-            let router = crate::routes(app.clone(), !public_url.trim().starts_with("http://")).merge(extra);
+            let router = crate::serve_router(app.clone(), &public_url).merge(extra);
             let router = crate::ratenbegrenzung::begrenzen(
                 router,
                 crate::ratenbegrenzung::Begrenzer::neu(limits, Arc::new(SystemClock)),

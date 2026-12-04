@@ -195,7 +195,7 @@ async fn holen(url: &str, lokal: bool) -> Result<(&'static str, Bytes), &'static
 
 /// Whether an address is reachable on the public internet: not loopback, private, link-local,
 /// shared, reserved, benchmarking, documentation, multicast or unspecified, also not as an IPv4
-/// address inside IPv6 (mapped, compatible, NAT64, 6to4), which is judged by the IPv4 rules.
+/// address inside IPv6 (mapped, translated, compatible, NAT64, 6to4), judged by the IPv4 rules.
 fn oeffentlich(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(a) => {
@@ -214,9 +214,10 @@ fn oeffentlich(ip: IpAddr) -> bool {
         IpAddr::V6(a) => {
             let v4 = |hi: u16, lo: u16| IpAddr::V4(Ipv4Addr::from((u32::from(hi) << 16) | u32::from(lo)));
             match a.segments() {
-                [0, 0, 0, 0, 0, 0 | 0xffff, hi, lo] | [0x64, 0xff9b, 0, 0, 0, 0, hi, lo] | [0x2002, hi, lo, ..] => {
-                    oeffentlich(v4(hi, lo))
-                }
+                [0, 0, 0, 0, 0, 0 | 0xffff, hi, lo]
+                | [0, 0, 0, 0, 0xffff, 0, hi, lo]
+                | [0x64, 0xff9b, 0, 0, 0, 0, hi, lo]
+                | [0x2002, hi, lo, ..] => oeffentlich(v4(hi, lo)),
                 s => {
                     !(a.is_multicast()
                         || a.is_unique_local()
@@ -292,6 +293,8 @@ mod tests {
             ("2001:db8::1", false),
             ("::ffff:192.168.0.1", false),
             ("::10.0.0.1", false),
+            ("::ffff:0:7f00:1", false),
+            ("::ffff:0:5db8:d70e", true),
             ("64:ff9b::a00:1", false),
             ("64:ff9b:1::1", false),
             ("2002:a00:1::1", false),

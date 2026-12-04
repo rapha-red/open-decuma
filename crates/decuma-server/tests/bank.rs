@@ -2795,3 +2795,80 @@ async fn the_logo_of_a_listed_bank_is_served_from_this_origin() {
     assert_eq!(setzen(&dev).await.unwrap().status(), 200);
     i.ende().await;
 }
+
+/// The router as `decuma serve` builds it for an https address: a Secure session cookie, no dev
+/// route, and a logo at a local address refused although the port is the fake.
+#[tokio::test]
+async fn the_served_router_keeps_its_guards() {
+    use axum::http::header::CONTENT_TYPE;
+    let origin = axum::Router::new().route(
+        "/png",
+        axum::routing::get(|| async { ([(CONTENT_TYPE, "image/png")], b"\x89PNG\r\n\x1a\n".to_vec()) }),
+    );
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let o = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, origin).await.unwrap() });
+    let i = start().await;
+    let sl = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let served = format!("http://{}", sl.local_addr().unwrap());
+    let router = decuma_server::serve_router(i.app.clone(), "https://decuma.example");
+    tokio::spawn(async move { axum::serve(sl, router).await.unwrap() });
+    let (t, m) = i.gmbh("served@example.com").await;
+    i.consent.set_logo("Musterbank", &format!("{o}/png?served-router"));
+
+    // An Account without a second factor signs in from the browser.
+    let email = "cookie@example.com";
+    i.post(
+        "/v1/commands/account.register",
+        None,
+        None,
+        json!({ "email": email, "password": PASSWORT }),
+        None,
+    )
+    .await;
+    let post = i.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+    let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+    let token = link.split("token=").nth(1).unwrap();
+    i.post(
+        "/v1/commands/account.confirm_email",
+        None,
+        None,
+        json!({ "token": token }),
+        None,
+    )
+    .await;
+    let r = i
+        .http
+        .post(format!("{served}/v1/commands/session.sign_in"))
+        .header("x-decuma-client", "web")
+        .json(&json!({ "payload": { "email": email, "password": PASSWORT } }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let cookie = r.headers()["set-cookie"].to_str().unwrap().to_string();
+    assert!(cookie.contains("; Secure"), "{cookie}");
+    let r = i
+        .http
+        .put(format!("{served}/dev/bank_consent/logo"))
+        .json(&json!({ "name": "Musterbank", "url": format!("{o}/png") }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 404);
+    let url = reqwest::Url::parse_with_params(
+        &format!("{served}/v1/bank_logo"),
+        [("country", "DE"), ("name", "Musterbank")],
+    )
+    .unwrap();
+    let r = i
+        .http
+        .get(url)
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 404);
+    i.ende().await;
+}
