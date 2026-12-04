@@ -1171,7 +1171,11 @@ pub fn bank_sync_job(app: App) -> decuma_commands::BoxFuture<'static, ()> {
 /// reporting per round) instead of [`bank_sync_job`]: it honours the same switch, as
 /// `bank_sync_on().unwrap_or(false)` there does.
 pub fn bank_sync_on() -> Result<bool> {
-    let v = std::env::var("DECUMA_BANK_SYNC").unwrap_or_default();
+    bank_sync_from(std::env::var("DECUMA_BANK_SYNC").ok().as_deref())
+}
+
+fn bank_sync_from(v: Option<&str>) -> Result<bool> {
+    let v = v.unwrap_or_default();
     match v.trim().to_ascii_lowercase().as_str() {
         "" | "on" | "true" | "1" => Ok(true),
         "off" | "false" | "0" => Ok(false),
@@ -1748,6 +1752,21 @@ fn weitere_fristen(
 fn dev_prints_the_account_of_its_own_seed() {
     assert_eq!(seed_zugang("muster-gmbh").unwrap().0, "erika.muster@example.com");
     assert_eq!(seed_zugang("muster-haushalt").unwrap().0, "max.mustermann@example.com");
+}
+
+#[cfg(test)]
+mod bank_sync_tests {
+    /// `DECUMA_BANK_SYNC`: unset or on reads, the off values do not, anything else is refused.
+    #[test]
+    fn bank_sync_is_off_only_when_switched_off_and_refuses_other_values() {
+        for v in [None, Some(""), Some("on"), Some("TRUE"), Some("1")] {
+            assert!(super::bank_sync_from(v).unwrap(), "{v:?}");
+        }
+        for v in ["off", "OFF", " false", "0"] {
+            assert!(!super::bank_sync_from(Some(v)).unwrap(), "{v}");
+        }
+        assert!(super::bank_sync_from(Some("sometimes")).is_err());
+    }
 }
 
 #[cfg(test)]
