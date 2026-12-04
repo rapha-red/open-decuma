@@ -14,6 +14,7 @@ pub mod ausgaben;
 pub mod automatik;
 pub mod bank;
 pub mod bank_connection;
+pub mod bank_dedup;
 pub mod bank_port;
 pub mod bank_schedule;
 pub mod bankformat;
@@ -131,6 +132,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<bank_connection::BankConnectionBanks>(),
         entry::<bank::BankimportSaldoPruefen>(),
         entry::<bank::BankumsaetzeVorgelegtEntscheiden>(),
+        entry::<bank_dedup::BankTransactionMarkDuplicates>(),
         entry::<bank::BankumsaetzeBuchungstagFestlegen>(),
         entry::<bank::BankimportAnfangsdatumFestlegen>(),
         entry::<abgleich::BankumsatzListe>(),

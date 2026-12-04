@@ -1422,7 +1422,7 @@ fn abruf(k: &str, shift: u64) -> Value {
     };
     json!({ "bank_account_id": k, "source": "fetch", "umsaetze": [
         z("2026-01-20", "-850.00", "SVWZ+Miete Januar EREF+M1", Some("Muster Vermietung GmbH"), "E1"),
-        z("2026-01-21", "-9.90", "Kontofuehrung", None, "E2"),
+        z("2026-01-21", "-9.90", "Entgelt Kontofuehrung", None, "E2"),
         z("2026-01-22", "-40.00", "PARKHAUS", Some("Muster Parkhaus GmbH"), "E3"),
         z("2026-01-22", "-40.00", "PARKHAUS", Some("Muster Parkhaus GmbH"), "E4"),
         z("2026-01-23", "-60.00", "Abschlag 0815", Some("Muster Energie AG"), "E5"),
@@ -1507,6 +1507,7 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
     let (t, m) = i.gmbh("doppelt@example.com").await;
     let k = i.bankkonto(&t, &m, 1).await;
     csv_datei(&i, &t, &m, &k).await;
+    i.clock.set("2026-02-02T10:00:00Z".parse().unwrap());
     let r = i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 8)).await;
     assert_eq!(r["rows_new"], 6, "{r}");
     let mut o = als_owner(&i, &m).await;
