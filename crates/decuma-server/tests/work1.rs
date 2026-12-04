@@ -7307,9 +7307,6 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
     i.ende().await;
 }
 
-/// Signing secrets are encrypted at rest, shown once and left out of the export (the manifest
-/// says so); without the instance key a webhook is refused with a FIX message; an invitation link
-/// kept without SMTP is encrypted, handed out again unchanged, and gone after acceptance.
 /// Upgrade over migration 0171: a database at 0169 holds secrets in `geheimnis`; after `migrate`
 /// the same rows are in `secret`, still behind forced row-level security, and still open.
 #[tokio::test]
@@ -7380,6 +7377,9 @@ async fn secrets_of_an_older_database_survive_the_rename_and_still_open() {
     db.drop().await.unwrap();
 }
 
+/// Signing secrets are encrypted at rest, shown once and left out of the export (the manifest
+/// says so); without the instance key a webhook is refused with a FIX message; an invitation link
+/// kept without SMTP is encrypted, handed out again unchanged, and gone after acceptance.
 #[tokio::test]
 async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     let i = start().await;
@@ -7434,6 +7434,14 @@ async fn secrets_are_encrypted_left_out_of_the_export_and_need_the_key() {
     // The 1.x export name of the table `secret`: integrators read this manifest.
     assert!(manifest.contains("\"tabelle\": \"geheimnis\""), "{manifest}");
     assert!(!manifest.contains("\"tabelle\": \"secret\""), "{manifest}");
+    // In the order of 1.x: by export name.
+    let names: Vec<String> = serde_json::from_str::<Value>(&manifest).unwrap()["ausgelassen"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["tabelle"].as_str().unwrap().to_string())
+        .collect();
+    assert!(names.is_sorted(), "{names:?}");
     assert!(!String::from_utf8_lossy(&zip).contains(&g));
     // Without the instance key: refused with what the operator must fix.
     let mut ohne = i.app.exec.clone();

@@ -348,10 +348,8 @@ impl Schreiber<'_> {
             "payroll_included": weg.is_none(),
             "dateien": self.manifest,
             // Left out on purpose, with the reason (a secret never leaves the installation).
-            "ausgelassen": decuma_store::not_exported_reasons()
+            "ausgelassen": left_out()
                 .into_iter()
-                // `geheimnis` is the 1.x export name of the table `secret` (renamed for 2.0).
-                .map(|(t, grund)| if t == "secret" { ("geheimnis".to_string(), grund) } else { (t, grund) })
                 .map(|(t, grund)| serde_json::json!({ "tabelle": t, "grund": grund }))
                 .collect::<Vec<_>>(),
         });
@@ -545,6 +543,23 @@ async fn originale(
         })
     });
     w.schliessen(mandant, now, weg).await
+}
+
+/// The tables left out of the export with the reason, by their export name and in its order.
+/// `geheimnis` is the 1.x export name; the table is `secret`.
+fn left_out() -> Vec<(String, String)> {
+    let mut v: Vec<_> = decuma_store::not_exported_reasons()
+        .into_iter()
+        .map(|(t, grund)| {
+            if t == "secret" {
+                ("geheimnis".to_string(), grund)
+            } else {
+                (t, grund)
+            }
+        })
+        .collect();
+    v.sort();
+    v
 }
 
 /// Every Mandant table: every table of the schema with a column `mandant_id`, except those
