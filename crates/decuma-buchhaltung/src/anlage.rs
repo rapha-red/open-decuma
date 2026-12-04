@@ -1688,6 +1688,18 @@ pub(crate) async fn hold_manual(
     Ok(None)
 }
 
+fn of_the_only_rate<'a>(_rows: impl IntoIterator<Item = &'a ZeileFelder>, positions: &[PositionFelder]) -> Vec<PositionFelder> {
+    positions.to_vec()
+}
+
+fn above_limit(_l: &AssetLine, _limit: Betrag) -> Vec<Value> {
+    vec![]
+}
+
+fn named_above(_lines: &[Value], _limit: Betrag) -> (String, String) {
+    Default::default()
+}
+
 #[cfg(test)]
 mod arten_tests {
     use super::*;
@@ -2029,7 +2041,18 @@ mod book_rule_tests {
     /// Rows `(Kategorie, rate, net)` of one Beleg judged as `find` judges them: what is asked, with
     /// its proposal.
     fn asked(rows: &[(&str, &str, &str)], positions: &[PositionFelder]) -> Vec<Option<&'static str>> {
-        let rows = rows
+        judged(rows, positions)
+            .into_iter()
+            .filter_map(|(m, _)| match m {
+                MayBeAsset::Ask { proposed } => Some(proposed),
+                MayBeAsset::No => None,
+            })
+            .collect()
+    }
+
+    /// The same, each line with the positions above the limit it names, and the question's sentence on them.
+    fn judged(rows: &[(&str, &str, &str)], positions: &[PositionFelder]) -> Vec<(MayBeAsset, String)> {
+        let rows: Vec<Row> = rows
             .iter()
             .enumerate()
             .map(|(n, (k, rate, net))| {
@@ -2041,6 +2064,7 @@ mod book_rule_tests {
                 (n + 1, Some(k.to_string()), z)
             })
             .collect();
+        let positions = &of_the_only_rate(rows.iter().map(|(.., z)| z), positions);
         let (rows, own) = lines(rows, positions);
         let line = |i: usize, z, p| AssetLine {
             category: rows[i].1.as_deref(),
@@ -2051,12 +2075,13 @@ mod book_rule_tests {
             description: None,
             to_euro: Some(Betrag::ONE),
         };
+        let limit = Betrag::from(250);
         let judged = rows.iter().zip(&own).enumerate();
-        let judged = judged.map(|(i, ((.., z), p))| may_be_asset(&line(i, z, p), Betrag::from(250)));
         judged
-            .filter_map(|m| match m {
-                MayBeAsset::Ask { proposed } => Some(proposed),
-                MayBeAsset::No => None,
+            .map(|(i, ((.., z), p))| {
+                let l = line(i, z, p);
+                let named = json!({ "above_limit": above_limit(&l, limit) });
+                (may_be_asset(&l, limit), named_above(&[named], limit).0)
             })
             .collect()
     }
@@ -2139,5 +2164,56 @@ mod book_rule_tests {
         ];
         assert!(asked(&rows, &books).is_empty());
         assert_eq!(asked(&rows, &[]), [Some(CONSUMPTION)]);
+    }
+
+    // l.130 "Sind alle Positionen des Steuersatzes gelesen …": an invoice states the rate for its
+    // Entgelt (rechnungsanforderungen-vorsteuer.md l.42, l.43), so on a Beleg of one rate a read
+    // position without a printed rate is one of that rate. Each piece with the shipping at most 250:
+    // the proposal; the same positions read with their rate: the same.
+    #[test]
+    fn unrated_positions_of_a_single_rate_beleg_are_of_its_rate() {
+        let rows = [(OFFICE, "19", "299.00")];
+        let p = [
+            ("Bürostuhl", "178.00"),
+            ("Schreibtischlampe", "42.00"),
+            ("Aktenregal", "69.00"),
+            ("Versandkosten", "10.00"),
+        ];
+        let unrated: Vec<_> = p.iter().map(|(t, a)| position(t, a)).collect();
+        assert_eq!(asked(&rows, &unrated), [Some(CONSUMPTION)]);
+        let rated: Vec<_> = p.iter().map(|(t, a)| at_19(t, a)).collect();
+        assert_eq!(asked(&rows, &rated), [Some(CONSUMPTION)]);
+    }
+
+    // l.130 "Ein Stückpreis über 250 Euro …: Frage ohne Vorschlag"; l.128 a device on a phone bill is
+    // asked: the question names the position above the limit, so the person sees which item it is.
+    #[test]
+    fn an_unrated_position_above_250_is_named_in_the_question() {
+        let rows = [("telefon_internet", "19", "588.95")];
+        let p = [
+            position("Grundgebühr Mobilfunk", "39.95"),
+            position("Smartphone Modell Beispiel X 128 GB", "549.00"),
+        ];
+        let judged = judged(&rows, &p);
+        assert_eq!(judged.len(), 1);
+        assert_eq!(judged[0].0, NONE);
+        assert_eq!(
+            judged[0].1,
+            " Darin liegt die Position „Smartphone Modell Beispiel X 128 GB“ über 250,00 €."
+        );
+    }
+
+    // A position without a rate on a Beleg of several rates may belong to either (l.130 "des
+    // Steuersatzes"): the per-position test stays shut, the question comes without proposal, even
+    // where the unrated positions add up to one line.
+    #[test]
+    fn unrated_positions_of_a_beleg_of_several_rates_give_no_proposal() {
+        let rows = [(OFFICE, "19", "299.00"), (BOOKS, "7", "100.00")];
+        let p = [
+            position("Bürostuhl", "178.00"),
+            position("Schreibtischlampe", "42.00"),
+            position("Aktenregal", "79.00"),
+        ];
+        assert_eq!(asked(&rows, &p), [None]);
     }
 }
