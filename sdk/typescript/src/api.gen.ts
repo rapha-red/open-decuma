@@ -17543,7 +17543,7 @@ export interface components {
         /**
          * @description Why a case waits for the person: the codes of the checks, flags and questions that hold it
          *     (a finding code such as `sum_mismatch`, a reading flag such as `tax_shown_without_basis`,
-         *     `e_invoice_required`, `invoice_detail_missing`, `reading_question`, `not_a_beleg`,
+         *     `e_invoice_required`, `invoice_detail_missing`, `not_an_invoice`, `reading_question`, `not_a_beleg`,
          *     `other_recipient`, `duplicate`). Nothing that holds it is booked by a Regel.
          */
         Held: {
