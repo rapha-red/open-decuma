@@ -447,3 +447,29 @@ test('Zahlungen: das Banner zählt die nicht abgeglichenen Bankumsätze und füh
   await page.goto('/#/ausgaben/kasse')
   await expect(page.getByRole('link', { name: 'Beleg hochladen' })).toBeVisible()
 })
+
+// Rechnungseingang beim Nacherfassen (#141; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag
+// des Rechnungsbesitzes beim Nacherfassen", Nr. 2): the list shows each Beleg under the period that
+// results; one day is changed on its own, the rest is confirmed with one click.
+test('Eingang: nachträglich hochgeladene Rechnungen stehen unter ihrem Zeitraum; ein Tag wird geändert, der Rest mit einem Klick bestätigt', async ({ page, isMobile }) => {
+  const { mandant: m, h } = await mandant(page)
+  for (const [nr, d] of [['RB-1', '2026-01-12'], ['RB-2', '2026-01-26'], ['RB-3', '2026-02-09']]) {
+    const e = await einliefern(page.request, m, [pdf()], 'application/pdf')
+    ok(await api(page.request, 'commands', 'beleg_data.correct', { beleg_id: e.beleg_id, belegdaten: { belegart: 'rechnung', issuer: 'Muster Software Ltd', rechnungsnummer: nr, belegdatum: d, leistungsdatum: d, rows: [{ category: 'buerobedarf', netto: '100.00', steuersatz: '19' }] } }, h))
+  }
+  await page.goto('/#/eingang')
+  const karte = page.getByTestId('rechnungsbesitz')
+  await expect(karte).toContainText('3 Rechnungen hast du erst später hochgeladen')
+  await expect(karte.getByRole('heading', { level: 3 })).toHaveText(['Januar 2026 · 2 Belege', 'Februar 2026 · 1 Beleg'])
+  await a11y(page)
+  if (isMobile) await keinQuerscrollen(page)
+  // RB-2 reached the Unternehmer only in March: its own day, its own period
+  await karte.getByRole('button', { name: /Tag ändern .*RB-2/ }).click()
+  await karte.getByLabel('Rechnung erhalten am').fill('2026-03-02')
+  await karte.getByRole('button', { name: 'Diesen Tag bestätigen' }).click()
+  await expect(page.locator('.toast')).toContainText('Die Vorsteuer zählt im Zeitraum März 2026.')
+  await expect(karte.getByRole('heading', { level: 3 })).toHaveText(['Januar 2026 · 1 Beleg', 'Februar 2026 · 1 Beleg'])
+  await karte.getByRole('button', { name: 'Alle bestätigen' }).click()
+  await expect(karte).toBeHidden()
+  expect((await api(page.request, 'queries', 'invoice_receipt.pending', {}, h)).body.belege).toEqual([])
+})
