@@ -886,12 +886,10 @@ fn of_the_only_rate<'a>(
     positions
         .iter()
         .map(|p| PositionFelder {
-            steuersatz: p.steuersatz.clone().or_else(|| {
-                Some(Feld {
-                    wert: only,
-                    zustand: Zustand::BittePruefen,
-                })
-            }),
+            steuersatz: p.steuersatz.clone().or(Some(Feld {
+                wert: only,
+                zustand: Zustand::BittePruefen,
+            })),
             ..p.clone()
         })
         .collect()
