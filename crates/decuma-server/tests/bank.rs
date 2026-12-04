@@ -2621,6 +2621,40 @@ mod bankzugang {
         i.ende().await;
     }
 
+    /// A database error in the round for one Mandant (here its Bankzugänge cannot be listed) is
+    /// logged; the Bankzugänge of the other Mandanten are still read in the same round.
+    #[tokio::test]
+    async fn a_database_error_of_one_mandant_leaves_the_others_read() {
+        let i = start().await;
+        let (read, _, _) = sync_refused(&i, "gelesen@example.com", false, false).await;
+        let (broken, _, _) = sync_refused(&i, "kaputt@example.com", false, false).await;
+        let mut db = i.admin().await;
+        let m: Uuid = sqlx::query_scalar("select mandant_id from bank_connection where id = $1")
+            .bind(broken)
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+        // Any row of that Mandant divides by zero when it is read.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "create policy broken_for_one on bank_connection as restrictive for select
+               using ((case when mandant_id = '{m}' then 1 / (length(mandant_id::text) - 36) else 1 end) = 1)"
+        )))
+        .execute(&mut db)
+        .await
+        .unwrap();
+        i.clock.set("2026-02-03T09:00:00Z".parse().unwrap());
+        let n = decuma_buchhaltung::bank_schedule::round(&i.app.exec).await;
+        assert_eq!(n.map_err(|e| e.message), Ok(1));
+        let last: Option<chrono::DateTime<chrono::Utc>> =
+            sqlx::query_scalar("select last_success_at from bank_connection where id = $1")
+                .bind(read)
+                .fetch_one(&mut db)
+                .await
+                .unwrap();
+        assert_eq!(last, Some("2026-02-03T09:00:00Z".parse().unwrap()));
+        i.ende().await;
+    }
+
     /// Without the consent port only the runner (`bank_sync`) ends an expired Bankzugang; another
     /// program of the installation is refused like a person ("no provider").
     #[tokio::test]

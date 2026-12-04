@@ -201,9 +201,8 @@ pub async fn round(exec: &Executor) -> Result<usize, Error> {
     Ok(n)
 }
 
-/// The reads of one round: each Mandant's active Bankzugänge in a short transaction of their own,
-/// then each one due through the Command (its own transaction; it checks `due` again under the
-/// row lock).
+/// The reads of one round, Mandant by Mandant: a database error of one is logged and the round goes
+/// on with the next.
 async fn reads(exec: &Executor) -> Result<usize, Error> {
     let now = exec.clock.now();
     let mandanten: Vec<Uuid> = sqlx::query_scalar("select id from mandant_verzeichnis")
@@ -211,49 +210,62 @@ async fn reads(exec: &Executor) -> Result<usize, Error> {
         .await?;
     let mut n = 0;
     for m in mandanten {
-        let target = Target::Mandant(MandantId(m));
-        let mut tx = decuma_commands::begin(&exec.pool, target).await?;
-        let rows: Vec<HealthRow> = sqlx::query_as(
-            "select id, state, valid_until, last_attempt_at, failure_count, failing_since, next_attempt_at
-             from bank_connection where state = 'active'",
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-        tx.rollback().await?;
-        for r in rows {
-            let (id, ended) = (r.0, r.2.is_some_and(|v| now >= v));
-            if !due(&of(r), now).sync {
-                continue;
+        match mandant_reads(exec, m, now).await {
+            Ok(k) => n += k,
+            Err(e) => {
+                tracing::error!(mandant = %m, code = e.code.as_str(), "the bank reads of a Mandant failed: {}", e.message)
             }
-            match exec.execute(sync(target, id, "Täglicher Bankabruf")).await {
-                // Read: accounts came back. A transient failure (recorded in the health fields) or a
-                // skip (no longer due under the row lock) answers without accounts.
-                Ok(v) if v["accounts"].as_array().is_some_and(|a| !a.is_empty()) => n += 1,
-                Ok(_) => {}
-                // The installation refuses the read (its policy's decision or a counted limit): an
-                // attempt, but no failure (the bank was not asked), the next one a day later. A
-                // consent past its end still ends: a change of the record, no read; when that fails
-                // too, it is tried again a day later.
-                Err(e) if e.code == Code::NotAllowed => {
-                    if ended {
-                        let Err(e) = ending(exec).execute(sync(target, id, "Einwilligung abgelaufen")).await else {
-                            continue;
-                        };
-                        tracing::error!(bank_connection = %id, code = e.code.as_str(), "ending an expired bank connection failed; next attempt in a day");
-                    } else {
-                        tracing::info!(bank_connection = %id, "unattended bank read refused by the installation; next attempt in a day");
-                    }
-                    let mut tx = decuma_commands::begin(&exec.pool, target).await?;
-                    sqlx::query("update bank_connection set next_attempt_at = $2 where id = $1")
-                        .bind(id)
-                        .bind(next_attempt(now, 0, false))
-                        .execute(&mut *tx)
-                        .await?;
-                    tx.commit().await?;
+        }
+    }
+    Ok(n)
+}
+
+/// The reads of one Mandant: its active Bankzugänge in a short transaction of their own, then each
+/// one due through the Command (its own transaction; it checks `due` again under the row lock).
+async fn mandant_reads(exec: &Executor, m: Uuid, now: DateTime<Utc>) -> Result<usize, Error> {
+    let mut n = 0;
+    let target = Target::Mandant(MandantId(m));
+    let mut tx = decuma_commands::begin(&exec.pool, target).await?;
+    let rows: Vec<HealthRow> = sqlx::query_as(
+        "select id, state, valid_until, last_attempt_at, failure_count, failing_since, next_attempt_at
+         from bank_connection where state = 'active'",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.rollback().await?;
+    for r in rows {
+        let (id, ended) = (r.0, r.2.is_some_and(|v| now >= v));
+        if !due(&of(r), now).sync {
+            continue;
+        }
+        match exec.execute(sync(target, id, "Täglicher Bankabruf")).await {
+            // Read: accounts came back. A transient failure (recorded in the health fields) or a
+            // skip (no longer due under the row lock) answers without accounts.
+            Ok(v) if v["accounts"].as_array().is_some_and(|a| !a.is_empty()) => n += 1,
+            Ok(_) => {}
+            // The installation refuses the read (its policy's decision or a counted limit): an
+            // attempt, but no failure (the bank was not asked), the next one a day later. A
+            // consent past its end still ends: a change of the record, no read; when that fails
+            // too, it is tried again a day later.
+            Err(e) if e.code == Code::NotAllowed => {
+                if ended {
+                    let Err(e) = ending(exec).execute(sync(target, id, "Einwilligung abgelaufen")).await else {
+                        continue;
+                    };
+                    tracing::error!(bank_connection = %id, code = e.code.as_str(), "ending an expired bank connection failed; next attempt in a day");
+                } else {
+                    tracing::info!(bank_connection = %id, "unattended bank read refused by the installation; next attempt in a day");
                 }
-                // The Command records nothing when it fails as a whole: the operator reads it here.
-                Err(e) => tracing::error!(bank_connection = %id, code = e.code.as_str(), "unattended bank read failed"),
+                let mut tx = decuma_commands::begin(&exec.pool, target).await?;
+                sqlx::query("update bank_connection set next_attempt_at = $2 where id = $1")
+                    .bind(id)
+                    .bind(next_attempt(now, 0, false))
+                    .execute(&mut *tx)
+                    .await?;
+                tx.commit().await?;
             }
+            // The Command records nothing when it fails as a whole: the operator reads it here.
+            Err(e) => tracing::error!(bank_connection = %id, code = e.code.as_str(), "unattended bank read failed"),
         }
     }
     Ok(n)
