@@ -2617,6 +2617,26 @@ class DokumentePayload(TypedDict):
     year: int
 
 
+class DuplicateRow(TypedDict):
+    action: str
+    bank_transaction_id: str
+    case_ids: list[str]
+    counterparty: NotRequired[str | None]
+    original_id: str
+    original_posting_date: str
+    original_received_on: NotRequired[str | None]
+    original_source: str
+    posting_date: str
+
+
+class DuplicatesMarked(TypedDict):
+    applied: bool
+    bank_account_id: str
+    left: int
+    marked: int
+    rows: list[DuplicateRow]
+
+
 class Durchsucht(TypedDict):
     felder: list[str]
     kind: str
@@ -6237,6 +6257,11 @@ class ManuelleBuchung(TypedDict):
     text: str
 
 
+class MarkDuplicates(TypedDict):
+    apply: NotRequired[bool]
+    bank_account_id: str
+
+
 class MarkPayoutPayload(TypedDict):
     advance: NotRequired[AdvanceInput | None]
     bank_transaction_id: str
@@ -9422,11 +9447,13 @@ class VorgelegteZeile(TypedDict):
     bank_reference: NotRequired[str | None]
     buchungstag_ohne_jahr: NotRequired[str | None]
     ende_zu_ende_referenz: NotRequired[str | None]
+    hint: NotRequired[str | None]
     iban: NotRequired[str | None]
     name: NotRequired[str | None]
     nr: int
     original: NotRequired[BankOriginalAmount | None]
     position: int
+    possible_duplicate_of: NotRequired[str | None]
     posting_date: NotRequired[str | None]
     remittance_info: str
     return_reason: NotRequired[str | None]
@@ -10437,6 +10464,8 @@ BankTransactionDeliverPayload = Lieferung
 BankTransactionDeliverOutput = Import
 BankTransactionFetchPayload = Fetch
 BankTransactionFetchOutput = Import
+BankTransactionMarkDuplicatesPayload = MarkDuplicates
+BankTransactionMarkDuplicatesOutput = DuplicatesMarked
 BankTransactionMarkPayoutPayload = MarkPayoutPayload
 BankTransactionMarkPayoutOutput = PayoutMarked
 BankTransactionProposeCategoryPayload = UmsatzPayload
@@ -11652,6 +11681,10 @@ class Methods:
     def bank_transaction_fetch(self, payload: Fetch, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
         "Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key."
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_mark_duplicates(self, payload: MarkDuplicates, *, idempotency_key: str | None = None, rationale: str | None = None) -> DuplicatesMarked:
+        "One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default). With apply true it marks each pair the rule decides whose later line is untouched (no Buchung, no assignment, no proposal, no answered question): the line leaves balances, lists and matching and its Vorgang is closed; nothing is deleted. A line no rule decides is listed as ambiguous and left."
+        return self.command("bank_transaction.mark_duplicates", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
         "Mark a bank credit not linked yet as the payout of a payment provider. A question asks once per provider: under Istversteuerung what the contract says, under Sollversteuerung whether customers pay there before the supply; the Voranmeldungen the payout may concern wait for the answer or the day. Linking the payout to its Posten (bank_transaction.assign) takes the day of the report and the provider's fee as difference bankgebuehr; the fee of a provider in another EU member state then asks how it is taxed."

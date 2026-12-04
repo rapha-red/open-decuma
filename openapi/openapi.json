@@ -47785,7 +47785,7 @@
             "type": "integer"
           },
           "possible_duplicate_of": {
-            "description": "A held Bankumsatz this line may be, which no rule decides (ADR 0060), and the hint naming it.",
+            "description": "A held Bankumsatz this line may be, which no rule decides, and the hint naming it.",
             "format": "uuid",
             "type": [
               "string",

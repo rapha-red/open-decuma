@@ -923,6 +923,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.mark_duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default). With apply true it marks each pair the rule decides whose later line is untouched (no Buchung, no assignment, no proposal, no answered question): the line leaves balances, lists and matching and its Vorgang is closed; nothing is deleted. A line no rule decides is listed as ambiguous and left. */
+        post: operations["bank_transaction.mark_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.mark_payout": {
         parameters: {
             query?: never;
@@ -14118,6 +14135,47 @@ export interface components {
         };
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
+        DuplicateRow: {
+            /**
+             * @description `mark`, or why the line is left: `ambiguous` (no rule decides which line it is), `booked`,
+             *     `assigned` (an assignment, a tax payment or a payout names it), `proposed`, `answered`, `closed`.
+             */
+            action: string;
+            /**
+             * Format: uuid
+             * @description The later line, stored a second time.
+             */
+            bank_transaction_id: string;
+            /** @description The Vorgänge of the later line. */
+            case_ids: string[];
+            counterparty?: string | null;
+            /**
+             * Format: uuid
+             * @description The earlier line of the other source it repeats (with `ambiguous`: the one it may repeat).
+             */
+            original_id: string;
+            /** Format: date */
+            original_posting_date: string;
+            /** Format: date */
+            original_received_on?: string | null;
+            /** @description `file` or `api`: how the earlier line came, and the day its delivery arrived. */
+            original_source: string;
+            /** Format: date */
+            posting_date: string;
+        };
+        DuplicatesMarked: {
+            applied: boolean;
+            /** Format: uuid */
+            bank_account_id: string;
+            /** Format: uint */
+            left: number;
+            /**
+             * Format: uint
+             * @description Rows with action `mark`: marked (applied) or to be marked (dry run).
+             */
+            marked: number;
+            rows: components["schemas"]["DuplicateRow"][];
+        };
         Durchsucht: {
             felder: string[];
             kind: string;
@@ -20357,6 +20415,15 @@ export interface components {
             rows: components["schemas"]["ZeileEingabe"][];
             text: string;
         };
+        MarkDuplicates: {
+            /**
+             * @description false (the default): a dry run that only lists. true: marks every row listed with action `mark`.
+             * @default false
+             */
+            apply?: boolean;
+            /** Format: uuid */
+            bank_account_id: string;
+        };
         MarkPayoutPayload: {
             /** @description The payout is an advance: credited before the customers' payments arrived at the provider. */
             advance?: components["schemas"]["AdvanceInput"] | null;
@@ -25695,6 +25762,7 @@ export interface components {
             buchungstag_ohne_jahr?: string | null;
             /** @default null */
             ende_zu_ende_referenz?: string | null;
+            hint?: string | null;
             iban?: string | null;
             name?: string | null;
             /** Format: uint32 */
@@ -25705,6 +25773,11 @@ export interface components {
              * @description Its place in the file.
              */
             position: number;
+            /**
+             * Format: uuid
+             * @description A held Bankumsatz this line may be, which no rule decides, and the hint naming it.
+             */
+            possible_duplicate_of?: string | null;
             /**
              * Format: date
              * @description None: the file names none (the value date is a hint only).
@@ -29510,6 +29583,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Import"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.mark_duplicates": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["MarkDuplicates"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatesMarked"];
                 };
             };
             /** @description Problem */
