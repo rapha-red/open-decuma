@@ -43,11 +43,6 @@ const MAX_BODY: usize = 8 << 20;
 /// The most lines one statement read takes. A read is one range whose balance is walked over all
 /// its lines, so it cannot stop half-way and continue later: beyond this it is an error, logged.
 const MAX_LINES: usize = 50_000;
-/// The longest name of the other side (ISO 20022 `Max140Text`) and reference text (joined lines) a
-/// line may have. A longer one is refused and counted, never cut: a bank line is kept as the bank
-/// wrote it (GoBD, Unveränderbarkeit).
-const NAME_MAX: usize = 140;
-const TEXT_MAX: usize = 1000;
 
 /// The clock of the provider (token times, consent end, today); injected in tests.
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
@@ -88,8 +83,6 @@ struct Statement {
     refused_currency: usize,
     /// Booked lines without amount or credit/debit indicator.
     refused_incomplete: usize,
-    /// Booked lines whose name or text is longer than `NAME_MAX`, `TEXT_MAX`.
-    refused_too_long: usize,
 }
 
 /// The only requests the provider can make: account information. Payment endpoints do not exist
@@ -522,14 +515,13 @@ impl BankConsent for EnableBanking {
                 refused_no_date = s.refused_no_date,
                 refused_currency = s.refused_currency,
                 refused_incomplete = s.refused_incomplete,
-                refused_too_long = s.refused_too_long,
                 "Enable Banking statement read"
             );
             Ok(ConsentStatement {
                 currency: account.currency,
                 opening_balance: s.opening_balance,
                 closing_balance: s.closing_balance,
-                rows_refused: s.refused_no_date + s.refused_currency + s.refused_incomplete + s.refused_too_long,
+                rows_refused: s.refused_no_date + s.refused_currency + s.refused_incomplete,
                 transactions: s.transactions,
             })
         })
@@ -732,8 +724,6 @@ enum Line {
     NoDate,
     OtherCurrency,
     Incomplete,
-    /// A name or text longer than `NAME_MAX`, `TEXT_MAX`.
-    TooLong,
 }
 
 fn normalise_iban(s: &str) -> String {
@@ -803,15 +793,11 @@ fn map_line(t: &EbTransaction, own_iban: Option<&str>, currency: &str) -> Line {
         }
         text.push_str(r);
     }
-    let name = party.as_ref().and_then(|p| p.name.clone()).filter(|n| !n.is_empty());
-    if name.as_ref().is_some_and(|n| n.chars().count() > NAME_MAX) || text.chars().count() > TEXT_MAX {
-        return Line::TooLong;
-    }
     Line::Booked(BankTransaction {
         booking_date,
         value_date: t.value_date,
         amount: if credit { abs } else { -abs },
-        name,
+        name: party.as_ref().and_then(|p| p.name.clone()).filter(|n| !n.is_empty()),
         iban,
         end_to_end_reference: eref(&text),
         reference_text: (!text.is_empty()).then_some(text),
@@ -861,7 +847,6 @@ fn statement(
             Line::NoDate => s.refused_no_date += 1,
             Line::OtherCurrency => s.refused_currency += 1,
             Line::Incomplete => s.refused_incomplete += 1,
-            Line::TooLong => s.refused_too_long += 1,
         }
     }
     let (from, to) = match range {
@@ -1703,38 +1688,5 @@ mod tests {
         let e = p.aspsps("DE", None).await.unwrap_err();
         h.abort();
         assert_eq!(e.code, "ANSWER_TOO_LARGE");
-    }
-
-    /// A line whose name or text is longer than the limit is refused and counted, never cut: the
-    /// text of a bank line is kept as the bank wrote it.
-    #[test]
-    fn a_line_with_an_overlong_name_or_text_is_refused_never_cut() {
-        let t = |name: usize, text: usize| EbTransaction {
-            status: Some("BOOK".into()),
-            credit_debit_indicator: Some("CRDT".into()),
-            transaction_amount: Some(AmountType {
-                currency: Some("EUR".into()),
-                amount: Some("1.00".into()),
-            }),
-            booking_date: Some(d("2026-12-01")),
-            debtor: Some(Party {
-                name: Some("N".repeat(name)),
-            }),
-            remittance_information: Some(vec!["T".repeat(text)]),
-            ..Default::default()
-        };
-        let s = statement(
-            vec![t(140, 1000), t(141, 10), t(10, 1001)],
-            None,
-            StatementRange::Longest,
-            d("2026-12-02"),
-            None,
-            "EUR",
-        );
-        assert_eq!((s.transactions.len(), s.refused_too_long), (1, 2));
-        assert_eq!(
-            s.transactions[0].reference_text.as_deref().map(|x| x.chars().count()),
-            Some(1000)
-        );
     }
 }

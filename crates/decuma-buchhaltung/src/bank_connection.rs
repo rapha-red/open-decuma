@@ -10,8 +10,8 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, secret_store};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
-    Aspsp, BankConsent, BankInfo, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders,
-    PsuType, SessionStatus, StatementRange,
+    Aspsp, BankConsent, BankInfo, BankTransaction, Consent, ConsentAccount, ConsentError, ConsentSession,
+    ConsentStatement, PsuHeaders, PsuType, SessionStatus, StatementRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +31,12 @@ const EXPIRING_DAYS: i64 = 14;
 const OVERLAP_DAYS: i64 = 7;
 /// The longest consent asked for; the provider grants at most what the bank allows.
 const VALIDITY_DAYS: i64 = 180;
+/// The longest name of the other side (ISO 20022 `Max140Text`) and reference text a fetched line
+/// may have. A longer line is neither cut (a bank line stays as the bank wrote it, § 146 Abs. 4 AO)
+/// nor left out (the balance would absorb it): the account is not read, and the person is told
+/// which line.
+const NAME_MAX: usize = 140;
+const TEXT_MAX: usize = 1000;
 
 // ---------- rules (pure) ----------
 
@@ -129,6 +135,41 @@ pub fn from_opening(mut s: ConsentStatement, opened_on: NaiveDate) -> ConsentSta
     }
     s.transactions = keep;
     s
+}
+
+/// Whether a fetched line is longer than a read takes (`NAME_MAX`, `TEXT_MAX`).
+pub fn too_long(t: &BankTransaction) -> bool {
+    let over = |s: &Option<String>, max: usize| s.as_ref().is_some_and(|s| s.chars().count() > max);
+    over(&t.name, NAME_MAX) || over(&t.reference_text, TEXT_MAX)
+}
+
+/// The refusal of an account read with lines longer than a read takes: names the first by day,
+/// counterparty and amount, never its text.
+fn lines_too_long(lines: &[&BankTransaction]) -> Error {
+    let t = lines[0];
+    let name: String = match &t.name {
+        Some(n) if n.chars().count() > 40 => format!("{}…", n.chars().take(40).collect::<String>()),
+        Some(n) => n.clone(),
+        None => "ohne Namen".into(),
+    };
+    let (n, day, amount) = (lines.len(), t.booking_date, t.amount);
+    let welche = if n == 1 {
+        "Ein Umsatz vom".to_string()
+    } else {
+        format!("{n} Umsätze sind länger, der erste vom")
+    };
+    validation(
+        format!(
+            "{n} line(s) longer than a bank read takes (name {NAME_MAX}, text {TEXT_MAX} characters), the first of {day} ({name}, {amount}): this account was not read, so that no line is missing"
+        ),
+        format!(
+            "{welche} {} ({name}, {}) ist länger, als der Bankabruf übernimmt: Dieses Konto wurde nicht abgerufen, damit kein Umsatz fehlt.",
+            crate::DE.tag(day),
+            crate::DE.eur(amount)
+        ),
+    )
+    .next("Check the line at the bank, or import the statement as a file (bank_file.import).")
+    .next_de("Prüf den Umsatz bei der Bank oder lade den Kontoauszug als Datei hoch.")
 }
 
 /// The state token: `<Mandant>.<Bankzugang>.<secret>`; the Mandant and the Bankzugang tell the app
@@ -610,6 +651,10 @@ async fn load(
                 st.currency
             ),
         )));
+    }
+    let long: Vec<&BankTransaction> = st.transactions.iter().filter(|t| too_long(t)).collect();
+    if !long.is_empty() {
+        return Err(Failure::Refused(lines_too_long(&long)));
     }
     let k = match k {
         Some(k) => k,
@@ -1513,6 +1558,20 @@ mod tests {
         assert_eq!(s.transactions.len(), 1);
         let o = s.opening_balance.unwrap();
         assert_eq!((o.date, o.amount), (d("2026-01-09"), Betrag::new(110, 0)));
+    }
+
+    /// A fetched line takes a name of up to 140 and a text of up to 1,000 characters.
+    #[test]
+    fn a_line_is_too_long_past_140_characters_of_name_or_1000_of_text() {
+        let t = |name: usize, text: usize| BankTransaction {
+            name: Some("N".repeat(name)),
+            reference_text: Some("T".repeat(text)),
+            ..Default::default()
+        };
+        assert_eq!(
+            [t(140, 1000), t(141, 10), t(10, 1001)].map(|x| too_long(&x)),
+            [false, true, true]
+        );
     }
 
     #[test]

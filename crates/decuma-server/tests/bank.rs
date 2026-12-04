@@ -2203,6 +2203,42 @@ mod bankzugang {
         i.ende().await;
     }
 
+    /// A line longer than a bank read takes is neither cut nor left out: on the first read the
+    /// opening balance would absorb it and the books would balance without the payment. The account
+    /// is not read, and the person is told which line (day, counterparty, amount; not the text).
+    #[tokio::test]
+    async fn a_first_read_with_an_overlong_line_is_refused_and_names_the_line() {
+        let i = start().await;
+        let (t, m) = i.gmbh("langer-text@example.com").await;
+        i.consent.set(account(
+            1,
+            None,
+            "0.00",
+            vec![
+                line("2026-01-10", "100.00", "Rechnung 1", "A1"),
+                line("2026-01-20", "500.00", &"T".repeat(1001), "A2"),
+            ],
+        ));
+        let (_, state, code) = i.start_bank(&t, &m, None).await;
+        let r = i
+            .ok(
+                &t,
+                &m,
+                "bank_connection.complete",
+                json!({ "state": state, "code": code }),
+            )
+            .await;
+        let a = &r["sync"]["accounts"][0];
+        assert_eq!(a["outcome"], "refused", "{r}");
+        let message = a["message"].as_str().unwrap_or_default();
+        assert!(
+            message.contains("20.01.2026") && message.contains("Beispiel AG") && !message.contains("TTTT"),
+            "{message}"
+        );
+        assert_eq!(i.umsaetze(&t, &m).await, json!([]), "nothing delivered: {r}");
+        i.ende().await;
+    }
+
     /// A session the instance key no longer opens holds neither a revoke nor the deletion of the
     /// Mandant: the secret is forgotten, the consent lapses at the bank.
     #[tokio::test]
