@@ -24,6 +24,5 @@ export const ERFASSUNG = {
   'vorab.zahlung': { de: 'Zeitraum der Zahlung', en: 'Period of the payment' },
   'vorab.leistung': { de: 'Zeitraum der Leistung', en: 'Period of the supply' },
   'besitz.leistung': { de: 'Tag der Leistung', en: 'Day of the supply' },
-  'besitz.eingang': { de: 'Rechnungseingang', en: 'Receipt' },
   'besitz.karte': { de: 'Kartenzahlung', en: 'Card payment' },
 } satisfies Record<string, { de: string; en: string; quelle?: string }>
