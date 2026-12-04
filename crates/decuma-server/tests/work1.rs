@@ -1732,9 +1732,7 @@ async fn a_line_read_as_two_rows_is_asked_as_one() {
     let (t, m) = i.gmbh("zwei-zeilen@example.com").await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
-    let row = |net: &str, tax: &str, gross: &str| {
-        json!({ "netto": f(net), "steuersatz": f("19"), "steuer": f(tax), "brutto": f(gross), "kategorie": f("buerobedarf") })
-    };
+    let row = |net: &str, tax: &str, gross: &str| json!({ "netto": f(net), "steuersatz": f("19"), "steuer": f(tax), "brutto": f(gross), "kategorie": f("buerobedarf") });
     let mut x = complete_invoice("ZR-1", "Toner und Papier", "280.00", Some("buerobedarf"));
     x["zeilen"] = json!([row("220.00", "41.80", "261.80"), row("60.00", "11.40", "71.40")]);
     let b = i.beleg_gelesen(&t, &m, "ZR-1", x).await;
