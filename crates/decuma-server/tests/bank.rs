@@ -1657,7 +1657,7 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
             key["token"].as_str().unwrap(),
             &m,
             "bank_transaction.mark_duplicates",
-            json!({ "bank_account_id": k }),
+            json!({ "bank_account_id": k, "digest": probe["digest"] }),
         )
         .await;
     assert_ne!(s, 200, "{r}");
@@ -1666,7 +1666,7 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
             &t,
             &m,
             "bank_transaction.mark_duplicates",
-            json!({ "bank_account_id": k }),
+            json!({ "bank_account_id": k, "digest": probe["digest"] }),
         )
         .await;
     assert_eq!(
@@ -1828,12 +1828,14 @@ async fn rev_mark_duplicates_second_run_marks_nothing_new() {
     i.clock.set("2026-02-02T10:00:00Z".parse().unwrap());
     i.ok(&t, &m, "bank_transaction.deliver", abruf(&k, 8)).await;
     zurueckdatieren(&mut als_owner(&i, &m).await).await;
+    let liste = json!({ "bank_account_id": k });
+    let probe = i.q(&t, &m, "bank_transaction.list_duplicates", liste.clone()).await;
     let r = i
         .ok(
             &t,
             &m,
             "bank_transaction.mark_duplicates",
-            json!({ "bank_account_id": k }),
+            json!({ "bank_account_id": k, "digest": probe["digest"] }),
         )
         .await;
     assert_eq!(
@@ -1842,21 +1844,14 @@ async fn rev_mark_duplicates_second_run_marks_nothing_new() {
         "rent and one parking payment: {r}"
     );
     let zeilen = i.umsaetze(&t, &m).await.as_array().unwrap().len();
-    let r = i
-        .q(
-            &t,
-            &m,
-            "bank_transaction.list_duplicates",
-            json!({ "bank_account_id": k }),
-        )
-        .await;
+    let r = i.q(&t, &m, "bank_transaction.list_duplicates", liste).await;
     assert_eq!((r["marked"].as_u64(), r["held"].as_u64()), (Some(0), Some(0)), "{r}");
     let r = i
         .ok(
             &t,
             &m,
             "bank_transaction.mark_duplicates",
-            json!({ "bank_account_id": k }),
+            json!({ "bank_account_id": k, "digest": r["digest"] }),
         )
         .await;
     assert_eq!(r["marked"], 0, "{r}");
@@ -1865,6 +1860,101 @@ async fn rev_mark_duplicates_second_run_marks_nothing_new() {
         zeilen,
         "the second payment stays"
     );
+    i.ende().await;
+}
+
+/// Review D1: the apply marks exactly what the dry run showed. A fetch between the two that adds a
+/// pair (made here, as above, by moving its line back to the file's day) changes the list, so the
+/// digest of the list shown no longer fits: refused with a conflict, nothing marked; with the digest
+/// of the list read again, it marks; a list after that shows 0.
+#[tokio::test]
+async fn rev_mark_duplicates_refuses_a_stale_digest() {
+    let i = start().await;
+    let (t, m) = i.gmbh("veraltet@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    csv_zeilen(
+        &i,
+        &t,
+        &m,
+        &k,
+        "20.01.2026;20.01.2026;Miete Januar;Muster Vermietung Gmb;-850,00\n\
+         22.01.2026;22.01.2026;Parkhaus;Muster Parkhaus GmbH;-40,00\n",
+    )
+    .await;
+    let nur = |r: &str| {
+        let mut a = abruf(&k, 8);
+        a["umsaetze"]
+            .as_array_mut()
+            .unwrap()
+            .retain(|z| z["bank_reference"] == r);
+        a
+    };
+    let zurueck = |r: &'static str| {
+        let (i, m) = (&i, &m);
+        async move {
+            let mut o = als_owner(i, m).await;
+            sqlx::raw_sql("alter table bankumsatz disable trigger insert_only")
+                .execute(&mut o)
+                .await
+                .unwrap();
+            sqlx::query("update bankumsatz set buchungstag = buchungstag - 8 where bankreferenz = $1")
+                .bind(r)
+                .execute(&mut o)
+                .await
+                .unwrap();
+            sqlx::raw_sql("alter table bankumsatz enable trigger insert_only")
+                .execute(&mut o)
+                .await
+                .unwrap();
+        }
+    };
+    i.clock.set("2026-02-02T10:00:00Z".parse().unwrap());
+    i.ok(&t, &m, "bank_transaction.deliver", nur("E1")).await;
+    zurueck("E1").await;
+    let liste = json!({ "bank_account_id": k });
+    let probe = i.q(&t, &m, "bank_transaction.list_duplicates", liste.clone()).await;
+    assert_eq!(probe["marked"], 1, "{probe}");
+    let alt = probe["digest"].as_str().expect("a digest").to_string();
+    assert_eq!(alt.len(), 64, "sha256 hex: {probe}");
+    // A fetch after the dry run brings the parking payment the file holds already.
+    i.ok(&t, &m, "bank_transaction.deliver", nur("E3")).await;
+    zurueck("E3").await;
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bank_transaction.mark_duplicates",
+            json!({ "bank_account_id": k, "digest": alt }),
+        )
+        .await;
+    assert_eq!(s, 409, "{r}");
+    assert!(
+        r.to_string()
+            .contains("Seit der Prüfung hat sich etwas geändert. Bitte neu prüfen."),
+        "{r}"
+    );
+    let markiert: i64 = sqlx::query_scalar("select count(*) from bankumsatz_duplicate")
+        .fetch_one(&mut als_owner(&i, &m).await)
+        .await
+        .unwrap();
+    assert_eq!(markiert, 0, "nothing marked");
+    let neu = i.q(&t, &m, "bank_transaction.list_duplicates", liste.clone()).await;
+    assert_ne!(neu["digest"], probe["digest"], "{neu}");
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.mark_duplicates",
+            json!({ "bank_account_id": k, "digest": neu["digest"] }),
+        )
+        .await;
+    assert_eq!(
+        (r["marked"].as_u64(), r["applied"].as_bool()),
+        (Some(2), Some(true)),
+        "{r}"
+    );
+    let r = i.q(&t, &m, "bank_transaction.list_duplicates", liste).await;
+    assert_eq!((r["marked"].as_u64(), r["held"].as_u64()), (Some(0), Some(0)), "{r}");
     i.ende().await;
 }
 

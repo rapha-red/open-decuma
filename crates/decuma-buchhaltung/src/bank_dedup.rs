@@ -18,6 +18,7 @@ use chrono::NaiveDate;
 use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::bank::{Gehalten, bankkonto, gehalten_laden, hinweis, per_gegenueber, vorlegen};
 use crate::bankformat::{Auszug, Line};
@@ -25,6 +26,9 @@ use crate::{DE, not_found};
 
 /// The reason a Vorgang of a line read twice, or held back as maybe read twice, is closed with.
 pub const CLOSED_AS_DUPLICATE: &str = "bankumsatz_doppelt";
+
+/// A Vorgang of a line: id, why the repair leaves it (if it does), state, Rückfragen.
+type Fall = (Uuid, Option<String>, String, serde_json::Value);
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -74,6 +78,9 @@ pub struct DuplicatesMarked {
     pub held: usize,
     pub left: usize,
     pub rows: Vec<DuplicateRow>,
+    /// sha256 (hex) over the rows in order, each `bank_transaction_id`, `original_id` and `action`:
+    /// `bank_transaction.mark_duplicates` applies only while it is still the same (review D1).
+    pub digest: String,
     /// The Rückfrage `bankumsaetze_vorgelegt` of the rows held back (applied only).
     pub question_ids: Vec<Uuid>,
 }
@@ -87,24 +94,32 @@ impl Command for BankTransactionListDuplicates {
     type Payload = Duplicates;
     type Output = DuplicatesMarked;
     async fn handle(p: Duplicates, ctx: &mut Ctx) -> Result<DuplicatesMarked, Error> {
-        reparatur(ctx, p.bank_account_id, false).await
+        reparatur(ctx, p.bank_account_id, None).await
     }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MarkDuplicates {
+    pub bank_account_id: Uuid,
+    /// The `digest` of the bank_transaction.list_duplicates the person saw.
+    pub digest: String,
 }
 
 pub struct BankTransactionMarkDuplicates;
 
 impl Command for BankTransactionMarkDuplicates {
     const NAME: &'static str = "bank_transaction.mark_duplicates";
-    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.";
+    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const HUMAN_INHABER_ONLY: bool = true;
-    type Payload = Duplicates;
+    type Payload = MarkDuplicates;
     type Output = DuplicatesMarked;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
         decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
     }
-    async fn handle(p: Duplicates, ctx: &mut Ctx) -> Result<DuplicatesMarked, Error> {
-        reparatur(ctx, p.bank_account_id, true).await
+    async fn handle(p: MarkDuplicates, ctx: &mut Ctx) -> Result<DuplicatesMarked, Error> {
+        reparatur(ctx, p.bank_account_id, Some(&p.digest)).await
     }
 }
 
@@ -171,7 +186,8 @@ pub(crate) async fn aufheben_falls_markiert(ctx: &mut Ctx, umsatz: Uuid) -> Resu
     }
 }
 
-async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<DuplicatesMarked, Error> {
+/// The list; with the `digest` of the list shown (`anwenden`) also its apply.
+async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: Option<&str>) -> Result<DuplicatesMarked, Error> {
     let k = bankkonto(ctx, bankkonto_id).await?;
     // Every line a mark names, revoked or not, is decided: the marked line is done, its earlier line
     // is consumed (it is no second payment's), and a revoked pair is two payments by the person's
@@ -219,17 +235,19 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<
     paare.retain(|(s, f, _)| ![s.id, f.id].iter().flatten().any(|i| verborgen.contains_key(i)));
     let mut out = DuplicatesMarked {
         bank_account_id: k.bankkonto_id,
-        applied: anwenden,
+        applied: anwenden.is_some(),
         marked: 0,
         held: 0,
         left: 0,
         rows: vec![],
+        digest: String::new(),
         question_ids: vec![],
     };
-    let mut zurueck: Vec<(Gehalten, Gehalten)> = vec![];
+    // The whole list first, then the apply: a delivery or a booking since the dry run marks nothing.
+    let mut anwendbar: Vec<(Gehalten, Gehalten, Vec<Fall>, bool)> = vec![];
     for (spaet, frueh, eindeutig) in paare {
         let id = spaet.id.expect("a stored line");
-        let faelle: Vec<(Uuid, Option<String>, String, serde_json::Value)> = sqlx::query_as(
+        let faelle: Vec<Fall> = sqlx::query_as(
             "select v.id, case when v.zustand = 'gebucht' or v.gebucht_am is not null then 'booked'
                                when v.vorschlag is not null then 'proposed'
                                when exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand <> 'offen') then 'answered'
@@ -267,12 +285,6 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<
             "hold" => out.held += 1,
             _ => out.left += 1,
         }
-        if anwenden && matches!(action, "mark" | "hold") {
-            markieren(ctx, &spaet, &frueh, &faelle, action == "hold").await?;
-            if action == "hold" {
-                zurueck.push((spaet.clone(), frueh.clone()));
-            }
-        }
         out.rows.push(DuplicateRow {
             bank_transaction_id: id,
             posting_date: spaet.buchungstag,
@@ -296,11 +308,38 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<
                 .collect(),
             action,
         });
+        if matches!(action, "mark" | "hold") {
+            anwendbar.push((spaet, frueh, faelle, action == "hold"));
+        }
+    }
+    out.digest = hex::encode(Sha256::digest(
+        out.rows
+            .iter()
+            .map(|r| format!("{} {} {}\n", r.bank_transaction_id, r.original_id, r.action))
+            .collect::<String>(),
+    ));
+    let Some(gesehen) = anwenden else {
+        return Ok(out);
+    };
+    if gesehen != out.digest {
+        return Err(decuma_commands::conflict(
+            "The duplicates changed since the dry run; nothing was marked.",
+            "Seit der Prüfung hat sich etwas geändert. Bitte neu prüfen.",
+            "Run bank_transaction.list_duplicates again and apply with its digest.",
+            "Sieh dir die neue Liste an und bestätige dann noch einmal.",
+        ));
+    }
+    let mut zurueck: Vec<(Gehalten, Gehalten)> = vec![];
+    for (spaet, frueh, faelle, halten) in anwendbar {
+        markieren(ctx, &spaet, &frueh, &faelle, halten).await?;
+        if halten {
+            zurueck.push((spaet, frueh));
+        }
     }
     if !zurueck.is_empty() {
         out.question_ids.push(zurueckhalten(ctx, &k, &zurueck).await?);
     }
-    if anwenden && out.marked + out.held > 0 {
+    if out.marked + out.held > 0 {
         ctx.emit(
             "bank_transaction.duplicates_marked",
             serde_json::json!({ "bankkonto_id": k.bankkonto_id, "anzahl": out.marked, "zurueckgehalten": out.held }),
@@ -341,7 +380,7 @@ async fn markieren(
     ctx: &mut Ctx,
     spaet: &Gehalten,
     frueh: &Gehalten,
-    faelle: &[(Uuid, Option<String>, String, serde_json::Value)],
+    faelle: &[Fall],
     zurueckgehalten: bool,
 ) -> Result<(), Error> {
     sqlx::query(
