@@ -1998,6 +1998,68 @@ async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
     i.ende().await;
 }
 
+/// "Die Zeile" is what the positions of one Steuersatz add up to, and only the Kategorie a program chose does not
+/// count (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben",
+/// Regel des Produkts zu Positionen, l.130, and "Von der Person gewählte Kategorie", l.134; § 6 Abs. 2a Satz 4
+/// EStG): paper 180.00 at 19 percent and a book 120.00 at 7 percent are two lines, each at most 250, booked by a
+/// program, whether the reading read the rows or none; one line of 300.00 is held, and the refusal names it, its
+/// net amount and the limit.
+#[tokio::test]
+async fn lines_of_two_rates_are_judged_each_on_its_own() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("zwei-saetze@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let row = |net: &str, rate: &str, tax: &str, gross: &str| {
+        json!({ "netto": f(net), "steuersatz": f(rate), "steuer": f(tax), "brutto": f(gross) })
+    };
+    let capture = |n: &str, b: &Value, rows: &[(&str, &str, &str)]| {
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|(k, net, rate)| json!({ "category": k, "netto": net, "steuersatz": rate }))
+            .collect();
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n, "leistung": "Kopierpapier und Fachbuch",
+            "rows": rows } })
+    };
+    let two = [("buerobedarf", "180.00", "19"), ("fachliteratur", "120.00", "7")];
+    // The rows as read.
+    let read = json!([row("180.00", "19", "34.20", "214.20"), row("120.00", "7", "8.40", "128.40")]);
+    let b = i.beleg_zeilen(&t, &m, "ZS-1", "342.60", read).await;
+    let r = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("ZS-1", &b, &two))
+        .await;
+    assert!(r.is_ok(), "read rows: {r:?}");
+    // No rows read: the rates are the program's, as its amounts are.
+    let b = i.beleg(&t, &m, "ZS-2", "342.60").await;
+    i.zustellen().await;
+    let r = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("ZS-2", &b, &two))
+        .await;
+    assert!(r.is_ok(), "no rows read: {r:?}");
+    // One rate: one line of 300.00, held; the refusal names the line, its net amount and the limit.
+    let read = json!([row("180.00", "19", "34.20", "214.20"), row("120.00", "19", "22.80", "142.80")]);
+    let b = i.beleg_zeilen(&t, &m, "ZS-3", "357.00", read).await;
+    let one = [("buerobedarf", "180.00", "19"), ("fachliteratur", "120.00", "19")];
+    let e = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("ZS-3", &b, &one))
+        .await
+        .unwrap_err();
+    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    let de = e.message_de.clone().unwrap_or_default();
+    for (text, what) in [(&e.message, "en"), (&de, "de")] {
+        assert!(
+            text.contains("Kopierpapier und Fachbuch") && text.contains("300") && text.contains("250"),
+            "{what}: {e:?}"
+        );
+    }
+    assert!(e.message.contains("lines 1 and 2"), "{e:?}");
+    i.ende().await;
+}
+
 /// A Kontierungsregel a person created is her choice of Kategorie: the rent of 900.00 it names books alone, never
 /// asked; one a program created is no choice of hers: the Schreibtisch of 2,600.00 it books as rent asks (kb
 /// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben": "Eine
