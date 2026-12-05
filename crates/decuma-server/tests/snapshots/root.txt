@@ -76,7 +76,7 @@ Commands:
   account.second_factor.confirm
           Switch the second factor on with a code from the authenticator app.
   account.second_factor.disable
-          Switch the second factor off and remove the recovery codes.
+          Switch the second factor off and remove the recovery codes; your other sessions end.
   account.second_factor.set_up
           Start the second factor: returns a secret for an authenticator app; confirm it with a code.
   account.set_data

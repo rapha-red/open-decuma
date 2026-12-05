@@ -8095,6 +8095,7 @@ class SitzungInfo(TypedDict):
 
 class SitzungNeu(TypedDict):
     account_id: str
+    ends_at_latest: str
     expires_at: str
     session_id: str
     token: str
@@ -11514,7 +11515,7 @@ class Methods:
         return self.command("account.second_factor.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def account_second_factor_disable(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
-        "Switch the second factor off and remove the recovery codes. Needs your password."
+        "Switch the second factor off and remove the recovery codes; your other sessions end. Needs your password."
         return self.command("account.second_factor.disable", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def account_second_factor_set_up(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZweiterFaktor:

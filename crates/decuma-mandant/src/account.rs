@@ -9,8 +9,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token};
 
-/// Lifetime of a session.
-pub const SITZUNG_DAUER: Duration = Duration::days(14);
+/// A session ends after this long without use; each use extends it to this long from the use.
+pub const SESSION_IDLE_LIMIT: Duration = Duration::days(30);
+/// A session ends at the latest this long after the sign-in, however often it is used.
+pub const SESSION_ABSOLUTE_LIMIT: Duration = Duration::days(90);
+/// A use writes the extension only when it moves the end by at least this much, so a session
+/// is written at most once per interval and not on every request.
+pub const SESSION_RENEWAL_INTERVAL: Duration = Duration::hours(1);
 /// Failed sign-ins tolerated per source address across Accounts inside `FEHLER_FENSTER`.
 pub const FEHLER_PRO_ADRESSE: i64 = 20;
 pub const FEHLER_FENSTER: Duration = Duration::minutes(15);
@@ -237,8 +242,11 @@ pub struct SitzungNeu {
     pub sitzung_id: Uuid,
     /// Bearer token for REST, CLI and the browser cookie. Shown once.
     pub token: String,
+    /// When the session ends unless used before; each use moves it to `SESSION_IDLE_LIMIT` from then.
     #[serde(rename = "expires_at", alias = "laeuft_ab_am")]
     pub laeuft_ab_am: DateTime<Utc>,
+    /// When the session ends at the latest, however often it is used.
+    pub ends_at_latest: DateTime<Utc>,
 }
 
 /// The source of `fehler_merken` when the call names none (in-process callers).
@@ -487,7 +495,7 @@ impl Command for Anmelden {
         }
         let sitzung = Uuid::new_v4();
         let secret = random_secret();
-        let laeuft_ab_am = ctx.now + SITZUNG_DAUER;
+        let laeuft_ab_am = ctx.now + SESSION_IDLE_LIMIT;
         sqlx::query(
             "insert into sitzung (account_id, id, token_hash, erstellt_am, laeuft_ab_am, adresse) values ($1, $2, $3, $4, $5, $6)",
         )
@@ -504,6 +512,7 @@ impl Command for Anmelden {
             sitzung_id: sitzung,
             token: token("ds", id.0, sitzung, &secret),
             laeuft_ab_am,
+            ends_at_latest: ctx.now + SESSION_ABSOLUTE_LIMIT,
         })
     }
 }
@@ -764,16 +773,23 @@ impl Command for PasswortAendern {
             .execute(ctx.db())
             .await?;
         // Whoever knew the old password keeps no session; this one stays.
-        sqlx::query(
-            "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
-        )
-        .bind(account.0)
-        .bind(ctx.now)
-        .bind(ctx.session)
-        .execute(ctx.db())
-        .await?;
+        andere_sitzungen_beenden(ctx, account).await?;
         Ok(Ok_ { ok: true })
     }
+}
+
+/// Ends every session of the Account except the calling one (after a change of the password or
+/// of the second factor).
+pub(crate) async fn andere_sitzungen_beenden(ctx: &mut Ctx, account: AccountId) -> Result<(), Error> {
+    sqlx::query(
+        "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
+    )
+    .bind(account.0)
+    .bind(ctx.now)
+    .bind(ctx.session)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -892,14 +908,7 @@ impl Command for ZweiterFaktorBestaetigen {
             .await?;
         // A session that never presented the factor must not pass a marked Command: every other
         // session of the Account ends; signing in again asks for the code.
-        sqlx::query(
-            "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
-        )
-        .bind(account.0)
-        .bind(ctx.now)
-        .bind(ctx.session)
-        .execute(ctx.db())
-        .await?;
+        andere_sitzungen_beenden(ctx, account).await?;
         Ok(Ok_ { ok: true })
     }
 }

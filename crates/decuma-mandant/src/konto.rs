@@ -228,7 +228,7 @@ impl Command for FaktorAusschalten {
     const NAME: &'static str = "account.second_factor.disable";
     const ZWEITER_FAKTOR: bool = true;
     const DESCRIPTION: &'static str =
-        "Switch the second factor off and remove the recovery codes. Needs your password.";
+        "Switch the second factor off and remove the recovery codes; your other sessions end. Needs your password.";
     const SCOPE: Scope = Scope::Account;
     const HUMAN_INHABER_ONLY: bool = true;
     const SECRET: &'static [&'static str] = &["password"];
@@ -245,6 +245,8 @@ impl Command for FaktorAusschalten {
             .bind(account.0)
             .execute(ctx.db())
             .await?;
+        // Whoever signed in with the factor elsewhere keeps no session; this one stays.
+        crate::account::andere_sitzungen_beenden(ctx, account).await?;
         Ok(Ok_ { ok: true })
     }
 }

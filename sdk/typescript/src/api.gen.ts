@@ -337,7 +337,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Switch the second factor off and remove the recovery codes. Needs your password. */
+        /** Switch the second factor off and remove the recovery codes; your other sessions end. Needs your password. */
         post: operations["account.second_factor.disable"];
         delete?: never;
         options?: never;
@@ -23376,7 +23376,15 @@ export interface components {
         SitzungNeu: {
             /** Format: uuid */
             account_id: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the session ends at the latest, however often it is used.
+             */
+            ends_at_latest: string;
+            /**
+             * Format: date-time
+             * @description When the session ends unless used before; each use moves it to `SESSION_IDLE_LIMIT` from then.
+             */
             expires_at: string;
             /** Format: uuid */
             session_id: string;

@@ -14303,6 +14303,9 @@ pub struct SitzungInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SitzungNeu {
     pub account_id: uuid::Uuid,
+    /// When the session ends at the latest, however often it is used.
+    pub ends_at_latest: chrono::DateTime<chrono::Utc>,
+    /// When the session ends unless used before; each use moves it to `SESSION_IDLE_LIMIT` from then.
     pub expires_at: chrono::DateTime<chrono::Utc>,
     pub session_id: uuid::Uuid,
     /// Bearer token for REST, CLI and the browser cookie. Shown once.
@@ -19122,7 +19125,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<AccountOk>, crate::Error> {
         self.command("account.second_factor.confirm", payload, opts).await
     }
-    /// Switch the second factor off and remove the recovery codes. Needs your password.
+    /// Switch the second factor off and remove the recovery codes; your other sessions end. Needs your password.
     pub async fn account_second_factor_disable(
         &self,
         payload: &NurPasswort,

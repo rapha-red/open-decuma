@@ -572,8 +572,129 @@ async fn session_is_refused_after_sign_out_and_after_expiry() {
     let b = r["token"].as_str().unwrap().to_string();
     assert_eq!(i.query("mandant.list", Some(&b), None, json!({})).await.0, 200);
     i.clock
-        .set(i.clock.now() + decuma_mandant::account::SITZUNG_DAUER + chrono::Duration::seconds(1));
+        .set(i.clock.now() + SESSION_IDLE_LIMIT + chrono::Duration::seconds(1));
     assert_eq!(i.query("mandant.list", Some(&b), None, json!({})).await.0, 401);
+    i.db.drop().await.unwrap();
+}
+
+use decuma_mandant::account::{SESSION_ABSOLUTE_LIMIT, SESSION_IDLE_LIMIT, SESSION_RENEWAL_INTERVAL};
+
+/// When the session `token` now expires if unused (the row's end).
+async fn session_end(i: &I, token: &str) -> chrono::DateTime<chrono::Utc> {
+    let id: Uuid = token.split('.').nth(2).unwrap().parse().unwrap();
+    sqlx::query_scalar("select laeuft_ab_am from sitzung where id = $1")
+        .bind(id)
+        .fetch_one(&mut i.admin().await)
+        .await
+        .unwrap()
+}
+
+/// A session slides: each use extends it to 30 days from that use, so a person who comes back
+/// within 30 days stays signed in; 30 days without use end it.
+#[tokio::test]
+async fn a_session_slides_with_use_and_ends_after_30_days_idle() {
+    let i = start().await;
+    let (_, t) = i.account("gleiten@example.com").await;
+    let tag = chrono::Duration::days(1);
+    for _ in 0..2 {
+        i.clock.set(i.clock.now() + SESSION_IDLE_LIMIT - tag);
+        assert_eq!(
+            i.query("account.get", Some(&t), None, json!({})).await.0,
+            200,
+            "used within 30 days"
+        );
+    }
+    i.clock
+        .set(i.clock.now() + SESSION_IDLE_LIMIT + chrono::Duration::seconds(1));
+    assert_eq!(
+        i.query("account.get", Some(&t), None, json!({})).await.0,
+        401,
+        "30 days idle"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// However often it is used, a session ends 90 days after the sign-in.
+#[tokio::test]
+async fn a_session_ends_90_days_after_sign_in_however_often_used() {
+    let i = start().await;
+    let anfang = i.clock.now();
+    let (_, t) = i.account("absolut@example.com").await;
+    while i.clock.now() + chrono::Duration::days(10) < anfang + SESSION_ABSOLUTE_LIMIT {
+        i.clock.set(i.clock.now() + chrono::Duration::days(10));
+        assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    }
+    assert!(session_end(&i, &t).await <= anfang + SESSION_ABSOLUTE_LIMIT);
+    i.clock
+        .set(anfang + SESSION_ABSOLUTE_LIMIT + chrono::Duration::seconds(1));
+    assert_eq!(
+        i.query("account.get", Some(&t), None, json!({})).await.0,
+        401,
+        "used a day ago, still ended"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// A use writes the extension at most once an hour, not on every request.
+#[tokio::test]
+async fn the_extension_is_written_at_most_once_an_hour() {
+    let i = start().await;
+    let (_, t) = i.account("drossel@example.com").await;
+    let ende = session_end(&i, &t).await;
+    i.clock
+        .set(i.clock.now() + SESSION_RENEWAL_INTERVAL - chrono::Duration::minutes(1));
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    assert_eq!(session_end(&i, &t).await, ende, "within the hour: no write");
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(2));
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    assert_eq!(
+        session_end(&i, &t).await,
+        i.clock.now() + SESSION_IDLE_LIMIT,
+        "after it: extended"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// Switching the second factor off (its reset) ends every other session of the Account, as a
+/// password change does; the one that did it stays.
+#[tokio::test]
+async fn switching_the_second_factor_off_ends_the_other_sessions() {
+    let i = start().await;
+    let (_, t) = i.account("aus@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let code = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let anmelden = json!({ "email": "aus@example.com", "password": PASSWORT, "code": code });
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
+    let andere = r["token"].as_str().unwrap().to_string();
+    let (s, r) = i
+        .cmd(
+            "account.second_factor.disable",
+            Some(&t),
+            None,
+            json!({ "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(i.query("account.get", Some(&andere), None, json!({})).await.0, 401);
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    i.db.drop().await.unwrap();
+}
+
+/// A session kept alive for two months passes no marked Command without the second factor: the
+/// step-up does not depend on the session's age.
+#[tokio::test]
+async fn an_old_session_still_needs_the_second_factor_for_a_marked_command() {
+    let i = start().await;
+    let (_, t) = i.account("alt@example.com").await;
+    for _ in 0..3 {
+        i.clock.set(i.clock.now() + chrono::Duration::days(20));
+        assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    }
+    let neu = json!({ "password": PASSWORT, "new_password": "Anderes-Passwort-0815" });
+    let (s, r) = i.cmd("account.update_password", Some(&t), None, neu).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")));
     i.db.drop().await.unwrap();
 }
 
@@ -2678,9 +2799,9 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
     // Past the window of the failed sign-ins above (wrong and replayed codes count).
     i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
     assert_eq!(i.cmd("session.sign_in", None, None, anmelden(None)).await.0, 200);
-    // Überall abmelden: every session, this one too.
+    // Überall abmelden: every session, this one too (switching the factor off ended the others).
     let (s, r) = i.cmd("session.end_all", Some(&t), None, json!({})).await;
-    assert_eq!((s, r["ended"].as_u64().unwrap() >= 3), (200, true));
+    assert_eq!((s, r["ended"].as_u64()), (200, Some(2)));
     for token in [&t, &zweite] {
         assert_eq!(i.query("account.get", Some(token), None, json!({})).await.0, 401);
     }
@@ -2715,7 +2836,11 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     assert_eq!(s, 200);
     assert!(body.get("token").is_none(), "the browser never sees the token");
     let set = h["set-cookie"].to_str().unwrap().to_string();
-    for attr in ["HttpOnly", "SameSite=Strict", "Path=/", "Secure", "Max-Age=1209600"] {
+    // Lax, not Strict: a browser that withholds Strict cookies from a page it did not open by a
+    // direct navigation (a restored tab, the return from a bank) would sign the person out. The
+    // header above still guards every request the cookie counts on. The cookie lives as long as
+    // the session can at most (90 days); the server ends it earlier when idle.
+    for attr in ["HttpOnly", "SameSite=Lax", "Path=/", "Secure", "Max-Age=7776000"] {
         assert!(set.contains(attr), "{set}");
     }
     let cookie = set.split(';').next().unwrap().to_string();

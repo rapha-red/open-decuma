@@ -77,7 +77,8 @@
       if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto' && !PUBLIC.includes(s[0])) go('/start')
     } catch (e) {
       if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()
-      else throw e
+      // The instance is unreachable for a moment (a restart, no network): try again, signed in.
+      else setTimeout(() => !bereit && start(), 3000)
     }
   }
 
