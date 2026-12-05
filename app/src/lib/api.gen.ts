@@ -4696,6 +4696,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/question.settle_booked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states, a recipient question where no Vorsteuer is booked), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A recipient question of a Buchung with Vorsteuer stays open for the check before the Voranmeldung. Inhaber only; send it with dry_run first. */
+        post: operations["question.settle_booked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/question.withdraw": {
         parameters: {
             query?: never;
@@ -23351,6 +23368,19 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
+        SettleBookedPayload: Record<string, never>;
+        SettledBooked: {
+            questions: components["schemas"]["SettledQuestion"][];
+        };
+        SettledQuestion: {
+            /** Format: uuid */
+            case_id: string;
+            kind: string;
+            /** Format: uuid */
+            question_id: string;
+            /** @description Withdrawn: the booking answered it; otherwise it stays open. */
+            withdrawn: boolean;
+        };
         /**
          * @description The schema of the field: debit or credit.
          * @enum {string}
@@ -40146,6 +40176,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Beantwortet"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "question.settle_booked": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["SettleBookedPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettledBooked"];
                 };
             };
             /** @description Problem */

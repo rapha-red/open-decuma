@@ -41023,6 +41023,50 @@
         ],
         "type": "object"
       },
+      "SettleBookedPayload": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "SettledBooked": {
+        "properties": {
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/SettledQuestion"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "questions"
+        ],
+        "type": "object"
+      },
+      "SettledQuestion": {
+        "properties": {
+          "case_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "withdrawn": {
+            "description": "Withdrawn: the booking answered it; otherwise it stays open.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "question_id",
+          "case_id",
+          "kind",
+          "withdrawn"
+        ],
+        "type": "object"
+      },
       "Side": {
         "description": "The schema of the field: debit or credit.",
         "enum": [
@@ -77969,6 +78013,103 @@
           "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/question.settle_booked": {
+      "post": {
+        "operationId": "question.settle_booked",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SettleBookedPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettledBooked"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states, a recipient question where no Vorsteuer is booked), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A recipient question of a Buchung with Vorsteuer stays open for the check before the Voranmeldung. Inhaber only; send it with dry_run first.",
+        "tags": [
+          "question"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": true,
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",

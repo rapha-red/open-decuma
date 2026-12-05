@@ -14266,6 +14266,23 @@ pub struct SetDays {
     pub year: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct SettleBookedPayload {}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettledBooked {
+    pub questions: Vec<SettledQuestion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettledQuestion {
+    pub case_id: uuid::Uuid,
+    pub kind: String,
+    pub question_id: uuid::Uuid,
+    /// Withdrawn: the booking answered it; otherwise it stays open.
+    pub withdrawn: bool,
+}
+
 /// The schema of the field: debit or credit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Side {
@@ -18416,6 +18433,8 @@ pub type PushUnsubscribePayload = PushId;
 pub type PushUnsubscribeOutput = PushId;
 pub type QuestionAnswerPayload = EingangAntwortPayload;
 pub type QuestionAnswerOutput = Beantwortet;
+pub type QuestionSettleBookedPayload = SettleBookedPayload;
+pub type QuestionSettleBookedOutput = SettledBooked;
 pub type QuestionWithdrawPayload = RueckfrageId;
 pub type QuestionWithdrawOutput = EingangZurueckgezogen;
 pub type QuoteConvertToInvoicePayload = AngebotId;
@@ -21195,6 +21214,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Beantwortet>, crate::Error> {
         self.command("question.answer", payload, opts).await
+    }
+    /// Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states, a recipient question where no Vorsteuer is booked), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A recipient question of a Buchung with Vorsteuer stays open for the check before the Voranmeldung. Inhaber only; send it with dry_run first.
+    pub async fn question_settle_booked(
+        &self,
+        payload: &SettleBookedPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<SettledBooked>, crate::Error> {
+        self.command("question.settle_booked", payload, opts).await
     }
     /// Withdraw an open question; the case returns to the state before it.
     pub async fn question_withdraw(

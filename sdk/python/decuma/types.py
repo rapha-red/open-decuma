@@ -8081,6 +8081,21 @@ class SetDays(TypedDict):
     year: int
 
 
+class SettleBookedPayload(TypedDict):
+    pass
+
+
+class SettledBooked(TypedDict):
+    questions: list[SettledQuestion]
+
+
+class SettledQuestion(TypedDict):
+    case_id: str
+    kind: str
+    question_id: str
+    withdrawn: bool
+
+
 class SitzungId(TypedDict):
     session_id: str
 
@@ -10878,6 +10893,8 @@ PushUnsubscribePayload = PushId
 PushUnsubscribeOutput = PushId
 QuestionAnswerPayload = EingangAntwortPayload
 QuestionAnswerOutput = Beantwortet
+QuestionSettleBookedPayload = SettleBookedPayload
+QuestionSettleBookedOutput = SettledBooked
 QuestionWithdrawPayload = RueckfrageId
 QuestionWithdrawOutput = EingangZurueckgezogen
 QuoteConvertToInvoicePayload = AngebotId
@@ -12540,6 +12557,10 @@ class Methods:
     def question_answer(self, payload: EingangAntwortPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beantwortet:
         "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify."
         return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def question_settle_booked(self, payload: SettleBookedPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> SettledBooked:
+        "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states, a recipient question where no Vorsteuer is booked), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A recipient question of a Buchung with Vorsteuer stays open for the check before the Voranmeldung. Inhaber only; send it with dry_run first."
+        return self.command("question.settle_booked", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:
         "Withdraw an open question; the case returns to the state before it."
