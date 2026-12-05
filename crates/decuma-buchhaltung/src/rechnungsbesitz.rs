@@ -74,25 +74,38 @@ pub(crate) async fn held_from_invoice_date(ctx: &mut Ctx) -> Result<bool, Error>
     )
 }
 
-/// Whether the setting gives the Belegdatum (`issued`) as the day of possession of a Beleg whose
-/// bounds do not decide its period; else why the day is asked (kb Nummer 7 and 8).
+/// What the setting does for a Beleg without a day given by a person: the Belegdatum (`issued`),
+/// asked (Nummer 8, off), decided otherwise (Nummer 1, 4) or doubtful (kb Nummer 7 and 8).
 pub(crate) async fn by_setting(
     ctx: &mut Ctx,
     supply: NaiveDate,
     issued: NaiveDate,
-    latest: NaiveDate,
+    eingang: NaiveDate,
+    proven: Option<NaiveDate>,
     paid: Option<NaiveDate>,
-) -> Result<Result<(), ReceiptAsked>, Error> {
+) -> Result<regeln::SettingDay, Error> {
     let on = held_from_invoice_date(ctx).await?;
     let (_, transmitted) = zeitraum_und_schritt(ctx, regeln::vorsteuer_day(supply, issued, paid)).await?;
-    Ok(regeln::invoice_date_counts(
+    Ok(regeln::setting_day(
         on,
         supply,
         issued,
-        latest,
+        eingang,
+        proven,
         paid,
         transmitted.is_some(),
     ))
+}
+
+/// The newest recorded day of possession of a Beleg and whether the setting gave it.
+pub(crate) async fn newest(ctx: &mut Ctx, beleg: Uuid) -> Result<Option<(NaiveDate, bool)>, Error> {
+    Ok(sqlx::query_as(
+        "select erhalten_am, by_setting from rechnungsbesitz where beleg_id = $1 and erhalten_am is not null
+         order by erfasst_am desc, nr desc limit 1",
+    )
+    .bind(beleg)
+    .fetch_optional(ctx.db())
+    .await?)
 }
 
 /// Records the Belegdatum as the day of possession given by the setting: a fact of the Beleg like an
@@ -319,9 +332,10 @@ impl Command for Offen {
             // The setting gives the Belegdatum where nothing else asks (kb Nummer 7 and 8).
             let mut asked_because = None;
             if receipt_asked {
-                match by_setting(ctx, leistung.unwrap_or(belegdatum), belegdatum, eingang, karte).await? {
-                    Ok(()) => receipt_asked = false,
-                    Err(a) => asked_because = Some(a),
+                match by_setting(ctx, leistung.unwrap_or(belegdatum), belegdatum, eingang, None, karte).await? {
+                    regeln::SettingDay::Belegdatum => receipt_asked = false,
+                    regeln::SettingDay::Asked(a) => asked_because = Some(a),
+                    regeln::SettingDay::Decided | regeln::SettingDay::Doubtful => {}
                 }
             }
             let supply = (leistung.is_none()

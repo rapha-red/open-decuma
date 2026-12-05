@@ -2384,6 +2384,284 @@ async fn invoice_held_from_invoice_date() {
     i.ende().await;
 }
 
+/// The setting's day is "the Belegdatum" (kb Nummer 7; catalog re-eingang-052): a Belegdatum
+/// corrected after booking (a misread 02.04. corrected to 28.03.) moves the day and the Vorsteuer
+/// with it by a Korrektur, the earlier day stays visible; were the new period transmitted, the
+/// correction asks (Nummer 8 a) and the Buchung stays (review rev-besitz M1).
+#[tokio::test(flavor = "multi_thread")]
+async fn setting_day_follows_corrected_belegdatum() {
+    let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("besitz-red1@example.org", "juristische_person", "soll", false)
+        .await;
+    let a = i.beleg(&t, &m, "BR-1").await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": a["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": "2026-04-02", "leistungsdatum": "2026-04-02",
+            "rechnungsnummer": "BR-1", "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "66").await["exakt"]), b("190.00"));
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": a["beleg_id"], "belegdaten": { "belegdatum": "2026-03-28", "leistungsdatum": "2026-03-28" }, "korrektur_buchen": true }),
+    )
+    .await;
+    let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": a["beleg_id"] })).await;
+    assert_eq!(
+        dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]),
+        b("190.00"),
+        "setting day stale after Belegdatum correction: {}",
+        g["receipt_day"]
+    );
+    assert!(kz_leer(&i, &t, &m, "ustva-2026-04", "66").await);
+    assert_eq!(
+        g["receipt_day"],
+        json!({ "day": "2026-03-28", "by_setting": true, "earlier": "2026-04-02", "period": "2026-03" })
+    );
+    // The same correction into a transmitted March: asked, the Buchung stays in April.
+    let c = i.beleg(&t, &m, "BR-1b").await;
+    i.ok(
+        &t,
+        &m,
+        "buchung.record",
+        json!({ "beleg_id": c["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": "2026-04-02", "leistungsdatum": "2026-04-02",
+            "rechnungsnummer": "BR-1b", "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "filing.record_external",
+        json!({ "meldung": "ustva-2026-03", "transmitted_on": "2026-07-20", "transferticket": "et-br", "werte": { "66": "190.00", "83": "-190.00" } }),
+    )
+    .await;
+    let (st, f) = i
+        .cmd(
+            &t,
+            &m,
+            "beleg_data.correct",
+            json!({ "beleg_id": c["beleg_id"], "belegdaten": { "belegdatum": "2026-03-28", "leistungsdatum": "2026-03-28" }, "korrektur_buchen": true }),
+        )
+        .await;
+    assert_eq!(st, 422, "{f}");
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-04", "66").await["exakt"]), b("190.00"));
+    i.ende().await;
+}
+
+/// kb Nummer 7, last point (catalog re-eingang-051): the day by the setting never lies after a
+/// proven latest possession; a Belegdatum after that day is doubtful, the setting fixes nothing and
+/// the capture refuses as without it (ReceivedLatest::day; review rev-besitz M2).
+#[tokio::test(flavor = "multi_thread")]
+async fn setting_never_after_latest_provable_day() {
+    let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("besitz-red2@example.org", "juristische_person", "soll", false)
+        .await;
+    let a = i.beleg(&t, &m, "BR-2").await;
+    let (st, f) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": a["beleg_id"], "paid": "noch_offen", "belegdaten": {
+                "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": "2026-03-10", "leistungsdatum": "2026-02-01",
+                "received_latest": { "on": "2026-02-27", "evidence": "own_transfer", "reference": "Kontoauszug 02/2026" },
+                "rechnungsnummer": "BR-2", "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } }),
+        )
+        .await;
+    assert_eq!(st, 422, "booked with the Belegdatum after the proven latest day: {f}");
+    i.ende().await;
+}
+
+/// Paid by card on the Belegdatum before the supply (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG): the
+/// setting never books into a transmitted period without the question of Nummer 8 a (review
+/// rev-besitz probe).
+#[tokio::test(flavor = "multi_thread")]
+async fn setting_card_paid_before_supply() {
+    let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("besitz-red3@example.org", "juristische_person", "soll", false)
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "filing.record_external",
+        json!({ "meldung": "ustva-2026-05", "transmitted_on": "2026-06-10", "transferticket": "et-may", "werte": { "66": "0.00", "83": "0.00" } }),
+    )
+    .await;
+    let a = i.beleg(&t, &m, "BR-3").await;
+    let (st, f) = i
+        .cmd(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": a["beleg_id"], "paid": "card", "belegdaten": {
+                "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": "2026-03-10", "leistungsdatum": "2026-05-15",
+                "rechnungsnummer": "BR-3", "rows": [{ "category": "buerobedarf", "netto": "1000.00", "steuersatz": "19" }] } }),
+        )
+        .await;
+    let may = i.kz(&t, &m, "ustva-2026-05", "66").await;
+    assert!(
+        st == 422 || dec(&may["exakt"]) == b("0.00"),
+        "Vorsteuer booked into transmitted May without a question: {may} {f}"
+    );
+    i.ende().await;
+}
+
+/// Catalog re-eingang-050 against the database (kb belegfunktion-und-aufbewahrung.md, "Tag des
+/// Rechnungsbesitzes beim Nacherfassen", Nummer 3 and 7): the ablauf of the case replayed, then
+/// every expected value read from the ported catalog and compared: the days with their origin and
+/// earlier day, the periods, the corrected June, and the protocol of the setting.
+#[tokio::test(flavor = "multi_thread")]
+async fn catalog_re_eingang_050() {
+    let text = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/cases/katalog-rechnungen/eingangsrechnung.toml"),
+    )
+    .unwrap();
+    let alle: Value = toml::from_str(&text).unwrap();
+    let fall = alle["fall"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["id"] == "re-eingang-050")
+        .unwrap()
+        .clone();
+    let (g, e) = (&fall["gegeben"], &fall["erwartet"]);
+    let tag = |d: &Value| format!("{}T10:00:00Z", d.as_str().unwrap());
+    let email = "katalog-050@example.org";
+    let i = start(&tag(&g["mandant"]["angelegt_am"]), decuma_regelwerk::eingebaut()).await;
+    let (_, m) = i.mandant(email, "juristische_person", "soll", false).await;
+    let mut belege = std::collections::BTreeMap::new();
+    for b in g["belege"].as_array().unwrap() {
+        let t = i.uhr(&tag(&b["eingang_in_decuma"]), email).await;
+        let nr = b["nr"].as_i64().unwrap();
+        let bel = i.beleg(&t, &m, &format!("K50-{nr}")).await;
+        i.ok(
+            &t,
+            &m,
+            "buchung.record",
+            json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
+                "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": b["rechnungsdatum"], "leistungsdatum": b["leistungsdatum"],
+                "rechnungsnummer": format!("K50-{nr}"), "rows": [{ "category": "buerobedarf", "netto": b["netto"], "steuersatz": "19" }] } }),
+        )
+        .await;
+        belege.insert(nr, bel["beleg_id"].clone());
+    }
+    let ablauf = g["ablauf"].as_array().unwrap();
+    let schritt = |was: &str| {
+        ablauf
+            .iter()
+            .find(|a| a["ereignis"].as_str().unwrap().contains(was))
+            .unwrap()
+            .clone()
+    };
+    // The transmitted June, with the Vorsteuer the catalog states for it.
+    let juni = e["vorsteuer"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["uebermittelt"].is_string())
+        .unwrap();
+    let a = schritt("übermittelt");
+    let t = i.uhr(&tag(&a["datum"]), email).await;
+    let (u, z) = (
+        juni["uebermittelt"].as_str().unwrap(),
+        juni["zeitraum"].as_str().unwrap(),
+    );
+    i.ok(
+        &t,
+        &m,
+        "filing.record_external",
+        json!({ "meldung": format!("ustva-{z}"), "transmitted_on": a["datum"], "transferticket": "et-050", "werte": { "66": u, "83": format!("-{u}") } }),
+    )
+    .await;
+    // The person changes the day of Beleg 1, then switches the setting off.
+    let a = schritt("ändert den Tag");
+    let t = i.uhr(&tag(&a["datum"]), email).await;
+    let neu = a["ereignis"].as_str().unwrap().rsplit(' ').next().unwrap().to_string();
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": belege[&1], "belegdaten": { "rechnung_erhalten_am": neu }, "korrektur_buchen": true }),
+    )
+    .await;
+    let a = schritt("schaltet die Einstellung aus");
+    let t = i.uhr(&tag(&a["datum"]), email).await;
+    i.ok(
+        &t,
+        &m,
+        "inbox.set_settings",
+        json!({ "invoice_held_from_invoice_date": false }),
+    )
+    .await;
+    for x in e["belege"].as_array().unwrap() {
+        let r = i
+            .q(
+                &t,
+                &m,
+                "beleg.get",
+                json!({ "beleg_id": belege[&x["nr"].as_i64().unwrap()] }),
+            )
+            .await["receipt_day"]
+            .clone();
+        assert_eq!(r["day"], x["besitz"], "{x} {r}");
+        assert_eq!(r["by_setting"], json!(x["besitz_herkunft"] == "Einstellung"), "{x} {r}");
+        assert_eq!(r["period"], x["zeitraum"], "{x} {r}");
+        if x["frueherer_besitz"].is_string() {
+            assert_eq!(r["earlier"], x["frueherer_besitz"], "{x} {r}");
+        }
+        if let Some(z) = x["berichtigt"].as_str() {
+            let f = i
+                .q(&t, &m, "filing.get", json!({ "meldung": format!("ustva-{z}") }))
+                .await;
+            assert_eq!(f["state"], "berichtigung_noetig", "{x}");
+        }
+    }
+    for v in e["vorsteuer"].as_array().unwrap() {
+        let z = v["zeitraum"].as_str().unwrap();
+        let jetzt = v["berichtigt"].as_str().or(v["vorsteuer"].as_str()).unwrap();
+        assert_eq!(
+            dec(&i.kz(&t, &m, &format!("ustva-{z}"), "66").await["exakt"]),
+            b(jetzt),
+            "{v}"
+        );
+    }
+    let log = i.q(&t, &m, "inbox.settings", json!({})).await["invoice_held_log"].clone();
+    let erwartet = e["protokoll_einstellung"].as_array().unwrap();
+    assert_eq!(log.as_array().unwrap().len(), erwartet.len(), "{log}");
+    for (l, x) in log.as_array().unwrap().iter().zip(erwartet) {
+        assert!(
+            l["at"].as_str().unwrap().starts_with(x["zeitpunkt"].as_str().unwrap()),
+            "{l} {x}"
+        );
+        match x["neu"].as_str() {
+            None => assert_eq!(
+                (&l["value"], &l["source"]),
+                (&json!(x["wert"] == "an"), &json!("default_at_creation")),
+                "{l}"
+            ),
+            Some(n) => {
+                assert_eq!(
+                    (&l["value"], &l["source"]),
+                    (&json!(n == "an"), &json!("changed")),
+                    "{l}"
+                );
+                assert_eq!(l["actor"]["kind"], "human", "{l}");
+            }
+        }
+    }
+    i.ende().await;
+}
+
 /// buchung.post on a Beleg whose day of receipt was confirmed (invoice_receipt.confirm, kb
 /// belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen"): the Vorsteuer
 /// takes the confirmed day like buchung.record does, without the day given again.

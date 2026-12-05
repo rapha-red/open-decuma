@@ -563,6 +563,57 @@ pub fn invoice_date_counts(
     }
 }
 
+// kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen",
+// Nummer 1, 4, 7 and 8; catalog re-eingang-049, -051, -052.
+/// What the setting "invoices are held from their invoice date" does for a Beleg without a day of
+/// possession given by a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingDay {
+    /// The bounds (Nummer 1) or a latest provable day (Nummer 4) decide the period: no day needed.
+    Decided,
+    /// The Belegdatum lies after the day the Beleg is proven to have been there (the latest provable
+    /// day or the Eingang in Decuma): the date is doubtful and asked first, never taken.
+    Doubtful,
+    /// The day is asked although the setting exists (Nummer 8 or the setting is off).
+    Asked(ReceiptAsked),
+    /// The Belegdatum is the day of possession.
+    Belegdatum,
+}
+
+/// The decision of the setting for a Beleg: `eingang` is the Eingang in Decuma, `proven` a latest
+/// provable day of possession, `transmitted` whether the period of the Vorsteuer with the Belegdatum
+/// as the day is transmitted. The setting never overrides Nummer 4 or a contradicting order of days.
+#[allow(clippy::too_many_arguments)]
+pub fn setting_day(
+    on: bool,
+    supply: NaiveDate,
+    issued: NaiveDate,
+    eingang: NaiveDate,
+    proven: Option<NaiveDate>,
+    paid: Option<NaiveDate>,
+    transmitted: bool,
+) -> SettingDay {
+    let latest = proven.unwrap_or(eingang);
+    if latest < issued || eingang < issued {
+        return SettingDay::Doubtful;
+    }
+    let bounds = Tage {
+        leistung: Some(supply),
+        rechnung: Some(issued),
+        erhalten: None,
+        eingang: Some(eingang),
+    };
+    if !besitz_entscheidet(&bounds)
+        || proven.is_some_and(|l| latest_possession(supply, issued, l, paid) == LatestPossession::Decided)
+    {
+        return SettingDay::Decided;
+    }
+    match invoice_date_counts(on, supply, issued, latest, paid, transmitted) {
+        Ok(()) => SettingDay::Belegdatum,
+        Err(a) => SettingDay::Asked(a),
+    }
+}
+
 /// The day that decides the Meldezeitraum of a line, by the rule of its key. The Buchung date
 /// never decides. Err names the missing (or contradictory) date.
 ///

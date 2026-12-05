@@ -2745,6 +2745,7 @@ class EingangEingeliefert(TypedDict):
 class EingangEinstellungen(TypedDict):
     dubletten: Dubletten
     invoice_held_from_invoice_date: bool
+    invoice_held_log: list[InvoiceHeldLog]
     invoice_held_notice: bool
 
 
@@ -4754,6 +4755,14 @@ class Installation(TypedDict):
     nicht_angeboten: list[str]
     rechtstexte: list[Rechtstext]
     registrierung: Registrierung
+
+
+class InvoiceHeldLog(TypedDict):
+    "One entry of the protocol of invoice_held_from_invoice_date."
+    actor: Any
+    at: str
+    source: str
+    value: bool
 
 
 class IssuerAnswer(TypedDict):

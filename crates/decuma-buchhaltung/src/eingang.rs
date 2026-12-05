@@ -2399,6 +2399,20 @@ pub struct EingangEinstellungen {
     /// Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not
     /// dismissed yet.
     pub invoice_held_notice: bool,
+    /// The protocol of invoice_held_from_invoice_date, oldest first: the default at the creation of
+    /// the Mandant (or when the setting came, for a Mandant that existed before) and every change.
+    pub invoice_held_log: Vec<InvoiceHeldLog>,
+}
+
+/// One entry of the protocol of invoice_held_from_invoice_date.
+#[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
+pub struct InvoiceHeldLog {
+    pub at: DateTime<Utc>,
+    /// Who: the person, or the system for the default set when the setting came.
+    pub actor: Value,
+    pub value: bool,
+    /// default_at_creation, default_at_introduction or changed.
+    pub source: String,
 }
 
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
@@ -2424,10 +2438,14 @@ async fn einstellungen(ctx: &mut Ctx) -> Result<EingangEinstellungen, Error> {
     )
     .fetch_one(ctx.db())
     .await?;
+    let invoice_held_log = sqlx::query_as("select at, actor, value, source from invoice_held_setting_log order by nr")
+        .fetch_all(ctx.db())
+        .await?;
     Ok(EingangEinstellungen {
         dubletten: serde_json::from_value(Value::String(d)).map_err(internal)?,
         invoice_held_from_invoice_date: on,
         invoice_held_notice: notice,
+        invoice_held_log,
     })
 }
 
@@ -2458,6 +2476,20 @@ impl Command for EinstellungenSetzen {
             Some(d) => Some(json(d)?.as_str().unwrap_or("ablehnen").to_string()),
             None => None,
         };
+        // A change of invoice_held_from_invoice_date is logged with person and time (GoBD Rz. 111).
+        if let Some(v) = p.invoice_held_from_invoice_date
+            && v != crate::rechnungsbesitz::held_from_invoice_date(ctx).await?
+        {
+            sqlx::query(
+                "insert into invoice_held_setting_log (mandant_id, at, actor, value, source) values ($1, $2, $3, $4, 'changed')",
+            )
+            .bind(ctx.target.id())
+            .bind(ctx.now)
+            .bind(crate::actor_json(ctx)?)
+            .bind(v)
+            .execute(ctx.db())
+            .await?;
+        }
         sqlx::query(
             "insert into eingang_einstellung (mandant_id, dubletten, geaendert_am, invoice_held_from_invoice_date, invoice_held_notice_seen_at)
              values ($1, coalesce($2, 'ablehnen'), $3, coalesce($4, true), case when $5 then $3 end)

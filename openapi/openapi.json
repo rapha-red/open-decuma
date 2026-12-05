@@ -14027,6 +14027,13 @@
             "description": "\"Rechnungen liegen mir in der Regel am Rechnungsdatum vor\" (default on): a Beleg uploaded\nlater takes its Belegdatum as the day the invoice reached you, except where that period is\ntransmitted or the possible periods lie in two calendar years; off, the day is asked\n(invoice_receipt.pending). Every change is logged with person and time.",
             "type": "boolean"
           },
+          "invoice_held_log": {
+            "description": "The protocol of invoice_held_from_invoice_date, oldest first: the default at the creation of\nthe Mandant (or when the setting came, for a Mandant that existed before) and every change.",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceHeldLog"
+            },
+            "type": "array"
+          },
           "invoice_held_notice": {
             "description": "Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not\ndismissed yet.",
             "type": "boolean"
@@ -14035,7 +14042,8 @@
         "required": [
           "dubletten",
           "invoice_held_from_invoice_date",
-          "invoice_held_notice"
+          "invoice_held_notice",
+          "invoice_held_log"
         ],
         "type": "object"
       },
@@ -24340,6 +24348,32 @@
           "jahr"
         ],
         "type": "string"
+      },
+      "InvoiceHeldLog": {
+        "description": "One entry of the protocol of invoice_held_from_invoice_date.",
+        "properties": {
+          "actor": {
+            "description": "Who: the person, or the system for the default set when the setting came."
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "description": "default_at_creation, default_at_introduction or changed.",
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "actor",
+          "value",
+          "source"
+        ],
+        "type": "object"
       },
       "IssuerAnswer": {
         "properties": {

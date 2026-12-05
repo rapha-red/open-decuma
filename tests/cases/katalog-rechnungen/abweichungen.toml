@@ -254,9 +254,3 @@ herleitung = "Not built: an issuer with the Mandant's name (also the full name o
 id = "re-eingang-048"
 urteil = "nicht_gebaut"
 herleitung = "Not built: number 5, an earlier own number cannot be recorded; it is a foreign one, the product asks. The others are built (rechnungspruefung::own_ust_idnr, the warning own_ust_idnr_differs)."
-
-[[abweichung]]
-id = "re-eingang-050"
-urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: the later change of a day the setting gave runs through beleg_data.correct (new Belegdaten record, Storno and new Buchung, the earlier day stays readable), the setting through inbox.set_settings and the command log; proved by crates/decuma-server/tests/books4.rs (invoice_held_from_invoice_date)."
-

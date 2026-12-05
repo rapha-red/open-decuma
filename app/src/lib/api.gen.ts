@@ -14366,6 +14366,11 @@ export interface components {
              */
             invoice_held_from_invoice_date: boolean;
             /**
+             * @description The protocol of invoice_held_from_invoice_date, oldest first: the default at the creation of
+             *     the Mandant (or when the setting came, for a Mandant that existed before) and every change.
+             */
+            invoice_held_log: components["schemas"]["InvoiceHeldLog"][];
+            /**
              * @description Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not
              *     dismissed yet.
              */
@@ -17843,6 +17848,16 @@ export interface components {
         };
         /** @enum {string} */
         Intervall: "monat" | "quartal" | "jahr";
+        /** @description One entry of the protocol of invoice_held_from_invoice_date. */
+        InvoiceHeldLog: {
+            /** @description Who: the person, or the system for the default set when the setting came. */
+            actor: unknown;
+            /** Format: date-time */
+            at: string;
+            /** @description default_at_creation, default_at_introduction or changed. */
+            source: string;
+            value: boolean;
+        };
         IssuerAnswer: {
             answer: string;
             /** Format: date-time */

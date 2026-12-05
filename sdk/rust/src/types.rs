@@ -4972,6 +4972,9 @@ pub struct EingangEinstellungen {
     /// transmitted or the possible periods lie in two calendar years; off, the day is asked
     /// (invoice_receipt.pending). Every change is logged with person and time.
     pub invoice_held_from_invoice_date: bool,
+    /// The protocol of invoice_held_from_invoice_date, oldest first: the default at the creation of
+    /// the Mandant (or when the setting came, for a Mandant that existed before) and every change.
+    pub invoice_held_log: Vec<InvoiceHeldLog>,
     /// Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not
     /// dismissed yet.
     pub invoice_held_notice: bool,
@@ -8491,6 +8494,17 @@ pub enum Intervall {
     Quartal,
     #[serde(rename = "jahr")]
     Jahr,
+}
+
+/// One entry of the protocol of invoice_held_from_invoice_date.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InvoiceHeldLog {
+    /// Who: the person, or the system for the default set when the setting came.
+    pub actor: serde_json::Value,
+    pub at: chrono::DateTime<chrono::Utc>,
+    /// default_at_creation, default_at_introduction or changed.
+    pub source: String,
+    pub value: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
