@@ -851,7 +851,11 @@ pub(crate) async fn mark_booked(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
 pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid, recipient_decided: bool) -> Result<(), Error> {
     let by_person = crate::reading::by_person(ctx);
     let settled = settle(ctx, vorgang, recipient_decided, by_person, true).await?;
-    let mut open: Vec<&str> = settled.iter().filter(|q| !q.withdrawn).map(|q| q.kind.as_str()).collect();
+    let mut open: Vec<&str> = settled
+        .iter()
+        .filter(|q| !q.withdrawn)
+        .map(|q| q.kind.as_str())
+        .collect();
     open.dedup();
     if !open.is_empty() {
         let open = open.join(", ");
@@ -908,8 +912,8 @@ async fn settle(
     .bind(vorgang)
     .fetch_one(ctx.db())
     .await?;
-    const Q: &str = "select r.id, r.art, (r.art = 'kategorie_waehlen' or (r.art = $3 and $9) or (r.art = $6 and $7)
-                  or (r.art = $4 and r.bezug->>'question_kind' = any($5) and (not r.bezug ? $8 or $7))) as answered
+    const Q: &str = "select r.id, r.art, coalesce(r.art = 'kategorie_waehlen' or (r.art = $3 and $9) or (r.art = $6 and $7)
+                  or (r.art = $4 and r.bezug->>'question_kind' = any($5) and (not r.bezug ? $8 or $7)), false) as answered
              from rueckfrage r join vorgang v on v.id = r.vorgang_id
             where r.vorgang_id = $1 and r.zustand = 'offen' and r.erstellt_am <= coalesce(v.gebucht_am, $2)";
     // Without `apply` only read (the count of a read-only query).
@@ -925,17 +929,17 @@ async fn settle(
         format!("select id, art, answered from ({Q}) q order by art, id")
     };
     let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-    .bind(vorgang)
-    .bind(ctx.now)
-    .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
-    .bind(crate::reading::QUESTION)
-    .bind(&answered)
-    .bind(crate::anlage::ASSET_QUESTION)
-    .bind(by_person)
-    .bind(crate::reading::DATE_READINGS)
-    .bind(recipient_decided || !vorsteuer)
-    .fetch_all(ctx.db())
-    .await?;
+        .bind(vorgang)
+        .bind(ctx.now)
+        .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
+        .bind(crate::reading::QUESTION)
+        .bind(&answered)
+        .bind(crate::anlage::ASSET_QUESTION)
+        .bind(by_person)
+        .bind(crate::reading::DATE_READINGS)
+        .bind(recipient_decided || !vorsteuer)
+        .fetch_all(ctx.db())
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(question_id, kind, withdrawn)| SettledQuestion {

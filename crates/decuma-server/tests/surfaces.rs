@@ -804,6 +804,10 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "sv_meldung.record",
         "the SV-Meldeportal is filled by a person by hand only",
     ),
+    (
+        "question.settle_booked",
+        "a one-off repair over all booked cases of the Mandant; the Inhaber runs it after its dry run",
+    ),
 ];
 
 /// What only a person releases, by design, through Commands a program may otherwise use: its call is

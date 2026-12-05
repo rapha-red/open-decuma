@@ -2188,7 +2188,12 @@ async fn a_booking_withdraws_the_questions_it_answers() {
     let (t, m) = i.gmbh("gebucht-fragen@example.com").await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     let key = i
-        .ok(&t, &m, "api_key.create", json!({ "name": "Buchen", "approval_classes": ["ledger_write"] }))
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Buchen", "approval_classes": ["ledger_write"] }),
+        )
         .await;
     let key = Actor::ApiSchluessel {
         id: key["id"].as_str().unwrap().parse().unwrap(),
@@ -2238,7 +2243,9 @@ async fn a_booking_withdraws_the_questions_it_answers() {
     assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
     assert!(open(&k).await.is_empty());
     let day = json!({ "outcome": "question", "kind": "missing_supply_date" });
-    let d = i.beleg_mit(&t, &m, "GQ-2", invoice("GQ-2", false, "Muster GmbH"), day).await;
+    let d = i
+        .beleg_mit(&t, &m, "GQ-2", invoice("GQ-2", false, "Muster GmbH"), day)
+        .await;
     assert_eq!(open(&d).await, ["reading_question"]);
     let r = i.exec_als(key.clone(), &m, "buchung.record", capture(&d, "GQ-2")).await;
     assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
@@ -2254,11 +2261,19 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         { "konto": "3300", "side": "credit", "amount": "119.00" }]);
     i.ok(&t, &m, "buchung.post", p).await;
     assert!(open(&h).await.is_empty());
-    let with = i.beleg_mit(&t, &m, "GQ-4", invoice("GQ-4", true, "Erika Beispiel"), other.clone()).await;
+    let with = i
+        .beleg_mit(&t, &m, "GQ-4", invoice("GQ-4", true, "Erika Beispiel"), other.clone())
+        .await;
     assert_eq!(open(&with).await, ["empfaenger_weicht_ab"]);
     i.ok(&t, &m, "buchung.post", by_hand(&with, true)).await;
-    assert_eq!(open(&with).await, ["empfaenger_weicht_ab"], "Vorsteuer booked: the check before the Voranmeldung");
-    let without = i.beleg_mit(&t, &m, "GQ-5", invoice("GQ-5", true, "Erika Beispiel"), other.clone()).await;
+    assert_eq!(
+        open(&with).await,
+        ["empfaenger_weicht_ab"],
+        "Vorsteuer booked: the check before the Voranmeldung"
+    );
+    let without = i
+        .beleg_mit(&t, &m, "GQ-5", invoice("GQ-5", true, "Erika Beispiel"), other.clone())
+        .await;
     assert_eq!(open(&without).await, ["empfaenger_weicht_ab"]);
     i.ok(&t, &m, "buchung.post", by_hand(&without, false)).await;
     assert!(open(&without).await.is_empty());
@@ -2271,7 +2286,12 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         .iter()
         .map(|b| b["case_id"].as_str().unwrap().to_string())
         .collect();
-    let n = sqlx::query(reopen).bind(&cases).execute(&mut db).await.unwrap().rows_affected();
+    let n = sqlx::query(reopen)
+        .bind(&cases)
+        .execute(&mut db)
+        .await
+        .unwrap()
+        .rows_affected();
     assert_eq!(n, 4);
     let e = i
         .exec_als(key.clone(), &m, "question.settle_booked", json!({}))
@@ -2283,7 +2303,12 @@ async fn a_booking_withdraws_the_questions_it_answers() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|q| (q["kind"].as_str().unwrap().to_string(), q["withdrawn"].as_bool().unwrap()))
+            .map(|q| {
+                (
+                    q["kind"].as_str().unwrap().to_string(),
+                    q["withdrawn"].as_bool().unwrap(),
+                )
+            })
             .collect();
         v.sort();
         v
@@ -2307,7 +2332,12 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         ("reading_question".to_string(), true),
     ];
     let (s, dry) = i
-        .post("/v1/commands/question.settle_booked", &t, Some(&m), json!({ "payload": {}, "dry_run": true }))
+        .post(
+            "/v1/commands/question.settle_booked",
+            &t,
+            Some(&m),
+            json!({ "payload": {}, "dry_run": true }),
+        )
         .await;
     assert_eq!(s, 200, "{dry}");
     assert_eq!(settled(&dry["output"]), all, "{dry}");
