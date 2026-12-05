@@ -31,7 +31,7 @@ begin
   for m in select id from mandant_verzeichnis loop
     perform set_config('decuma.mandant_id', m::text, true);
     insert into invoice_held_setting_log (mandant_id, at, actor, value, source)
-      values (m, now(), '{"kind": "system", "name": "migration 0173"}',
+      values (m, now(), '{"kind": "system", "name": "migration 0172"}',
         coalesce((select invoice_held_from_invoice_date from eingang_einstellung), true), 'default_at_introduction');
   end loop;
   perform set_config('decuma.mandant_id', '', true);
