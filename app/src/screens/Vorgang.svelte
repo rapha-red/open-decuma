@@ -19,6 +19,7 @@
   import Naechster from '../lib/Naechster.svelte'
   import Confirm from '../lib/Confirm.svelte'
   import NichtRelevant from '../lib/NichtRelevant.svelte'
+  import Eingangstag from '../lib/Eingangstag.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
@@ -602,6 +603,7 @@
             {/each}
           </ul>
         {/if}
+        {#if beleg?.receipt_day && !privat()}<Eingangstag {beleg} geaendert={laden} />{/if}
         {#each beantwortet as r (r.question_id)}
           <div class="naechster beantwortet" role="group" aria-label={t('vorgang.rueckfrage')} data-testid="beantwortet">
             <p><span class="label"><Glosse text={t('vorgang.rueckfrage')} /></span> {r.question}</p>

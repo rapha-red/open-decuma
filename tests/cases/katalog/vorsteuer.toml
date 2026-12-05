@@ -109,10 +109,10 @@ gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollverst
 
 [[fall]]
 id = "ustva-vst-016"
-quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag des Rechnungsbesitzes beim Nacherfassen“ (Regel Nummer 2)"
+quelle_kb = "kb/buchfuehrung/belegfunktion-und-aufbewahrung.md, Abschnitt „Tag des Rechnungsbesitzes beim Nacherfassen“ (Regel Nummern 2 und 7)"
 norm = "§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG; Abschnitt 15.2 Abs. 2 UStAE (Feststellungslast, kein späterer Besteuerungszeitraum, erstmalig beide Voraussetzungen)"
 erwartet_ablehnung = true
-gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-05", rechnungsdatum = "2026-03-10", eingang_in_decuma = "2026-07-20", rechnung_erhalten = "nicht erfasst", gegenpartei = "Unternehmer, Inland" }] }
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, einstellung_rechnung_am_rechnungsdatum = false }, vorgaenge = [{ nr = 1, richtung = "Eingang", behandlung = "Vorsteuer aus Rechnung", steuersatz = "19", netto = "1000.00", steuer = "190.00", leistungsdatum = "2026-03-05", rechnungsdatum = "2026-03-10", eingang_in_decuma = "2026-07-20", rechnung_erhalten = "nicht erfasst", gegenpartei = "Unternehmer, Inland" }] }
 
 [[fall]]
 id = "ustva-vst-017"

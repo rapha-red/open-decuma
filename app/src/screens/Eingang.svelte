@@ -124,17 +124,20 @@
     if (!s[1]) untrack(() => reload++)
   })
 
-  // Eingang > Einstellungen: the duplicates setting.
-  let dubletten = $state<'ablehnen' | 'zulassen' | null>(null)
+  // Eingang > Einstellungen: the duplicates setting and "Rechnungen liegen mir in der Regel am
+  // Rechnungsdatum vor", whose one-time notice stands above the queue once it gave a Beleg its day.
+  let einst = $state<Schemas['EingangEinstellungen'] | null>(null)
+  const dubletten = $derived(einst?.dubletten ?? null)
   let error = $state<unknown>(null)
   $effect(() => {
-    if (s[1] === 'einstellungen') query('inbox.settings', {}).then((r) => (dubletten = r.dubletten), (e) => (error = e))
+    void reload
+    if (!s[1] || s[1] === 'einstellungen') query('inbox.settings', {}).then((r) => (einst = r), (e) => (error = e))
   })
-  async function setzen(v: 'ablehnen' | 'zulassen') {
+  async function setzen(p: Schemas['EingangEinstellungenSetzen'], still = false) {
     error = null
     try {
-      dubletten = (await command('inbox.set_settings', { dubletten: v })).dubletten
-      toast(t('toast.gespeichert'))
+      einst = await command('inbox.set_settings', p)
+      if (!still) toast(t('toast.gespeichert'))
     } catch (e) {
       error = e
     }
@@ -152,6 +155,15 @@
   </div>
   {#if anzahl === 0 && !Object.keys(route.query).length}
     <Naechster text={t('eingang.leer')} action={t('eingang.hochladen')} href="#/startseite/scannen" />
+  {/if}
+  {#if einst?.invoice_held_notice}
+    <div class="naechster" role="note" data-testid="besitz-hinweis">
+      <p>{t('besitz.hinweis')}</p>
+      <div class="actions left">
+        <a class="btn" href="#/eingang/einstellungen">{t('besitz.hinweis.einstellung')}</a>
+        <button type="button" class="btn primary" onclick={() => setzen({ invoice_held_notice_seen: true }, true)}>{t('besitz.hinweis.ok')}</button>
+      </div>
+    </div>
   {/if}
   <Rechnungsbesitz {reload} geaendert={() => reload++} />
   {#if ergebnis}<Sammelergebnis e={ergebnis} zu={() => (ergebnis = null)} neu={fertig} />{/if}
@@ -186,12 +198,18 @@
       <legend>{t('dubletten.frage')}</legend>
       {#each ['ablehnen', 'zulassen'] as const as d (d)}
         <label class="option" class:on={dubletten === d}>
-          <input type="radio" name="dubletten" value={d} checked={dubletten === d} onchange={() => setzen(d)} />
+          <input type="radio" name="dubletten" value={d} checked={dubletten === d} onchange={() => setzen({ dubletten: d })} />
           <span><span class="option-label">{t(`dubletten.${d}`)}</span><span class="quiet">{t(`dubletten.${d}.zeile`)}</span></span>
         </label>
       {/each}
       <p class="quiet">{t('dubletten.gilt')}</p>
     </fieldset>
+    {#if einst}
+      <label class="option" class:on={einst.invoice_held_from_invoice_date}>
+        <input type="checkbox" checked={einst.invoice_held_from_invoice_date} onchange={(e) => setzen({ invoice_held_from_invoice_date: e.currentTarget.checked })} />
+        <span><span class="option-label">{t('besitz.standard')}</span><span class="quiet">{t('besitz.standard.zeile')}</span></span>
+      </label>
+    {/if}
     <Refusal {error} />
     <Profile />
   </Sheet>

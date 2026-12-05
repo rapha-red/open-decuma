@@ -2958,6 +2958,260 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             }
             Ok(())
         }
+        "re-eingang-049" => {
+            use chrono::Datelike;
+            use decuma_buchhaltung::regeln::{ReceiptAsked as A, SettingDay as D, setting_day, vorsteuer_day};
+            // The first Beleg the setting decides carries the one-time notice.
+            let mut notice = true;
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let issued = tag(b, "rechnungsdatum")?;
+                let eingang = tag(b, "eingang_in_decuma")?;
+                // A small Beleg without a day of the supply: that day is asked with the Belegdatum as
+                // the proposal (kb "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4).
+                let supply = tag(b, "leistungsdatum").ok();
+                if supply.is_none() {
+                    soll(
+                        &format!("Beleg {n}: supply asked"),
+                        Some(true),
+                        x.get("frage_tag_der_leistung").and_then(Value::as_bool),
+                    )?;
+                    soll(
+                        &format!("Beleg {n}: supply proposal"),
+                        Some(issued),
+                        tag(x, "vorschlag_tag_der_leistung").ok(),
+                    )?;
+                }
+                let supply = supply.unwrap_or(issued);
+                let day = vorsteuer_day(supply, issued, None);
+                let period = format!("{}-{:02}", day.year(), day.month());
+                let transmitted = liste(b, "uebermittelt")
+                    .iter()
+                    .any(|u| u.as_str() == Some(period.as_str()));
+                let on = b.get("einstellung_rechnung_am_rechnungsdatum").and_then(Value::as_bool) == Some(true);
+                let r = match setting_day(
+                    on,
+                    supply,
+                    issued,
+                    eingang,
+                    tag(b, "spaetestens").ok(),
+                    None,
+                    transmitted,
+                ) {
+                    D::Belegdatum => Ok(()),
+                    D::Asked(a) => Err(a),
+                    o => return Err(format!("Beleg {n}: not a class of this case: {o:?}")),
+                };
+                soll(
+                    &format!("Beleg {n}: asked"),
+                    r.is_err(),
+                    x.get("frage").and_then(Value::as_bool) == Some(true),
+                )?;
+                match r {
+                    Ok(()) => {
+                        soll(&format!("Beleg {n}: day"), Some(issued), tag(x, "besitz").ok())?;
+                        soll(
+                            &format!("Beleg {n}: source"),
+                            Some("Einstellung"),
+                            s(x, "besitz_herkunft"),
+                        )?;
+                        if let Some(z) = s(x, "zeitraum") {
+                            soll(&format!("Beleg {n}: period"), period.as_str(), z)?;
+                        }
+                        if let Some(v) = s(x, "vorsteuer") {
+                            soll(&format!("Beleg {n}: Vorsteuer"), s(b, "steuer"), Some(v))?;
+                        }
+                        if let Some(h) = x.get("hinweis_einstellung").and_then(Value::as_bool) {
+                            soll(&format!("Beleg {n}: notice"), notice, h)?;
+                        }
+                        notice = false;
+                    }
+                    Err(a) => {
+                        soll(&format!("Beleg {n}: proposal"), Some(issued), tag(x, "vorschlag").ok())?;
+                        let grund = match a {
+                            A::SettingOff => None,
+                            A::PeriodTransmitted => Some("Zeitraum schon übermittelt"),
+                            A::TwoCalendarYears => Some("Zeiträume in zwei Kalenderjahren"),
+                        };
+                        if let Some(g) = s(x, "grund") {
+                            soll(&format!("Beleg {n}: reason"), grund, Some(g))?;
+                        }
+                    }
+                }
+                // Until the answer the Vorsteuer is in no Voranmeldung.
+                if let Some(v) = s(x, "vorsteuer_in_voranmeldung") {
+                    soll(&format!("Beleg {n}: held"), "0.00", v)?;
+                }
+            }
+            Ok(())
+        }
+        // A Beleg dated after the day it was proven to be there: doubtful, the setting fixes nothing
+        // (kb Nummer 7, last point); the refusal of the capture: books4.rs red_setting_never_after_
+        // latest_provable_day.
+        "re-eingang-051" => {
+            use decuma_buchhaltung::regeln::{SettingDay as D, setting_day};
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let on = b.get("einstellung_rechnung_am_rechnungsdatum").and_then(Value::as_bool) == Some(true);
+                let d = setting_day(
+                    on,
+                    tag(b, "leistungsdatum")?,
+                    tag(b, "rechnungsdatum")?,
+                    tag(b, "eingang_in_decuma")?,
+                    tag(b, "spaetestens").ok(),
+                    None,
+                    false,
+                );
+                soll(
+                    &format!("Beleg {n}: doubtful"),
+                    d == D::Doubtful,
+                    x.get("belegdatum_zweifelhaft").and_then(Value::as_bool) == Some(true),
+                )?;
+                soll(
+                    &format!("Beleg {n}: by the setting"),
+                    d == D::Belegdatum,
+                    x.get("besitz_aus_einstellung").and_then(Value::as_bool) == Some(true),
+                )?;
+                // Nothing booked before the date is settled.
+                if let Some(v) = s(x, "vorsteuer_in_voranmeldung") {
+                    soll(&format!("Beleg {n}: held"), d != D::Belegdatum, v == "0.00")?;
+                }
+            }
+            Ok(())
+        }
+        // The setting's day is the Belegdatum: a corrected Belegdatum moves it, Nummer 8 for the new
+        // period (kb Nummer 7); the rows of the database: books4.rs red_setting_day_follows_corrected_
+        // belegdatum, setting_day_follows_corrected_belegdatum_into_a_transmitted_period.
+        "re-eingang-052" => {
+            use chrono::Datelike;
+            use decuma_buchhaltung::regeln::{SettingDay as D, setting_day, vorsteuer_day};
+            let monat = |d: chrono::NaiveDate| format!("{}-{:02}", d.year(), d.month());
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = nr(e, n)?;
+                let on = b.get("einstellung_rechnung_am_rechnungsdatum").and_then(Value::as_bool) == Some(true);
+                let eingang = tag(b, "eingang_in_decuma")?;
+                let (supply0, issued0) = (tag(b, "leistungsdatum")?, tag(b, "rechnungsdatum")?);
+                let (supply1, issued1) = (
+                    tag(b, "berichtigt_leistungsdatum")?,
+                    tag(b, "berichtigt_rechnungsdatum")?,
+                );
+                let uebermittelt = |p: &str| liste(b, "uebermittelt").iter().any(|u| u.as_str() == Some(p));
+                let vorher = monat(vorsteuer_day(supply0, issued0, None));
+                if setting_day(on, supply0, issued0, eingang, None, None, uebermittelt(&vorher)) != D::Belegdatum {
+                    return Err(format!("Beleg {n}: the first capture is not by the setting"));
+                }
+                let neu = monat(vorsteuer_day(supply1, issued1, None));
+                let d = setting_day(on, supply1, issued1, eingang, None, None, uebermittelt(&neu));
+                soll(
+                    &format!("Beleg {n}: asked"),
+                    d != D::Belegdatum,
+                    x.get("frage").and_then(Value::as_bool) == Some(true),
+                )?;
+                if d == D::Belegdatum {
+                    soll(&format!("Beleg {n}: day"), Some(issued1), tag(x, "besitz").ok())?;
+                    soll(
+                        &format!("Beleg {n}: source"),
+                        Some("Einstellung"),
+                        s(x, "besitz_herkunft"),
+                    )?;
+                    soll(
+                        &format!("Beleg {n}: earlier day"),
+                        Some(issued0),
+                        tag(x, "frueherer_besitz").ok(),
+                    )?;
+                    soll(&format!("Beleg {n}: period"), Some(neu.as_str()), s(x, "zeitraum"))?;
+                    soll(
+                        &format!("Beleg {n}: earlier period"),
+                        Some(vorher.as_str()),
+                        s(x, "vorher_zeitraum"),
+                    )?;
+                } else {
+                    soll(&format!("Beleg {n}: proposal"), Some(issued1), tag(x, "vorschlag").ok())?;
+                    // Until the answer the Buchung stays as it is.
+                    soll(
+                        &format!("Beleg {n}: period kept"),
+                        Some(vorher.as_str()),
+                        s(x, "zeitraum"),
+                    )?;
+                }
+            }
+            Ok(())
+        }
+        // A day the setting gave, changed later by the person: the earlier period loses the Vorsteuer,
+        // the new one gets it. The rows, the transmitted June and the protocol of the setting are
+        // compared against the database in books4.rs catalog_re_eingang_050.
+        "re-eingang-050" => {
+            use chrono::Datelike;
+            use decuma_buchhaltung::regeln::{SettingDay as D, setting_day, vorsteuer_day};
+            let monat = |d: chrono::NaiveDate| format!("{}-{:02}", d.year(), d.month());
+            let geaendert = liste(g, "ablauf")
+                .iter()
+                .filter_map(|a| s(a, "ereignis"))
+                .find_map(|t| {
+                    t.split(" auf ")
+                        .nth(1)
+                        .and_then(|d| d.parse::<chrono::NaiveDate>().ok())
+                })
+                .ok_or("the day changed in the ablauf")?;
+            let mut summen: std::collections::BTreeMap<String, (Betrag, Betrag)> = Default::default();
+            for b in liste(g, "belege") {
+                let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
+                let x = liste(e, "belege")
+                    .into_iter()
+                    .find(|x| x.get("nr").and_then(Value::as_integer) == Some(n))
+                    .ok_or("Beleg")?;
+                let (supply, issued) = (tag(b, "leistungsdatum")?, tag(b, "rechnungsdatum")?);
+                if setting_day(true, supply, issued, tag(b, "eingang_in_decuma")?, None, None, false) != D::Belegdatum {
+                    return Err(format!("Beleg {n}: not by the setting"));
+                }
+                let steuer = betrag(s(b, "steuer").unwrap_or_default());
+                let zuerst = monat(vorsteuer_day(supply, issued, None));
+                summen.entry(zuerst.clone()).or_default().0 += steuer;
+                let person = s(x, "besitz_herkunft") == Some("Antwort der Person");
+                let tag_ = if person { geaendert } else { issued };
+                soll(&format!("Beleg {n}: day"), Some(tag_), tag(x, "besitz").ok())?;
+                let jetzt = monat(vorsteuer_day(supply, tag_, None));
+                soll(&format!("Beleg {n}: period"), Some(jetzt.as_str()), s(x, "zeitraum"))?;
+                summen.entry(jetzt.clone()).or_default().1 += steuer;
+                if person {
+                    soll(
+                        &format!("Beleg {n}: earlier day"),
+                        Some(issued),
+                        tag(x, "frueherer_besitz").ok(),
+                    )?;
+                    soll(
+                        &format!("Beleg {n}: earlier source"),
+                        Some("Einstellung"),
+                        s(x, "frueherer_herkunft"),
+                    )?;
+                    soll(
+                        &format!("Beleg {n}: corrected"),
+                        Some(zuerst.as_str()),
+                        s(x, "berichtigt"),
+                    )?;
+                } else {
+                    soll(
+                        &format!("Beleg {n}: source"),
+                        Some("Einstellung"),
+                        s(x, "besitz_herkunft"),
+                    )?;
+                }
+            }
+            for v in liste(e, "vorsteuer") {
+                let z = s(v, "zeitraum").ok_or("zeitraum")?;
+                let (vorher, jetzt) = summen.get(z).copied().unwrap_or_default();
+                if let Some(u) = s(v, "uebermittelt") {
+                    soll(&format!("{z} transmitted"), vorher, betrag(u))?;
+                }
+                if let Some(u) = s(v, "berichtigt").or(s(v, "vorsteuer")) {
+                    soll(&format!("{z} now"), jetzt, betrag(u))?;
+                }
+            }
+            Ok(())
+        }
         "re-eingang-036" => {
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;

@@ -2869,7 +2869,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked). */
+        /** Set the inbox settings; a field left out keeps its value. dubletten: ablehnen (no second Beleg) or zulassen (a second Beleg, marked). invoice_held_from_invoice_date: the standing declaration that invoices are held from their invoice date (off: the day is asked for every Beleg uploaded later; a day already given stays). invoice_held_notice_seen: true dismisses its one-time notice. */
         post: operations["inbox.set_settings"];
         delete?: never;
         options?: never;
@@ -7612,7 +7612,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The settings of the inbox: what happens to the same file sent twice. */
+        /** The settings of the inbox: what happens to the same file sent twice, and whether invoices are held from their invoice date (invoice_held_from_invoice_date) with its one-time notice. */
         post: operations["inbox.settings"];
         delete?: never;
         options?: never;
@@ -7850,7 +7850,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm. */
+        /** The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), and which the setting invoice_held_from_invoice_date (inbox.settings) does not decide (it is off, the period is transmitted, or the possible periods lie in two calendar years: asked_because): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm. */
         post: operations["invoice_receipt.pending"];
         delete?: never;
         options?: never;
@@ -12288,6 +12288,11 @@ export interface components {
              *     `not_a_beleg`, `recapture`, `flagged`); null without a reading.
              */
             reading_outcome?: components["schemas"]["ReadingOutcome"] | null;
+            /**
+             * @description The day the invoice reached the Unternehmer, where one is decided: by an answer or by the
+             *     setting invoice_held_from_invoice_date, with the earlier day after a change and the period.
+             */
+            receipt_day?: components["schemas"]["ReceiptDay"] | null;
             replaced: string[];
             /** @description Booked without Vorsteuer, waiting for the corrected invoice: the missing details. */
             wartet_auf_berichtigung?: string | null;
@@ -14353,6 +14358,34 @@ export interface components {
         EingangEinstellungen: {
             /** @description The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked). */
             dubletten: components["schemas"]["Dubletten"];
+            /**
+             * @description "Rechnungen liegen mir in der Regel am Rechnungsdatum vor" (default on): a Beleg uploaded
+             *     later takes its Belegdatum as the day the invoice reached you, except where that period is
+             *     transmitted or the possible periods lie in two calendar years; off, the day is asked
+             *     (invoice_receipt.pending). Every change is logged with person and time.
+             */
+            invoice_held_from_invoice_date: boolean;
+            /**
+             * @description The protocol of invoice_held_from_invoice_date, oldest first: the default at the creation of
+             *     the Mandant (or when the setting came, for a Mandant that existed before) and every change.
+             */
+            invoice_held_log: components["schemas"]["InvoiceHeldLog"][];
+            /**
+             * @description Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not
+             *     dismissed yet.
+             */
+            invoice_held_notice: boolean;
+        };
+        EingangEinstellungenSetzen: {
+            /** @default null */
+            dubletten?: components["schemas"]["Dubletten"] | null;
+            /** @default null */
+            invoice_held_from_invoice_date?: boolean | null;
+            /**
+             * @description true dismisses the one-time notice of invoice_held_from_invoice_date.
+             * @default null
+             */
+            invoice_held_notice_seen?: boolean | null;
         };
         /** @enum {string} */
         EingangGrund: "kein_geschaeftsvorfall" | "privat" | "doppelt" | "kein_beleg" | "sonstiges";
@@ -17815,6 +17848,16 @@ export interface components {
         };
         /** @enum {string} */
         Intervall: "monat" | "quartal" | "jahr";
+        /** @description One entry of the protocol of invoice_held_from_invoice_date. */
+        InvoiceHeldLog: {
+            /** @description Who: the person, or the system for the default set when the setting came. */
+            actor: unknown;
+            /** Format: date-time */
+            at: string;
+            /** @description default_at_creation, default_at_introduction or changed. */
+            source: string;
+            value: boolean;
+        };
         IssuerAnswer: {
             answer: string;
             /** Format: date-time */
@@ -20993,6 +21036,11 @@ export interface components {
         };
         /** @description One Beleg whose day of receipt decides its period. */
         Offener: {
+            /**
+             * @description Why it is asked: the setting `invoice_held_from_invoice_date` is off, the period that results
+             *     is transmitted, or the possible periods lie in two calendar years.
+             */
+            asked_because?: components["schemas"]["ReceiptAsked"] | null;
             /** Format: uuid */
             beleg_id: string;
             /** Format: date */
@@ -22282,6 +22330,25 @@ export interface components {
             options?: components["schemas"]["QuestionOption"][];
             /** @description The option key to preselect. */
             proposed?: string | null;
+        };
+        /**
+         * @description Why the day of possession is asked although neither its bounds nor a latest provable day decide
+         *     the period.
+         */
+        ReceiptAsked: "setting_off" | "period_transmitted" | "two_calendar_years";
+        /** @description The day of possession that counts for a Beleg, as its detail shows it. */
+        ReceiptDay: {
+            /** @description Given by the setting `invoice_held_from_invoice_date`, not by an answer of a person. */
+            by_setting: boolean;
+            /** Format: date */
+            day: string;
+            /**
+             * Format: date
+             * @description The day that counted before it was changed; it stays visible.
+             */
+            earlier?: string | null;
+            /** @description The period of the Vorsteuer with this day. */
+            period: string;
         };
         /**
          * @description What shows the recipient's possession; a direct debit or card charge of the supplier is none (the
@@ -35015,7 +35082,7 @@ export interface operations {
                      */
                     dry_run?: boolean;
                     origin?: components["schemas"]["Origin"];
-                    payload?: components["schemas"]["EingangEinstellungen"];
+                    payload?: components["schemas"]["EingangEinstellungenSetzen"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };

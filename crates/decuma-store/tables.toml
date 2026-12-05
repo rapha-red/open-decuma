@@ -34,6 +34,7 @@ account_dead_letter = "Events of an Account a consumer gave up on"
 anmeldefehler = "failed sign-ins of an Account"
 rechtstext_annahme = "the acceptance of a version of a legal text is a fact"
 rechnungsbesitz = "the confirmed day of receipt of an invoice is a fact; the newest counts"
+invoice_held_setting_log = "the protocol of the setting invoice_held_from_invoice_date: default and every change"
 stammdaten_verlauf = "master data with a valid-from date are appended, never overwritten"
 datei = "a stored file never changes; readings are separate records"
 einlieferung = "a receipt is a fact"
@@ -331,6 +332,7 @@ tables = [
   "gesellschafter",
   "gwg_wahl",
   "home_office_days",
+  "invoice_held_setting_log",
   "jahresabschluss",
   "jahressperre",
   "kasse",

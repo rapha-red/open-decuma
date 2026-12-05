@@ -1326,18 +1326,50 @@ pub(crate) async fn erfassen(
             "Ein Eigenbeleg ist keine Rechnung: Es gibt keine berichtigte Rechnung, auf die du warten kannst.",
         ));
     }
+    let rechnung_tag = if e.eigenbeleg.is_some() { None } else { Some(belegdatum) };
     let tage = Tage {
         leistung: credit_month
             .map(crate::supply_date::credit_counts_with)
             .or(d.leistungsdatum),
         // An Eigenbeleg is no invoice (§ 14 Abs. 1 UStG; kb buchfuehrung/eigenbeleg.md).
-        rechnung: if e.eigenbeleg.is_some() { None } else { Some(belegdatum) },
+        rechnung: rechnung_tag,
         erhalten: match (d.rechnung_erhalten_am, e.beleg_id) {
-            // The day the person confirmed for this Beleg (invoice_receipt.confirm).
-            (None, Some(b)) => crate::rechnungsbesitz::bestaetigt(ctx, b).await?,
+            // The day the person confirmed for this Beleg (invoice_receipt.confirm). A day the setting
+            // gave is "the Belegdatum", not a fixed date: after a corrected Belegdatum it is derived
+            // again below (kb Nummer 7).
+            (None, Some(b)) => match crate::rechnungsbesitz::newest(ctx, b).await? {
+                Some((day, true)) if Some(day) != rechnung_tag => None,
+                x => x.map(|(day, _)| day),
+            },
             (x, _) => x,
         },
         eingang,
+    };
+    // The Mandant's standing declaration that invoices are held from their invoice date: where
+    // neither the bounds nor a latest provable day decide the period, the order of the days is not
+    // contradictory and nothing else asks, the Belegdatum, recorded as the setting's once booked (kb
+    // belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen", Nummer 7, 8).
+    let mut setting_row = None;
+    let tage = match (tage.erhalten, tage.leistung, tage.rechnung, tage.eingang, e.beleg_id) {
+        (None, Some(supply), Some(issued), Some(eingang), Some(b))
+            if e.berichtigung_zugang.is_none() && !e.auf_berichtigung_warten =>
+        {
+            let paid = e.paid_on_capture().then_some(belegdatum);
+            let proven = d.received_latest.as_ref().map(|l| l.on);
+            match crate::rechnungsbesitz::by_setting(ctx, supply, issued, eingang, proven, paid).await? {
+                regeln::SettingDay::Belegdatum => {
+                    if crate::rechnungsbesitz::newest(ctx, b).await? != Some((issued, true)) {
+                        setting_row = Some((b, issued));
+                    }
+                    Tage {
+                        erhalten: Some(issued),
+                        ..tage
+                    }
+                }
+                _ => tage,
+            }
+        }
+        _ => tage,
     };
     let tage = match (&d.received_latest, tage.erhalten, d.leistungsdatum) {
         (Some(l), None, Some(supply)) => Tage {
@@ -2823,6 +2855,9 @@ pub(crate) async fn erfassen(
         },
     )
     .await?;
+    if let Some((b, day)) = setting_row {
+        crate::rechnungsbesitz::record_by_setting(ctx, b, day).await?;
+    }
     eingang::als_gebucht(ctx, vorgang).await?;
     eingang::settle_questions(ctx, vorgang).await?;
     eingang::close_own_case(ctx, beleg, vorgang, &format!("Buchung {nummer}")).await?;

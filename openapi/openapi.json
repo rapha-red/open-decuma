@@ -8000,6 +8000,17 @@
             ],
             "description": "What the last reading of the port told beside the fields (`filled`, `question`,\n`not_a_beleg`, `recapture`, `flagged`); null without a reading."
           },
+          "receipt_day": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptDay"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The day the invoice reached the Unternehmer, where one is decided: by an answer or by the\nsetting invoice_held_from_invoice_date, with the earlier day after a change and the period."
+          },
           "replaced": {
             "items": {
               "format": "uuid",
@@ -14007,16 +14018,65 @@
         "type": "object"
       },
       "EingangEinstellungen": {
-        "additionalProperties": false,
         "properties": {
           "dubletten": {
             "$ref": "#/components/schemas/Dubletten",
             "description": "The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked)."
+          },
+          "invoice_held_from_invoice_date": {
+            "description": "\"Rechnungen liegen mir in der Regel am Rechnungsdatum vor\" (default on): a Beleg uploaded\nlater takes its Belegdatum as the day the invoice reached you, except where that period is\ntransmitted or the possible periods lie in two calendar years; off, the day is asked\n(invoice_receipt.pending). Every change is logged with person and time.",
+            "type": "boolean"
+          },
+          "invoice_held_log": {
+            "description": "The protocol of invoice_held_from_invoice_date, oldest first: the default at the creation of\nthe Mandant (or when the setting came, for a Mandant that existed before) and every change.",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceHeldLog"
+            },
+            "type": "array"
+          },
+          "invoice_held_notice": {
+            "description": "Show the one-time notice on the inbox: the setting gave a Beleg its day and the notice is not\ndismissed yet.",
+            "type": "boolean"
           }
         },
         "required": [
-          "dubletten"
+          "dubletten",
+          "invoice_held_from_invoice_date",
+          "invoice_held_notice",
+          "invoice_held_log"
         ],
+        "type": "object"
+      },
+      "EingangEinstellungenSetzen": {
+        "additionalProperties": false,
+        "properties": {
+          "dubletten": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dubletten"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "invoice_held_from_invoice_date": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "invoice_held_notice_seen": {
+            "default": null,
+            "description": "true dismisses the one-time notice of invoice_held_from_invoice_date.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
         "type": "object"
       },
       "EingangGrund": {
@@ -24289,6 +24349,32 @@
         ],
         "type": "string"
       },
+      "InvoiceHeldLog": {
+        "description": "One entry of the protocol of invoice_held_from_invoice_date.",
+        "properties": {
+          "actor": {
+            "description": "Who: the person, or the system for the default set when the setting came."
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "description": "default_at_creation, default_at_introduction or changed.",
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "at",
+          "actor",
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
       "IssuerAnswer": {
         "properties": {
           "answer": {
@@ -33754,6 +33840,17 @@
       "Offener": {
         "description": "One Beleg whose day of receipt decides its period.",
         "properties": {
+          "asked_because": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptAsked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it is asked: the setting `invoice_held_from_invoice_date` is off, the period that results\nis transmitted, or the possible periods lie in two calendar years."
+          },
           "beleg_id": {
             "format": "uuid",
             "type": "string"
@@ -37763,6 +37860,57 @@
         },
         "required": [
           "kind"
+        ],
+        "type": "object"
+      },
+      "ReceiptAsked": {
+        "description": "Why the day of possession is asked although neither its bounds nor a latest provable day decide\nthe period.",
+        "oneOf": [
+          {
+            "const": "setting_off",
+            "description": "The Mandant switched off \"invoices are held from their invoice date\".",
+            "type": "string"
+          },
+          {
+            "const": "period_transmitted",
+            "description": "The period that results with the invoice date is transmitted: the invoice date would mean a\nberichtigte Voranmeldung, which the person decides.",
+            "type": "string"
+          },
+          {
+            "const": "two_calendar_years",
+            "description": "The possible periods lie in two calendar years.",
+            "type": "string"
+          }
+        ]
+      },
+      "ReceiptDay": {
+        "description": "The day of possession that counts for a Beleg, as its detail shows it.",
+        "properties": {
+          "by_setting": {
+            "description": "Given by the setting `invoice_held_from_invoice_date`, not by an answer of a person.",
+            "type": "boolean"
+          },
+          "day": {
+            "format": "date",
+            "type": "string"
+          },
+          "earlier": {
+            "description": "The day that counted before it was changed; it stays visible.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period": {
+            "description": "The period of the Vorsteuer with this day.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "by_setting",
+          "period"
         ],
         "type": "object"
       },
@@ -67613,7 +67761,7 @@
                     "$ref": "#/components/schemas/Origin"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/EingangEinstellungen"
+                    "$ref": "#/components/schemas/EingangEinstellungenSetzen"
                   },
                   "rationale": {
                     "description": "Why the Actor issues this; stored in the Command-Log.",
@@ -67656,7 +67804,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).",
+        "summary": "Set the inbox settings; a field left out keeps its value. dubletten: ablehnen (no second Beleg) or zulassen (a second Beleg, marked). invoice_held_from_invoice_date: the standing declaration that invoices are held from their invoice date (off: the day is asked for every Beleg uploaded later; a day already given stays). invoice_held_notice_seen: true dismisses its one-time notice.",
         "tags": [
           "inbox"
         ],
@@ -93172,7 +93320,7 @@
             "cookie": []
           }
         ],
-        "summary": "The settings of the inbox: what happens to the same file sent twice.",
+        "summary": "The settings of the inbox: what happens to the same file sent twice, and whether invoices are held from their invoice date (invoice_held_from_invoice_date) with its one-time notice.",
         "tags": [
           "inbox"
         ],
@@ -94304,7 +94452,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.",
+        "summary": "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), and which the setting invoice_held_from_invoice_date (inbox.settings) does not decide (it is off, the period is transmitted, or the possible periods lie in two calendar years: asked_because): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.",
         "tags": [
           "invoice_receipt"
         ],

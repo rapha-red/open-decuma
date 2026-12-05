@@ -18836,7 +18836,7 @@
     "annotations": {
       "readOnlyHint": false
     },
-    "description": "Set what happens to the same file sent twice: ablehnen (no second Beleg) or zulassen (a second Beleg, marked).",
+    "description": "Set the inbox settings; a field left out keeps its value. dubletten: ablehnen (no second Beleg) or zulassen (a second Beleg, marked). invoice_held_from_invoice_date: the standing declaration that invoices are held from their invoice date (off: the day is asked for every Beleg uploaded later; a day already given stays). invoice_held_notice_seen: true dismisses its one-time notice.",
     "inputSchema": {
       "properties": {
         "dry_run": {
@@ -18870,16 +18870,30 @@
           "additionalProperties": false,
           "properties": {
             "dubletten": {
-              "description": "The same pages again: ablehnen (default; no second Beleg) or zulassen (a second, marked).",
               "enum": [
                 "ablehnen",
-                "zulassen"
+                "zulassen",
+                null
+              ],
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "invoice_held_from_invoice_date": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "invoice_held_notice_seen": {
+              "description": "true dismisses the one-time notice of invoice_held_from_invoice_date.",
+              "type": [
+                "boolean",
+                "null"
               ]
             }
           },
-          "required": [
-            "dubletten"
-          ],
           "type": "object"
         },
         "rationale": {
@@ -18905,7 +18919,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The settings of the inbox: what happens to the same file sent twice.",
+    "description": "The settings of the inbox: what happens to the same file sent twice, and whether invoices are held from their invoice date (invoice_held_from_invoice_date) with its one-time notice.",
     "inputSchema": {
       "properties": {
         "payload": {
@@ -22233,7 +22247,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.",
+    "description": "The Belege not booked yet whose Belegdatum and inbox in Decuma lie in different months, so the day the invoice reached the Unternehmer decides the period of the Vorsteuer (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), and which the setting invoice_held_from_invoice_date (inbox.settings) does not decide (it is off, the period is transmitted, or the possible periods lie in two calendar years: asked_because): each with the Belegdatum as the proposal, the period that results and, when that period is transmitted already, the next step; also a Kleinbetragsrechnung or Fahrausweis that names no day of the supply (supply_date_proposal). Confirm with invoice_receipt.confirm.",
     "inputSchema": {
       "properties": {
         "payload": {

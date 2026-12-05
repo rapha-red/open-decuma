@@ -291,6 +291,23 @@ impl Command for Anlegen {
                 .await?,
             )
         };
+        // The inbox settings with their defaults, so the default of "Rechnungen liegen mir in der
+        // Regel am Rechnungsdatum vor" (on) is recorded from the creation (GoBD Rz. 89, 111).
+        sqlx::query(
+            "insert into eingang_einstellung (mandant_id, dubletten, geaendert_am, invoice_held_from_invoice_date) values ($1, 'ablehnen', $2, true)",
+        )
+        .bind(id.0)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
+        sqlx::query(
+            "insert into invoice_held_setting_log (mandant_id, at, actor, value, source) values ($1, $2, $3, true, 'default_at_creation')",
+        )
+        .bind(id.0)
+        .bind(ctx.now)
+        .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
+        .execute(ctx.db())
+        .await?;
         for (kind, klasse, entscheidung) in DEFAULT_RICHTLINIE {
             sqlx::query(
                 "insert into freigaberichtlinie (mandant_id, id, actor_kind, freigabeklasse, entscheidung) values ($1, $2, $3, $4, $5)",

@@ -507,14 +507,110 @@ pub fn latest_possession(
     latest: NaiveDate,
     paid: Option<NaiveDate>,
 ) -> LatestPossession {
-    let base = paid.filter(|p| *p < supply).unwrap_or(supply);
-    let (first, last) = (base.max(issued), base.max(latest));
+    let (first, last) = (vorsteuer_day(supply, issued, paid), vorsteuer_day(supply, latest, paid));
     if monat(first) == monat(last) {
         LatestPossession::Decided
     } else if first.year() == last.year() {
         LatestPossession::LatestMayBeConfirmed
     } else {
         LatestPossession::DayNeeded
+    }
+}
+
+/// The day the Vorsteuer counts on with a day of possession: the later of supply and possession,
+/// for what was paid before the supply the later of payment and possession (§ 15 Abs. 1 Satz 1
+/// Nr. 1 Satz 3 UStG).
+pub fn vorsteuer_day(supply: NaiveDate, possession: NaiveDate, paid: Option<NaiveDate>) -> NaiveDate {
+    paid.filter(|p| *p < supply).unwrap_or(supply).max(possession)
+}
+
+// kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen",
+// Nummer 2, 7 and 8; catalog re-eingang-049.
+/// Why the day of possession is asked although neither its bounds nor a latest provable day decide
+/// the period.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReceiptAsked {
+    /// The Mandant switched off "invoices are held from their invoice date".
+    SettingOff,
+    /// The period that results with the invoice date is transmitted: the invoice date would mean a
+    /// berichtigte Voranmeldung, which the person decides.
+    PeriodTransmitted,
+    /// The possible periods lie in two calendar years.
+    TwoCalendarYears,
+}
+
+/// Whether the invoice date counts as the day of possession by the Mandant's standing declaration
+/// that invoices are held from their invoice date (`on`), with the latest possible day and whether
+/// the period that results with the invoice date is transmitted. The invoice date is the earliest
+/// possible day, so it never lies after a latest provable one.
+pub fn invoice_date_counts(
+    on: bool,
+    supply: NaiveDate,
+    issued: NaiveDate,
+    latest: NaiveDate,
+    paid: Option<NaiveDate>,
+    transmitted: bool,
+) -> Result<(), ReceiptAsked> {
+    if !on {
+        Err(ReceiptAsked::SettingOff)
+    } else if latest_possession(supply, issued, latest, paid) == LatestPossession::DayNeeded {
+        Err(ReceiptAsked::TwoCalendarYears)
+    } else if transmitted {
+        Err(ReceiptAsked::PeriodTransmitted)
+    } else {
+        Ok(())
+    }
+}
+
+// kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen",
+// Nummer 1, 4, 7 and 8; catalog re-eingang-049, -051, -052.
+/// What the setting "invoices are held from their invoice date" does for a Beleg without a day of
+/// possession given by a person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingDay {
+    /// The bounds (Nummer 1) or a latest provable day (Nummer 4) decide the period: no day needed.
+    Decided,
+    /// The Belegdatum lies after the day the Beleg is proven to have been there (the latest provable
+    /// day or the Eingang in Decuma): the date is doubtful and asked first, never taken.
+    Doubtful,
+    /// The day is asked although the setting exists (Nummer 8 or the setting is off).
+    Asked(ReceiptAsked),
+    /// The Belegdatum is the day of possession.
+    Belegdatum,
+}
+
+/// The decision of the setting for a Beleg: `eingang` is the Eingang in Decuma, `proven` a latest
+/// provable day of possession, `transmitted` whether the period of the Vorsteuer with the Belegdatum
+/// as the day is transmitted. The setting never overrides Nummer 4 or a contradicting order of days.
+#[allow(clippy::too_many_arguments)]
+pub fn setting_day(
+    on: bool,
+    supply: NaiveDate,
+    issued: NaiveDate,
+    eingang: NaiveDate,
+    proven: Option<NaiveDate>,
+    paid: Option<NaiveDate>,
+    transmitted: bool,
+) -> SettingDay {
+    let latest = proven.unwrap_or(eingang);
+    if latest < issued || eingang < issued {
+        return SettingDay::Doubtful;
+    }
+    let bounds = Tage {
+        leistung: Some(supply),
+        rechnung: Some(issued),
+        erhalten: None,
+        eingang: Some(eingang),
+    };
+    if !besitz_entscheidet(&bounds)
+        || proven.is_some_and(|l| latest_possession(supply, issued, l, paid) == LatestPossession::Decided)
+    {
+        return SettingDay::Decided;
+    }
+    match invoice_date_counts(on, supply, issued, latest, paid, transmitted) {
+        Ok(()) => SettingDay::Belegdatum,
+        Err(a) => SettingDay::Asked(a),
     }
 }
 
