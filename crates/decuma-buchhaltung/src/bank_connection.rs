@@ -10,8 +10,8 @@ use chrono::{DateTime, Duration, NaiveDate, Utc};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, konflikt, secret_store};
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
-    Aspsp, BankConsent, BankInfo, Consent, ConsentAccount, ConsentError, ConsentSession, ConsentStatement, PsuHeaders,
-    PsuType, SessionStatus, StatementRange,
+    Aspsp, BankConsent, BankInfo, BankTransaction, Consent, ConsentAccount, ConsentError, ConsentSession,
+    ConsentStatement, PsuHeaders, PsuType, SessionStatus, StatementRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +31,12 @@ const EXPIRING_DAYS: i64 = 14;
 const OVERLAP_DAYS: i64 = 7;
 /// The longest consent asked for; the provider grants at most what the bank allows.
 const VALIDITY_DAYS: i64 = 180;
+/// The longest name of the other side (ISO 20022 `Max140Text`) and reference text a fetched line
+/// may have. A longer line is neither cut (a bank line stays as the bank wrote it, § 146 Abs. 4 AO)
+/// nor left out (the balance would absorb it): the account is not read, and the person is told
+/// which line.
+const NAME_MAX: usize = 140;
+const TEXT_MAX: usize = 1000;
 
 // ---------- rules (pure) ----------
 
@@ -129,6 +135,41 @@ pub fn from_opening(mut s: ConsentStatement, opened_on: NaiveDate) -> ConsentSta
     }
     s.transactions = keep;
     s
+}
+
+/// Whether a fetched line is longer than a read takes (`NAME_MAX`, `TEXT_MAX`).
+pub fn too_long(t: &BankTransaction) -> bool {
+    let over = |s: &Option<String>, max: usize| s.as_ref().is_some_and(|s| s.chars().count() > max);
+    over(&t.name, NAME_MAX) || over(&t.reference_text, TEXT_MAX)
+}
+
+/// The refusal of an account read with lines longer than a read takes: names the first by day,
+/// counterparty and amount, never its text.
+fn lines_too_long(lines: &[&BankTransaction]) -> Error {
+    let t = lines[0];
+    let name: String = match &t.name {
+        Some(n) if n.chars().count() > 40 => format!("{}…", n.chars().take(40).collect::<String>()),
+        Some(n) => n.clone(),
+        None => "ohne Namen".into(),
+    };
+    let (n, day, amount) = (lines.len(), t.booking_date, t.amount);
+    let welche = if n == 1 {
+        "Ein Umsatz vom".to_string()
+    } else {
+        format!("{n} Umsätze sind länger, der erste vom")
+    };
+    validation(
+        format!(
+            "{n} line(s) longer than a bank read takes (name {NAME_MAX}, text {TEXT_MAX} characters), the first of {day} ({name}, {amount}): this account was not read, so that no line is missing"
+        ),
+        format!(
+            "{welche} {} ({name}, {}) ist länger, als der Bankabruf übernimmt: Dieses Konto wurde nicht abgerufen, damit kein Umsatz fehlt.",
+            crate::DE.tag(day),
+            crate::DE.eur(amount)
+        ),
+    )
+    .next("Check the line at the bank, or import the statement as a file (bank_file.import).")
+    .next_de("Prüf den Umsatz bei der Bank oder lade den Kontoauszug als Datei hoch.")
 }
 
 /// The state token: `<Mandant>.<Bankzugang>.<secret>`; the Mandant and the Bankzugang tell the app
@@ -248,9 +289,10 @@ async fn end(ctx: &mut Ctx, id: Uuid, state: &str, reason: &str) -> Result<(), E
 
 /// Ends the session at the provider and forgets it. The provider is tried up to three times; one
 /// that still fails keeps the secret, so that the deletion of the Mandant tries once more, and is
-/// named in a warning (the consent ends at the bank on its own).
+/// named in a warning (the consent ends at the bank on its own). A session the instance key no
+/// longer opens is forgotten (`read_or_forget`): it lapses at the bank.
 async fn close_session(ctx: &mut Ctx, consent: &dyn BankConsent, id: Uuid) -> Result<(), Error> {
-    let Some(s) = secret_store::read_ctx(ctx, SECRET_KIND, id).await? else {
+    let Some(s) = secret_store::read_or_forget_ctx(ctx, SECRET_KIND, id).await? else {
         return Ok(());
     };
     if ctx.dry_run {
@@ -615,6 +657,10 @@ async fn load(
             ),
         )));
     }
+    let long: Vec<&BankTransaction> = st.transactions.iter().filter(|t| too_long(t)).collect();
+    if !long.is_empty() {
+        return Err(Failure::Refused(lines_too_long(&long)));
+    }
     let k = match k {
         Some(k) => k,
         None => {
@@ -724,7 +770,7 @@ pub struct Start {
 pub struct Started {
     pub bank_connection_id: Uuid,
     /// Open it to confirm at the bank; the bank sends you back to complete it. Not written to the
-    /// Command-Log (it carries the state).
+    /// Command-Log (it carries the state). Empty in a dry run (no provider is asked).
     pub url: String,
     pub state_expires_at: DateTime<Utc>,
 }
@@ -760,6 +806,14 @@ impl Command for BankConnectionStart {
         let id = Uuid::new_v4();
         let state = token(ctx.target.id(), id);
         let expires = ctx.now + Duration::minutes(STATE_MINUTES);
+        // A dry run asks no provider: the consent it would start is not started.
+        if ctx.dry_run {
+            return Ok(Started {
+                bank_connection_id: id,
+                url: String::new(),
+                state_expires_at: expires,
+            });
+        }
         let basis = ctx
             .services
             .get::<decuma_mandant::Einstellungen>()
@@ -849,11 +903,38 @@ async fn failed(ctx: &mut Ctx, id: Uuid, reason: String, code_sha256: Option<Str
     })
 }
 
+/// A callback of a Bankzugang that another person, or the same person for another Mandant, started.
+fn elsewhere() -> Error {
+    konflikt(
+        "this bank access was started by another person or for another Mandant",
+        "Diesen Bankzugang hat jemand anderes oder ein anderer Mandant begonnen.",
+    )
+    .next("Complete it as the person who started it, on its Mandant, or start again (bank_connection.start).")
+    .next_de("Bitte dort abschließen oder neu verbinden.")
+}
+
+/// The Account a call acts for: a person's own, an Agent's `on_behalf_of`, the creator of an
+/// API-Schlüssel; none for anyone else.
+async fn account_of(ctx: &mut Ctx, actor: Option<Actor>) -> Result<Option<Uuid>, Error> {
+    Ok(match actor {
+        Some(Actor::Human { account_id }) => Some(account_id.0),
+        Some(Actor::Agent { on_behalf_of, .. }) => on_behalf_of.map(|a| a.0),
+        Some(Actor::ApiSchluessel { id }) => {
+            sqlx::query_scalar::<_, Option<Uuid>>("select erstellt_von from api_schluessel where id = $1")
+                .bind(id)
+                .fetch_optional(ctx.db())
+                .await?
+                .flatten()
+        }
+        _ => None,
+    })
+}
+
 pub struct BankConnectionComplete;
 
 impl Command for BankConnectionComplete {
     const NAME: &'static str = "bank_connection.complete";
-    const DESCRIPTION: &'static str = "Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes.";
+    const DESCRIPTION: &'static str = "Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who started it (for an Agent, the person it acts for; for an API-Schlüssel, its creator), on the Mandant it was started for; the state is single use and expires after 30 minutes.";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
         "the bank sends the person who confirmed there back to the installation",
@@ -874,12 +955,23 @@ impl Command for BankConnectionComplete {
         };
         let id = match parse_token(&p.state) {
             Some((m, id)) if m == ctx.target.id() => id,
-            _ => return Err(used()),
+            Some(_) => return Err(elsewhere()),
+            None => return Err(used()),
         };
         let row = row(ctx, id).await?.ok_or_else(used)?;
         // Single use: only a pending row with this hash; the hash is cleared below in every case.
         if row.state != "pending" || row.state_token_hash.as_deref() != Some(sha256(p.state.as_bytes()).as_slice()) {
             return Err(used());
+        }
+        // Only the person who started it completes it; refused before anything is used up, so
+        // that person still can.
+        let starter: serde_json::Value = sqlx::query_scalar("select actor from bank_connection where id = $1")
+            .bind(id)
+            .fetch_one(ctx.db())
+            .await?;
+        let starter = account_of(ctx, serde_json::from_value(starter).ok()).await?;
+        if starter.is_none() || !matches!(&ctx.actor, Actor::Human { account_id } if Some(account_id.0) == starter) {
+            return Err(elsewhere());
         }
         let code_sha256 = p.code.as_deref().map(|c| hex(&sha256(c.as_bytes())));
         if timed_out(&row, ctx.now) {
@@ -1483,6 +1575,20 @@ mod tests {
         assert_eq!(s.transactions.len(), 1);
         let o = s.opening_balance.unwrap();
         assert_eq!((o.date, o.amount), (d("2026-01-09"), Betrag::new(110, 0)));
+    }
+
+    /// A fetched line takes a name of up to 140 and a text of up to 1,000 characters.
+    #[test]
+    fn a_line_is_too_long_past_140_characters_of_name_or_1000_of_text() {
+        let t = |name: usize, text: usize| BankTransaction {
+            name: Some("N".repeat(name)),
+            reference_text: Some("T".repeat(text)),
+            ..Default::default()
+        };
+        assert_eq!(
+            [t(140, 1000), t(141, 10), t(10, 1001)].map(|x| too_long(&x)),
+            [false, true, true]
+        );
     }
 
     #[test]

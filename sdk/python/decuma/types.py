@@ -11594,7 +11594,7 @@ class Methods:
         return self.command("bank_account.update", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_connection_complete(self, payload: Complete, *, idempotency_key: str | None = None, rationale: str | None = None) -> Completed:
-        "Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes."
+        "Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who started it (for an Agent, the person it acts for; for an API-Schlüssel, its creator), on the Mandant it was started for; the state is single use and expires after 30 minutes."
         return self.command("bank_connection.complete", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_connection_revoke(self, payload: BankConnectionId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Revoked:

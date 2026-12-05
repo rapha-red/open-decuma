@@ -676,7 +676,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes. */
+        /** Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who started it (for an Agent, the person it acts for; for an API-Schlüssel, its creator), on the Mandant it was started for; the state is single use and expires after 30 minutes. */
         post: operations["bank_connection.complete"];
         delete?: never;
         options?: never;
@@ -23841,7 +23841,7 @@ export interface components {
             state_expires_at: string;
             /**
              * @description Open it to confirm at the bank; the bank sends you back to complete it. Not written to the
-             *     Command-Log (it carries the state).
+             *     Command-Log (it carries the state). Empty in a dry run (no provider is asked).
              */
             url: string;
         };

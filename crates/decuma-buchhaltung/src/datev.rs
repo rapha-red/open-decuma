@@ -1201,8 +1201,21 @@ pub fn quote(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
 }
 
-/// Field 14 as written: up to 60 characters, cut with a notice.
+/// A text field (Buchungstext, Bezeichnung) with an apostrophe before a first character a
+/// spreadsheet opening the file reads as a formula (`=`, `+`, `-`, `@`, tab, CR). Text fields only:
+/// an amount, a date or a number stays as it is (DATEV reads it), and so does Belegfeld 1, whose
+/// characters cannot form a formula call and which has no apostrophe in its allowed set.
+pub fn formelsicher(s: &str) -> String {
+    if s.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{s}")
+    } else {
+        s.to_string()
+    }
+}
+
+/// Field 14 as written: formula-safe, up to 60 characters, cut with a notice.
 pub fn textfeld(s: &str) -> (String, bool) {
+    let s = formelsicher(s);
     let n = s.chars().count();
     (quote(&s.chars().take(60).collect::<String>()), n > 60)
 }
@@ -1293,7 +1306,7 @@ pub fn schreiben(a: &Ausfuhr) -> Result<Vec<Datei>, Error> {
             m.sachkontenlaenge.to_string(),
             von.format("%Y%m%d").to_string(),
             bis.format("%Y%m%d").to_string(),
-            quote(&a.bezeichnung.chars().take(30).collect::<String>()),
+            quote(&formelsicher(&a.bezeichnung).chars().take(30).collect::<String>()),
             quote(""),
             "1".into(),
             "0".into(),
@@ -2053,5 +2066,66 @@ mod tests {
             ("100.00".parse().unwrap(), "19.00".parse().unwrap())
         );
         assert!(s.zeilen[1].generalumkehr);
+    }
+
+    /// A text field that a spreadsheet would read as a formula (`=`, `+`, `-`, `@`, tab, CR first)
+    /// starts with an apostrophe; another text, the amount and the date stay as they are.
+    #[test]
+    fn a_text_a_spreadsheet_reads_as_a_formula_starts_with_an_apostrophe() {
+        for (text, feld) in [
+            ("=HYPERLINK(1)", "\"'=HYPERLINK(1)\""),
+            ("+1", "\"'+1\""),
+            ("-50,00", "\"'-50,00\""),
+            ("@A1", "\"'@A1\""),
+            ("Miete - März", "\"Miete - März\""),
+        ] {
+            assert_eq!(textfeld(text).0, feld, "{text}");
+        }
+        assert_eq!(
+            textfeld(&format!("={}", "x".repeat(59))),
+            (format!("\"'={}\"", "x".repeat(58)), true)
+        );
+        let zu = Zuordnung::default();
+        let a = Ausfuhr {
+            stammdaten: Stammdaten {
+                beraternummer: Some(1001),
+                mandantennummer: Some(1),
+                wirtschaftsjahr_beginn: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+                sachkontenlaenge: 4,
+                kontenrahmen: Some("SKR04".into()),
+            },
+            von: NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            bis: NaiveDate::from_ymd_opt(2026, 3, 31).unwrap(),
+            bezeichnung: "=Journal".into(),
+            festschreibung: false,
+            erzeugt_am: NaiveDate::from_ymd_opt(2026, 11, 24)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap(),
+            saetze: vec![Satz {
+                datum: NaiveDate::from_ymd_opt(2026, 3, 15).unwrap(),
+                betrag: "119.00".parse().unwrap(),
+                soll: "4930".into(),
+                haben: "1800".into(),
+                steuerschluessel: None,
+                belegnummer: "-17".into(),
+                text: "-Gutschrift".into(),
+                generalumkehr: false,
+                saldenvortrag: false,
+                bu: None,
+                bezug: "Buchung 1".into(),
+            }],
+            eroeffnung: None,
+            zuordnung: &zu,
+        };
+        let d = schreiben(&a).unwrap();
+        let text = String::from_utf8_lossy(&d[0].bytes).to_string();
+        let zeilen: Vec<&str> = text.split("\r\n").collect();
+        assert_eq!(felder(zeilen[0])[16], "\"'=Journal\"");
+        let f = felder(zeilen[2]);
+        assert_eq!(
+            (f[0], f[9], f[10], f[13]),
+            ("119,00", "1503", "\"-17\"", "\"'-Gutschrift\"")
+        );
     }
 }

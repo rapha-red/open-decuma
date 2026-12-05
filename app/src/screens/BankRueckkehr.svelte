@@ -2,10 +2,11 @@
   // Where the bank sends the account holder back (#42, ADR 0058; `/bank/callback`, shown at
   // `#/bank/callback`): the answer of the bank (state and code, or error) was taken from the address
   // before the app started (lib/bankzugang.ts) and is never shown or logged. It completes the
-  // Bankzugang of the Mandant the state names and shows the counts of the first read: neu, bekannt,
-  // vor Buchhaltungsbeginn; never a list of duplicates.
+  // Bankzugang only on the Mandant selected, the one the state names (never switching to it), and
+  // shows the counts of the first read: neu, bekannt, vor Buchhaltungsbeginn; never a list of
+  // duplicates. The instance refuses anyone but the person who started it.
   import { command, query, type Schemas, type Warnung } from '../lib/api'
-  import { app, waehlen } from '../lib/app.svelte'
+  import { app } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { href } from '../lib/router.svelte'
   import { rueckkehr, ergebnis, startbar } from '../lib/bankzugang'
@@ -19,11 +20,14 @@
   let bank = $state('')
   let erneuert = $state(false)
   let error = $state<unknown>(null)
+  let fremd = $state(false)
 
   async function abschliessen(a: NonNullable<typeof antwort>) {
-    // The state begins with the Mandant it belongs to: complete it there.
-    const m = app.mandanten.find((x) => a.state?.startsWith(x.mandant_id + '.'))
-    if (m && m.mandant_id !== app.mandant?.mandant_id) waehlen(m)
+    // The state begins with the Mandant it was started for: another one is not completed here.
+    if (!app.mandant || !a.state?.startsWith(app.mandant.mandant_id + '.')) {
+      fremd = true
+      return
+    }
     try {
       r = await command('bank_connection.complete', a.error ? { state: a.state!, error: a.error } : { state: a.state!, code: a.code })
       const z = (await query('bank_connection.list', {})).find((x) => x.bank_connection_id === r!.bank_connection_id)
@@ -49,6 +53,10 @@
     <h1>{t('bzg.titel')}</h1>
     <p>{t('bzg.r.ohne')}</p>
     <p class="actions left"><a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
+  {:else if fremd}
+    <h1>{t('bzg.r.nicht')}</h1>
+    <p class="note attn" role="alert">{t('bzg.r.fremd')}</p>
+    <p class="actions left">{#if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
   {:else if error}
     <h1>{t('bzg.r.nicht')}</h1>
     <Refusal {error} />

@@ -14728,7 +14728,7 @@ pub struct Started {
     pub bank_connection_id: uuid::Uuid,
     pub state_expires_at: chrono::DateTime<chrono::Utc>,
     /// Open it to confirm at the bank; the bank sends you back to complete it. Not written to the
-    /// Command-Log (it carries the state).
+    /// Command-Log (it carries the state). Empty in a dry run (no provider is asked).
     pub url: String,
 }
 
@@ -19282,7 +19282,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Bankkonto>, crate::Error> {
         self.command("bank_account.update", payload, opts).await
     }
-    /// Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who confirmed at the bank; the state is single use and expires after 30 minutes.
+    /// Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who started it (for an Agent, the person it acts for; for an API-Schlüssel, its creator), on the Mandant it was started for; the state is single use and expires after 30 minutes.
     pub async fn bank_connection_complete(
         &self,
         payload: &Complete,

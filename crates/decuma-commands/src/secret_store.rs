@@ -49,6 +49,10 @@ impl SecretStore {
     pub fn with_key(k: [u8; 32]) -> Self {
         Self(Some(k))
     }
+    /// Whether the installation has a key (the start checks it for the features that need one).
+    pub fn has_key(&self) -> bool {
+        self.0.is_some()
+    }
 
     fn key(&self) -> Result<aead::LessSafeKey, Error> {
         let k = self.0.ok_or_else(missing_key)?;
@@ -143,6 +147,32 @@ pub async fn delete(db: &mut PgConnection, kind: &str, id: decuma_core::Uuid) ->
     Ok(())
 }
 
+async fn blob(db: &mut PgConnection, kind: &str, id: decuma_core::Uuid) -> Result<Option<Vec<u8>>, Error> {
+    Ok(
+        sqlx::query_scalar("select value from secret where kind = $1 and ref_id = $2")
+            .bind(kind)
+            .bind(id)
+            .fetch_optional(db)
+            .await?,
+    )
+}
+
+/// The secret in clear; one the instance key does not open is named to the operator by kind and
+/// id, never by content.
+fn open(
+    t: &SecretStore,
+    b: &[u8],
+    mandant: decuma_core::Uuid,
+    kind: &str,
+    id: decuma_core::Uuid,
+) -> Result<String, Error> {
+    t.decrypt(b, &aad(mandant, kind, id))
+        .and_then(|p| String::from_utf8(p).map_err(|_| Error::new(Code::Internal, "secret")))
+        .inspect_err(|_| {
+            tracing::error!(kind, ref_id = %id, "a stored secret does not open: {VAR} is not the key it was stored with (FIX: restore that key, or store the secret again)");
+        })
+}
+
 /// Reads a secret of the Mandant `mandant` (the transaction acts for it).
 pub async fn read(
     t: &SecretStore,
@@ -151,22 +181,44 @@ pub async fn read(
     kind: &str,
     id: decuma_core::Uuid,
 ) -> Result<Option<String>, Error> {
-    let blob: Option<Vec<u8>> = sqlx::query_scalar("select value from secret where kind = $1 and ref_id = $2")
-        .bind(kind)
-        .bind(id)
-        .fetch_optional(db)
-        .await?;
-    blob.map(|b| {
-        t.decrypt(&b, &aad(mandant, kind, id))
-            .and_then(|p| String::from_utf8(p).map_err(|_| Error::new(Code::Internal, "secret")))
-    })
-    .transpose()
+    blob(db, kind, id)
+        .await?
+        .map(|b| open(t, &b, mandant, kind, id))
+        .transpose()
+}
+
+/// `read` on the way to ending what the secret belongs to (a revoke, the deletion of the Mandant):
+/// a secret the key no longer opens is deleted and read as none, so the ending goes on.
+pub async fn read_or_forget(
+    t: &SecretStore,
+    db: &mut PgConnection,
+    mandant: decuma_core::Uuid,
+    kind: &str,
+    id: decuma_core::Uuid,
+) -> Result<Option<String>, Error> {
+    let Some(b) = blob(db, kind, id).await? else {
+        return Ok(None);
+    };
+    match open(t, &b, mandant, kind, id) {
+        Ok(s) => Ok(Some(s)),
+        Err(_) => {
+            tracing::warn!(kind, ref_id = %id, "the secret that does not open is deleted");
+            delete(db, kind, id).await?;
+            Ok(None)
+        }
+    }
 }
 
 /// `read` inside a Command or query.
 pub async fn read_ctx(ctx: &mut Ctx, kind: &str, id: decuma_core::Uuid) -> Result<Option<String>, Error> {
     let (t, m) = (secret_store(ctx), ctx.target.id());
     read(&t, ctx.db(), m, kind, id).await
+}
+
+/// `read_or_forget` inside a Command.
+pub async fn read_or_forget_ctx(ctx: &mut Ctx, kind: &str, id: decuma_core::Uuid) -> Result<Option<String>, Error> {
+    let (t, m) = (secret_store(ctx), ctx.target.id());
+    read_or_forget(&t, ctx.db(), m, kind, id).await
 }
 
 #[cfg(test)]
