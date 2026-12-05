@@ -3160,7 +3160,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             for b in liste(g, "belege") {
                 let n = b.get("nr").and_then(Value::as_integer).ok_or("nr")?;
                 let x = liste(e, "belege")
-                    .into_iter()
+                    .iter()
                     .find(|x| x.get("nr").and_then(Value::as_integer) == Some(n))
                     .ok_or("Beleg")?;
                 let (supply, issued) = (tag(b, "leistungsdatum")?, tag(b, "rechnungsdatum")?);
