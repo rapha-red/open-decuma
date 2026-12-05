@@ -1998,6 +1998,289 @@ async fn a_program_cannot_choose_its_way_past_the_question_about_an_asset() {
     i.ende().await;
 }
 
+/// "Die Zeile" is what the positions of one Steuersatz add up to; the Kategorie a program chose does not count, nor
+/// its rates unless a person, the reading or the delivered invoice data stated them (kb
+/// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben", Regel des
+/// Produkts zu Positionen, and "Von der Person gewählte Kategorie"; § 6 Abs. 2a Satz 4 EStG): paper 180.00 at 19
+/// percent and a book 120.00 at 7 percent are two lines, each at most 250, booked by a program where the reading
+/// read those rows or an E-Rechnung it delivered states them; with no rows read they are one line of 300.00, held;
+/// one rate is one line of 300.00, held, and the refusal names it, its net amount, the limit and the Beleg's
+/// description, quoted and cut.
+#[tokio::test]
+async fn lines_of_two_rates_are_judged_each_on_its_own() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("zwei-saetze@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let row = |net: &str, rate: &str, tax: &str, gross: &str| json!({ "netto": f(net), "steuersatz": f(rate), "steuer": f(tax), "brutto": f(gross) });
+    let capture = |n: &str, b: &Value, rows: &[(&str, &str, &str)]| {
+        let rows: Vec<Value> = rows
+            .iter()
+            .map(|(k, net, rate)| json!({ "category": k, "netto": net, "steuersatz": rate }))
+            .collect();
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+            "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n, "leistung": "Kopierpapier und Fachbuch",
+            "rows": rows } })
+    };
+    let two = [("buerobedarf", "180.00", "19"), ("fachliteratur", "120.00", "7")];
+    // The rows as read.
+    let read = json!([
+        row("180.00", "19", "34.20", "214.20"),
+        row("120.00", "7", "8.40", "128.40")
+    ]);
+    let b = i.beleg_zeilen(&t, &m, "ZS-1", "342.60", read).await;
+    let r = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("ZS-1", &b, &two))
+        .await;
+    assert!(r.is_ok(), "read rows: {r:?}");
+    // An E-Rechnung a program delivered states the two rates: they are the invoice's.
+    let xml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+    ))
+    .unwrap();
+    let (head, rest) = xml.split_once(" <cac:TaxTotal>").unwrap();
+    let (_, tail) = rest.split_once(" </cac:TaxTotal>").unwrap();
+    let subtotal = |net: &str, tax: &str, rate: &str| {
+        format!(
+            "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"EUR\">{net}</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"EUR\">{tax}</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>{rate}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>"
+        )
+    };
+    let xml = format!(
+        "{head} <cac:TaxTotal><cbc:TaxAmount currencyID=\"EUR\">42.60</cbc:TaxAmount>{}{}</cac:TaxTotal>{tail}",
+        subtotal("180.00", "34.20", "19"),
+        subtotal("120.00", "8.40", "7")
+    )
+    .replace("2026-11-24", "2026-03-24")
+    .replace("2026-11-20", "2026-03-20")
+    .replace("2026-12-08", "2026-04-08")
+    .replace("Beispiel Handel GmbH", "Muster GmbH")
+    .replace("1099.99", "300.00")
+    .replace("1308.99", "342.60")
+    .replace(">1000.00<", ">180.00<")
+    .replace(">10<", ">30<")
+    .replace(">100.00<", ">6.00<")
+    .replace("Beratung Einrichtung", "Kopierpapier")
+    .replace(">99.99<", ">120.00<")
+    .replace(">3<", ">1<")
+    .replace(">33.33<", ">120.00<")
+    .replace("Lizenz Monat November 2026", "Fachbuch");
+    // The second invoice line, the book, at 7 percent.
+    let at = xml.rfind("<cbc:Percent>19</cbc:Percent>").unwrap();
+    let xml = format!(
+        "{}<cbc:Percent>7</cbc:Percent>{}",
+        &xml[..at],
+        &xml[at + "<cbc:Percent>19</cbc:Percent>".len()..]
+    );
+    let d = i
+        .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(xml) }))
+        .await;
+    let b = i
+        .exec_als(agent.clone(), &m, "beleg.deliver", json!({ "pages": [d["hash"]] }))
+        .await
+        .unwrap();
+    i.zustellen().await;
+    let zeilen = &b["belegdaten"]["felder"]["zeilen"];
+    assert_eq!(zeilen.as_array().map(Vec::len), Some(2), "{b}");
+    let mut e = capture("RE-2026-0100", &b, &two);
+    e["belegdaten"]["issuer"] = json!("Muster Dienste GmbH");
+    e["belegdaten"]["belegdatum"] = json!("2026-03-24");
+    e["belegdaten"]["leistungsdatum"] = json!("2026-03-20");
+    e["belegdaten"]["rechnung_erhalten_am"] = json!("2026-03-25");
+    let r = i.exec_als(agent.clone(), &m, "buchung.record", e).await;
+    assert!(r.is_ok(), "E-Rechnung of two rates: {r:?}");
+    // No rows read: the rates are only the program's, so the rows are one line of 300.00, held.
+    let b = i.beleg(&t, &m, "ZS-2", "342.60").await;
+    i.zustellen().await;
+    let e = i
+        .exec_als(agent.clone(), &m, "buchung.record", capture("ZS-2", &b, &two))
+        .await
+        .unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "no rows read: {e:?}"
+    );
+    // One rate: one line of 300.00, held; the refusal names the line, its net amount and the limit.
+    let read = json!([
+        row("180.00", "19", "34.20", "214.20"),
+        row("120.00", "19", "22.80", "142.80")
+    ]);
+    let b = i.beleg_zeilen(&t, &m, "ZS-3", "357.00", read).await;
+    let one = [("buerobedarf", "180.00", "19"), ("fachliteratur", "120.00", "19")];
+    let mut long = capture("ZS-3", &b, &one);
+    long["belegdaten"]["leistung"] = json!(format!("Kopierpapier und Fachbuch {}", "x".repeat(200)));
+    let e = i.exec_als(agent.clone(), &m, "buchung.record", long).await.unwrap_err();
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
+    let de = e.message_de.clone().unwrap_or_default();
+    for (text, what) in [(&e.message, "en"), (&de, "de")] {
+        assert!(
+            text.contains("Kopierpapier und Fachbuch") && text.contains("300") && text.contains("250"),
+            "{what}: {e:?}"
+        );
+    }
+    assert!(e.message.contains("lines 1 and 2"), "{e:?}");
+    assert!(
+        e.message.contains("\"Kopierpapier und Fachbuch x") && !e.message.contains(&"x".repeat(80)),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
+/// Review (red): one Wirtschaftsgut of 300.00 net at 19 percent, the Beleg read with its total only (no rows): a
+/// program splits it over two rates so that the gross total is the Beleg's to the cent (150.00 at 19 and 166.82 at
+/// 7, 178.50 + 178.50 = 357.00), each part under the limit. No person stated a rate; the program's rates must not
+/// split the line a person has to judge (kb buchfuehrung/hardware-gwg-nutzungsdauer.md l.130, l.134).
+#[tokio::test]
+async fn review_a_program_cannot_split_one_asset_over_two_rates_without_read_rows() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("split-ohne-zeilen@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let b = i.beleg(&t, &m, "SP-1", "357.00").await;
+    i.zustellen().await;
+    let capture = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+        "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": "SP-1", "leistung": "Bürostuhl",
+        "rows": [{ "category": "buerobedarf", "netto": "150.00", "steuersatz": "19" },
+                 { "category": "fachliteratur", "netto": "166.82", "steuersatz": "7" }] } });
+    let r = i.exec_als(agent, &m, "buchung.record", capture).await;
+    assert!(
+        matches!(&r, Err(e) if e.code == Code::NeedsHuman && e.message.contains("may be an asset")),
+        "split over two rates passed: {r:?}"
+    );
+    i.ende().await;
+}
+
+/// Review (red, not caused by this branch): the reading port read one row of 300.00 net at 19 percent with the
+/// Kategorie buerobedarf. A program keeps that Kategorie on row 1 but with half the amount and books the other half
+/// as a second row of the same rate: the stored Kategorie counts by the row's number alone, not by its amount, so
+/// row 1 is a line of its own (150.00) and row 2 another (150.00); neither is asked.
+#[tokio::test]
+async fn review_a_stored_kategorie_does_not_carry_a_smaller_amount() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("kategorie-index@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let read = json!([{ "netto": f("300.00"), "steuersatz": f("19"), "steuer": f("57.00"), "brutto": f("357.00"),
+        "kategorie": f("buerobedarf") }]);
+    let b = i.beleg_zeilen(&t, &m, "KI-1", "357.00", read).await;
+    let capture = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+        "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+        "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": "KI-1", "leistung": "Bürostuhl",
+        "rows": [{ "category": "buerobedarf", "netto": "150.00", "steuersatz": "19" },
+                 { "category": "fachliteratur", "netto": "150.00", "steuersatz": "19" }] } });
+    let r = i.exec_als(agent, &m, "buchung.record", capture).await;
+    assert!(
+        matches!(&r, Err(e) if e.code == Code::NeedsHuman),
+        "a stored Kategorie carried half the amount: {r:?}"
+    );
+    i.ende().await;
+}
+
+/// Review (red): the same split against a structured E-Rechnung whose data states one rate (299.99 net at 19
+/// percent, 356.99 gross): the delivered data are the invoice; its rates are not the program's to choose.
+#[tokio::test]
+async fn review_a_program_cannot_split_one_asset_of_an_e_rechnung_over_two_rates() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("split-erechnung@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let xml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+    ))
+    .unwrap()
+    .replace("2026-11-24", "2026-03-24")
+    .replace("2026-11-20", "2026-03-20")
+    .replace("2026-12-08", "2026-04-08")
+    .replace("Beispiel Handel GmbH", "Muster GmbH")
+    .replace("1000.00", "200.00")
+    .replace(">100.00<", ">20.00<")
+    .replace("1099.99", "299.99")
+    .replace("209.00", "57.00")
+    .replace("1308.99", "356.99")
+    .replace("Beratung Einrichtung", "Bürostuhl Gestell")
+    .replace("Lizenz Monat November 2026", "Bürostuhl Polster");
+    let d = i
+        .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(xml) }))
+        .await;
+    let b = i.ok(&t, &m, "beleg.deliver", json!({ "pages": [d["hash"]] })).await;
+    i.zustellen().await;
+    let zeilen = &b["belegdaten"]["felder"]["zeilen"];
+    assert_eq!(zeilen.as_array().map(Vec::len), Some(1), "{b}");
+    let capture = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+        "issuer": "Muster Dienste GmbH", "belegdatum": "2026-03-24", "leistungsdatum": "2026-03-20",
+        "rechnung_erhalten_am": "2026-03-25", "rechnungsnummer": "RE-2026-0100",
+        "rows": [{ "category": "buerobedarf", "netto": "150.00", "steuersatz": "19" },
+                 { "category": "fachliteratur", "netto": "166.81", "steuersatz": "7" }] } });
+    let r = i.exec_als(agent, &m, "buchung.record", capture).await;
+    eprintln!("F2 outcome: {r:?}");
+    assert!(
+        matches!(&r, Err(e) if e.code == Code::NeedsHuman && e.message.contains("may be an asset")),
+        "split over two rates against the E-Rechnung passed: {r:?} (zeilen {zeilen})"
+    );
+    i.ende().await;
+}
+
+/// Review (red): as below, the E-Rechnung delivered by a program (an API key or an inbox integration), not a person: the same split against a structured E-Rechnung whose data states one rate (299.99 net at 19
+/// percent, 356.99 gross): the delivered data are the invoice; its rates are not the program's to choose.
+#[tokio::test]
+async fn review_a_program_cannot_split_one_asset_of_an_e_rechnung_it_delivered() {
+    use decuma_commands::Code;
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("split-erechnung-agent@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let agent = agent_darf_buchen(&i, &t, &m).await;
+    let xml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/e-rechnung/rechnung-ubl.xml"
+    ))
+    .unwrap()
+    .replace("2026-11-24", "2026-03-24")
+    .replace("2026-11-20", "2026-03-20")
+    .replace("2026-12-08", "2026-04-08")
+    .replace("Beispiel Handel GmbH", "Muster GmbH")
+    .replace("1000.00", "200.00")
+    .replace(">100.00<", ">20.00<")
+    .replace("1099.99", "299.99")
+    .replace("209.00", "57.00")
+    .replace("1308.99", "356.99")
+    .replace("Beratung Einrichtung", "Bürostuhl Gestell")
+    .replace("Lizenz Monat November 2026", "Bürostuhl Polster");
+    let d = i
+        .ok(&t, &m, "file.store", json!({ "media_type": "application/xml", "content": base64::engine::general_purpose::STANDARD.encode(xml) }))
+        .await;
+    let b = i
+        .exec_als(agent.clone(), &m, "beleg.deliver", json!({ "pages": [d["hash"]] }))
+        .await
+        .unwrap();
+    i.zustellen().await;
+    let zeilen = &b["belegdaten"]["felder"]["zeilen"];
+    assert_eq!(zeilen.as_array().map(Vec::len), Some(1), "{b}");
+    let capture = json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": { "belegart": "rechnung",
+        "issuer": "Muster Dienste GmbH", "belegdatum": "2026-03-24", "leistungsdatum": "2026-03-20",
+        "rechnung_erhalten_am": "2026-03-25", "rechnungsnummer": "RE-2026-0100",
+        "rows": [{ "category": "buerobedarf", "netto": "150.00", "steuersatz": "19" },
+                 { "category": "fachliteratur", "netto": "166.81", "steuersatz": "7" }] } });
+    let r = i.exec_als(agent, &m, "buchung.record", capture).await;
+    eprintln!("F2b outcome: {r:?}");
+    assert!(
+        matches!(&r, Err(e) if e.code == Code::NeedsHuman && e.message.contains("may be an asset")),
+        "split over two rates against the E-Rechnung passed: {r:?} (zeilen {zeilen})"
+    );
+    i.ende().await;
+}
+
 /// A Kontierungsregel a person created is her choice of Kategorie: the rent of 900.00 it names books alone, never
 /// asked; one a program created is no choice of hers: the Schreibtisch of 2,600.00 it books as rent asks (kb
 /// buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden Ausgaben": "Eine

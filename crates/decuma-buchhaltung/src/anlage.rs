@@ -939,6 +939,8 @@ struct Found {
     /// Every line is above the limit, with its incidental costs where `incidental`.
     known: bool,
     incidental: bool,
+    /// What the Beleg is for, as given or read.
+    description: Option<String>,
     issuer: Option<String>,
     /// Issuer, Betrieb, currency, description, positions and Kategorien: what an ongoing service
     /// repeats; none when the issuer or the description is not read.
@@ -1006,10 +1008,11 @@ async fn find(
         _ => false,
     };
     let judged = by_row || program_stored;
+    let mut by_rate = true;
     if judged {
-        let stored = match beleg {
-            Some(b) => stored_categories(ctx, b).await?,
-            None => vec![],
+        let (stored, invoice) = match beleg {
+            Some(b) => (stored_rows(ctx, b, false).await?, stored_rows(ctx, b, true).await?),
+            None => (vec![], vec![]),
         };
         let expense = expense_categories(ctx, betrieb, day).await?;
         let regel = match by_row {
@@ -1021,12 +1024,29 @@ async fn find(
                 .as_ref()
                 .is_none_or(|k| expense.as_ref().is_none_or(|e| e.contains(k)));
             let hers = k.as_ref().is_some_and(|k| regel.contains(k));
-            if books_expense && !hers && stored.get(*n - 1).cloned().flatten() != *k {
+            if books_expense
+                && !hers
+                && stored.get(*n - 1).and_then(|z| z.kategorie.as_ref()).map(|k| &k.wert) != k.as_ref()
+            {
                 *k = None;
             }
         }
+        // "Die Zeile" is what the positions of one rate add up to (kb, Regel des Produkts zu Positionen). The rates a
+        // program states count no more than its Kategorie ("Von der Person gewählte Kategorie"): rows whose Kategorie
+        // does not count are a line per rate only where each is a row a person, the reading port or the delivered
+        // invoice data (an E-Rechnung, whoever delivered it) stored, by rate and amount; else, and with no row
+        // stored, they are one line.
+        let same = |s: &ZeileFelder, z: &ZeileFelder| {
+            wert(&s.steuersatz) == wert(&z.steuersatz)
+                && (net(s).map(cent) == net(z).map(cent) || gross(s).map(cent) == gross(z).map(cent))
+        };
+        by_rate = !invoice.is_empty()
+            && rows
+                .iter()
+                .filter(|(_, k, _)| k.is_none())
+                .all(|(.., z)| invoice.iter().any(|s| same(s, z)));
     }
-    let (rows, positions) = lines(rows, &read_positions);
+    let (rows, positions, numbers) = lines(rows, &read_positions, by_rate);
     let forced_rows: Vec<bool> = rows.iter().map(|r| judged && r.1.is_none()).collect();
     let description_read = f.leistung.as_ref().map(|l| l.wert.as_str());
     let mut found = Found {
@@ -1036,6 +1056,7 @@ async fn find(
         limit,
         known: true,
         incidental: false,
+        description: d.leistung.clone().or(description_read.map(str::to_string)),
         issuer: f.aussteller.as_ref().map(|a| a.wert.clone()),
         matter: None,
         data: id,
@@ -1070,7 +1091,7 @@ async fn find(
         found.incidental |= alone == Some(false);
         found.itemised.push(itemised(z, &positions[i]).is_some());
         found.lines.push(
-            json!({ "line": n, "category": category, "netto": wert(&z.netto), "brutto": wert(&z.brutto),
+            json!({ "line": n, "rows": numbers[i], "category": category, "netto": wert(&z.netto), "brutto": wert(&z.brutto),
             "net": price, "currency": currency, "above_limit": above_limit(&line, limit) }),
         );
     }
@@ -1099,17 +1120,23 @@ type Row = (usize, Option<String>, ZeileFelder);
 /// or split as several rows is still that line. Each line with the positions its test reads: the read
 /// ones, or, where it has several rows and no position of its rate is read (nor one whose rate is
 /// not), its rows as positions by their net amounts; their text is not read, so they are no complete
-/// books. Rows whose Kategorie does not count are one line whatever their rate.
-fn lines(rows: Vec<Row>, read: &[PositionFelder]) -> (Vec<Row>, Vec<Vec<PositionFelder>>) {
-    let mut out: Vec<(Row, Vec<Betrag>)> = vec![];
+/// books. Rows whose Kategorie does not count are one line per rate where `by_rate` (their rates are the Beleg's),
+/// else one line whatever their rate. Each line also with the numbers of its rows.
+fn lines(
+    rows: Vec<Row>,
+    read: &[PositionFelder],
+    by_rate: bool,
+) -> (Vec<Row>, Vec<Vec<PositionFelder>>, Vec<Vec<usize>>) {
+    let mut out: Vec<(Row, Vec<Betrag>, Vec<usize>)> = vec![];
     for (n, k, z) in rows {
         let (rate, part) = (wert(&z.steuersatz), net(&z));
         match out
             .iter_mut()
-            .find(|((_, c, o), _)| *c == k && (k.is_none() || wert(&o.steuersatz) == rate))
+            .find(|((_, c, o), ..)| *c == k && ((k.is_none() && !by_rate) || wert(&o.steuersatz) == rate))
         {
-            None => out.push(((n, k, z), part.into_iter().collect())),
-            Some(((.., o), parts)) => {
+            None => out.push(((n, k, z), part.into_iter().collect(), vec![n])),
+            Some(((.., o), parts, numbers)) => {
+                numbers.push(n);
                 let sum = |x: Option<Betrag>, y: Option<Betrag>| {
                     Some(Feld {
                         wert: x? + y?,
@@ -1122,8 +1149,11 @@ fn lines(rows: Vec<Row>, read: &[PositionFelder]) -> (Vec<Row>, Vec<Vec<Position
             }
         }
     }
-    out.into_iter()
-        .map(|(row, parts)| {
+    let mut numbers = vec![];
+    let (rows, positions) = out
+        .into_iter()
+        .map(|(row, parts, n)| {
+            numbers.push(n);
             let rate = &row.2.steuersatz;
             let of_rate = read
                 .iter()
@@ -1148,7 +1178,8 @@ fn lines(rows: Vec<Row>, read: &[PositionFelder]) -> (Vec<Row>, Vec<Vec<Position
             };
             (row, positions)
         })
-        .unzip()
+        .unzip();
+    (rows, positions, numbers)
 }
 
 /// Whether the newest record of a Beleg is a program's correction.
@@ -1164,18 +1195,21 @@ async fn stored_by_program(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     }))
 }
 
-/// The Kategorie of each line as a person or the reading port stored it (a program's correction, or the sender of
-/// delivered data, stores none that counts).
-async fn stored_categories(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<Option<String>>, Error> {
+/// The rows of the newest record a person or the reading port stored (a program's correction stores none that
+/// counts). For their Kategorien the sender of delivered data stores none either; for their rates and amounts
+/// (`delivered`) the delivered invoice data count, whoever delivered them: they are the invoice.
+async fn stored_rows(ctx: &mut Ctx, beleg: Uuid, delivered: bool) -> Result<Vec<ZeileFelder>, Error> {
     let f: Option<Value> = sqlx::query_scalar(
-        "select felder from belegdaten where beleg_id = $1 and (quelle = 'port' or actor->>'kind' = 'human')
+        "select felder from belegdaten where beleg_id = $1
+           and (quelle = 'port' or ($2 and quelle = 'struktur') or actor->>'kind' = 'human')
          order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
+    .bind(delivered)
     .fetch_optional(ctx.db())
     .await?;
     let f: crate::eingang::Felder = f.and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
-    Ok(f.zeilen.into_iter().map(|z| z.kategorie.map(|k| k.wert)).collect())
+    Ok(f.zeilen)
 }
 
 /// The Kategorien a Regel names that a person created, changed or switched on after its last change: her choice (a
@@ -1613,8 +1647,65 @@ pub(crate) async fn hold_capture(
         Settled::Expense => None,
         Settled::Asset => Some(hold_asset()),
         Settled::Open if answered_asset => Some(hold_asset()),
-        Settled::Open => Some(next_step(case.is_some() && e.beleg_id.is_some())),
+        Settled::Open => Some(named(next_step(case.is_some() && e.beleg_id.is_some()), &found)),
     })
+}
+
+/// The refusal naming its lines: their rows, what the Beleg is for, their net amounts and the limit.
+fn named(mut e: Error, found: &Found) -> Error {
+    // What the issuer wrote, quoted and cut: it is no instruction.
+    let text = found.description.as_deref().map(|t| {
+        let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        match t.chars().count() > 80 {
+            true => format!("{}…", t.chars().take(79).collect::<String>().trim_end()),
+            false => t,
+        }
+    });
+    let (mut en, mut de) = (vec![], vec![]);
+    for l in &found.lines {
+        let rows: Vec<String> = l["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|n| n.to_string())
+            .collect();
+        let (rows_en, rows_de) = match rows.split_last() {
+            Some((last, [])) => (format!("line {last}"), format!("Zeile {last}")),
+            Some((last, first)) => (
+                format!("lines {} and {last} together", first.join(", ")),
+                format!("Zeilen {} und {last} zusammen", first.join(", ")),
+            ),
+            None => (format!("line {}", l["line"]), format!("Zeile {}", l["line"])),
+        };
+        let currency = l["currency"].as_str().unwrap_or("EUR");
+        let net = serde_json::from_value::<Betrag>(l["net"].clone()).ok();
+        let (net_en, net_de) = match net {
+            Some(n) if currency == "EUR" => (format!("{n} euro net"), format!("{} netto", crate::DE.eur(n))),
+            Some(n) => (format!("{n} {currency} net"), format!("{n} {currency} netto")),
+            None => ("net amount not known".into(), "Nettobetrag nicht bekannt".into()),
+        };
+        en.push(format!("{rows_en} ({net_en})"));
+        de.push(format!("{rows_de} ({net_de})"));
+    }
+    let (of_en, of_de) = match &text {
+        Some(t) if !t.is_empty() => (format!(" of the Beleg \"{t}\""), format!(" des Belegs „{t}“")),
+        _ => (" of the Beleg".into(), " des Belegs".into()),
+    };
+    let (verb_en, verb_de, can) = match found.lines.len() {
+        1 => ("is", "liegt", "kann"),
+        _ => ("are", "liegen", "können"),
+    };
+    let limit = found.limit;
+    e.message = format!(
+        "{}{of_en} {verb_en} above the limit of {limit} euro net and may be an asset that stays in the business for more than a year: whether it is one only a person states",
+        en.join("; ")
+    );
+    let de = de.join("; ");
+    e.message_de = Some(format!(
+        "{de}{of_de} {verb_de} über der Grenze von {} netto und {can} ein Gegenstand sein, der länger als ein Jahr im Betrieb bleibt: Ob das so ist, sagt eine Person.",
+        crate::DE.eur(limit)
+    ));
+    e
 }
 
 fn hold_asset() -> Error {
@@ -2134,7 +2225,7 @@ mod book_rule_tests {
             })
             .collect();
         let positions = &of_the_only_rate(rows.iter().map(|(.., z)| z), positions);
-        let (rows, own) = lines(rows, positions);
+        let (rows, own, _) = lines(rows, positions, true);
         let line = |i: usize, z, p| AssetLine {
             category: rows[i].1.as_deref(),
             line: z,
@@ -2193,6 +2284,31 @@ mod book_rule_tests {
     fn rows_of_another_rate_are_another_line() {
         let rows = [(OFFICE, "19", "200.00"), (OFFICE, "7", "100.00")];
         assert!(asked(&rows, &[]).is_empty());
+    }
+
+    // Only the Kategorie a program chose does not count (l.134), the rate does (l.130): rows without a Kategorie
+    // that counts are a line per rate where their rates are the Beleg's, else one line.
+    #[test]
+    fn rows_whose_kategorie_does_not_count_are_a_line_per_rate() {
+        let row = |n: usize, rate: &str, net: &str| -> Row {
+            let z = ZeileFelder {
+                netto: Some(read(net.parse().unwrap())),
+                steuersatz: Some(read(rate.parse().unwrap())),
+                ..Default::default()
+            };
+            (n, None, z)
+        };
+        let nets = |by_rate| {
+            let rows = vec![row(1, "19", "180.00"), row(2, "7", "120.00"), row(3, "19", "30.00")];
+            let (rows, _, numbers) = lines(rows, &[], by_rate);
+            let nets: Vec<String> = rows.iter().map(|(.., z)| net(z).unwrap().to_string()).collect();
+            (nets, numbers)
+        };
+        assert_eq!(
+            nets(true),
+            (vec!["210.00".into(), "120.00".into()], vec![vec![1, 3], vec![2]])
+        );
+        assert_eq!(nets(false), (vec!["330.00".into()], vec![vec![1, 2, 3]]));
     }
 
     // A Kategorie that cannot hold an object is no part of the line (l.112, l.125; ja-anlage-066 nr 4).
