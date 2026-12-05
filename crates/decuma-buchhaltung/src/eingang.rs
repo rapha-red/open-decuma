@@ -818,8 +818,14 @@ pub(crate) async fn zustand_setzen(ctx: &mut Ctx, vorgang: Uuid, zustand: &str) 
     Ok(())
 }
 
-/// Marks a Vorgang gebucht and remembers its state before, for "Rückgängig".
+/// Marks a Vorgang gebucht and remembers its state before, for "Rückgängig"; the open questions
+/// the booking answered are withdrawn ([`settle_questions`]), whichever way it was booked.
 pub async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+    mark_booked(ctx, vorgang).await?;
+    settle_questions(ctx, vorgang, false).await
+}
+
+pub(crate) async fn mark_booked(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
     let actor = actor_json(ctx)?;
     let n = sqlx::query(
         "update vorgang set vorher = zustand, zustand = 'gebucht', gebucht_von = $2, gebucht_am = $3, geaendert_am = $3
@@ -840,10 +846,62 @@ pub async fn als_gebucht(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
     Ok(())
 }
 
-/// The open questions of a case a capture just booked: those the capture
-/// answered (the Kategorie, a value of the reading it stated, a recipient that asks nothing any
-/// more) are withdrawn; any other stays open and is named.
-pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Error> {
+/// The open questions of a case just booked: those the booking answered are withdrawn, any
+/// other stays open and is named. `recipient_decided`: the capture checked the recipient itself.
+pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid, recipient_decided: bool) -> Result<(), Error> {
+    let by_person = crate::reading::by_person(ctx);
+    let settled = settle(ctx, vorgang, recipient_decided, by_person, Some("booking")).await?;
+    let mut open: Vec<&str> = settled
+        .iter()
+        .filter(|q| !q.withdrawn)
+        .map(|q| q.kind.as_str())
+        .collect();
+    open.dedup();
+    if !open.is_empty() {
+        let open = open.join(", ");
+        ctx.warn(
+            "open_questions_on_booked_case",
+            &format!("The case is booked; these questions stay open: {open}. Answer or withdraw them (question.answer, question.withdraw)."),
+            &format!("Der Vorgang ist gebucht; diese Fragen bleiben offen: {open}. Beantworte sie oder zieh sie zurück."),
+        );
+    }
+    Ok(())
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SettledQuestion {
+    pub question_id: Uuid,
+    pub case_id: Uuid,
+    pub kind: String,
+    /// The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...).
+    pub reading_kind: Option<String>,
+    /// Withdrawn: the booking answered it; otherwise it stays open.
+    pub withdrawn: bool,
+}
+
+/// The marks a withdrawal by a booking leaves on its question (`bezug`): the Buchung that answered
+/// it, so that its Storno opens it again ([`reopen_settled`]), and the way (`booking`, `repair`).
+pub const WITHDRAWN_BY_BUCHUNG: &str = "withdrawn_by_buchung";
+pub const WITHDRAWN_BY: &str = "withdrawn_by";
+
+/// Which open questions, asked before the booking of a booked case, the booking answered; these
+/// are withdrawn and marked with the Buchung. Answered: the Kategorie (by the Konto booked), a
+/// value of the reading the booking states (not a date read two ways unless a person booked,
+/// `by_person`), the asset question when a person booked. The question on the recipient only when
+/// the capture checked the recipient (`recipient_decided`: answered, or nothing left to ask): a
+/// booking answers it never, with or without Vorsteuer. Whether the supply was for the business
+/// stays the condition in every case and decides the Aufwand even without Vorsteuer; a Bewirtung
+/// above 250 euro needs the recipient also without Vorsteuer; under § 13b UStG "War es für uns?"
+/// stays open until answered (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Falscher oder
+/// ungenauer Rechnungsempfänger": rows "keine deutsche Vorsteuer möglich" and "Bewirtung über 250
+/// Euro", the list below them, the answers "nicht für uns" and "für uns, Rechnung auf andere").
+async fn settle(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    recipient_decided: bool,
+    by_person: bool,
+    apply: Option<&str>,
+) -> Result<Vec<SettledQuestion>, Error> {
     use crate::reading::QuestionKind as Q;
     let answered: Vec<String> = [
         Q::SupplyDate,
@@ -856,37 +914,206 @@ pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid) -> Result<(),
     .iter()
     .filter_map(|q| json!(q).as_str().map(String::from))
     .collect();
+    // A NULL (a question without `bezug` or without a reading kind) is no answer.
+    const Q: &str = "select r.id, r.art, r.bezug->>'question_kind' as reading_kind,
+                  coalesce(r.art = 'kategorie_waehlen' or (r.art = $3 and $9) or (r.art = $6 and $7)
+                  or (r.art = $4 and r.bezug->>'question_kind' = any($5) and (not r.bezug ? $8 or $7)), false) as answered
+             from rueckfrage r join vorgang v on v.id = r.vorgang_id
+            where r.vorgang_id = $1 and r.zustand = 'offen' and r.erstellt_am <= coalesce(v.gebucht_am, $2)";
+    // Without `apply` (the way it is withdrawn) only read: the count of a read-only query.
+    let sql = if apply.is_some() {
+        format!(
+            "with q as ({Q}), b as (
+               select x.id from buchung x
+                where (x.vorgang_id = $1 or x.id in (select bb.buchung_id from buchung_beleg bb join beleg y on y.id = bb.beleg_id
+                                                     where y.vorgang_id = $1))
+                  and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)
+                order by coalesce(x.vorgang_id = $1, false) desc, exists(select 1 from zahlung z where z.buchung_id = x.id), x.erstellt_am desc, x.nummer desc limit 1
+             ), w as (
+               update rueckfrage r set zustand = 'zurueckgezogen', beantwortet_am = $2,
+                      bezug = coalesce(r.bezug, '{{}}') || jsonb_build_object($10::text, (select id from b), $11::text, $12::text)
+                 from q where r.id = q.id and q.answered returning r.id
+             )
+             select id, art, reading_kind, answered from q order by art, id"
+        )
+    } else {
+        format!("select id, art, reading_kind, answered from ({Q}) q order by art, id")
+    };
+    let mut query = sqlx::query_as::<_, (Uuid, String, Option<String>, bool)>(sqlx::AssertSqlSafe(sql))
+        .bind(vorgang)
+        .bind(ctx.now)
+        .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
+        .bind(crate::reading::QUESTION)
+        .bind(&answered)
+        .bind(crate::anlage::ASSET_QUESTION)
+        .bind(by_person)
+        .bind(crate::reading::DATE_READINGS)
+        .bind(recipient_decided);
+    if let Some(way) = apply {
+        query = query.bind(WITHDRAWN_BY_BUCHUNG).bind(WITHDRAWN_BY).bind(way);
+    }
+    let rows = query.fetch_all(ctx.db()).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(question_id, kind, reading_kind, withdrawn)| SettledQuestion {
+            question_id,
+            case_id: vorgang,
+            kind,
+            reading_kind,
+            withdrawn,
+        })
+        .collect())
+}
+
+/// The questions a booking withdrew open again when that Buchung is reversed: its case is back in
+/// the Eingang with them (a correction books again and settles them anew).
+pub(crate) async fn reopen_settled(ctx: &mut Ctx, buchung: Uuid) -> Result<(), Error> {
     sqlx::query(
-        "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
-         where vorgang_id = $1 and zustand = 'offen'
-           and (art in ('kategorie_waehlen', $3) or (art = $6 and $7)
-                or (art = $4 and bezug->>'question_kind' = any($5) and (not bezug ? $8 or $7)))",
+        "update rueckfrage set zustand = 'offen', beantwortet_am = null, bezug = bezug - $2 - $3
+          where zustand = 'zurueckgezogen' and bezug->>$2 = $1::text",
     )
-    .bind(vorgang)
-    .bind(ctx.now)
-    .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
-    .bind(crate::reading::QUESTION)
-    .bind(&answered)
-    .bind(crate::anlage::ASSET_QUESTION)
-    .bind(crate::reading::by_person(ctx))
-    .bind(crate::reading::DATE_READINGS)
+    .bind(buchung)
+    .bind(WITHDRAWN_BY_BUCHUNG)
+    .bind(WITHDRAWN_BY)
     .execute(ctx.db())
     .await?;
-    let open: Vec<String> = sqlx::query_scalar(
-        "select distinct art from rueckfrage where vorgang_id = $1 and zustand = 'offen' order by art",
+    Ok(())
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettleBookedPayload {
+    /// The `digest` of the question.count_booked_open the person saw.
+    pub digest: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SettledBooked {
+    pub questions: Vec<SettledQuestion>,
+}
+
+/// The repair of questions left open on cases booked before every booking settled them: the same
+/// rules as at booking, as if a program had booked (a date read two ways, the asset question and
+/// the question on the recipient stay open).
+pub struct SettleBooked;
+
+impl Command for SettleBooked {
+    const NAME: &'static str = "question.settle_booked";
+    const DESCRIPTION: &'static str = "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
+    type Payload = SettleBookedPayload;
+    type Output = SettledBooked;
+    async fn handle(p: SettleBookedPayload, ctx: &mut Ctx) -> Result<SettledBooked, Error> {
+        if digest(&settle_booked(ctx, None).await?) != p.digest {
+            return Err(decuma_commands::conflict(
+                "the open questions of booked cases changed since they were counted; nothing was withdrawn",
+                "Seit der Prüfung hat sich etwas geändert; es wurde nichts geschlossen. Bitte neu prüfen.",
+                "Run question.count_booked_open again and send its digest.",
+                "Sieh dir die neue Zählung an und bestätige dann noch einmal.",
+            ));
+        }
+        Ok(SettledBooked {
+            questions: settle_booked(ctx, Some("repair")).await?,
+        })
+    }
+}
+
+/// sha256 (hex) over the questions in order, each id and whether it is withdrawn.
+fn digest(questions: &[SettledQuestion]) -> String {
+    hex::encode(sha256(
+        questions
+            .iter()
+            .map(|q| format!("{} {}\n", q.question_id, q.withdrawn))
+            .collect::<String>()
+            .as_bytes(),
+    ))
+}
+
+/// The open questions of booked cases, settled with `apply`; none of a case or question the caller
+/// may not see (payroll, ADR 0040; a bank statement beside others), as question.groups.
+async fn settle_booked(ctx: &mut Ctx, apply: Option<&str>) -> Result<Vec<SettledQuestion>, Error> {
+    let hidden = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    let belege: Vec<Uuid> = hidden
+        .keys()
+        .copied()
+        .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
+        .collect();
+    let cases: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct v.id from vorgang v join rueckfrage r on r.vorgang_id = v.id
+          where v.zustand = 'gebucht' and r.zustand = 'offen'
+            and not exists (select 1 from beleg y where y.vorgang_id = v.id and y.id = any($1))
+          order by v.id",
     )
-    .bind(vorgang)
+    .bind(&belege)
     .fetch_all(ctx.db())
     .await?;
-    if !open.is_empty() {
-        let open = open.join(", ");
-        ctx.warn(
-            "open_questions_on_booked_case",
-            &format!("The case is booked; these questions stay open: {open}. Answer or withdraw them (question.answer, question.withdraw)."),
-            &format!("Der Vorgang ist gebucht; diese Fragen bleiben offen: {open}. Beantworte sie oder zieh sie zurück."),
-        );
+    let mut questions = vec![];
+    for v in cases.into_iter().filter(|v| !hidden.contains_key(v)) {
+        let all = settle(ctx, v, false, false, None).await?;
+        // A case with a question the caller may not see is left whole.
+        if all.iter().any(|q| hidden.contains_key(&q.question_id)) {
+            continue;
+        }
+        questions.extend(match apply {
+            Some(_) => settle(ctx, v, false, false, apply).await?,
+            None => all,
+        });
     }
-    Ok(())
+    Ok(questions)
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BookedOpenKind {
+    pub kind: String,
+    /// The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...).
+    pub reading_kind: Option<String>,
+    /// question.settle_booked withdraws these; the others stay open.
+    pub withdrawn: bool,
+    pub count: usize,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BookedOpen {
+    pub kinds: Vec<BookedOpenKind>,
+    /// What question.settle_booked takes to withdraw exactly these.
+    pub digest: String,
+}
+
+/// What question.settle_booked would do, counted by kind: the screen of the repair asks it first
+/// and shows its entry only when something would be withdrawn.
+pub struct CountBookedOpen;
+
+impl Command for CountBookedOpen {
+    const NAME: &'static str = "question.count_booked_open";
+    const DESCRIPTION: &'static str = "The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes. Writes nothing.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Leer;
+    type Output = BookedOpen;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<BookedOpen, Error> {
+        let questions = settle_booked(ctx, None).await?;
+        let mut kinds: Vec<BookedOpenKind> = vec![];
+        for q in &questions {
+            match kinds
+                .iter_mut()
+                .find(|k| k.kind == q.kind && k.reading_kind == q.reading_kind && k.withdrawn == q.withdrawn)
+            {
+                Some(k) => k.count += 1,
+                None => kinds.push(BookedOpenKind {
+                    kind: q.kind.clone(),
+                    reading_kind: q.reading_kind.clone(),
+                    withdrawn: q.withdrawn,
+                    count: 1,
+                }),
+            }
+        }
+        kinds.sort_by(|a, b| (b.withdrawn, &a.kind, &a.reading_kind).cmp(&(a.withdrawn, &b.kind, &b.reading_kind)));
+        Ok(BookedOpen {
+            kinds,
+            digest: digest(&questions),
+        })
+    }
 }
 
 // ---------- Einlieferung ----------

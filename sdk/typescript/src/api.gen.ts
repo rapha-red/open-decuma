@@ -4731,6 +4731,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/question.settle_booked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only. */
+        post: operations["question.settle_booked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/question.withdraw": {
         parameters: {
             query?: never;
@@ -8686,6 +8703,23 @@ export interface paths {
         put?: never;
         /** The VAPID public key the browser subscribes with. */
         post: operations["push.key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/question.count_booked_open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes. Writes nothing. */
+        post: operations["question.count_booked_open"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13321,6 +13355,20 @@ export interface components {
             kind: components["schemas"]["AbgleichDifferenz"];
             /** @description The Konto of the difference (the first line booked for it). */
             konto: string;
+        };
+        BookedOpen: {
+            /** @description What question.settle_booked takes to withdraw exactly these. */
+            digest: string;
+            kinds: components["schemas"]["BookedOpenKind"][];
+        };
+        BookedOpenKind: {
+            /** Format: uint */
+            count: number;
+            kind: string;
+            /** @description The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...). */
+            reading_kind?: string | null;
+            /** @description question.settle_booked withdraws these; the others stay open. */
+            withdrawn: boolean;
         };
         /** @description A Bankkonto read through a Bankzugang. */
         BoundAccount: {
@@ -23544,6 +23592,24 @@ export interface components {
             shared: number;
             /** Format: int32 */
             year: number;
+        };
+        SettleBookedPayload: {
+            /** @description The `digest` of the question.count_booked_open the person saw. */
+            digest: string;
+        };
+        SettledBooked: {
+            questions: components["schemas"]["SettledQuestion"][];
+        };
+        SettledQuestion: {
+            /** Format: uuid */
+            case_id: string;
+            kind: string;
+            /** Format: uuid */
+            question_id: string;
+            /** @description The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...). */
+            reading_kind?: string | null;
+            /** @description Withdrawn: the booking answered it; otherwise it stays open. */
+            withdrawn: boolean;
         };
         /**
          * @description The schema of the field: debit or credit.
@@ -40469,6 +40535,54 @@ export interface operations {
             };
         };
     };
+    "question.settle_booked": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["SettleBookedPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettledBooked"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "question.withdraw": {
         parameters: {
             query?: never;
@@ -50451,6 +50565,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushSchluessel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "question.count_booked_open": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookedOpen"];
                 };
             };
             /** @description Problem */

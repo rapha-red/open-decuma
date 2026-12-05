@@ -30243,6 +30243,30 @@
     "annotations": {
       "readOnlyHint": true
     },
+    "description": "The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes. Writes nothing.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "question_count_booked_open",
+    "title": "question.count_booked_open"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
     "description": "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.",
     "inputSchema": {
       "properties": {

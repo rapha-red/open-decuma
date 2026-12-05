@@ -2105,6 +2105,18 @@ class BookedDifference(TypedDict):
     konto: str
 
 
+class BookedOpen(TypedDict):
+    digest: str
+    kinds: list[BookedOpenKind]
+
+
+class BookedOpenKind(TypedDict):
+    count: int
+    kind: str
+    reading_kind: NotRequired[str | None]
+    withdrawn: bool
+
+
 class BoundAccount(TypedDict):
     "A Bankkonto read through a Bankzugang."
     bank_account_id: str
@@ -8147,6 +8159,22 @@ class SetDays(TypedDict):
     year: int
 
 
+class SettleBookedPayload(TypedDict):
+    digest: str
+
+
+class SettledBooked(TypedDict):
+    questions: list[SettledQuestion]
+
+
+class SettledQuestion(TypedDict):
+    case_id: str
+    kind: str
+    question_id: str
+    reading_kind: NotRequired[str | None]
+    withdrawn: bool
+
+
 class SitzungId(TypedDict):
     session_id: str
 
@@ -10960,6 +10988,8 @@ PushUnsubscribePayload = PushId
 PushUnsubscribeOutput = PushId
 QuestionAnswerPayload = EingangAntwortPayload
 QuestionAnswerOutput = Beantwortet
+QuestionSettleBookedPayload = SettleBookedPayload
+QuestionSettleBookedOutput = SettledBooked
 QuestionWithdrawPayload = RueckfrageId
 QuestionWithdrawOutput = EingangZurueckgezogen
 QuoteConvertToInvoicePayload = AngebotId
@@ -11417,6 +11447,8 @@ PruefvermerkListPayload = PruefvermerkMeldungPayload
 PruefvermerkListOutput = list[Pruefvermerk]
 PushKeyPayload = Leer
 PushKeyOutput = PushSchluessel
+QuestionCountBookedOpenPayload = Leer
+QuestionCountBookedOpenOutput = BookedOpen
 QuestionGroupsPayload = Leer
 QuestionGroupsOutput = QuestionGroups
 QuoteGetPayload = AngebotId
@@ -12633,6 +12665,10 @@ class Methods:
         "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify."
         return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def question_settle_booked(self, payload: SettleBookedPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SettledBooked:
+        "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only."
+        return self.command("question.settle_booked", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:
         "Withdraw an open question; the case returns to the state before it."
         return self.command("question.withdraw", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -13556,6 +13592,10 @@ class Methods:
     def push_key(self, payload: Leer | None = None) -> PushSchluessel:
         "The VAPID public key the browser subscribes with."
         return self.query("push.key", payload)
+
+    def question_count_booked_open(self, payload: Leer | None = None) -> BookedOpen:
+        "The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes. Writes nothing."
+        return self.query("question.count_booked_open", payload)
 
     def question_groups(self, payload: Leer | None = None) -> QuestionGroups:
         "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group."

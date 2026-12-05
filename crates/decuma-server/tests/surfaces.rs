@@ -808,6 +808,10 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "bank_transaction.mark_duplicates",
         "the Inhaber marks Bankumsätze read twice after seeing the list, bound to its digest (ADR 0060)",
     ),
+    (
+        "question.settle_booked",
+        "a one-off repair over all booked cases of the Mandant; the Inhaber runs it after its dry run",
+    ),
 ];
 
 /// What only a person releases, by design, through Commands a program may otherwise use: its call is

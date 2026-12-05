@@ -2858,8 +2858,9 @@ pub(crate) async fn erfassen(
     if let Some((b, day)) = setting_row {
         crate::rechnungsbesitz::record_by_setting(ctx, b, day).await?;
     }
-    eingang::als_gebucht(ctx, vorgang).await?;
-    eingang::settle_questions(ctx, vorgang).await?;
+    eingang::mark_booked(ctx, vorgang).await?;
+    // The recipient was checked above: a question left would have stopped the booking.
+    eingang::settle_questions(ctx, vorgang, true).await?;
     eingang::close_own_case(ctx, beleg, vorgang, &format!("Buchung {nummer}")).await?;
     // A supplier's correction left open reduces the open rest of the invoice it corrects (kb
     // skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 3).

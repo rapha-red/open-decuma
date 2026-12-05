@@ -1929,6 +1929,7 @@ async fn stornieren_mit(
     )
     .await?;
     crate::eingang::reopen_own_cases(ctx, id, nummer).await?;
+    crate::eingang::reopen_settled(ctx, id).await?;
     let mut vorgang_zustand = None;
     if let Some(v) = vorgang {
         vorgang_zustand = Some(

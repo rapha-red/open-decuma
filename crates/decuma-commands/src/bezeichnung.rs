@@ -920,6 +920,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("question.withdraw", "Rückfrage withdrawn", "Rückfrage zurückgezogen"),
     (
+        "question.settle_booked",
+        "Rückfragen of booked cases settled",
+        "Rückfragen gebuchter Vorgänge bereinigt",
+    ),
+    (
         "recurring_invoice.update",
         "Recurring Rechnung changed",
         "Wiederkehrende Rechnung geändert",

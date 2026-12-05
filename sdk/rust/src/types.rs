@@ -3807,6 +3807,24 @@ pub struct BookedDifference {
     pub konto: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookedOpen {
+    /// What question.settle_booked takes to withdraw exactly these.
+    pub digest: String,
+    pub kinds: Vec<BookedOpenKind>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookedOpenKind {
+    pub count: u64,
+    pub kind: String,
+    /// The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_kind: Option<String>,
+    /// question.settle_booked withdraws these; the others stay open.
+    pub withdrawn: bool,
+}
+
 /// A Bankkonto read through a Bankzugang.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BoundAccount {
@@ -14395,6 +14413,29 @@ pub struct SetDays {
     pub year: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettleBookedPayload {
+    /// The `digest` of the question.count_booked_open the person saw.
+    pub digest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettledBooked {
+    pub questions: Vec<SettledQuestion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettledQuestion {
+    pub case_id: uuid::Uuid,
+    pub kind: String,
+    pub question_id: uuid::Uuid,
+    /// The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_kind: Option<String>,
+    /// Withdrawn: the booking answered it; otherwise it stays open.
+    pub withdrawn: bool,
+}
+
 /// The schema of the field: debit or credit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Side {
@@ -18568,6 +18609,8 @@ pub type PushUnsubscribePayload = PushId;
 pub type PushUnsubscribeOutput = PushId;
 pub type QuestionAnswerPayload = EingangAntwortPayload;
 pub type QuestionAnswerOutput = Beantwortet;
+pub type QuestionSettleBookedPayload = SettleBookedPayload;
+pub type QuestionSettleBookedOutput = SettledBooked;
 pub type QuestionWithdrawPayload = RueckfrageId;
 pub type QuestionWithdrawOutput = EingangZurueckgezogen;
 pub type QuoteConvertToInvoicePayload = AngebotId;
@@ -19025,6 +19068,8 @@ pub type PruefvermerkListPayload = PruefvermerkMeldungPayload;
 pub type PruefvermerkListOutput = Vec<Pruefvermerk>;
 pub type PushKeyPayload = Leer;
 pub type PushKeyOutput = PushSchluessel;
+pub type QuestionCountBookedOpenPayload = Leer;
+pub type QuestionCountBookedOpenOutput = BookedOpen;
 pub type QuestionGroupsPayload = Leer;
 pub type QuestionGroupsOutput = QuestionGroups;
 pub type QuoteGetPayload = AngebotId;
@@ -21366,6 +21411,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Beantwortet>, crate::Error> {
         self.command("question.answer", payload, opts).await
     }
+    /// Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only.
+    pub async fn question_settle_booked(
+        &self,
+        payload: &SettleBookedPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<SettledBooked>, crate::Error> {
+        self.command("question.settle_booked", payload, opts).await
+    }
     /// Withdraw an open question; the case returns to the state before it.
     pub async fn question_withdraw(
         &self,
@@ -22852,6 +22905,10 @@ impl crate::Client {
     /// The VAPID public key the browser subscribes with.
     pub async fn push_key(&self, payload: &Leer) -> Result<crate::Outcome<PushSchluessel>, crate::Error> {
         self.query("push.key", payload).await
+    }
+    /// The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes. Writes nothing.
+    pub async fn question_count_booked_open(&self, payload: &Leer) -> Result<crate::Outcome<BookedOpen>, crate::Error> {
+        self.query("question.count_booked_open", payload).await
     }
     /// The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.
     pub async fn question_groups(&self, payload: &Leer) -> Result<crate::Outcome<QuestionGroups>, crate::Error> {

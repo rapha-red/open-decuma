@@ -16,7 +16,7 @@
   import Sammelergebnis from '../lib/Sammelergebnis.svelte'
   import Fragengruppen from '../lib/Fragengruppen.svelte'
   import { geld, zurueck, dorthin, kategorien } from '../lib/buch'
-  import { zaehlen } from '../lib/app.svelte'
+  import { zaehlen, inhaber } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Table, { type Col, type ListParams } from '../lib/Table.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -28,6 +28,7 @@
   import Vorgang from './Vorgang.svelte'
   import Erfassen from './Erfassen.svelte'
   import Rechnungsbesitz from '../lib/Rechnungsbesitz.svelte'
+  import Bereinigen from './Bereinigen.svelte'
 
   type Z = Schemas['Vorgangszeile']
   const s = $derived(seg())
@@ -123,6 +124,15 @@
     // Back from a sheet: the queue shows what changed there.
     if (!s[1]) untrack(() => reload++)
   })
+  // Questions left open on booked cases: the Inhaber's entry to their repair, only when it would close one.
+  let bereinigbar = $state(0)
+  $effect(() => {
+    if (!s[1] && inhaber())
+      query('question.count_booked_open', {}).then(
+        (r) => (bereinigbar = r.kinds.filter((k) => k.withdrawn).reduce((n, k) => n + k.count, 0)),
+        () => (bereinigbar = 0),
+      )
+  })
 
   // Eingang > Einstellungen: the duplicates setting and "Rechnungen liegen mir in der Regel am
   // Rechnungsdatum vor", whose one-time notice stands above the queue once it gave a Beleg its day.
@@ -164,6 +174,9 @@
         <button type="button" class="btn primary" onclick={() => setzen({ invoice_held_notice_seen: true }, true)}>{t('besitz.hinweis.ok')}</button>
       </div>
     </div>
+  {/if}
+  {#if bereinigbar && inhaber()}
+    <p class="note" data-testid="bereinigen-hinweis">{t('bereinigen.hinweis', { n: bereinigbar })} <a href="#/eingang/bereinigen">{t('bereinigen.oeffnen')}</a></p>
   {/if}
   <Rechnungsbesitz {reload} geaendert={() => reload++} />
   {#if ergebnis}<Sammelergebnis e={ergebnis} zu={() => (ergebnis = null)} neu={fertig} />{/if}
@@ -215,6 +228,8 @@
   </Sheet>
 {:else if s[1] === 'import'}
   <Import />
+{:else if s[1] === 'bereinigen' && inhaber()}
+  <Bereinigen close="#/eingang" />
 {:else if s[1] === 'neu'}
   {#key route.query.beleg}<Erfassen />{/key}
 {:else if s[1]}

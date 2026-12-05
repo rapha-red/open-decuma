@@ -3974,15 +3974,30 @@ async fn ableiten_von(ctx: &mut Ctx, p: StornoPayload, art: &str) -> Result<Rech
 
 /// The Buchung of the Rechnung a Storno- or Korrekturrechnung replaces, reversed. Unlike a Storno
 /// of a Buchung alone, the document's Vorgang does not go back to the Eingang: the Rechnung and the
-/// document replacing it are both booked, so it stays gebucht.
+/// document replacing it are both booked, so it stays gebucht, by whom and since when it was (no
+/// new booking of the case answers any of its questions).
 async fn original_stornieren(
     ctx: &mut Ctx,
     buchung: Uuid,
     am: Option<NaiveDate>,
 ) -> Result<crate::journal::Storniert, Error> {
+    let before: Option<(Option<Value>, Option<chrono::DateTime<chrono::Utc>>)> = sqlx::query_as(
+        "select v.gebucht_von, v.gebucht_am from vorgang v join buchung b on b.vorgang_id = v.id where b.id = $1",
+    )
+    .bind(buchung)
+    .fetch_optional(ctx.db())
+    .await?;
     let s = crate::journal::stornieren_am(ctx, buchung, am).await?;
     if let Some(v) = s.vorgang_id {
-        crate::eingang::als_gebucht(ctx, v).await?;
+        crate::eingang::mark_booked(ctx, v).await?;
+        if let Some((von, gebucht_am)) = before {
+            sqlx::query("update vorgang set gebucht_von = coalesce($2, gebucht_von), gebucht_am = coalesce($3, gebucht_am) where id = $1")
+                .bind(v)
+                .bind(von)
+                .bind(gebucht_am)
+                .execute(ctx.db())
+                .await?;
+        }
     }
     Ok(s)
 }
