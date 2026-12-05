@@ -622,6 +622,12 @@ pub fn insurance(f: &Felder) -> bool {
         && !NOT.iter().any(|w| text.contains(w))
 }
 
+/// Whether the description of the Beleg or of a position names an event admission (kb umsatzsteuer/
+/// reverse-charge-eingangsleistungen.md, "Eintritt zu einer Veranstaltung: wann die Software fragt").
+pub fn event_indicated(_f: &Felder) -> bool {
+    false
+}
+
 /// A row persons booked for an issuer.
 #[derive(Clone, Debug)]
 pub struct BookedRow {

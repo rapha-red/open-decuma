@@ -2270,6 +2270,22 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                 .or(Some("Software-Abonnement".into()))
                 .and_then(feld),
             reverse_charge_note: b(v, "hinweis_auf_steuerschuld_des_empfaengers").and_then(feld),
+            positions: v
+                .get("positionen")
+                .and_then(|p| p.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|p| p.as_str())
+                .map(|p| decuma_buchhaltung::eingang::PositionFelder {
+                    text: Feld {
+                        wert: p.into(),
+                        zustand: Zustand::Gelesen,
+                    },
+                    steuersatz: None,
+                    brutto: None,
+                    drink: None,
+                })
+                .collect(),
             ..Default::default()
         }
     };
@@ -2380,8 +2396,9 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                     k.schluessel.starts_with("software_")
                 }
             });
-            let ist = basis.proposes() && k.is_some_and(|k| offer::proposable_abroad(k));
-            let preselected = basis.proposes() && k.is_some_and(|k| offer::preselects_abroad(k));
+            let proposes = basis.proposes() && !offer::event_indicated(&f);
+            let ist = proposes && k.is_some_and(|k| offer::proposable_abroad(k));
+            let preselected = proposes && k.is_some_and(|k| offer::preselects_abroad(k));
             if ist != soll || b(x, "vorwahl").is_some_and(|w| w != preselected) {
                 diff.push(format!("{nr}: proposal {ist}, preselected {preselected}"));
             }
@@ -2391,6 +2408,33 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             let ist = offer::insurance(&f) || (basis.proposes() && seat != Seat::Domestic);
             if ist && !allowed || (s(x, "antwort_versicherung").is_some() && !offer::insurance(&f)) {
                 diff.push(format!("{nr}: proposal {ist}"));
+            }
+        }
+        // kb "Eintritt zu einer Veranstaltung: wann die Software fragt": the question on the event
+        // for a line whose tax the recipient may owe, and the Kennzahlen of each answer.
+        if let Some(soll) = b(x, "frage_veranstaltung") {
+            let ist = seat != Seat::Domestic && offer::event_indicated(&f);
+            if ist != soll {
+                diff.push(format!("{nr}: event question {ist}"));
+            }
+        }
+        let on_v = |k: &str| s(v, k).unwrap_or_default();
+        let virtual_key = if seat == Seat::Eu { "RC_EU_19" } else { "RC_AUSLAND_19" };
+        for (field, key) in [
+            ("antwort_veranstalter_schuldet", decuma_buchhaltung::regeln::VST_KEINE),
+            ("antwort_ich_schulde_vor_ort", "RC_AUSLAND_19"),
+            ("antwort_ich_schulde_virtuell", virtual_key),
+            ("antwort_eu", "RC_EU_19"),
+            ("antwort_drittland", "RC_AUSLAND_19"),
+        ] {
+            if let Some(e) = x.get(field) {
+                answer(
+                    key,
+                    &on_v("netto"),
+                    &on_v("leistungsdatum"),
+                    &on_v("rechnungsdatum"),
+                    e,
+                )?;
             }
         }
         for (f, category) in [
@@ -3519,7 +3563,7 @@ fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
     if let Some(x) = wertabgabe_fall(r, k) {
         return x;
     }
-    if k.id.starts_with("ustva-rc-ohne-ausweis-") {
+    if k.id.starts_with("ustva-rc-ohne-ausweis-") || k.id.starts_with("ustva-rc-veranstaltung-") {
         return ohne_ausweis_fall(r, k);
     }
     if k.id == "ustva-vst-028" {
