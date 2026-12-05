@@ -1262,9 +1262,14 @@ async fn offene_vorgaenge(ctx: &mut Ctx, z: &Zeitraum) -> Result<Vec<OffenerVorg
            -- a Bankumsatz without Beleg counts by its Buchungstag (offene_bankumsaetze)
            and not exists (select 1 from bankumsatz_vorgang bv join rueckfrage r on r.vorgang_id = bv.vorgang_id
                             and r.art = 'bankumsatz_ohne_beleg' where bv.vorgang_id = v.id)
+           -- how the books of a Bankkonto start holds the Abschluss, not a period from its opening day (kb
+           -- jahreswechsel-eroeffnung-und-festschreibung.md, Einstieg während des Geschäftsjahrs)
+           and not exists (select 1 from rueckfrage r join bankkonto k on k.id = (r.bezug->>'bankkonto_id')::uuid
+                            where r.vorgang_id = v.id and r.art = 'anfangssaldo' and k.eroeffnet_am <= $2)
          order by v.erstellt_am",
     )
     .bind(&verborgen)
+    .bind(z.von)
     .fetch_all(ctx.db())
     .await?;
     let zone = ctx.zeitzone();
@@ -1339,7 +1344,11 @@ async fn offene_bankumsaetze(ctx: &mut Ctx, z: &Zeitraum, ist: bool) -> Result<V
         "select u.id, u.buchungstag, u.betrag, coalesce(u.name, u.verwendungszweck),
                 exists(select 1 from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
                          join rueckfrage r on r.vorgang_id = v.id and r.art = 'bankumsatz_ohne_beleg'
-                        where bv.umsatz_id = u.id and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')),
+                        where bv.umsatz_id = u.id and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
+                          -- booked gross, its invoice to follow: listed (invoices_to_follow), it holds no
+                          -- Voranmeldung (kb belegfunktion-und-aufbewahrung.md, Rechnung folgt, 1 and 7)
+                          and not exists (select 1 from buchung b where b.vorgang_id = v.id and b.erfassung ? 'invoice_follows'
+                                           and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id))),
                 u.betrag <> coalesce((select sum(o.betrag) from zuordnung o where o.umsatz_id = u.id
                   and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = o.id)), 0)
          from bankumsatz u where u.buchungstag between $1 and $2 order by u.buchungstag, u.position, u.id",
