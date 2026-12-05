@@ -928,7 +928,7 @@ async fn settle(
                 where (x.vorgang_id = $1 or x.id in (select bb.buchung_id from buchung_beleg bb join beleg y on y.id = bb.beleg_id
                                                      where y.vorgang_id = $1))
                   and x.storno_von is null and not exists (select 1 from buchung s where s.storno_von = x.id)
-                order by coalesce(x.vorgang_id = $1, false) desc, x.erstellt_am desc, x.nummer desc limit 1
+                order by coalesce(x.vorgang_id = $1, false) desc, exists(select 1 from zahlung z where z.buchung_id = x.id), x.erstellt_am desc, x.nummer desc limit 1
              ), w as (
                update rueckfrage r set zustand = 'zurueckgezogen', beantwortet_am = $2,
                       bezug = coalesce(r.bezug, '{{}}') || jsonb_build_object($10::text, (select id from b), $11::text, $12::text)

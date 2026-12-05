@@ -12933,3 +12933,72 @@ async fn review_settle2_red() {
     assert!(failures.is_empty(), "{failures:#?}");
     i.ende().await;
 }
+
+/// The repair marks the Buchung that booked the case, also when that Buchung carries no case (it
+/// links the Beleg only) and a payment of it came later: a Storno of the booking reopens the question.
+#[tokio::test]
+async fn the_repair_marks_a_booking_without_case_not_its_payment() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("settle-ohne-vorgang@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let k = i.beleg_ohne_kategorie(&t, &m, "SO-1").await;
+    let open = async || -> Vec<String> {
+        let v = i.vorgang(&t, &m, &k).await;
+        let mut q: Vec<String> = v["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|q| q["state"] == "offen")
+            .map(|q| q["kind"].as_str().unwrap().to_string())
+            .collect();
+        q.sort();
+        q
+    };
+    assert_eq!(open().await, ["kategorie_waehlen"]);
+    let g = i
+        .ok(
+            &t,
+            &m,
+            "buchung.post",
+            json!({ "date": "2026-04-01", "text": "Bürobedarf", "belege": [k["beleg_id"]],
+        "rows": [{ "konto": "6815", "side": "debit", "amount": "100.00", "steuerschluessel": "VST_19" },
+                 { "konto": "3300", "side": "credit", "amount": "119.00" }] }),
+        )
+        .await;
+    i.ok(&t, &m, "payment.record", json!({ "posten": [{ "open_item_id": g["buchung_id"], "amount": "119.00" }], "date": "2026-04-10", "weg": "bank" })).await;
+    // Legacy: the booking carries no case, and its question was left open.
+    let mut db = i.admin().await;
+    // (Buchung is insert-only, so the trigger is off for this one statement of the set-up.)
+    sqlx::query("set session_replication_role = replica")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("update buchung set vorgang_id = null where id = $1::uuid")
+        .bind(g["buchung_id"].as_str().unwrap())
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("set session_replication_role = origin")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    sqlx::query("update rueckfrage set zustand = 'offen', beantwortet_am = null, bezug = bezug - 'withdrawn_by_buchung' - 'withdrawn_by'
+                 where vorgang_id = $1::uuid and zustand = 'zurueckgezogen'")
+        .bind(k["case_id"].as_str().unwrap()).execute(&mut db).await.unwrap();
+    assert_eq!(open().await, ["kategorie_waehlen"]);
+    let count = i.q(&t, &m, "question.count_booked_open", json!({})).await;
+    i.ok(&t, &m, "question.settle_booked", json!({ "digest": count["digest"] }))
+        .await;
+    assert!(open().await.is_empty());
+    let s = i
+        .cmd(&t, &m, "buchung.storno", json!({ "buchung_id": g["buchung_id"] }))
+        .await;
+    assert_eq!(s.0, 200, "{s:?}");
+    assert_eq!(
+        open().await,
+        ["kategorie_waehlen"],
+        "the Storno of the booking reopens what the repair withdrew"
+    );
+    i.ende().await;
+}
