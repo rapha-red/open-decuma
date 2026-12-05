@@ -2782,6 +2782,94 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
     i.ende().await;
 }
 
+/// A paid expense whose invoice follows is listed before the Voranmeldung but does not hold it (kb
+/// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Ausgabe bezahlt, Rechnung folgt", Nummer 1: no
+/// amount in the Voranmeldung, "steht in der Liste vor jeder Voranmeldung"; Nummer 7: such a Posten
+/// "hält sie aber nicht auf"); a bank line nobody clarified still needs resolving or a reason.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
+    let i = start("2026-07-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("folgt-frei@example.org", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-06-18", "-238.00", "Beratung Muster KG", "Beratung"),
+                ("2026-06-19", "-59.50", "Unbekannt Muster", "Lastschrift"),
+            ],
+        )
+        .await;
+    i.ok(&t, &m, "bank_transaction.clarify", json!({ "bank_transaction_id": u[0], "answer": "beleg_folgt", "category": "beratung", "supplier_seat": "inland",
+        "supply_to": "2026-06-18", "eigenbeleg": { "rationale": "Rechnung angefordert", "empfaenger": "Beratung Muster KG", "zweck": "Beratung" } })).await;
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
+    let offen: Vec<&Value> = l["open_bank_transactions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| &b["bank_transaction_id"])
+        .collect();
+    assert_eq!(offen, [&json!(u[1])], "only the unclear line: {l}");
+    assert_eq!(l["release_missing"]["code"], "bankumsaetze_bestaetigen", "{l}");
+    assert!(
+        l["notices"].to_string().contains("Beratung Muster KG"),
+        "listed: {l}"
+    );
+    i.ende().await;
+}
+
+/// An open question how the books of a Bankkonto start (opening balance not booked) does not hold
+/// a Voranmeldung from the day the Bankkonto opens: the opening balance is no Buchung and no
+/// Umsatz (kb jahresabschluss/jahreswechsel-eroeffnung-und-festschreibung.md, "Einstieg während des
+/// Geschäftsjahrs", "keine Buchung, die das Gesetz kennt"); what it keeps open is the Abstimmung of
+/// the Bankkonto and the Abschluss ("Folgen für die Software", Einstieg während des Jahres). For a
+/// period with days before the opening it still holds: the movements before the start belong in its
+/// Voranmeldung ("die Bewegungen vor dem Einstieg fehlen sonst ... in den Voranmeldungen").
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_opening_balance_question_holds_the_abschluss_not_the_voranmeldung() {
+    let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("anfangssaldo-frei@example.org", "juristische_person", "soll", false)
+        .await;
+    i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": iban(1), "opening_balance": "10000.00", "opened_on": "2026-11-01" })).await;
+    let frage = async || {
+        let e = i.q(&t, &m, "inbox.list", json!({})).await;
+        e["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|z| z["state"] == "rueckfrage")
+            .count()
+    };
+    assert_eq!(frage().await, 1, "the question stays open");
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
+    assert!(l["open_cases"].as_array().unwrap().is_empty(), "{l}");
+    assert_ne!(l["release_missing"]["code"], "vorgaenge_bestaetigen", "{l}");
+    let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2026 })).await;
+    let bank = w["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["schluessel"] == "bank")
+        .unwrap_or_else(|| panic!("{w}"));
+    assert_eq!(
+        (bank["stand"].as_str(), dec(&bank["amount"])),
+        (Some("offen"), b("-10000.00")),
+        "{w}"
+    );
+    // A second Bankkonto opened in the middle of the period: the days before it are not in the books.
+    i.ok(&t, &m, "bank_account.create", json!({ "name": "Zweitkonto", "iban": iban(2), "opening_balance": "500.00", "opened_on": "2026-11-15" })).await;
+    assert_eq!(frage().await, 2);
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
+    assert_eq!(l["open_cases"].as_array().unwrap().len(), 1, "{l}");
+    assert_eq!(l["release_missing"]["code"], "vorgaenge_bestaetigen", "{l}");
+    i.ende().await;
+}
+
 /// A payment of 2026-06-18 booked as an expense of Beratung whose invoice follows; its case.
 async fn expense_to_follow(i: &I, t: &str, m: &str, amount: &str, name: &str) -> Value {
     let k = i.bankkonto(t, m).await;
