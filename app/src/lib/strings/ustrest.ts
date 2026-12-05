@@ -12,7 +12,6 @@ export const USTREST = {
   'besitz.hinweis': { de: 'Später hochgeladene Rechnungen zählen ab ihrem Rechnungsdatum. So steht es in deiner Einstellung „Rechnungen liegen mir in der Regel am Rechnungsdatum vor“. Kam eine Rechnung erst später bei dir an, ändere den Tag am Beleg.', en: 'Invoices uploaded later count from their invoice date. That is your setting "I usually have invoices on their invoice date". If an invoice reached you later, change the day on the Beleg.' },
   'besitz.hinweis.einstellung': { de: 'Einstellung', en: 'Setting' },
   'besitz.hinweis.ok': { de: 'Verstanden', en: 'Got it' },
-  'besitz.grund.period_transmitted': { de: 'Zeitraum schon gemeldet', en: 'period already filed' },
   'besitz.grund.two_calendar_years': { de: 'entscheidet das Jahr', en: 'decides the year' },
   'besitz.tag': { de: 'Eingangstag', en: 'Day received' },
   'besitz.tag.einstellung': { de: 'Rechnungsdatum (nach deiner Einstellung)', en: 'invoice date (by your setting)' },

@@ -11,7 +11,6 @@
   import { toast } from './toast.svelte'
   import Refusal from './Refusal.svelte'
   import { zeitraumName } from './lohn'
-  import type { Key } from './strings'
 
   type B = Schemas['Offener']
   let { geaendert, reload = 0 }: { geaendert?: () => void; reload?: number } = $props()
@@ -55,8 +54,9 @@
     const was = [b.supply_date_proposal ? t('besitz.leistung') : '', b.card_payment_day ? t('besitz.karte') : ''].filter(Boolean).join(', ')
     return was && `(${b.receipt_asked ? t('besitz.auch', { was }) : was})`
   }
-  // Why the setting does not decide this Beleg; off is said by the card itself.
-  const grund = (b: B) => (b.asked_because && b.asked_because !== 'setting_off' ? t(`besitz.grund.${b.asked_because}` as Key) : '')
+  // Why the setting does not decide this Beleg where the card does not say it already (off: the
+  // card's sentence; a transmitted period: the note of its group).
+  const grund = (b: B) => (b.asked_because === 'two_calendar_years' ? t('besitz.grund.two_calendar_years') : '')
   const alle = () => senden(belege.map((b) => ({ beleg_id: b.beleg_id, rechnung_erhalten_am: b.receipt_asked ? b.proposal : undefined, supply_date: b.supply_date_proposal ?? undefined })))
   const einer = (b: B) => senden([{ beleg_id: b.beleg_id, rechnung_erhalten_am: b.receipt_asked ? erhalten : undefined, supply_date: b.supply_date_proposal ? leistung : undefined }])
   function aendern(b: B) {

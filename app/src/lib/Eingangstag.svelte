@@ -33,10 +33,9 @@
   }
 </script>
 
-<p class="eingangstag" data-testid="eingangstag">
-  <span>{t('besitz.tag')}: {r.by_setting ? t('besitz.tag.einstellung') : datum(r.day)}</span>
-  {#if r.earlier}<span class="quiet">{t('besitz.tag.vorher', { tag: datum(r.earlier) })}</span>{/if}
-  <span>· {t('besitz.tag.zeitraum', { zeitraum: zeitraumName(r.period) })}</span>
+<p data-testid="eingangstag">
+  {t('besitz.tag')}: {r.by_setting ? t('besitz.tag.einstellung') : datum(r.day)}{#if r.earlier}<span class="quiet">{` (${t('besitz.tag.vorher', { tag: datum(r.earlier) })})`}</span>{/if}
+  · {t('besitz.tag.zeitraum', { zeitraum: zeitraumName(r.period) })}
   <button type="button" class="link-btn small" aria-expanded={offen} onclick={() => ((offen = !offen), (tag = r.day))}>{t('besitz.aendern')}</button>
 </p>
 {#if offen}
@@ -51,12 +50,6 @@
 {/if}
 
 <style>
-  .eingangstag {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--s2);
-  }
   .aendern {
     display: flex;
     flex-wrap: wrap;
