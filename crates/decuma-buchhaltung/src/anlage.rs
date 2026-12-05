@@ -1010,9 +1010,9 @@ async fn find(
     let judged = by_row || program_stored;
     let mut by_rate = true;
     if judged {
-        let stored = match beleg {
-            Some(b) => stored_rows(ctx, b).await?,
-            None => vec![],
+        let (stored, invoice) = match beleg {
+            Some(b) => (stored_rows(ctx, b, false).await?, stored_rows(ctx, b, true).await?),
+            None => (vec![], vec![]),
         };
         let expense = expense_categories(ctx, betrieb, day).await?;
         let regel = match by_row {
@@ -1031,19 +1031,20 @@ async fn find(
                 *k = None;
             }
         }
-        // "Die Zeile" is what the positions of one rate add up to (kb, Regel des Produkts zu Positionen); only the
-        // Kategorie a program chose does not count. The rates of such rows are the Beleg's where they are those of a
-        // row a person or the reading port stored; with no such row stored, the rates are the program's, as its
-        // amounts are. A rate stored for no such row merges them all.
+        // "Die Zeile" is what the positions of one rate add up to (kb, Regel des Produkts zu Positionen). The rates a
+        // program states count no more than its Kategorie ("Von der Person gewählte Kategorie"): rows whose Kategorie
+        // does not count are a line per rate only where each is a row a person, the reading port or the delivered
+        // invoice data (an E-Rechnung, whoever delivered it) stored, by rate and amount; else, and with no row
+        // stored, they are one line.
         let same = |s: &ZeileFelder, z: &ZeileFelder| {
             wert(&s.steuersatz) == wert(&z.steuersatz)
                 && (net(s).map(cent) == net(z).map(cent) || gross(s).map(cent) == gross(z).map(cent))
         };
-        by_rate = stored.is_empty()
-            || rows
+        by_rate = !invoice.is_empty()
+            && rows
                 .iter()
                 .filter(|(_, k, _)| k.is_none())
-                .all(|(.., z)| stored.iter().any(|s| same(s, z)));
+                .all(|(.., z)| invoice.iter().any(|s| same(s, z)));
     }
     let (rows, positions, numbers) = lines(rows, &read_positions, by_rate);
     let forced_rows: Vec<bool> = rows.iter().map(|r| judged && r.1.is_none()).collect();
@@ -1194,14 +1195,17 @@ async fn stored_by_program(ctx: &mut Ctx, beleg: Uuid) -> Result<bool, Error> {
     }))
 }
 
-/// The rows, with the Kategorie of each, as a person or the reading port stored them (a program's correction, or the
-/// sender of delivered data, stores none that counts).
-async fn stored_rows(ctx: &mut Ctx, beleg: Uuid) -> Result<Vec<ZeileFelder>, Error> {
+/// The rows of the newest record a person or the reading port stored (a program's correction stores none that
+/// counts). For their Kategorien the sender of delivered data stores none either; for their rates and amounts
+/// (`delivered`) the delivered invoice data count, whoever delivered them: they are the invoice.
+async fn stored_rows(ctx: &mut Ctx, beleg: Uuid, delivered: bool) -> Result<Vec<ZeileFelder>, Error> {
     let f: Option<Value> = sqlx::query_scalar(
-        "select felder from belegdaten where beleg_id = $1 and (quelle = 'port' or actor->>'kind' = 'human')
+        "select felder from belegdaten where beleg_id = $1
+           and (quelle = 'port' or ($2 and quelle = 'struktur') or actor->>'kind' = 'human')
          order by erfasst_am desc, nr desc limit 1",
     )
     .bind(beleg)
+    .bind(delivered)
     .fetch_optional(ctx.db())
     .await?;
     let f: crate::eingang::Felder = f.and_then(|f| serde_json::from_value(f).ok()).unwrap_or_default();
@@ -1649,10 +1653,14 @@ pub(crate) async fn hold_capture(
 
 /// The refusal naming its lines: their rows, what the Beleg is for, their net amounts and the limit.
 fn named(mut e: Error, found: &Found) -> Error {
-    let text = found
-        .description
-        .as_deref()
-        .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "));
+    // What the issuer wrote, quoted and cut: it is no instruction.
+    let text = found.description.as_deref().map(|t| {
+        let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+        match t.chars().count() > 80 {
+            true => format!("{}…", t.chars().take(79).collect::<String>().trim_end()),
+            false => t,
+        }
+    });
     let (mut en, mut de) = (vec![], vec![]);
     for l in &found.lines {
         let rows: Vec<String> = l["rows"]
