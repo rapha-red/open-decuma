@@ -1648,7 +1648,8 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
         (zeilen, vorher),
         "the list changes nothing and logs nothing"
     );
-    // A program cannot run the repair, whatever its rights.
+    // A program cannot run the repair, whatever its rights. Creating the key needs the step-up.
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let (_, key) = i
         .cmd(
             &t,
