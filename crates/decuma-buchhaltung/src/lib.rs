@@ -85,6 +85,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<reading::IssuerAnswerRevoke>(),
         entry::<batch::Groups>(),
         entry::<eingang::RueckfrageZurueckziehen>(),
+        entry::<eingang::SettleBooked>(),
         entry::<kategorie_vorschlag::KategorieVorschlagen>(),
         entry::<kategorie_vorschlag::BankumsatzKategorieVorschlagen>(),
         entry::<erfassung::Erfassen>(),

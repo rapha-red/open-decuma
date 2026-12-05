@@ -2175,6 +2175,141 @@ async fn a_kategorie_a_program_stores_opens_the_question_for_the_person() {
     i.ende().await;
 }
 
+/// A booking withdraws the open questions it answers, whichever way the case is booked: the capture
+/// of an API key, a Buchung by hand. The Kategorie is answered by the Konto booked, a missing day of
+/// the supply by the day booked; a question on the recipient only where no Vorsteuer is booked: above
+/// 250 euro the recipient is required for the deduction (kb umsatzsteuer/rechnungsanforderungen-
+/// vorsteuer.md, "Falscher oder ungenauer Rechnungsempfänger"; § 14 Abs. 4 Satz 1 Nr. 1, § 15 Abs. 1
+/// Satz 1 Nr. 1 UStG). Questions left from before are settled by the same rules with
+/// question.settle_booked, the Inhaber's, dry run first.
+#[tokio::test]
+async fn a_booking_withdraws_the_questions_it_answers() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("gebucht-fragen@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let key = i
+        .ok(&t, &m, "api_key.create", json!({ "name": "Buchen", "approval_classes": ["ledger_write"] }))
+        .await;
+    let key = Actor::ApiSchluessel {
+        id: key["id"].as_str().unwrap().parse().unwrap(),
+    };
+    let open = async |b: &Value| -> Vec<String> {
+        let v = i.vorgang(&t, &m, b).await;
+        let q = v["questions"].as_array().unwrap().iter();
+        let mut k: Vec<String> = q
+            .filter(|q| q["state"] == "offen")
+            .map(|q| q["kind"].as_str().unwrap().to_string())
+            .collect();
+        k.sort();
+        k
+    };
+    // Above the Kleinbetrag limit, below the expense limit of an asset.
+    let invoice = |n: &str, day: bool, recipient: &str| {
+        let mut f = complete_invoice(n, "Bürobedarf und Papier", "240.00", Some("buerobedarf"));
+        f["empfaenger"] = json!({ "wert": recipient, "zustand": "gelesen" });
+        if !day {
+            f.as_object_mut().unwrap().remove("leistungsdatum");
+        }
+        f
+    };
+    let capture = |b: &Value, n: &str| {
+        json!({ "beleg_id": b["beleg_id"], "paid": "noch_offen", "belegdaten": {
+            "belegart": "rechnung", "issuer": "Energie Muster AG", "belegdatum": "2026-04-01", "leistungsdatum": "2026-04-01",
+            "rechnung_erhalten_am": "2026-04-01", "rechnungsnummer": n,
+            "rows": [{ "category": "buerobedarf", "netto": "240.00", "steuersatz": "19" }] } })
+    };
+    let by_hand = |b: &Value, vorsteuer: bool| {
+        let debit = if vorsteuer {
+            json!({ "konto": "6815", "side": "debit", "amount": "240.00", "steuerschluessel": "VST_19" })
+        } else {
+            json!({ "konto": "6815", "side": "debit", "amount": "285.60" })
+        };
+        json!({ "date": "2026-04-01", "text": "Bürobedarf", "belege": [b["beleg_id"]],
+            "rows": [debit, { "konto": "3300", "side": "credit", "amount": "285.60" }] })
+    };
+
+    // The capture of an API key: the Kategorie and the day it states.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let k = i.beleg_ohne_kategorie(&t, &m, "GQ-1").await;
+    assert_eq!(open(&k).await, ["kategorie_waehlen"]);
+    let mut c = capture(&k, "GQ-1");
+    c["belegdaten"]["rows"] = json!([{ "category": "buerobedarf", "netto": "100.00", "steuersatz": "19" }]);
+    let r = i.exec_als(key.clone(), &m, "buchung.record", c).await;
+    assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
+    assert!(open(&k).await.is_empty());
+    let d = i.beleg_gelesen(&t, &m, "GQ-2", invoice("GQ-2", false, "Muster GmbH")).await;
+    assert_eq!(open(&d).await, ["reading_question"]);
+    let r = i.exec_als(key.clone(), &m, "buchung.record", capture(&d, "GQ-2")).await;
+    assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
+    assert!(open(&d).await.is_empty());
+
+    // By hand: the Kategorie by the Konto; the recipient only without Vorsteuer.
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let h = i.beleg_ohne_kategorie(&t, &m, "GQ-3").await;
+    assert_eq!(open(&h).await, ["kategorie_waehlen"]);
+    let mut p = by_hand(&h, true);
+    p["rows"] = json!([{ "konto": "6815", "side": "debit", "amount": "100.00", "steuerschluessel": "VST_19" },
+        { "konto": "3300", "side": "credit", "amount": "119.00" }]);
+    i.ok(&t, &m, "buchung.post", p).await;
+    assert!(open(&h).await.is_empty());
+    let with = i.beleg_gelesen(&t, &m, "GQ-4", invoice("GQ-4", true, "Erika Beispiel")).await;
+    assert_eq!(open(&with).await, ["empfaenger_weicht_ab"]);
+    i.ok(&t, &m, "buchung.post", by_hand(&with, true)).await;
+    assert_eq!(open(&with).await, ["empfaenger_weicht_ab"], "Vorsteuer booked: the check before the Voranmeldung");
+    let without = i.beleg_gelesen(&t, &m, "GQ-5", invoice("GQ-5", true, "Erika Beispiel")).await;
+    assert_eq!(open(&without).await, ["empfaenger_weicht_ab"]);
+    i.ok(&t, &m, "buchung.post", by_hand(&without, false)).await;
+    assert!(open(&without).await.is_empty());
+
+    // Left open from before: settled by the same rules, the Inhaber's, dry run first.
+    let mut db = i.admin().await;
+    let reopen = "update rueckfrage set zustand = 'offen', beantwortet_am = null
+                   where zustand = 'zurueckgezogen' and vorgang_id = any($1::uuid[])";
+    let cases: Vec<String> = [&k, &d, &h, &without]
+        .iter()
+        .map(|b| b["case_id"].as_str().unwrap().to_string())
+        .collect();
+    let n = sqlx::query(reopen).bind(&cases).execute(&mut db).await.unwrap().rows_affected();
+    assert_eq!(n, 4);
+    let e = i
+        .exec_als(key.clone(), &m, "question.settle_booked", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(e.code, decuma_commands::Code::NotAllowed, "{e:?}");
+    let settled = |r: &Value| -> Vec<(String, bool)> {
+        let mut v: Vec<(String, bool)> = r["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|q| (q["kind"].as_str().unwrap().to_string(), q["withdrawn"].as_bool().unwrap()))
+            .collect();
+        v.sort();
+        v
+    };
+    let all = vec![
+        ("empfaenger_weicht_ab".to_string(), false),
+        ("empfaenger_weicht_ab".to_string(), true),
+        ("kategorie_waehlen".to_string(), true),
+        ("kategorie_waehlen".to_string(), true),
+        ("reading_question".to_string(), true),
+    ];
+    let (s, dry) = i
+        .post("/v1/commands/question.settle_booked", &t, Some(&m), json!({ "payload": {}, "dry_run": true }))
+        .await;
+    assert_eq!(s, 200, "{dry}");
+    assert_eq!(settled(&dry["output"]), all, "{dry}");
+    assert_eq!(open(&k).await, ["kategorie_waehlen"], "a dry run changes nothing");
+    let r = i.ok(&t, &m, "question.settle_booked", json!({})).await;
+    assert_eq!(settled(&r), all, "{r}");
+    for b in [&k, &d, &h, &without] {
+        assert!(open(b).await.is_empty(), "{b}");
+    }
+    assert_eq!(open(&with).await, ["empfaenger_weicht_ab"]);
+    let r = i.ok(&t, &m, "question.settle_booked", json!({})).await;
+    assert_eq!(settled(&r), [("empfaenger_weicht_ab".to_string(), false)], "{r}");
+    i.ende().await;
+}
+
 /// Bookings by hand that cannot hold a thing bought, or that a person's Regel names, run alone: a person's
 /// Regel posting depreciation and rent, an API key's payroll journal; a program's 2,600.00 on Bürobedarf without any
 /// Beleg still asks (kb buchfuehrung/hardware-gwg-nutzungsdauer.md, "Frage nach einem Wirtschaftsgut bei laufenden
