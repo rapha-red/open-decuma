@@ -31,28 +31,32 @@ pub mod fehler {
 
 /// Where a tool call goes: the REST API (stdio) or the executor in process (HTTP).
 pub trait Ruf: Sync {
+    #[allow(clippy::too_many_arguments)]
     fn rufen<'a>(
         &'a self,
         kind: Kind,
         name: &'a str,
         payload: Value,
         begruendung: Option<String>,
+        idempotency_key: Option<String>,
         origin: Option<Value>,
         dry_run: bool,
     ) -> BoxFuture<'a, Result<Value, Problem>>;
 }
 
 impl Ruf for Client {
+    #[allow(clippy::too_many_arguments)]
     fn rufen<'a>(
         &'a self,
         kind: Kind,
         name: &'a str,
         payload: Value,
         begruendung: Option<String>,
+        idempotency_key: Option<String>,
         origin: Option<Value>,
         dry_run: bool,
     ) -> BoxFuture<'a, Result<Value, Problem>> {
-        Box::pin(self.call_mit_origin(kind, name, payload, begruendung, None, origin, dry_run))
+        Box::pin(self.call_mit_origin(kind, name, payload, begruendung, idempotency_key, origin, dry_run))
     }
 }
 
@@ -220,7 +224,7 @@ fn name_shapes(v: &mut Value, shapes: &[(&str, Value)], own: &str) {
 }
 
 /// The tools for the Commands and queries a program reaches, restricted to `visible` when given.
-/// What every Command tool shares (rationale, dry_run, origin) is explained once, in the server's
+/// What every Command tool shares (rationale, dry_run, origin, idempotency_key) is explained once, in the server's
 /// instructions ([`INSTRUCTIONS`]); each tool names it only.
 pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
     // A shape is named only by a tool the caller has.
@@ -249,6 +253,9 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
                     "properties": { "kind": { "type": "string" }, "id": { "type": "string" }, "display_name": { "type": "string" } },
                     "required": ["kind", "id", "display_name"] });
                 properties["dry_run"] = json!({ "type": "boolean", "description": "Check only; nothing is kept." });
+                if e.idempotent {
+                    properties["idempotency_key"] = json!({ "type": "string" });
+                }
             }
             json!({
                 "name": tool_name(e.name),
@@ -264,7 +271,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
 
 async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
     match ruf
-        .rufen(Kind::Query, "access.commands", json!({}), None, None, false)
+        .rufen(Kind::Query, "access.commands", json!({}), None, None, None, false)
         .await
     {
         Ok(v) => Ok(serde_json::from_value(v).map_err(|e| e.to_string())?),
@@ -272,7 +279,7 @@ async fn visible(ruf: &(impl Ruf + ?Sized)) -> Result<Vec<String>, String> {
     }
 }
 
-const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). An amount is a decimal with a point, as a string (\"1234.50\"). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
+const INSTRUCTIONS: &str = "Decuma's Commands and queries (tool names are the Command names with _ for the dot). Every Command needs a rationale, stored in the history (Command-Log). dry_run: true runs the checks and the handler in a transaction that is always rolled back; nothing is kept, logged or sent; the answer says result (ausfuehrbar, braucht_menschen, abgelehnt), the refusal, and output: what executing would return, with its warnings. origin (optional) names an automation or integration behind the call: kind (a-z, 0-9, _; up to 40), id (up to 200) and display_name (up to 120), shown in the history. idempotency_key (optional, 1 to 255 visible ASCII characters) makes a Command safe to retry: derive it from the work (a Beleg hash, a bank transaction id), not from the attempt; the same key with the same payload returns the first result with the warning dublette and runs nothing again, the same key with another payload is refused with idempotency_conflict. A Command that needs a human returns code needs_human and is not executed; tell the person where to confirm it (next_step). An amount is a decimal with a point, as a string (\"1234.50\"). Warnings come in warnings, each with the next_command it names. Ids come from the list and search rows (search finds Belege, invoices, contacts, Buchungen, Bankumsätze and pages by a few words); an open question (Rückfrage) is answered with the Command its row names.";
 
 /// [`INSTRUCTIONS`]; with areas chosen, also that the list is a part and what that means for a next step.
 fn instructions(areas: &[Area]) -> String {
@@ -413,11 +420,11 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     let args = &params["arguments"];
     if let Some(fremd) = args.as_object().and_then(|a| {
         a.keys()
-            .find(|k| !["payload", "rationale", "origin", "dry_run"].contains(&k.as_str()))
+            .find(|k| !["payload", "rationale", "origin", "dry_run", "idempotency_key"].contains(&k.as_str()))
     }) {
         return tool_error(json!({
             "code": "validation",
-            "detail": format!("unknown argument {fremd} of {}: the arguments are payload, rationale, origin and dry_run", entry.name),
+            "detail": format!("unknown argument {fremd} of {}: the arguments are payload, rationale, origin, dry_run and idempotency_key", entry.name),
             "next_step": format!("Put the fields of {} under payload, as the tool's input schema shows.", entry.name)
         }));
     }
@@ -437,8 +444,29 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     }
     let origin = args.get("origin").filter(|o| !o.is_null()).cloned();
     let dry_run = entry.kind == Kind::Command && args["dry_run"].as_bool() == Some(true);
+    // As the Idempotency-Key header over REST: checked and used by the executor; a query ignores it.
+    let idempotency_key = match args.get("idempotency_key").filter(|k| !k.is_null()) {
+        _ if entry.kind == Kind::Query => None,
+        None => None,
+        Some(Value::String(k)) => Some(k.clone()),
+        Some(_) => {
+            return tool_error(json!({
+                "code": "validation",
+                "detail": "idempotency_key must be a string",
+                "next_step": "Send idempotency_key as a string of 1 to 255 visible ASCII characters, or leave it out."
+            }));
+        }
+    };
     match ruf
-        .rufen(entry.kind, entry.name, payload, begruendung, origin, dry_run)
+        .rufen(
+            entry.kind,
+            entry.name,
+            payload,
+            begruendung,
+            idempotency_key,
+            origin,
+            dry_run,
+        )
         .await
     {
         Ok(v) => json!({

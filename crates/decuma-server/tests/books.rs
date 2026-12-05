@@ -644,6 +644,121 @@ async fn the_same_file_twice_follows_the_duplicates_setting_and_the_idempotency_
     i.ende().await;
 }
 
+/// An agent's retry over MCP books once (https://decuma.de/en/docs/developers/sdks, Idempotency): a
+/// Command tool takes `idempotency_key`, and the same key with the same payload answers the first
+/// result with the warning `dublette`, over `/mcp` and over `decuma mcp` alike; another payload under
+/// the key is `idempotency_conflict`; a key that cannot work is refused; without a key every call books.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_mcp_retry_with_the_same_idempotency_key_books_once() {
+    let o = common::open("2026-04-02T09:00:00Z", None).await;
+    let app = o.app.mit_mcp(decuma_server::Mcp::An);
+    let i = I {
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app,
+        fake: Arc::new(LesungFake::default()),
+        http: reqwest::Client::new(),
+    };
+    let (t, m) = i.gmbh("mcp-retry@example.com").await;
+    let b = i.beleg(&t, &m, "Miete").await;
+    let k = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let buchung = |amount: &str| {
+        json!({ "date": "2026-03-01", "text": "Miete März", "belege": [b["beleg_id"]], "rows": [
+            { "konto": "6815", "side": "debit", "amount": amount },
+            { "konto": "1800", "side": "credit", "amount": amount } ] })
+    };
+    let args = |amount: &str, k: Option<Value>| {
+        let mut a = json!({ "payload": buchung(amount), "rationale": "Miete März" });
+        if let Some(k) = k {
+            a["idempotency_key"] = k;
+        }
+        a
+    };
+    let msg = |a: Value| json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "buchung_post", "arguments": a } });
+    // `/mcp`, in process.
+    let http = |a: Value| {
+        let r = i
+            .http
+            .post(format!("{}/mcp", i.url))
+            .bearer_auth(&key)
+            .header("mcp-protocol-version", "2025-06-18")
+            .json(&msg(a));
+        async move { r.send().await.unwrap().json::<Value>().await.unwrap()["result"].clone() }
+    };
+    // `decuma mcp`, through the REST API.
+    let registry = decuma_server::registry("").unwrap();
+    let client = Client::new(&i.url, Some(key.clone()), None);
+    let stdio = |a: Value| {
+        let (registry, client) = (&registry, &client);
+        async move { decuma_mcp::handle(registry, client, &msg(a)).await.unwrap()["result"].clone() }
+    };
+    let mut admin = i.admin().await;
+
+    let erst = http(args("100.00", Some(json!("bank-tx-1")))).await;
+    assert_eq!(erst["isError"], false, "{erst}");
+    let erst = &erst["structuredContent"]["result"];
+    assert!(codes(erst).is_empty(), "{erst}");
+    for wieder in [
+        http(args("100.00", Some(json!("bank-tx-1")))).await,
+        stdio(args("100.00", Some(json!("bank-tx-1")))).await,
+    ] {
+        let wieder = &wieder["structuredContent"]["result"];
+        assert_eq!(
+            (&wieder["buchung_id"], codes(wieder)),
+            (&erst["buchung_id"], vec!["dublette".to_string()]),
+            "{wieder}"
+        );
+    }
+    assert_eq!(buchungen(&mut admin).await, 1, "one Buchung for one key");
+
+    for anders in [
+        http(args("200.00", Some(json!("bank-tx-1")))).await,
+        stdio(args("200.00", Some(json!("bank-tx-1")))).await,
+    ] {
+        assert_eq!(
+            (&anders["isError"], &anders["structuredContent"]["code"]),
+            (&json!(true), &json!("idempotency_conflict")),
+            "{anders}"
+        );
+    }
+    for (falsch, detail) in [
+        (json!(""), "is empty"),
+        (json!("k".repeat(256)), "256 characters"),
+        (json!("schlüssel"), "visible ASCII"),
+        (json!(7), "string"),
+    ] {
+        let r = http(args("100.00", Some(falsch))).await;
+        assert_eq!(r["structuredContent"]["code"], "validation", "{r}");
+        assert!(
+            r["structuredContent"]["detail"].as_str().unwrap().contains(detail),
+            "{r}"
+        );
+    }
+    assert_eq!(buchungen(&mut admin).await, 1, "nothing booked by a refused key");
+
+    http(args("100.00", None)).await;
+    stdio(args("100.00", None)).await;
+    assert_eq!(buchungen(&mut admin).await, 3, "without a key every call books");
+    drop(admin);
+    i.ende().await;
+}
+
+async fn buchungen(admin: &mut PgConnection) -> i64 {
+    sqlx::query_scalar("select count(*) from buchung")
+        .fetch_one(admin)
+        .await
+        .unwrap()
+}
+
 /// A second file with the same issuer, number, date and amount becomes the Rückfrage "Ist das
 /// derselbe Beleg?" and no Buchung, under both values of the setting.
 #[tokio::test]

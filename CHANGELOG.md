@@ -6,6 +6,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Added
 
+- MCP: every Command tool takes the optional argument `idempotency_key`, the same key as the `Idempotency-Key` header over REST (one log, same scope per Mandant, Command and caller), over `/mcp` and `decuma mcp`: a retry with the same key and payload returns the first result with the warning `dublette` and runs nothing again; the same key with another payload is refused with `idempotency_conflict`; an empty, too long or non-ASCII key with `validation`. Without the argument a call behaves as before.
 - Bank picker: the banks' logos instead of initials, copied by the server (`GET /v1/bank_logo?country=&name=`, the same callers as `bank_connection.banks`; only a logo the provider lists, only over https from a public address, no redirect and no proxy, only a raster image (no SVG) up to 256 KiB, kept for a day), so the browser contacts no third party.
 - `decuma_server::bank_sync_on`: the `DECUMA_BANK_SYNC` switch, for a build that runs the round of unattended bank reads in a job of its own.
 - Belege: a date whose order of day and month the Beleg does not fix is worked through in both readings; where they differ, a person chooses (reading question with each reading and its period, failed check `date_reading_open` on the Voranmeldung of the earliest reading while the tax is owed by the Mandant); a program does not answer, withdraw, book past it on any path or close its case (`needs_human`).

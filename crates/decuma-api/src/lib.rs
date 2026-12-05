@@ -348,20 +348,27 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
 
 /// The Idempotency-Key header: 1 to 255 visible ASCII characters (https://decuma.de/en/docs/developers/sdks, Idempotency).
 pub fn idempotency_key(v: &HeaderValue) -> Result<String, Error> {
-    let (en, de) = match v.to_str() {
-        Err(_) => (
+    idempotency_key_text(&String::from_utf8_lossy(v.as_bytes()))
+}
+
+/// [`idempotency_key`] of a key given as text (the MCP argument `idempotency_key`), by the same rule.
+pub fn idempotency_key_text(k: &str) -> Result<String, Error> {
+    // What a header value reads as text (HeaderValue::to_str): visible ASCII, space and tab.
+    let visible = k.bytes().all(|b| b == b'\t' || (b' '..=b'~').contains(&b));
+    let (en, de) = match visible.then_some(k) {
+        None => (
             "the Idempotency-Key header holds characters other than visible ASCII".to_string(),
             "Der Header Idempotency-Key enthält andere Zeichen als sichtbare ASCII-Zeichen.".to_string(),
         ),
-        Ok(k) if k.trim().is_empty() => (
+        Some(k) if k.trim().is_empty() => (
             "the Idempotency-Key header is empty".into(),
             "Der Header Idempotency-Key ist leer.".into(),
         ),
-        Ok(k) if k.len() > 255 => (
+        Some(k) if k.len() > 255 => (
             format!("the Idempotency-Key header has {} characters; at most 255", k.len()),
             format!("Der Header Idempotency-Key hat {} Zeichen; höchstens 255.", k.len()),
         ),
-        Ok(k) => return Ok(k.to_string()),
+        Some(k) => return Ok(k.to_string()),
     };
     Err(Error::new(Code::Validation, en)
         .de(de)

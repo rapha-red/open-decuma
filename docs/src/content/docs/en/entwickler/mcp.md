@@ -21,7 +21,7 @@ The key is created by a person with the second factor, for one Mandant, with the
 ## Tools
 
 - A tool's name is the Command with `_` for `.` (`buchung_record`); its title is the Command (`buchung.record`).
-- Arguments: `payload`; a Command also requires `rationale` (stored in the Command-Log), and takes `dry_run` and `origin`.
+- Arguments: `payload`; a Command also requires `rationale` (stored in the Command-Log), and takes `dry_run`, `origin` and `idempotency_key` (a retry with the same key and payload returns the first result and runs nothing again; [Idempotency](/en/docs/developers/sdks#idempotency)).
 - `readOnlyHint` marks queries; `_meta.approval_class` names the Freigabeklasse a Command needs.
 - Commands only a person may do (the Freigabe of a Meldung) are not offered, and a call that needs the second factor answers `needs_human`.
 - `/mcp?areas=belege,bank` lists a smaller set (areas: core, belege, bank, books, reports, assets, sales, filings, year_end, payroll, company, administration); it changes the list, not the rights.

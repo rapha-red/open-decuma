@@ -21,7 +21,7 @@ Den Schlüssel legt eine Person mit dem zweiten Faktor an, für einen Mandanten,
 ## Tools
 
 - Der Name eines Tools ist der Command mit `_` statt `.` (`buchung_record`); sein Titel ist der Command (`buchung.record`).
-- Argumente: `payload`; ein Command verlangt außerdem `rationale` (im Command-Log gespeichert) und nimmt `dry_run` und `origin`.
+- Argumente: `payload`; ein Command verlangt außerdem `rationale` (im Command-Log gespeichert) und nimmt `dry_run`, `origin` und `idempotency_key` (eine Wiederholung mit demselben Schlüssel und derselben Payload gibt das erste Ergebnis zurück und führt nichts erneut aus; [Idempotenz](/docs/entwickler/sdks#idempotenz)).
 - `readOnlyHint` markiert Queries; `_meta.approval_class` nennt die Freigabeklasse, die ein Command braucht.
 - Commands, die nur eine Person ausführen darf (die Freigabe einer Meldung), werden nicht angeboten, und ein Aufruf, der den zweiten Faktor braucht, antwortet `needs_human`.
 - `/mcp?areas=belege,bank` listet eine kleinere Auswahl (Bereiche: core, belege, bank, books, reports, assets, sales, filings, year_end, payroll, company, administration); sie ändert die Liste, nicht die Rechte.
