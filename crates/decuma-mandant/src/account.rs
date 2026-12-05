@@ -912,15 +912,27 @@ impl Command for ZweiterFaktorBestaetigen {
     type Output = Ok_;
     async fn handle(p: Code6, ctx: &mut Ctx) -> Result<Ok_, Error> {
         let account = account_of(&ctx.actor)?;
-        let secret: Option<String> = sqlx::query_scalar("select totp_geheimnis from account where account_id = $1")
-            .bind(account.0)
-            .fetch_one(ctx.db())
-            .await?;
+        let (secret, aktiv, letzter): (Option<String>, bool, Option<i64>) =
+            sqlx::query_as("select totp_geheimnis, totp_aktiv, totp_schritt from account where account_id = $1")
+                .bind(account.0)
+                .fetch_one(ctx.db())
+                .await?;
+        // Only a factor being set up is confirmed here: once it is on, a code is checked by the
+        // sign-in or the step-up (session.confirm_second_factor), which count wrong codes and lock.
+        if aktiv {
+            return Err(Error::new(Code::Conflict, "the second factor is on already")
+                .de("Der zweite Faktor ist schon an.")
+                .next("To confirm a code for this session: session.confirm_second_factor.")
+                .next_de("Einen Code für diese Sitzung bestätigen: session.confirm_second_factor."));
+        }
         // The code is used up as at sign-in: its step is the last used of the new secret.
-        let Some(schritt) = secret.and_then(|g| crate::totp_schritt_ctx(ctx, &g, &p.code)) else {
+        let schritt = secret
+            .and_then(|g| crate::totp_schritt_ctx(ctx, &g, &p.code))
+            .filter(|s| letzter.is_none_or(|l| *s > l));
+        let Some(schritt) = schritt else {
             return Err(Error::new(Code::Validation, "the code does not match").de("Der Code stimmt nicht."));
         };
-        sqlx::query("update account set totp_aktiv = true, totp_schritt = $2 where account_id = $1")
+        sqlx::query("update account set totp_aktiv = true, totp_schritt = $2 where account_id = $1 and not totp_aktiv")
             .bind(account.0)
             .bind(schritt)
             .execute(ctx.db())

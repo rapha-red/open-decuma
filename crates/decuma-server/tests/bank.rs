@@ -2746,6 +2746,8 @@ mod bankzugang {
             vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
         ));
         let t2 = i.member(&t, &m, "kollege@example.com").await;
+        // The member passes the step-up, so the refusal shown is the starter rule, not the factor.
+        decuma_server::step_up(&i.app, &t2, PASSWORT).await.unwrap();
         let (id, state, code) = i.start_bank(&t, &m, None).await;
         let p = json!({ "state": state, "code": code });
         let (s, r) = i.cmd(&t2, &m, "bank_connection.complete", p.clone()).await;

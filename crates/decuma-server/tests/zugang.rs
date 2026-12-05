@@ -4202,3 +4202,117 @@ async fn review_confirm_second_factor_is_not_closed_from_a_known_source() {
     );
     i.db.drop().await.unwrap();
 }
+
+/// Wrong 6-digit codes: none valid within ±2 steps of now.
+fn review_wrong_codes(g: &str, now: chrono::DateTime<chrono::Utc>) -> impl Iterator<Item = String> {
+    let gueltig: Vec<String> = [-60i64, -30, 0, 30, 60]
+        .iter()
+        .map(|d| decuma_mandant::totp_code(g, now + chrono::Duration::seconds(*d)).unwrap())
+        .collect();
+    (0..).map(|n| format!("{n:06}")).filter(move |c| !gueltig.contains(c))
+}
+
+/// REVIEW 3 (red): `account.second_factor.confirm` does not check that the factor is off. With the
+/// factor on it checks a code against the live secret with no count, no lock and no limiter class,
+/// so a session holder guesses there without limit.
+#[tokio::test]
+async fn review3_second_factor_confirm_is_an_unbounded_code_oracle() {
+    let i = start().await;
+    let (_, t) = i.account("orakel@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let mut codes = review_wrong_codes(&g, i.clock.now());
+    let mut antworten = vec![];
+    for _ in 0..(3 * CODE_FAILURES_PER_ACCOUNT) {
+        let (s, r) = i
+            .cmd(
+                "account.second_factor.confirm",
+                Some(&t),
+                None,
+                json!({ "code": codes.next().unwrap() }),
+            )
+            .await;
+        antworten.push((s, r["code"].as_str().unwrap_or_default().to_string()));
+    }
+    assert!(
+        antworten.iter().any(|(s, c)| *s == 409 || c == "not_allowed"),
+        "never refused as on or locked: {:?}",
+        &antworten[antworten.len() - 3..]
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// REVIEW 3 (red): during the code lock, a right code through `account.second_factor.confirm`
+/// still opens the step-up of the session (it sets `second_factor_at`): the lock is bypassed.
+#[tokio::test]
+async fn review3_the_code_lock_is_bypassed_through_second_factor_confirm() {
+    let i = start().await;
+    let (_, t) = i.account("umweg@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
+    let mut codes = review_wrong_codes(&g, i.clock.now());
+    for _ in 0..CODE_FAILURES_PER_ACCOUNT {
+        let (s, r) = i
+            .cmd(
+                "session.confirm_second_factor",
+                Some(&t),
+                None,
+                json!({ "code": codes.next().unwrap() }),
+            )
+            .await;
+        assert_eq!(s, 422, "{r}");
+    }
+    let richtig = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let (s, r) = i
+        .cmd(
+            "session.confirm_second_factor",
+            Some(&t),
+            None,
+            json!({ "code": richtig }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "locked: {r}");
+    let (s, r) = i
+        .cmd(
+            "account.second_factor.confirm",
+            Some(&t),
+            None,
+            json!({ "code": richtig }),
+        )
+        .await;
+    let neu = json!({ "password": PASSWORT, "new_password": "Anderes-Passwort-0815" });
+    let (s2, r2) = i.cmd("account.update_password", Some(&t), None, neu).await;
+    assert_eq!(
+        (s2, r2["code"].as_str()),
+        (403, Some("second_factor_required")),
+        "step-up opened in the lock via account.second_factor.confirm ({s} {r})"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// REVIEW 3 (red): the count is read before the code is checked and written after, with no lock:
+/// concurrent wrong codes all get checked, so a burst exceeds `CODE_FAILURES_PER_ACCOUNT`.
+#[tokio::test]
+async fn review3_concurrent_wrong_codes_exceed_the_limit() {
+    let i = start().await;
+    let (_, t) = i.account("rennen@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let codes: Vec<String> = review_wrong_codes(&g, i.clock.now()).take(40).collect();
+    let antworten = futures_util::future::join_all(
+        codes
+            .iter()
+            .map(|c| i.cmd("session.confirm_second_factor", Some(&t), None, json!({ "code": c }))),
+    )
+    .await;
+    let geprueft = antworten.iter().filter(|(s, _)| *s == 422).count();
+    assert!(
+        geprueft as i64 <= CODE_FAILURES_PER_ACCOUNT,
+        "{geprueft} of 40 concurrent codes checked"
+    );
+    i.db.drop().await.unwrap();
+}
