@@ -2961,8 +2961,8 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         "re-eingang-049" => {
             use chrono::Datelike;
             use decuma_buchhaltung::regeln::{
-                LatestPossession as L, ReceiptAsked as A, Tage, besitz_entscheidet, invoice_date_counts, latest_possession,
-                vorsteuer_day,
+                LatestPossession as L, ReceiptAsked as A, Tage, besitz_entscheidet, invoice_date_counts,
+                latest_possession, vorsteuer_day,
             };
             // The first Beleg the setting decides carries the one-time notice.
             let mut notice = true;
@@ -2975,8 +2975,16 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 // the proposal (kb "Tag der Leistung, wenn der Beleg keinen nennt", Nummer 4).
                 let supply = tag(b, "leistungsdatum").ok();
                 if supply.is_none() {
-                    soll(&format!("Beleg {n}: supply asked"), Some(true), x.get("frage_tag_der_leistung").and_then(Value::as_bool))?;
-                    soll(&format!("Beleg {n}: supply proposal"), Some(issued), tag(x, "vorschlag_tag_der_leistung").ok())?;
+                    soll(
+                        &format!("Beleg {n}: supply asked"),
+                        Some(true),
+                        x.get("frage_tag_der_leistung").and_then(Value::as_bool),
+                    )?;
+                    soll(
+                        &format!("Beleg {n}: supply proposal"),
+                        Some(issued),
+                        tag(x, "vorschlag_tag_der_leistung").ok(),
+                    )?;
                 }
                 let supply = supply.unwrap_or(issued);
                 let latest = tag(b, "spaetestens").unwrap_or(eingang);
@@ -2988,14 +2996,28 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
                 }) || latest_possession(supply, issued, latest, None) == L::Decided;
                 let day = vorsteuer_day(supply, issued, None);
                 let period = format!("{}-{:02}", day.year(), day.month());
-                let transmitted = liste(b, "uebermittelt").iter().any(|u| u.as_str() == Some(period.as_str()));
+                let transmitted = liste(b, "uebermittelt")
+                    .iter()
+                    .any(|u| u.as_str() == Some(period.as_str()));
                 let on = b.get("einstellung_rechnung_am_rechnungsdatum").and_then(Value::as_bool) == Some(true);
-                let r = if decided { Ok(()) } else { invoice_date_counts(on, supply, issued, latest, None, transmitted) };
-                soll(&format!("Beleg {n}: asked"), r.is_err(), x.get("frage").and_then(Value::as_bool) == Some(true))?;
+                let r = if decided {
+                    Ok(())
+                } else {
+                    invoice_date_counts(on, supply, issued, latest, None, transmitted)
+                };
+                soll(
+                    &format!("Beleg {n}: asked"),
+                    r.is_err(),
+                    x.get("frage").and_then(Value::as_bool) == Some(true),
+                )?;
                 match r {
                     Ok(()) => {
                         soll(&format!("Beleg {n}: day"), Some(issued), tag(x, "besitz").ok())?;
-                        soll(&format!("Beleg {n}: source"), Some("Einstellung"), s(x, "besitz_herkunft"))?;
+                        soll(
+                            &format!("Beleg {n}: source"),
+                            Some("Einstellung"),
+                            s(x, "besitz_herkunft"),
+                        )?;
                         if let Some(z) = s(x, "zeitraum") {
                             soll(&format!("Beleg {n}: period"), period.as_str(), z)?;
                         }

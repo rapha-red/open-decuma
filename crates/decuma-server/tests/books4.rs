@@ -2270,9 +2270,15 @@ async fn nacherfassen_tag_des_rechnungsbesitzes() {
 #[tokio::test(flavor = "multi_thread")]
 async fn invoice_held_from_invoice_date() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
-    let (t, m) = i.mandant("besitz-standard@example.org", "juristische_person", "soll", false).await;
+    let (t, m) = i
+        .mandant("besitz-standard@example.org", "juristische_person", "soll", false)
+        .await;
     let s0 = i.q(&t, &m, "inbox.settings", json!({})).await;
-    assert_eq!((&s0["invoice_held_from_invoice_date"], &s0["invoice_held_notice"]), (&json!(true), &json!(false)), "{s0}");
+    assert_eq!(
+        (&s0["invoice_held_from_invoice_date"], &s0["invoice_held_notice"]),
+        (&json!(true), &json!(false)),
+        "{s0}"
+    );
     let erfasse = |bel: &Value, nr: &str, datum: &str| {
         json!({ "beleg_id": bel["beleg_id"], "paid": "noch_offen", "belegdaten": {
             "belegart": "rechnung", "issuer": "Muster Beratung", "belegdatum": datum, "leistungsdatum": datum,
@@ -2283,8 +2289,15 @@ async fn invoice_held_from_invoice_date() {
     i.ok(&t, &m, "buchung.record", erfasse(&a, "BS-1", "2026-03-10")).await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-03", "66").await["exakt"]), b("190.00"));
     let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": a["beleg_id"] })).await;
-    assert_eq!(g["receipt_day"], json!({ "day": "2026-03-10", "by_setting": true, "earlier": null, "period": "2026-03" }), "{g}");
-    assert_eq!(i.q(&t, &m, "inbox.settings", json!({})).await["invoice_held_notice"], json!(true));
+    assert_eq!(
+        g["receipt_day"],
+        json!({ "day": "2026-03-10", "by_setting": true, "earlier": null, "period": "2026-03" }),
+        "{g}"
+    );
+    assert_eq!(
+        i.q(&t, &m, "inbox.settings", json!({})).await["invoice_held_notice"],
+        json!(true)
+    );
     // March transmitted: a Beleg of March is asked (8 a).
     i.ok(
         &t,
@@ -2296,9 +2309,19 @@ async fn invoice_held_from_invoice_date() {
     let c = i.beleg(&t, &m, "BS-2").await;
     let (st, f) = i.cmd(&t, &m, "buchung.record", erfasse(&c, "BS-2", "2026-03-20")).await;
     assert_eq!(st, 422, "{f}");
-    i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": c["beleg_id"], "belegdaten": erfasse(&c, "BS-2", "2026-03-20")["belegdaten"] })).await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": c["beleg_id"], "belegdaten": erfasse(&c, "BS-2", "2026-03-20")["belegdaten"] }),
+    )
+    .await;
     let offen = i.q(&t, &m, "invoice_receipt.pending", json!({})).await;
-    assert_eq!(offen["belege"][0]["asked_because"], json!("period_transmitted"), "{offen}");
+    assert_eq!(
+        offen["belege"][0]["asked_because"],
+        json!("period_transmitted"),
+        "{offen}"
+    );
     // Changing the day later: a Korrektur, the Vorsteuer in July, the earlier day visible (Nummer 7).
     i.ok(
         &t,
@@ -2309,18 +2332,55 @@ async fn invoice_held_from_invoice_date() {
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "66").await["exakt"]), b("190.00"));
     let g = i.q(&t, &m, "beleg.get", json!({ "beleg_id": a["beleg_id"] })).await;
-    assert_eq!(g["receipt_day"], json!({ "day": "2026-07-02", "by_setting": false, "earlier": "2026-03-10", "period": "2026-07" }), "{g}");
+    assert_eq!(
+        g["receipt_day"],
+        json!({ "day": "2026-07-02", "by_setting": false, "earlier": "2026-03-10", "period": "2026-07" }),
+        "{g}"
+    );
     // The notice dismissed, the setting off: a Beleg of May is asked; the day given stays.
-    let s1 = i.ok(&t, &m, "inbox.set_settings", json!({ "invoice_held_notice_seen": true, "invoice_held_from_invoice_date": false })).await;
-    assert_eq!((&s1["invoice_held_from_invoice_date"], &s1["invoice_held_notice"], &s1["dubletten"]), (&json!(false), &json!(false), &json!("ablehnen")), "{s1}");
+    let s1 = i
+        .ok(
+            &t,
+            &m,
+            "inbox.set_settings",
+            json!({ "invoice_held_notice_seen": true, "invoice_held_from_invoice_date": false }),
+        )
+        .await;
+    assert_eq!(
+        (
+            &s1["invoice_held_from_invoice_date"],
+            &s1["invoice_held_notice"],
+            &s1["dubletten"]
+        ),
+        (&json!(false), &json!(false), &json!("ablehnen")),
+        "{s1}"
+    );
     let d = i.beleg(&t, &m, "BS-3").await;
     let (st, f) = i.cmd(&t, &m, "buchung.record", erfasse(&d, "BS-3", "2026-05-10")).await;
     assert_eq!(st, 422, "{f}");
-    i.ok(&t, &m, "beleg_data.correct", json!({ "beleg_id": d["beleg_id"], "belegdaten": erfasse(&d, "BS-3", "2026-05-10")["belegdaten"] })).await;
+    i.ok(
+        &t,
+        &m,
+        "beleg_data.correct",
+        json!({ "beleg_id": d["beleg_id"], "belegdaten": erfasse(&d, "BS-3", "2026-05-10")["belegdaten"] }),
+    )
+    .await;
     let offen = i.q(&t, &m, "invoice_receipt.pending", json!({})).await;
-    let mai = offen["belege"].as_array().unwrap().iter().find(|x| x["beleg_id"] == d["beleg_id"]).cloned();
-    assert_eq!(mai.map(|x| x["asked_because"].clone()), Some(json!("setting_off")), "{offen}");
-    assert_eq!(i.q(&t, &m, "beleg.get", json!({ "beleg_id": a["beleg_id"] })).await["receipt_day"]["day"], "2026-07-02");
+    let mai = offen["belege"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["beleg_id"] == d["beleg_id"])
+        .cloned();
+    assert_eq!(
+        mai.map(|x| x["asked_because"].clone()),
+        Some(json!("setting_off")),
+        "{offen}"
+    );
+    assert_eq!(
+        i.q(&t, &m, "beleg.get", json!({ "beleg_id": a["beleg_id"] })).await["receipt_day"]["day"],
+        "2026-07-02"
+    );
     i.ende().await;
 }
 

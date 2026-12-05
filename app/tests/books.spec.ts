@@ -86,6 +86,8 @@ test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Pa
 
 test('Vorsteuer mit Rechnung aus dem Vormonat: die Ablehnung fragt "Rechnung erhalten am", mit dem Tag wird gebucht @desktop', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Eingang Muster GmbH' })
+  // The setting "Rechnungen liegen mir in der Regel am Rechnungsdatum vor" off: the day is asked.
+  expect((await api(page.request, 'commands', 'inbox.set_settings', { invoice_held_from_invoice_date: false }, { 'Decuma-Mandant': mandant! })).status).toBe(200)
   const [a, sa] = await zweiSaetze(page)
   const e = await einliefern(page.request, mandant!, [pdf()], 'application/pdf')
   const d = new Date()

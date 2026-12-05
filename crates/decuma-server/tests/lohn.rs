@@ -5087,6 +5087,15 @@ async fn export_without_payroll_holds_no_payroll() {
             .await
             .unwrap();
         }
+        // A table of one row per Mandant (its settings, written at mandant.create): that row gives way.
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "delete from \"{t}\" where mandant_id = '{m}' and (select array_agg(a.attname::text) from pg_index i
+               join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+              where i.indrelid = '\"{t}\"'::regclass and i.indisprimary) = array['mandant_id']"
+        )))
+        .execute(&mut *con)
+        .await
+        .unwrap();
         let sql = format!(
             "insert into \"{t}\" ({}) values ({})",
             namen.join(", "),

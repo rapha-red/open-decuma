@@ -66,10 +66,12 @@ pub(crate) async fn supply_confirmed(ctx: &mut Ctx, beleg: Uuid) -> Result<Optio
 
 /// The Mandant's standing declaration that invoices are held from their invoice date (default on).
 pub(crate) async fn held_from_invoice_date(ctx: &mut Ctx) -> Result<bool, Error> {
-    Ok(sqlx::query_scalar("select invoice_held_from_invoice_date from eingang_einstellung")
-        .fetch_optional(ctx.db())
-        .await?
-        .unwrap_or(true))
+    Ok(
+        sqlx::query_scalar("select invoice_held_from_invoice_date from eingang_einstellung")
+            .fetch_optional(ctx.db())
+            .await?
+            .unwrap_or(true),
+    )
 }
 
 /// Whether the setting gives the Belegdatum (`issued`) as the day of possession of a Beleg whose
@@ -83,7 +85,14 @@ pub(crate) async fn by_setting(
 ) -> Result<Result<(), ReceiptAsked>, Error> {
     let on = held_from_invoice_date(ctx).await?;
     let (_, transmitted) = zeitraum_und_schritt(ctx, regeln::vorsteuer_day(supply, issued, paid)).await?;
-    Ok(regeln::invoice_date_counts(on, supply, issued, latest, paid, transmitted.is_some()))
+    Ok(regeln::invoice_date_counts(
+        on,
+        supply,
+        issued,
+        latest,
+        paid,
+        transmitted.is_some(),
+    ))
 }
 
 /// Records the Belegdatum as the day of possession given by the setting: a fact of the Beleg like an
