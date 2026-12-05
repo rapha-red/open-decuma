@@ -496,8 +496,10 @@ impl Command for Anmelden {
         let sitzung = Uuid::new_v4();
         let secret = random_secret();
         let laeuft_ab_am = ctx.now + SESSION_IDLE_LIMIT;
+        // A sign-in with the code counts as the session's first step-up (ADR 0036).
         sqlx::query(
-            "insert into sitzung (account_id, id, token_hash, erstellt_am, laeuft_ab_am, adresse) values ($1, $2, $3, $4, $5, $6)",
+            "insert into sitzung (account_id, id, token_hash, erstellt_am, laeuft_ab_am, adresse, second_factor_at)
+             values ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(id.0)
         .bind(sitzung)
@@ -505,6 +507,7 @@ impl Command for Anmelden {
         .bind(ctx.now)
         .bind(laeuft_ab_am)
         .bind(&ctx.address)
+        .bind(aktiv.then_some(ctx.now))
         .execute(ctx.db())
         .await?;
         Ok(SitzungNeu {
@@ -907,9 +910,89 @@ impl Command for ZweiterFaktorBestaetigen {
             .execute(ctx.db())
             .await?;
         // A session that never presented the factor must not pass a marked Command: every other
-        // session of the Account ends; signing in again asks for the code.
+        // session of the Account ends; signing in again asks for the code. This one showed it.
         andere_sitzungen_beenden(ctx, account).await?;
+        sqlx::query("update sitzung set second_factor_at = $2 where id = $1")
+            .bind(ctx.session)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
         Ok(Ok_ { ok: true })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SecondFactorConfirmed {
+    /// Until when marked Commands of this session pass without another code.
+    pub valid_until: DateTime<Utc>,
+}
+
+/// The step-up of a session (ADR 0036): a current code of the authenticator app, or an unused
+/// recovery code, opens the marked Commands of this session for `STEP_UP_VALIDITY`. A wrong code is
+/// a refusal, never a sign-out, and counts with the wrong codes at sign-in
+/// (`CODE_FAILURES_PER_ACCOUNT` per `CEILING_WINDOW`).
+pub struct ConfirmSecondFactor;
+
+impl Command for ConfirmSecondFactor {
+    const NAME: &'static str = "session.confirm_second_factor";
+    const DESCRIPTION: &'static str = "Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes.";
+    const SCOPE: Scope = Scope::Account;
+    const SECRET: &'static [&'static str] = &["code"];
+    type Payload = Code6;
+    type Output = SecondFactorConfirmed;
+    async fn handle(p: Code6, ctx: &mut Ctx) -> Result<SecondFactorConfirmed, Error> {
+        let account = account_of(&ctx.actor)?;
+        let session = ctx.session.ok_or_else(|| {
+            Error::new(Code::Validation, "this call carries no session").de("Dieser Aufruf hat keine Sitzung.")
+        })?;
+        // The same ceiling of wrong codes as at sign-in.
+        if above_ceiling(ctx, account).await?.1 {
+            return Err(Error::new(Code::NotAllowed, "too many wrong codes: wait an hour")
+                .de("Zu viele falsche Codes: Warte eine Stunde.")
+                .next("Try again in an hour.")
+                .next_de("Versuche es in einer Stunde noch einmal."));
+        }
+        let (email, totp, aktiv): (String, Option<String>, bool) =
+            sqlx::query_as("select email, totp_geheimnis, totp_aktiv from account where account_id = $1")
+                .bind(account.0)
+                .fetch_one(ctx.db())
+                .await?;
+        if !aktiv {
+            return Err(Error::new(Code::Validation, "the second factor is not on")
+                .de("Der zweite Faktor ist nicht eingerichtet.")
+                .next("Set up the second factor (account.second_factor.set_up).")
+                .next_de("Richte den zweiten Faktor ein."));
+        }
+        // A code counts once (RFC 6238 section 5.2), as at sign-in.
+        let schritt = totp.as_deref().and_then(|s| crate::totp_schritt_ctx(ctx, s, &p.code));
+        let frisch =
+            match schritt {
+                Some(s) => sqlx::query(
+                    "update account set totp_schritt = $2 where account_id = $1 and coalesce(totp_schritt, -1) < $2",
+                )
+                .bind(account.0)
+                .bind(s)
+                .execute(ctx.db())
+                .await?
+                .rows_affected()
+                    == 1,
+                None => false,
+            };
+        if !(frisch || code_einloesen(ctx, account, &p.code).await?) {
+            fehler_merken(ctx, Some(account), &email, true).await;
+            return Err(Error::new(Code::Validation, "the code is wrong or used")
+                .de("Der Code stimmt nicht oder wurde schon benutzt.")
+                .next("Enter the current code of your authenticator app or an unused recovery code.")
+                .next_de("Gib den aktuellen Code deiner Authenticator-App oder einen unbenutzten Wiederherstellungscode ein."));
+        }
+        sqlx::query("update sitzung set second_factor_at = $2 where id = $1")
+            .bind(session)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        Ok(SecondFactorConfirmed {
+            valid_until: ctx.now + decuma_commands::STEP_UP_VALIDITY,
+        })
     }
 }
 

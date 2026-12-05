@@ -106,7 +106,12 @@ impl I {
             .await
     }
     async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
-        let (s, r) = self.cmd(t, m, name, p).await;
+        let (mut s, mut r) = self.cmd(t, m, name, p.clone()).await;
+        // A Command with the step-up (ADR 0036): the person confirms the second factor, as in the app.
+        if r["code"] == "second_factor_required" {
+            decuma_server::step_up(&self.app, t, PASSWORT).await.unwrap();
+            (s, r) = self.cmd(t, m, name, p).await;
+        }
         assert_eq!(s, 200, "{name}: {r}");
         r
     }

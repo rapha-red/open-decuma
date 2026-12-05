@@ -435,7 +435,7 @@ pub fn openapi(registry: &Registry) -> Value {
                 "approvalClass": e.freigabeklasse,
                 "idempotent": e.idempotent,
                 "humanOwnerOnly": e.human_inhaber_only,
-                "secondFactor": e.zweiter_faktor,
+                "secondFactor": e.zweiter_faktor || e.step_up,
                 "flag": e.flag,
             },
             "requestBody": { "required": false, "content": { "application/json": { "schema": {

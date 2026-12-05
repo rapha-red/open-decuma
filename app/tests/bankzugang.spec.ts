@@ -4,7 +4,7 @@
 // address, the status on the Bank sheet, "Jetzt abrufen" within and after 5 minutes, the end of
 // the consent approaching with "Neu verbinden", and "Trennen" with its confirmation. The instance
 // of this file runs with its clock set and without the unattended runner.
-import { test as basis, expect, a11y, api, konto, PASSWORT } from './hilfe'
+import { test as basis, expect, a11y, api, konto, faktorAn, totp, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 
 const START = '2026-03-02T09:00:00Z'
@@ -27,6 +27,8 @@ const iban = (n: number) => `DE00${String(n).padStart(18, '0')}`
 test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen, Status, Jetzt abrufen, Neu verbinden, Trennen @desktop', async ({ page, instanz }) => {
   await page.request.put('/dev/clock', { data: { time: START } })
   const { email, mandant } = await konto(page, { mandant: 'Muster GmbH' })
+  // The Bankzugang needs the second factor with a current code (step-up, ADR 0036).
+  const geheimnis = await faktorAn(page.request)
   const h = { 'Decuma-Mandant': mandant! }
   // The bank's account: one line before the bookkeeping start (2026-01-01), one after.
   const konto1 = {
@@ -90,7 +92,7 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   // 172 days later the consent ends within 14 days: "Läuft ab am", one click to renew.
   await page.goto('about:blank')
   expect((await page.request.put('/dev/clock', { data: { time: '2026-08-21T09:00:00Z' } })).status()).toBe(200)
-  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).toBe(200)
+  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT, code: totp(geheimnis, Date.parse('2026-08-21T09:00:00Z')) })).status).toBe(200)
   await page.goto('/#/ausgaben/zahlungen')
   const zeile = page.getByTestId('bankzugang')
   await expect(zeile).toContainText('Läuft ab am')
@@ -119,6 +121,7 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
 test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten nicht zu, führt kein Weg zur Bankauswahl @desktop', async ({ page }) => {
   await page.request.put('/dev/clock', { data: { time: START } })
   const { email, mandant } = await konto(page, { mandant: 'Beispiel GmbH' })
+  const geheimnis = await faktorAn(page.request)
   const h = { 'Decuma-Mandant': mandant! }
   const konto2 = {
     account: { identification_hash: 'hash-2', uid: 'uid-2', iban: iban(2), currency: 'EUR', name: 'Geschäftskonto', cash_account_type: 'CACC' },
@@ -132,7 +135,7 @@ test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten 
   const kontonummer = (await api(page.request, 'queries', 'bank_account.list', {}, h)).body.bank_accounts[0].konto
   // The consent ends within 14 days: with the start allowed this offers "Neu verbinden".
   expect((await page.request.put('/dev/clock', { data: { time: '2026-08-21T09:00:00Z' } })).status()).toBe(200)
-  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).toBe(200)
+  expect((await api(page.request, 'commands', 'session.sign_in', { email, password: PASSWORT, code: totp(geheimnis, Date.parse('2026-08-21T09:00:00Z')) })).status).toBe(200)
 
   // The installation's policy keeps bank_connection.start from this Mandant: access.commands omits it.
   await page.route('**/v1/queries/access.commands', async (route) => {
@@ -172,6 +175,7 @@ test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten 
 test('Bankzugang: eine Rückkehr ohne Bankzugang zeigt die Hinweise der Antwort über "Erneut versuchen" @desktop', async ({ page }) => {
   await page.request.put('/dev/clock', { data: { time: START } })
   const { mandant } = await konto(page, { mandant: 'Hinweis GmbH' })
+  await faktorAn(page.request)
   const s = await api(page.request, 'commands', 'bank_connection.start', { aspsp_name: 'Musterbank', aspsp_country: 'DE', psu_type: 'business' }, { 'Decuma-Mandant': mandant! })
   const state = new URL(s.body.url).searchParams.get('state')!
   // A wrapper of the consent port adds its reason to the failed Bankzugang as a warning.

@@ -7998,6 +7998,10 @@ class SchluesselIdPayload(TypedDict):
     id: str
 
 
+class SecondFactorConfirmed(TypedDict):
+    valid_until: str
+
+
 class SeiteInfo(TypedDict):
     content_hash: str
     hash: str
@@ -10935,6 +10939,8 @@ RuleStageRollbackPayload = RuecknahmeVormerkenPayload
 RuleStageRollbackOutput = Vorgemerkt
 RuleUpdatePayload = RegelAendernPayload
 RuleUpdateOutput = Automatisierungsregel
+SessionConfirmSecondFactorPayload = Code6
+SessionConfirmSecondFactorOutput = SecondFactorConfirmed
 SessionEndPayload = SitzungId
 SessionEndOutput = AccountBeendet
 SessionEndAllPayload = Leer
@@ -12653,6 +12659,10 @@ class Methods:
     def rule_update(self, payload: RegelAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Automatisierungsregel:
         "Change a Regel; one paused by the loop limit may be switched on again afterwards."
         return self.command("rule.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def session_confirm_second_factor(self, payload: Code6, *, idempotency_key: str | None = None, rationale: str | None = None) -> SecondFactorConfirmed:
+        "Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes."
+        return self.command("session.confirm_second_factor", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def session_end(self, payload: SitzungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountBeendet:
         "End one of your sessions, for example on a lost device."

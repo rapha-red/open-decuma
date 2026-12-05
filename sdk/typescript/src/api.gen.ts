@@ -5173,6 +5173,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/session.confirm_second_factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes. */
+        post: operations["session.confirm_second_factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/session.end": {
         parameters: {
             query?: never;
@@ -23191,6 +23208,13 @@ export interface components {
         };
         /** @description Where the provider is seated. */
         Seat: ("inland" | "drittland") | "eu";
+        SecondFactorConfirmed: {
+            /**
+             * Format: date-time
+             * @description Until when marked Commands of this session pass without another code.
+             */
+            valid_until: string;
+        };
         Seite: "debit" | "credit";
         SeiteInfo: {
             /**
@@ -41499,6 +41523,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Automatisierungsregel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "session.confirm_second_factor": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Code6"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecondFactorConfirmed"];
                 };
             };
             /** @description Problem */

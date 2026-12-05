@@ -14105,6 +14105,12 @@ pub enum Seat {
     Eu,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecondFactorConfirmed {
+    /// Until when marked Commands of this session pass without another code.
+    pub valid_until: chrono::DateTime<chrono::Utc>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Seite {
     #[serde(rename = "debit")]
@@ -18475,6 +18481,8 @@ pub type RuleStageRollbackPayload = RuecknahmeVormerkenPayload;
 pub type RuleStageRollbackOutput = Vorgemerkt;
 pub type RuleUpdatePayload = RegelAendernPayload;
 pub type RuleUpdateOutput = Automatisierungsregel;
+pub type SessionConfirmSecondFactorPayload = Code6;
+pub type SessionConfirmSecondFactorOutput = SecondFactorConfirmed;
 pub type SessionEndPayload = SitzungId;
 pub type SessionEndOutput = AccountBeendet;
 pub type SessionEndAllPayload = Leer;
@@ -21422,6 +21430,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Automatisierungsregel>, crate::Error> {
         self.command("rule.update", payload, opts).await
+    }
+    /// Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes.
+    pub async fn session_confirm_second_factor(
+        &self,
+        payload: &Code6,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<SecondFactorConfirmed>, crate::Error> {
+        self.command("session.confirm_second_factor", payload, opts).await
     }
     /// End one of your sessions, for example on a lost device.
     pub async fn session_end(

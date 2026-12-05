@@ -1731,6 +1731,32 @@ pub async fn zweiter_faktor_einschalten(app: &App, token: &str, passwort: &str) 
     Ok(secret)
 }
 
+/// The step-up of a person's session as the app does it (ADR 0036), for tests and scripted
+/// set-ups: switches the second factor on if it is off, else records what
+/// `session.confirm_second_factor` records after a right code. Marked Commands of the session of
+/// `token` then pass for `decuma_commands::STEP_UP_VALIDITY` from the instance time.
+pub async fn step_up(app: &App, token: &str, passwort: &str) -> Result<()> {
+    let account: Uuid = token.split('.').nth(1).context("no session token")?.parse()?;
+    let sitzung: Uuid = token.split('.').nth(2).context("no session token")?.parse()?;
+    let mut tx = decuma_store::begin_account(&app.exec.pool, AccountId(account)).await?;
+    let an: bool = sqlx::query_scalar("select totp_aktiv from account where account_id = $1")
+        .bind(account)
+        .fetch_one(&mut *tx)
+        .await?;
+    if !an {
+        drop(tx);
+        // Switching it on confirms a code in this session.
+        return zweiter_faktor_einschalten(app, token, passwort).await.map(|_| ());
+    }
+    sqlx::query("update sitzung set second_factor_at = $2 where id = $1")
+        .bind(sitzung)
+        .bind(app.exec.clock.now())
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// The confirmation interface of the BZSt (eVATR, kb umsatzsteuer/ust-idnr-pruefung.md): POST of the
 /// query as JSON, the answer's record returned unchanged whatever the HTTP code (its `status`
 /// decides). Configured with DECUMA_EVATR_URL (for example

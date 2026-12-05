@@ -682,19 +682,73 @@ async fn switching_the_second_factor_off_ends_the_other_sessions() {
     i.db.drop().await.unwrap();
 }
 
-/// A session kept alive for two months passes no marked Command without the second factor: the
-/// step-up does not depend on the session's age.
+/// Step-up: a marked Command needs a code of the second factor confirmed in this session within
+/// the last 15 minutes (`STEP_UP_VALIDITY`), however young the session; confirming a code with
+/// `session.confirm_second_factor` opens it again. A wrong code is refused without signing out.
 #[tokio::test]
-async fn an_old_session_still_needs_the_second_factor_for_a_marked_command() {
+async fn a_marked_command_needs_a_fresh_code_and_confirming_one_opens_it() {
     let i = start().await;
-    let (_, t) = i.account("alt@example.com").await;
-    for _ in 0..3 {
-        i.clock.set(i.clock.now() + chrono::Duration::days(20));
-        assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
-    }
+    let (_, t) = i.account("frisch@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
     let neu = json!({ "password": PASSWORT, "new_password": "Anderes-Passwort-0815" });
+    let (s, r) = i.cmd("account.update_password", Some(&t), None, neu.clone()).await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("second_factor_required")),
+        "16 minutes after the code: {r}"
+    );
+    let (s, r) = i
+        .cmd(
+            "session.confirm_second_factor",
+            Some(&t),
+            None,
+            json!({ "code": "000000" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "a wrong code: {r}");
+    let code = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let (s, r) = i
+        .cmd("session.confirm_second_factor", Some(&t), None, json!({ "code": code }))
+        .await;
+    assert_eq!(s, 200, "{r}");
     let (s, r) = i.cmd("account.update_password", Some(&t), None, neu).await;
-    assert_eq!((s, r["code"].as_str()), (403, Some("second_factor_required")));
+    assert_eq!(s, 200, "a fresh code: {r}");
+    i.db.drop().await.unwrap();
+}
+
+/// The Bankzugang, the rights of the team and the Einreichung need the fresh second factor in a
+/// person's session too; an API-Schlüssel keeps its own rules (no step-up for programs).
+#[tokio::test]
+async fn bankzugang_rights_and_einreichung_need_a_fresh_code_in_a_session() {
+    let i = start().await;
+    let (_, t) = i.account("stufe@example.com").await;
+    let m = i.gmbh(&t, "Stufe GmbH").await;
+    let (_, key) = i.key(&t, &m, json!(["administration", "money"]), None).await;
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
+    for name in [
+        "bank_connection.start",
+        "bank_connection.complete",
+        "access.invite",
+        "access.set_permissions",
+        "access.revoke",
+        "submission.release",
+    ] {
+        let (s, r) = i.cmd(name, Some(&t), Some(&m), json!({})).await;
+        assert_eq!(
+            (s, r["code"].as_str()),
+            (403, Some("second_factor_required")),
+            "{name}: {r}"
+        );
+        let (_, r) = i.cmd(name, Some(&key), Some(&m), json!({})).await;
+        assert_ne!(
+            r["code"].as_str(),
+            Some("second_factor_required"),
+            "{name} by a key: {r}"
+        );
+    }
     i.db.drop().await.unwrap();
 }
 
@@ -969,6 +1023,7 @@ async fn invitation_register_answers_alike_twice_and_in_the_state() {
     let (_, t) = i.account("inhaber4@example.com").await;
     i.account("da4@example.com").await;
     let m = i.gmbh(&t, "Muster GmbH").await;
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let mut seen = vec![];
     for email in ["da4@example.com", "frei4@example.com"] {
         let (_, e) = i
@@ -1151,6 +1206,7 @@ async fn registration_answers_alike_whether_the_address_has_an_account() {
     assert_eq!(s, 200, "the password stays: {r}");
 
     let m = i.gmbh(&t, "Muster GmbH").await;
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let einladen = |email: &'static str| {
         let (i, t, m) = (&i, &t, &m);
         async move {
@@ -3191,6 +3247,9 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
 
     // Deletion: kein_export without an export of today (Berlin), none with one; the Account stays.
     i.clock.set("2026-03-03T09:00:00Z".parse().unwrap());
+    decuma_server::step_up(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let zweite = i.gmbh(&t, "Zweite GmbH").await;
     let (_, r) = i
         .cmd(
@@ -4024,5 +4083,35 @@ async fn an_origin_text_is_no_begruendung_of_an_inner_command() {
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// REVIEW (red): the step-up is "the Account has the factor on", never a fresh code. A session
+/// kept alive 85 days after its last code creates an API-Schlüssel without presenting the factor.
+#[tokio::test]
+async fn review_an_85_day_old_session_creates_a_key_without_a_fresh_second_factor() {
+    let i = start().await;
+    let (_, t) = i.account("stale@example.com").await;
+    let m = i.gmbh(&t, "Stale GmbH").await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    for _ in 0..4 {
+        i.clock.set(i.clock.now() + chrono::Duration::days(21));
+        assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    }
+    let (s, r) = i
+        .cmd(
+            "api_key.create",
+            Some(&t),
+            Some(&m),
+            json!({ "name": "Skript", "approval_classes": [] }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("second_factor_required")),
+        "84 days without a code, still: {s} {r}"
+    );
     i.db.drop().await.unwrap();
 }
