@@ -2815,10 +2815,7 @@ async fn an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
         .collect();
     assert_eq!(offen, [&json!(u[1])], "only the unclear line: {l}");
     assert_eq!(l["release_missing"]["code"], "bankumsaetze_bestaetigen", "{l}");
-    assert!(
-        l["notices"].to_string().contains("Beratung Muster KG"),
-        "listed: {l}"
-    );
+    assert!(l["notices"].to_string().contains("Beratung Muster KG"), "listed: {l}");
     i.ende().await;
 }
 
@@ -2835,7 +2832,13 @@ async fn an_open_opening_balance_question_holds_the_abschluss_not_the_voranmeldu
     let (t, m) = i
         .mandant("anfangssaldo-frei@example.org", "juristische_person", "soll", false)
         .await;
-    i.ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": iban(1), "opening_balance": "10000.00", "opened_on": "2026-11-01" })).await;
+    i.ok(
+        &t,
+        &m,
+        "bank_account.create",
+        json!({ "name": "Geschäftskonto", "iban": iban(1), "opening_balance": "10000.00", "opened_on": "2026-11-01" }),
+    )
+    .await;
     let frage = async || {
         let e = i.q(&t, &m, "inbox.list", json!({})).await;
         e["rows"]
@@ -2862,7 +2865,13 @@ async fn an_open_opening_balance_question_holds_the_abschluss_not_the_voranmeldu
         "{w}"
     );
     // A second Bankkonto opened in the middle of the period: the days before it are not in the books.
-    i.ok(&t, &m, "bank_account.create", json!({ "name": "Zweitkonto", "iban": iban(2), "opening_balance": "500.00", "opened_on": "2026-11-15" })).await;
+    i.ok(
+        &t,
+        &m,
+        "bank_account.create",
+        json!({ "name": "Zweitkonto", "iban": iban(2), "opening_balance": "500.00", "opened_on": "2026-11-15" }),
+    )
+    .await;
     assert_eq!(frage().await, 2);
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-11" })).await;
     assert_eq!(l["open_cases"].as_array().unwrap().len(), 1, "{l}");
