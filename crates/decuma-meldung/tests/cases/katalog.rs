@@ -2418,10 +2418,21 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
                 diff.push(format!("{nr}: event question {ist}"));
             }
         }
+        for (field, code) in [
+            ("antwort_veranstalter_schuldet", "event_organiser_owes"),
+            ("antwort_ich_schulde_vor_ort", "event_recipient_owes"),
+            ("antwort_ich_schulde_virtuell", "event_recipient_owes"),
+            ("antwort_im_ausland_vor_ort", "event_abroad_on_site"),
+        ] {
+            if x.get(field).is_some() && !decuma_buchhaltung::kategorie_vorschlag::event_answer(code) {
+                diff.push(format!("{nr}: no answer {code}"));
+            }
+        }
         let on_v = |k: &str| s(v, k).unwrap_or_default();
         let virtual_key = if seat == Seat::Eu { "RC_EU_19" } else { "RC_AUSLAND_19" };
         for (field, key) in [
             ("antwort_veranstalter_schuldet", decuma_buchhaltung::regeln::VST_KEINE),
+            ("antwort_im_ausland_vor_ort", decuma_buchhaltung::regeln::VST_KEINE),
             ("antwort_ich_schulde_vor_ort", "RC_AUSLAND_19"),
             ("antwort_ich_schulde_virtuell", virtual_key),
             ("antwort_eu", "RC_EU_19"),

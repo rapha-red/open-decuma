@@ -472,6 +472,13 @@ gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollverst
 erwartet = { ergebnis = [{ nr = 1, frage_veranstaltung = true, vorschlag = false, vorwahl = false, gebucht_ohne_antwort = false, antwort_veranstalter_schuldet = { kennzahlen = "keine", vorsteuer = "0.00" } }, { nr = 2, frage_veranstaltung = true, vorschlag = false, vorwahl = false, gebucht_ohne_antwort = false, antwort_veranstalter_schuldet = { kennzahlen = "keine", vorsteuer = "0.00" } }] }
 
 [[fall]]
+id = "ustva-rc-veranstaltung-005"
+quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Eintritt zu einer Veranstaltung: wann die Software fragt“ (Nummer 3, Antwort „Veranstaltung im Ausland, vor Ort besucht“, und Nummer 5); Abschnitt „Keine deutsche Steuer ausgewiesen: Sitz, Vorschlag, angebotene Antworten“ (Regel 6)"
+norm = "§ 3a Abs. 3 Nr. 5 Satz 1, § 13b Abs. 1 UStG; Abschnitt 15.2 Abs. 1 UStAE"
+gegeben = { mandant = { art = "GmbH", besteuerung = "Regelbesteuerung, Sollversteuerung", zeitraumart = "Kalendermonat", dauerfristverlaengerung = false, vorsteuerabzug = "voll" }, belege = [{ nr = 1, beschreibung = "Konferenzticket, Fachkonferenz in Wien, Teilnahme vor Ort", anschrift = "Wien", nummer = "gültig, AT", hinweis_auf_steuerschuld_des_empfaengers = true, netto = "1000.00", leistungsdatum = "2026-10-20", rechnungsdatum = "2026-11-05" }] }
+erwartet = { ergebnis = [{ nr = 1, frage_veranstaltung = true, vorschlag = false, vorwahl = false, gebucht_ohne_antwort = false, antwort_im_ausland_vor_ort = { kennzahlen = "keine", vorsteuer = "0.00" } }] }
+
+[[fall]]
 id = "ustva-rc-grestg-002"
 quelle_kb = "kb/umsatzsteuer/reverse-charge-eingangsleistungen.md, Abschnitt „Alle Fälle des § 13b UStG: Zeile und Kennzahl“"
 norm = "§ 1 Abs. 1a, § 4 Nr. 9 Buchst. a, § 9 Abs. 3 Satz 2, § 13b Abs. 2 Nr. 3, Abs. 4 Satz 2, Abs. 5 Satz 1, § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 10.1 Abs. 7 Satz 6 und 7, 13b.1 Abs. 2 Satz 1 Nr. 5 Satz 4, 13b.12 Abs. 1 Nr. 2 und Abs. 3, 13b.14 Abs. 1 Satz 5, 14.1 Abs. 17 Satz 1, 15.2 Abs. 1 UStAE; Vordruck USt 1 A 2026 Zeile 31 (2027 gleich)"
