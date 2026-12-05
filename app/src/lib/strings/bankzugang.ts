@@ -68,6 +68,7 @@ export const BANKZUGANG = {
   'bzg.r.schon': { de: 'Deine Konten bei dieser Bank liest schon ein anderer Bankzugang. Es ist nichts dazugekommen.', en: 'Another bank access reads your accounts at this bank already. Nothing was added.' },
   'bzg.r.ohne': { de: 'Hierher kommst du von deiner Bank zurück, wenn du eine Bank verbindest. Gerade liegt keine Antwort einer Bank vor.', en: 'You come back here from your bank when you connect a bank. There is no answer from a bank right now.' },
   'bzg.r.nochmal': { de: 'Erneut versuchen', en: 'Try again' },
+  'bzg.r.fortsetzen': { de: 'Mit Code fortsetzen', en: 'Continue with a code' },
   'bzg.r.eingang': { de: 'Zum Eingang', en: 'To the Eingang' },
   'bzg.r.konten': { de: 'Zu den Bankkonten', en: 'To the bank accounts' },
 } satisfies Record<string, Entry>

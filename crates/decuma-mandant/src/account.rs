@@ -34,8 +34,10 @@ pub const FAILURES_PER_SOURCE: i64 = 5;
 pub const FAILURES_PER_ACCOUNT: i64 = 50;
 pub const CEILING_WINDOW: Duration = Duration::hours(1);
 /// Wrong codes of the second factor (after the right password) per Account inside `CEILING_WINDOW`,
-/// across sources. Above it a new source gets in only through a reset by mail, as above the ceiling
-/// without the second factor: guessing a code (about 3 in a million each) stays at 10 an hour.
+/// across sources. Above it no code is checked, at sign-in or step-up (`session.confirm_second_factor`),
+/// from any source, until they leave the window; a new source gets in only through a reset by mail,
+/// as above the ceiling without the second factor. Guessing a code (about 3 in a million each)
+/// stays at 10 an hour.
 pub const CODE_FAILURES_PER_ACCOUNT: i64 = 10;
 const MIN_PASSWORT: usize = 12;
 
@@ -376,7 +378,8 @@ async fn vorpruefen(ctx: &mut Ctx, email: &str) -> Result<(Option<AccountId>, bo
 /// Whether the Account is closed to the caller's source: `FAILURES_PER_ACCOUNT` failures or
 /// `CODE_FAILURES_PER_ACCOUNT` wrong codes within `CEILING_WINDOW` since the last completed reset,
 /// and the source is neither one the Account had a session from nor the one that completed the
-/// reset. Returns (closed, codes used up).
+/// reset. Returns (closed, codes used up); codes used up hold for every source, the owner's too:
+/// no code of the second factor is checked until they leave the window.
 async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<(bool, bool), Error> {
     let (alle, codes, reset_quelle): (i64, i64, Option<String>) = sqlx::query_as(
         "with f as (select f.code from anmeldefehler f, account a
@@ -397,7 +400,7 @@ async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<(bool, bool), Err
         return Ok((true, codes_aus));
     };
     if reset_quelle.as_deref() == Some(source.as_str()) {
-        return Ok((false, false));
+        return Ok((false, codes_aus));
     }
     let sitzungen: Vec<String> =
         sqlx::query_scalar("select distinct adresse from sitzung where account_id = $1 and adresse is not null")
@@ -405,7 +408,16 @@ async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<(bool, bool), Err
             .fetch_all(ctx.db())
             .await?;
     let bekannt = sitzungen.iter().any(|a| source_key(a) == source);
-    Ok((!bekannt, !bekannt && codes_aus))
+    Ok((!bekannt, codes_aus))
+}
+
+/// The refusal while the Account's codes are used up (`CODE_FAILURES_PER_ACCOUNT` per
+/// `CEILING_WINDOW`): no code is checked, a right one neither. Not a sign-out.
+fn codes_gesperrt() -> Error {
+    Error::new(Code::NotAllowed, "too many wrong codes of the second factor")
+        .de("Zu viele falsche Codes des zweiten Faktors.")
+        .next("Wait an hour, then enter a current code again.")
+        .next_de("Warte eine Stunde, dann gib wieder einen aktuellen Code ein.")
 }
 
 /// An Argon2 hash of no Account's password: an unknown address costs the same verification as a
@@ -465,6 +477,10 @@ impl Command for Anmelden {
         // completes it counts as theirs (`zugaenge_beenden`).
         if geschlossen && (!aktiv || codes_aus || p.code.is_none()) {
             return Err(wrong());
+        }
+        // From a source the Account knows: the same limit on codes, said as it is.
+        if aktiv && codes_aus {
+            return Err(codes_gesperrt());
         }
         if aktiv {
             let Some(code) = p.code.as_deref() else {
@@ -945,12 +961,9 @@ impl Command for ConfirmSecondFactor {
         let session = ctx.session.ok_or_else(|| {
             Error::new(Code::Validation, "this call carries no session").de("Dieser Aufruf hat keine Sitzung.")
         })?;
-        // The same ceiling of wrong codes as at sign-in.
+        // The limit on codes of the sign-in, whatever the source.
         if above_ceiling(ctx, account).await?.1 {
-            return Err(Error::new(Code::NotAllowed, "too many wrong codes: wait an hour")
-                .de("Zu viele falsche Codes: Warte eine Stunde.")
-                .next("Try again in an hour.")
-                .next_de("Versuche es in einer Stunde noch einmal."));
+            return Err(codes_gesperrt());
         }
         let (email, totp, aktiv): (String, Option<String>, bool) =
             sqlx::query_as("select email, totp_geheimnis, totp_aktiv from account where account_id = $1")

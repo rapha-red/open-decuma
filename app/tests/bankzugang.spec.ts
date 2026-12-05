@@ -198,3 +198,18 @@ test('Bankzugang: eine Rückkehr ohne Bankzugang zeigt die Hinweise der Antwort 
   expect(oben!.y).toBeLessThan(nochmal!.y)
   await a11y(page)
 })
+
+test('Bankzugang: kommt die Bank nach 15 Minuten zurück und wird der Code abgebrochen, bleibt ihre Antwort für "Mit Code fortsetzen" @desktop', async ({ page }) => {
+  await page.request.put('/dev/clock', { data: { time: START } })
+  const { mandant } = await konto(page, { mandant: 'Spät GmbH' })
+  await faktorAn(page.request)
+  const s = await api(page.request, 'commands', 'bank_connection.start', { aspsp_name: 'Musterbank', aspsp_country: 'DE', psu_type: 'business' }, { 'Decuma-Mandant': mandant! })
+  const state = new URL(s.body.url).searchParams.get('state')!
+  await page.request.put('/dev/clock', { data: { time: '2026-03-02T09:16:00Z' } })
+  await page.goto(`/bank/callback?state=${encodeURIComponent(state)}&code=refused`)
+  const prompt = page.getByRole('dialog', { name: 'Mit Code bestätigen' })
+  await prompt.getByRole('button', { name: 'Abbrechen' }).click()
+  await expect(prompt).toBeHidden()
+  await page.getByRole('button', { name: 'Mit Code fortsetzen' }).click()
+  await expect(prompt).toBeVisible()
+})

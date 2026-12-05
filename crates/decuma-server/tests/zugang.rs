@@ -4115,3 +4115,90 @@ async fn review_an_85_day_old_session_creates_a_key_without_a_fresh_second_facto
     );
     i.db.drop().await.unwrap();
 }
+
+/// REVIEW (red): `session.confirm_second_factor` from an address the Account already had a session
+/// from (the hijacked browser, the same office) is never closed: `above_ceiling(..).1` is false for
+/// a known source, and the route has no limiter class and no `vorpruefen`. 30 wrong codes in a row
+/// are all answered "wrong code", none "too many".
+#[tokio::test]
+async fn review_confirm_second_factor_is_not_closed_from_a_known_source() {
+    let i = start().await;
+    let (_, t) = i.account("brute@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let quelle = "192.0.2.77";
+    let code = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let anmelden = json!({ "email": "brute@example.com", "password": PASSWORT, "code": code });
+    let (s, r) = sign_in_from(&i, quelle, &anmelden).await;
+    assert_eq!(s, 200, "{r}");
+    let s2 = r["token"].as_str().unwrap().to_string();
+    let bearer = format!("Bearer {s2}");
+    let gueltig: Vec<String> = [-60i64, -30, 0, 30, 60]
+        .iter()
+        .map(|d| decuma_mandant::totp_code(&g, i.clock.now() + chrono::Duration::seconds(*d)).unwrap())
+        .collect();
+    let mut codes = (0..).map(|n| format!("{n:06}")).filter(|c| !gueltig.contains(c));
+    let mut antworten = vec![];
+    for _ in 0..(3 * decuma_mandant::account::CODE_FAILURES_PER_ACCOUNT) {
+        let (s, _, r) = raw(
+            &i,
+            "/v1/commands/session.confirm_second_factor",
+            &[("x-forwarded-for", quelle), ("authorization", bearer.as_str())],
+            json!({ "code": codes.next().unwrap() }),
+        )
+        .await;
+        antworten.push((s, r["code"].as_str().unwrap_or_default().to_string()));
+    }
+    assert!(
+        antworten.iter().any(|(_, c)| c == "not_allowed"),
+        "never closed: {:?}",
+        &antworten[antworten.len() - 3..]
+    );
+    // Closed after CODE_FAILURES_PER_ACCOUNT wrong codes, whatever the source, for the hour: a
+    // right code is refused too, the refusal names the wait, and the session stays.
+    let zehn = decuma_mandant::account::CODE_FAILURES_PER_ACCOUNT as usize;
+    assert!(antworten[..zehn].iter().all(|(s, _)| *s == 422), "{antworten:?}");
+    assert!(
+        antworten[zehn..]
+            .iter()
+            .all(|(s, c)| (*s, c.as_str()) == (403, "not_allowed")),
+        "{antworten:?}"
+    );
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(2));
+    let richtig = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/session.confirm_second_factor",
+        &[("authorization", bearer.as_str())],
+        json!({ "code": richtig }),
+    )
+    .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "a right code in the lock: {r}"
+    );
+    assert!(r["next_step"].as_str().unwrap().contains("hour"), "{r}");
+    let (s, _, r) = raw(
+        &i,
+        "/v1/queries/account.get",
+        &[("authorization", bearer.as_str())],
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, 200, "the lock signs nobody out: {r}");
+    // The sign-in's own code step is closed the same way, from a source the Account knows too.
+    let (s, r) = sign_in_from(
+        &i,
+        quelle,
+        &json!({ "email": "brute@example.com", "password": PASSWORT, "code": richtig }),
+    )
+    .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "sign-in in the lock: {r}"
+    );
+    i.db.drop().await.unwrap();
+}

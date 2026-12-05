@@ -4,7 +4,7 @@
   // before the app started (lib/bankzugang.ts) and is never shown or logged. It completes the
   // Bankzugang of the Mandant the state names and shows the counts of the first read: neu, bekannt,
   // vor Buchhaltungsbeginn; never a list of duplicates.
-  import { command, query, type Schemas, type Warnung } from '../lib/api'
+  import { command, query, Problem, type Schemas, type Warnung } from '../lib/api'
   import { app, waehlen } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { href } from '../lib/router.svelte'
@@ -34,6 +34,13 @@
     }
   }
   if (antwort) abschliessen(antwort)
+  // The code prompt of the step-up was cancelled: the bank's answer stays in this page (never
+  // stored) and completes once the code is confirmed; a reload loses it, then "Erneut versuchen".
+  const ohneCode = $derived(error instanceof Problem && error.code === 'second_factor_required')
+  function fortsetzen() {
+    error = null
+    abschliessen(antwort!)
+  }
 
   const konten = $derived(r?.sync?.accounts ?? [])
   const gelesen = $derived(konten.filter((k) => k.outcome === 'loaded'))
@@ -52,7 +59,7 @@
   {:else if error}
     <h1>{t('bzg.r.nicht')}</h1>
     <Refusal {error} />
-    <p class="actions left">{#if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
+    <p class="actions left">{#if ohneCode}<button class="btn primary" onclick={fortsetzen}>{t('bzg.r.fortsetzen')}</button>{:else if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
   {:else if !r}
     <h1>{t('bzg.r.laeuft')}</h1>
     <p class="quiet" role="status">{t('bzg.r.laeuft.zeile')}</p>
