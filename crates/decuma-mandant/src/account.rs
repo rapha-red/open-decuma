@@ -9,8 +9,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{internal, passwort_hash, passwort_passt, random_secret, sha256, token};
 
-/// Lifetime of a session.
-pub const SITZUNG_DAUER: Duration = Duration::days(14);
+/// A session ends after this long without use; each use extends it to this long from the use.
+pub const SESSION_IDLE_LIMIT: Duration = Duration::days(30);
+/// A session ends at the latest this long after the sign-in, however often it is used.
+pub const SESSION_ABSOLUTE_LIMIT: Duration = Duration::days(90);
+/// A use writes the extension only when it moves the end by at least this much, so a session
+/// is written at most once per interval and not on every request.
+pub const SESSION_RENEWAL_INTERVAL: Duration = Duration::hours(1);
 /// Failed sign-ins tolerated per source address across Accounts inside `FEHLER_FENSTER`.
 pub const FEHLER_PRO_ADRESSE: i64 = 20;
 pub const FEHLER_FENSTER: Duration = Duration::minutes(15);
@@ -29,8 +34,10 @@ pub const FAILURES_PER_SOURCE: i64 = 5;
 pub const FAILURES_PER_ACCOUNT: i64 = 50;
 pub const CEILING_WINDOW: Duration = Duration::hours(1);
 /// Wrong codes of the second factor (after the right password) per Account inside `CEILING_WINDOW`,
-/// across sources. Above it a new source gets in only through a reset by mail, as above the ceiling
-/// without the second factor: guessing a code (about 3 in a million each) stays at 10 an hour.
+/// across sources. Above it no code is checked, at sign-in or step-up (`session.confirm_second_factor`),
+/// from any source, until they leave the window; a new source gets in only through a reset by mail,
+/// as above the ceiling without the second factor. Guessing a code (about 3 in a million each)
+/// stays at 10 an hour.
 pub const CODE_FAILURES_PER_ACCOUNT: i64 = 10;
 const MIN_PASSWORT: usize = 12;
 
@@ -237,8 +244,11 @@ pub struct SitzungNeu {
     pub sitzung_id: Uuid,
     /// Bearer token for REST, CLI and the browser cookie. Shown once.
     pub token: String,
+    /// When the session ends unless used before; each use moves it to `SESSION_IDLE_LIMIT` from then.
     #[serde(rename = "expires_at", alias = "laeuft_ab_am")]
     pub laeuft_ab_am: DateTime<Utc>,
+    /// When the session ends at the latest, however often it is used.
+    pub ends_at_latest: DateTime<Utc>,
 }
 
 /// The source of `fehler_merken` when the call names none (in-process callers).
@@ -368,7 +378,8 @@ async fn vorpruefen(ctx: &mut Ctx, email: &str) -> Result<(Option<AccountId>, bo
 /// Whether the Account is closed to the caller's source: `FAILURES_PER_ACCOUNT` failures or
 /// `CODE_FAILURES_PER_ACCOUNT` wrong codes within `CEILING_WINDOW` since the last completed reset,
 /// and the source is neither one the Account had a session from nor the one that completed the
-/// reset. Returns (closed, codes used up).
+/// reset. Returns (closed, codes used up); codes used up hold for every source, the owner's too:
+/// no code of the second factor is checked until they leave the window.
 async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<(bool, bool), Error> {
     let (alle, codes, reset_quelle): (i64, i64, Option<String>) = sqlx::query_as(
         "with f as (select f.code from anmeldefehler f, account a
@@ -389,7 +400,7 @@ async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<(bool, bool), Err
         return Ok((true, codes_aus));
     };
     if reset_quelle.as_deref() == Some(source.as_str()) {
-        return Ok((false, false));
+        return Ok((false, codes_aus));
     }
     let sitzungen: Vec<String> =
         sqlx::query_scalar("select distinct adresse from sitzung where account_id = $1 and adresse is not null")
@@ -397,7 +408,16 @@ async fn above_ceiling(ctx: &mut Ctx, id: AccountId) -> Result<(bool, bool), Err
             .fetch_all(ctx.db())
             .await?;
     let bekannt = sitzungen.iter().any(|a| source_key(a) == source);
-    Ok((!bekannt, !bekannt && codes_aus))
+    Ok((!bekannt, codes_aus))
+}
+
+/// The refusal while the Account's codes are used up (`CODE_FAILURES_PER_ACCOUNT` per
+/// `CEILING_WINDOW`): no code is checked, a right one neither. Not a sign-out.
+fn codes_gesperrt() -> Error {
+    Error::new(Code::NotAllowed, "too many wrong codes of the second factor")
+        .de("Zu viele falsche Codes des zweiten Faktors.")
+        .next("Wait an hour, then enter a current code again.")
+        .next_de("Warte eine Stunde, dann gib wieder einen aktuellen Code ein.")
 }
 
 /// An Argon2 hash of no Account's password: an unknown address costs the same verification as a
@@ -458,6 +478,10 @@ impl Command for Anmelden {
         if geschlossen && (!aktiv || codes_aus || p.code.is_none()) {
             return Err(wrong());
         }
+        // From a source the Account knows: the same limit on codes, said as it is.
+        if aktiv && codes_aus {
+            return Err(codes_gesperrt());
+        }
         if aktiv {
             let Some(code) = p.code.as_deref() else {
                 return Err(Error::new(Code::Validation, "the second factor is on: give the code")
@@ -487,9 +511,11 @@ impl Command for Anmelden {
         }
         let sitzung = Uuid::new_v4();
         let secret = random_secret();
-        let laeuft_ab_am = ctx.now + SITZUNG_DAUER;
+        let laeuft_ab_am = ctx.now + SESSION_IDLE_LIMIT;
+        // A sign-in with the code counts as the session's first step-up (ADR 0036).
         sqlx::query(
-            "insert into sitzung (account_id, id, token_hash, erstellt_am, laeuft_ab_am, adresse) values ($1, $2, $3, $4, $5, $6)",
+            "insert into sitzung (account_id, id, token_hash, erstellt_am, laeuft_ab_am, adresse, second_factor_at)
+             values ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(id.0)
         .bind(sitzung)
@@ -497,6 +523,7 @@ impl Command for Anmelden {
         .bind(ctx.now)
         .bind(laeuft_ab_am)
         .bind(&ctx.address)
+        .bind(aktiv.then_some(ctx.now))
         .execute(ctx.db())
         .await?;
         Ok(SitzungNeu {
@@ -504,6 +531,7 @@ impl Command for Anmelden {
             sitzung_id: sitzung,
             token: token("ds", id.0, sitzung, &secret),
             laeuft_ab_am,
+            ends_at_latest: ctx.now + SESSION_ABSOLUTE_LIMIT,
         })
     }
 }
@@ -764,16 +792,23 @@ impl Command for PasswortAendern {
             .execute(ctx.db())
             .await?;
         // Whoever knew the old password keeps no session; this one stays.
-        sqlx::query(
-            "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
-        )
-        .bind(account.0)
-        .bind(ctx.now)
-        .bind(ctx.session)
-        .execute(ctx.db())
-        .await?;
+        andere_sitzungen_beenden(ctx, account).await?;
         Ok(Ok_ { ok: true })
     }
+}
+
+/// Ends every session of the Account except the calling one (after a change of the password or
+/// of the second factor).
+pub(crate) async fn andere_sitzungen_beenden(ctx: &mut Ctx, account: AccountId) -> Result<(), Error> {
+    sqlx::query(
+        "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
+    )
+    .bind(account.0)
+    .bind(ctx.now)
+    .bind(ctx.session)
+    .execute(ctx.db())
+    .await?;
+    Ok(())
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -891,16 +926,86 @@ impl Command for ZweiterFaktorBestaetigen {
             .execute(ctx.db())
             .await?;
         // A session that never presented the factor must not pass a marked Command: every other
-        // session of the Account ends; signing in again asks for the code.
-        sqlx::query(
-            "update sitzung set beendet_am = $2 where account_id = $1 and beendet_am is null and id is distinct from $3",
-        )
-        .bind(account.0)
-        .bind(ctx.now)
-        .bind(ctx.session)
-        .execute(ctx.db())
-        .await?;
+        // session of the Account ends; signing in again asks for the code. This one showed it.
+        andere_sitzungen_beenden(ctx, account).await?;
+        sqlx::query("update sitzung set second_factor_at = $2 where id = $1")
+            .bind(ctx.session)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
         Ok(Ok_ { ok: true })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SecondFactorConfirmed {
+    /// Until when marked Commands of this session pass without another code.
+    pub valid_until: DateTime<Utc>,
+}
+
+/// The step-up of a session (ADR 0036): a current code of the authenticator app, or an unused
+/// recovery code, opens the marked Commands of this session for `STEP_UP_VALIDITY`. A wrong code is
+/// a refusal, never a sign-out, and counts with the wrong codes at sign-in
+/// (`CODE_FAILURES_PER_ACCOUNT` per `CEILING_WINDOW`).
+pub struct ConfirmSecondFactor;
+
+impl Command for ConfirmSecondFactor {
+    const NAME: &'static str = "session.confirm_second_factor";
+    const DESCRIPTION: &'static str = "Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes.";
+    const SCOPE: Scope = Scope::Account;
+    const SECRET: &'static [&'static str] = &["code"];
+    type Payload = Code6;
+    type Output = SecondFactorConfirmed;
+    async fn handle(p: Code6, ctx: &mut Ctx) -> Result<SecondFactorConfirmed, Error> {
+        let account = account_of(&ctx.actor)?;
+        let session = ctx.session.ok_or_else(|| {
+            Error::new(Code::Validation, "this call carries no session").de("Dieser Aufruf hat keine Sitzung.")
+        })?;
+        // The limit on codes of the sign-in, whatever the source.
+        if above_ceiling(ctx, account).await?.1 {
+            return Err(codes_gesperrt());
+        }
+        let (email, totp, aktiv): (String, Option<String>, bool) =
+            sqlx::query_as("select email, totp_geheimnis, totp_aktiv from account where account_id = $1")
+                .bind(account.0)
+                .fetch_one(ctx.db())
+                .await?;
+        if !aktiv {
+            return Err(Error::new(Code::Validation, "the second factor is not on")
+                .de("Der zweite Faktor ist nicht eingerichtet.")
+                .next("Set up the second factor (account.second_factor.set_up).")
+                .next_de("Richte den zweiten Faktor ein."));
+        }
+        // A code counts once (RFC 6238 section 5.2), as at sign-in.
+        let schritt = totp.as_deref().and_then(|s| crate::totp_schritt_ctx(ctx, s, &p.code));
+        let frisch =
+            match schritt {
+                Some(s) => sqlx::query(
+                    "update account set totp_schritt = $2 where account_id = $1 and coalesce(totp_schritt, -1) < $2",
+                )
+                .bind(account.0)
+                .bind(s)
+                .execute(ctx.db())
+                .await?
+                .rows_affected()
+                    == 1,
+                None => false,
+            };
+        if !(frisch || code_einloesen(ctx, account, &p.code).await?) {
+            fehler_merken(ctx, Some(account), &email, true).await;
+            return Err(Error::new(Code::Validation, "the code is wrong or used")
+                .de("Der Code stimmt nicht oder wurde schon benutzt.")
+                .next("Enter the current code of your authenticator app or an unused recovery code.")
+                .next_de("Gib den aktuellen Code deiner Authenticator-App oder einen unbenutzten Wiederherstellungscode ein."));
+        }
+        sqlx::query("update sitzung set second_factor_at = $2 where id = $1")
+            .bind(session)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        Ok(SecondFactorConfirmed {
+            valid_until: ctx.now + decuma_commands::STEP_UP_VALIDITY,
+        })
     }
 }
 

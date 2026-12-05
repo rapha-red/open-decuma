@@ -11,6 +11,7 @@
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { type IconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
+  import Refusal from './lib/Refusal.svelte'
   import StepUp from './lib/StepUp.svelte'
   import Auth from './screens/Auth.svelte'
   import Onboarding from './screens/Onboarding.svelte'
@@ -70,14 +71,29 @@
   }
   onSessionEnded.fn = zurAnmeldung
 
+  // The instance unreachable for a moment (a restart, no network, a proxy's 5xx): the app says
+  // so and tries again, signed in, after 3 s, 10 s, 30 s, then every minute. Any other refusal
+  // is shown, not retried.
+  const PAUSEN = [3000, 10_000, 30_000, 60_000]
+  let versuche = 0
+  let naechster: ReturnType<typeof setTimeout> | undefined
+  let verbindet = $state(false)
+  let ladefehler = $state<unknown>(null)
+  const voruebergehend = (e: unknown) => istProblem(e) && (e.code === 'offline' || e.code === 'internal' || e.status >= 500)
   async function start() {
+    clearTimeout(naechster)
+    naechster = undefined
     try {
       await laden()
       bereit = true
+      ;[verbindet, ladefehler, versuche] = [false, null, 0]
       if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto' && !PUBLIC.includes(s[0])) go('/start')
     } catch (e) {
       if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()
-      else throw e
+      else if (voruebergehend(e)) {
+        verbindet = true
+        naechster = setTimeout(() => !bereit && start(), PAUSEN[Math.min(versuche++, PAUSEN.length - 1)])
+      } else ladefehler = e
     }
   }
 
@@ -91,7 +107,7 @@
   // A route that needs a session loads the Account once; the public routes do not.
   $effect(() => {
     // after `installation`, which says which routes an extension makes public
-    if (app.installiert && !offen && !bereit && (!REDIRECTS[route.path] || route.path === '/belege')) start()
+    if (app.installiert && !offen && !bereit && !naechster && (!REDIRECTS[route.path] || route.path === '/belege')) start()
   })
 
   /** Screens of a Mandant's books: without a Mandant they show one next step, not a refusal per query. */
@@ -288,6 +304,8 @@
       <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') || isActive('/lohn') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>
+{:else if verbindet || ladefehler}
+  <main class="bare">{#if ladefehler}<Refusal error={ladefehler} />{:else}<p role="status">{t('verbindung.wiederherstellen')}</p>{/if}</main>
 {/if}
 
 {#if such.offen}

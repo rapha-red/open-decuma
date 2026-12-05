@@ -86,8 +86,10 @@ impl S {
 #[tokio::test]
 async fn every_class_is_limited_in_the_hosted_edition() {
     let s = start(&[("DECUMA_EDITION", "gehostet")]).await;
-    let faelle: [(&str, u32, Option<&str>); 8] = [
+    let faelle: [(&str, u32, Option<&str>); 9] = [
         ("session.sign_in", 10, None),
+        // The code of the step-up is guessed like the sign-in's; it counts per session.
+        ("session.confirm_second_factor", 10, Some(SITZUNG)),
         ("account.register", 5, None),
         ("account.forgot_password", 5, None),
         ("access.invite", 10, Some(SITZUNG)),

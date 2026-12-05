@@ -402,6 +402,7 @@ pub struct Freigeben;
 
 impl Command for Freigeben {
     const NAME: &'static str = "submission.release";
+    const STEP_UP: bool = true;
     const DESCRIPTION: &'static str = "Releases exactly the content of an Einreichung (its hash) for filing in the portal. Asks for an API-Schlüssel and the Agent unless the Mandant opened the row Einreichung of the Freigaberichtlinie; never a Regel. Not for a Meldung.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Einreichung);
     const FREIGABE_ORT: Option<&'static str> = Some("#/steuern/verwaltung/antraege");

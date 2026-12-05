@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use axum::http::HeaderMap;
+use chrono::{DateTime, Utc};
 use decuma_api::{Authenticate, Caller, MANDANT_HEADER, is_web, session_cookie};
 use decuma_commands::{Actor, BoxFuture, Code, Error, Scope, Sprache, Target};
 use decuma_core::{AccountId, Clock, MandantId, Uuid};
@@ -132,24 +133,40 @@ impl Zugang {
         }
     }
 
-    /// Checks the session; returns the Account's stored language.
+    /// Checks the session and slides it: a use moves its end to `SESSION_IDLE_LIMIT` from now, never
+    /// past `SESSION_ABSOLUTE_LIMIT` after the sign-in, written only when that gains at least
+    /// `SESSION_RENEWAL_INTERVAL`. Returns the Account's stored language.
     async fn session(&self, account: Uuid, id: Uuid, secret: &str) -> Result<Option<Sprache>, Error> {
+        use crate::account::{SESSION_ABSOLUTE_LIMIT, SESSION_IDLE_LIMIT, SESSION_RENEWAL_INTERVAL};
         let mut tx = decuma_store::begin_account(&self.pool, AccountId(account))
             .await
             .map_err(crate::internal)?;
-        let row: Option<(bool, Option<String>)> = sqlx::query_as(
-            "select s.token_hash = $2 and s.beendet_am is null and s.laeuft_ab_am > $3, a.sprache
+        let now = self.clock.now();
+        // valid, the Account's language, the session's end, its sign-in
+        type Row = (bool, Option<String>, DateTime<Utc>, DateTime<Utc>);
+        let row: Option<Row> = sqlx::query_as(
+            "select s.token_hash = $2 and s.beendet_am is null and s.laeuft_ab_am > $3, a.sprache,
+                    s.laeuft_ab_am, s.erstellt_am
              from sitzung s join account a using (account_id) where s.id = $1",
         )
         .bind(id)
         .bind(sha256(secret.as_bytes()))
-        .bind(self.clock.now())
+        .bind(now)
         .fetch_optional(&mut *tx)
         .await?;
-        match row {
-            Some((true, sprache)) => Ok(sprache.as_deref().and_then(Sprache::from_tag)),
-            _ => Err(session_refused()),
+        let Some((true, sprache, ende, erstellt)) = row else {
+            return Err(session_refused());
+        };
+        let neu = (now + SESSION_IDLE_LIMIT).min(erstellt + SESSION_ABSOLUTE_LIMIT);
+        if neu - ende >= SESSION_RENEWAL_INTERVAL {
+            sqlx::query("update sitzung set laeuft_ab_am = $2 where id = $1 and laeuft_ab_am < $2")
+                .bind(id)
+                .bind(neu)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
         }
+        Ok(sprache.as_deref().and_then(Sprache::from_tag))
     }
 
     /// Checks a key; returns the Account that created it, if a person did.

@@ -97,7 +97,12 @@ impl I {
         self.post(&format!("/v1/commands/{name}"), t, Some(m), p).await
     }
     async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
-        let (s, r) = self.cmd(t, m, name, p).await;
+        let (mut s, mut r) = self.cmd(t, m, name, p.clone()).await;
+        // A Command with the step-up (ADR 0036): the person confirms the second factor, as in the app.
+        if r["code"] == "second_factor_required" {
+            decuma_server::step_up(&self.app, t, PASSWORT).await.unwrap();
+            (s, r) = self.cmd(t, m, name, p).await;
+        }
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
@@ -2829,6 +2834,7 @@ async fn a_waited_attempt_is_not_resolved_in_flight() {
     println!("PROBE 1 resolve while running: {s} {r}");
     // Also ten minutes later by the clock: the task holds the lock of its attempt.
     i.clock.set("2026-04-02T09:30:00Z".parse().unwrap());
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let (s2, _) = i.cmd(&t, &m, "filing.resolve_attempt", p).await;
     let (s3, r3) = i.eric(&t, &m).await;
     println!("PROBE 1 second: {s3} {}; sent {}", r3["state"], gesendet(&fake).len());
@@ -3050,6 +3056,7 @@ async fn two_versions_after_the_backup_are_recorded_one_by_one() {
         4,
         "{g}"
     );
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let resolve = |n: usize, arrived: bool, ticket: Option<&str>| {
         let p = json!({ "meldung": "ustva-2026-03", "attempt_id": l[n]["attempt_id"], "arrived": arrived, "transferticket": ticket });
         i.cmd(&t, &m, "filing.resolve_attempt", p)

@@ -94,8 +94,17 @@ function headers(): Record<string, string> {
 
 async function problem(res: Response, name: string) {
   const text = await res.text()
-  const p = new Problem({ status: res.status, ...(text ? JSON.parse(text) : { code: 'internal' }) })
-  if (p.code === 'not_authenticated' && name !== 'session.sign_in') onSessionEnded.fn()
+  let body = { code: 'internal' }
+  try {
+    const b = text ? JSON.parse(text) : null
+    if (typeof b?.code === 'string') body = b
+  } catch {
+    /* not the instance's answer: a proxy's page while the instance restarts */
+  }
+  const p = new Problem({ status: res.status, ...body })
+  // Only the instance's definite "no valid session" signs out; a 5xx, a proxy's page or a network
+  // error never does.
+  if (p.status === 401 && p.code === 'not_authenticated' && name !== 'session.sign_in') onSessionEnded.fn()
   return p
 }
 

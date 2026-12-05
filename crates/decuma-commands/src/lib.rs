@@ -690,9 +690,13 @@ pub trait Command: Send + Sync + 'static {
     /// An administration Command for persons (no Freigabeklasse) that a team member may run too;
     /// otherwise administration is the Inhaber's. Not offered to programs (MCP tool list).
     const FUER_TEAM: bool = false;
-    /// A critical Command (ADR 0036): a person without a second factor is refused with
-    /// `second_factor_required` and sets it up first; the app does that at this moment and retries.
+    /// A critical Command (ADR 0036): a person's session needs the second factor on and a code
+    /// confirmed within `STEP_UP_VALIDITY`, else `second_factor_required` (the app sets the factor
+    /// up or asks for a code at this moment and retries). No program runs it (MCP, policy).
     const ZWEITER_FAKTOR: bool = false;
+    /// The step-up of `ZWEITER_FAKTOR` for a person's session (Bankzugang, rights, Einreichung),
+    /// without keeping programs away: an API-Schlüssel keeps its own rules.
+    const STEP_UP: bool = false;
     /// Takes the turn of the calling person's Account before that of the Mandant: it ends with both, in
     /// the order of a Command of the Account that reaches into its Mandanten.
     const ACCOUNT_FIRST: bool = false;
@@ -782,6 +786,7 @@ pub struct Entry {
     pub public: bool,
     pub fuer_team: bool,
     pub zweiter_faktor: bool,
+    pub step_up: bool,
     pub account_first: bool,
     pub nur_inhaber: bool,
     /// The amount of a payload (`Command::betrag`); none when it does not parse or has none.
@@ -978,6 +983,7 @@ pub fn entry<C: Command>() -> Entry {
         public: C::PUBLIC,
         fuer_team: C::FUER_TEAM,
         zweiter_faktor: C::ZWEITER_FAKTOR,
+        step_up: C::STEP_UP,
         account_first: C::ACCOUNT_FIRST,
         nur_inhaber: C::NUR_INHABER,
         betrag: betrag::<C>,
@@ -1351,13 +1357,7 @@ impl Ctx {
             .de("Das kann nicht innerhalb eines anderen Befehls laufen."));
         }
         // A confirmation (confirmation.accept) or a repeated Regel run is the person's call too.
-        if entry.zweiter_faktor
-            && let Actor::Human { account_id } = self.actor
-            && self.session.is_some()
-            && !zweiter_faktor_an(&self.pool, account_id).await?
-        {
-            return Err(zweiter_faktor_fehlt(entry));
-        }
+        step_up(&self.pool, entry, &self.actor, self.session, self.now).await?;
         let policy = self.policy.clone();
         let actor = self.actor.clone();
         let origin = self.origin.clone();
@@ -1969,6 +1969,7 @@ impl Executor {
             access,
             call,
             entry,
+            now,
         )
         .await?;
         let mut ctx = self.ctx(tx, call, now, self.services.clone(), false);
@@ -2160,6 +2161,7 @@ impl Executor {
                 access,
                 &call,
                 entry,
+                now,
             )
             .await?;
             let mut ctx = self.ctx(tx, &call, now, services, true);
@@ -2433,6 +2435,7 @@ pub(crate) enum Geprueft {
 /// owes for every write; then the replay of an idempotency key and, for anything but a replay, the
 /// limit (ADR 0054). Shared by [`Executor::execute`], its dry run and `command.check`, so all
 /// answer alike.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
     pool: &PgPool,
@@ -2441,6 +2444,7 @@ pub(crate) async fn pruefen(
     access: Access,
     call: &Call,
     entry: &Entry,
+    now: DateTime<Utc>,
 ) -> Result<Geprueft, Error> {
     let durch_richtlinie = entry.human_inhaber_only
         && entry.freigabeklasse == Some(Freigabeklasse::Filing)
@@ -2453,13 +2457,7 @@ pub(crate) async fn pruefen(
     }
     // A person's call through REST, CLI or MCP carries a session; one without is the
     // installation acting on a person's behalf (the seed), which no one can send from outside.
-    if entry.zweiter_faktor
-        && let Actor::Human { account_id } = call.actor
-        && call.session.is_some()
-        && !zweiter_faktor_an(pool, account_id).await?
-    {
-        return Err(zweiter_faktor_fehlt(entry));
-    }
+    step_up(pool, entry, &call.actor, call.session, now).await?;
     check_run_by(entry, &call.actor)?;
     // Who may not run this Command hears so before anything about its payload, on every surface;
     // the decision reads the payload only once it is valid (validation leaves it unchanged).
@@ -2538,21 +2536,86 @@ fn first_turn(entry: &Entry, call: &Call) -> Target {
     }
 }
 
+/// How long a code of the second factor covers the marked Commands of the session that showed it.
+pub const STEP_UP_VALIDITY: chrono::Duration = chrono::Duration::minutes(15);
+
 fn zweiter_faktor_fehlt(entry: &Entry) -> Error {
     Error::new(
         Code::SecondFactorRequired,
         format!("This needs the second factor, and it is not set up ({})", entry.name),
     )
     .de("Das braucht den zweiten Faktor, und er ist nicht eingerichtet.")
+    .next("Set up the second factor (account.second_factor.set_up), then repeat this.")
+    .next_de("Richte den zweiten Faktor ein, dann wiederhole es.")
 }
 
-pub async fn zweiter_faktor_an(pool: &PgPool, account: AccountId) -> Result<bool, Error> {
+/// The refusal of a marked step without a current code in the session: the person confirms one.
+pub fn second_factor_stale(what: &str) -> Error {
+    Error::new(
+        Code::SecondFactorRequired,
+        format!("This needs a current code of your second factor ({what})"),
+    )
+    .de("Das braucht einen aktuellen Code deines zweiten Faktors.")
+    .next("Confirm a code of your authenticator app (session.confirm_second_factor), then repeat this.")
+    .next_de("Bestätige einen Code deiner Authenticator-App, dann wiederhole es.")
+}
+
+/// The second factor of a person's session (ADR 0036).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecondFactor {
+    /// Not set up for the Account.
+    Off,
+    /// On, but the session showed no code within `STEP_UP_VALIDITY`.
+    Stale,
+    /// On, with a code of this session within `STEP_UP_VALIDITY`.
+    Fresh,
+}
+
+/// Reads the Account table and the session of the open layer (decuma-mandant) in a transaction of
+/// its own, as the Account.
+pub async fn second_factor(
+    pool: &PgPool,
+    account: AccountId,
+    session: Uuid,
+    now: DateTime<Utc>,
+) -> Result<SecondFactor, Error> {
     let mut tx = begin(pool, Target::Account(account)).await?;
-    let an: Option<bool> = sqlx::query_scalar("select totp_aktiv from account where account_id = $1")
-        .bind(account.0)
-        .fetch_optional(&mut *tx)
-        .await?;
-    Ok(an == Some(true))
+    let row: Option<(bool, Option<DateTime<Utc>>)> = sqlx::query_as(
+        "select a.totp_aktiv, s.second_factor_at from account a
+         left join sitzung s on s.id = $2 and s.account_id = a.account_id where a.account_id = $1",
+    )
+    .bind(account.0)
+    .bind(session)
+    .fetch_optional(&mut *tx)
+    .await?;
+    Ok(match row {
+        Some((true, Some(am))) if am > now - STEP_UP_VALIDITY => SecondFactor::Fresh,
+        Some((true, _)) => SecondFactor::Stale,
+        _ => SecondFactor::Off,
+    })
+}
+
+/// Refuses a marked Command (`ZWEITER_FAKTOR`, `STEP_UP`) of a person's session without the second
+/// factor or without a code within `STEP_UP_VALIDITY`. Programs, and calls without a session
+/// (the installation on a person's behalf), are not asked here.
+async fn step_up(
+    pool: &PgPool,
+    entry: &Entry,
+    actor: &Actor,
+    session: Option<Uuid>,
+    now: DateTime<Utc>,
+) -> Result<(), Error> {
+    let (Actor::Human { account_id }, Some(session)) = (actor, session) else {
+        return Ok(());
+    };
+    if !(entry.zweiter_faktor || entry.step_up) {
+        return Ok(());
+    }
+    match second_factor(pool, *account_id, session, now).await? {
+        SecondFactor::Fresh => Ok(()),
+        SecondFactor::Stale => Err(second_factor_stale(entry.name)),
+        SecondFactor::Off => Err(zweiter_faktor_fehlt(entry)),
+    }
 }
 
 fn human_only_refusal(entry: &Entry, actor: &Actor, access: Access, payload: &Value) -> Error {

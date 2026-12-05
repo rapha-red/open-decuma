@@ -35,6 +35,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<account::Anmelden>(),
         entry::<account::Abmelden>(),
         entry::<account::Sitzungen>(),
+        entry::<account::ConfirmSecondFactor>(),
         entry::<account::SitzungBeenden>(),
         entry::<account::PasswortAendern>(),
         entry::<account::ZweiterFaktorEinrichten>(),

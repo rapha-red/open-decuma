@@ -40916,6 +40916,19 @@
           }
         ]
       },
+      "SecondFactorConfirmed": {
+        "properties": {
+          "valid_until": {
+            "description": "Until when marked Commands of this session pass without another code.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "valid_until"
+        ],
+        "type": "object"
+      },
       "Seite": {
         "oneOf": [
           {
@@ -41520,7 +41533,13 @@
             "format": "uuid",
             "type": "string"
           },
+          "ends_at_latest": {
+            "description": "When the session ends at the latest, however often it is used.",
+            "format": "date-time",
+            "type": "string"
+          },
           "expires_at": {
+            "description": "When the session ends unless used before; each use moves it to `SESSION_IDLE_LIMIT` from then.",
             "format": "date-time",
             "type": "string"
           },
@@ -41537,7 +41556,8 @@
           "account_id",
           "session_id",
           "token",
-          "expires_at"
+          "expires_at",
+          "ends_at_latest"
         ],
         "type": "object"
       },
@@ -52236,7 +52256,7 @@
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },
@@ -52333,7 +52353,7 @@
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },
@@ -52430,7 +52450,7 @@
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },
@@ -53720,7 +53740,7 @@
             "cookie": []
           }
         ],
-        "summary": "Switch the second factor off and remove the recovery codes. Needs your password.",
+        "summary": "Switch the second factor off and remove the recovery codes; your other sessions end. Needs your password.",
         "tags": [
           "account"
         ],
@@ -55631,7 +55651,7 @@
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },
@@ -55825,7 +55845,7 @@
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },
@@ -81460,6 +81480,93 @@
         }
       }
     },
+    "/v1/commands/session.confirm_second_factor": {
+      "post": {
+        "operationId": "session.confirm_second_factor",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Code6"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecondFactorConfirmed"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes.",
+        "tags": [
+          "session"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/session.end": {
       "post": {
         "operationId": "session.end",
@@ -82479,7 +82586,7 @@
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",
-          "secondFactor": false
+          "secondFactor": true
         }
       }
     },

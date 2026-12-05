@@ -284,6 +284,7 @@ impl Command for CommandCheck {
                     };
                     let geprueft = match reserviert {
                         Ok(()) => {
+                            let now = ctx.now;
                             crate::pruefen(
                                 policy.as_ref(),
                                 &pool,
@@ -292,6 +293,7 @@ impl Command for CommandCheck {
                                 access,
                                 &call,
                                 entry,
+                                now,
                             )
                             .await
                         }

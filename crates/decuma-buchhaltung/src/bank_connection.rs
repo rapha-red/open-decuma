@@ -779,6 +779,7 @@ pub struct BankConnectionStart;
 
 impl Command for BankConnectionStart {
     const NAME: &'static str = "bank_connection.start";
+    const STEP_UP: bool = true;
     const DESCRIPTION: &'static str = "Start a Bankzugang: read-only access to the accounts at a bank, which the account holder confirms at the bank within 30 minutes by opening the returned url. With renews: a new consent for an earlier Bankzugang. Then bank_connection.list.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     const SECRET: &'static [&'static str] = &["url"];
@@ -934,6 +935,7 @@ pub struct BankConnectionComplete;
 
 impl Command for BankConnectionComplete {
     const NAME: &'static str = "bank_connection.complete";
+    const STEP_UP: bool = true;
     const DESCRIPTION: &'static str = "Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time. The callback of the person who started it (for an Agent, the person it acts for; for an API-Schlüssel, its creator), on the Mandant it was started for; the state is single use and expires after 30 minutes.";
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((

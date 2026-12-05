@@ -572,8 +572,183 @@ async fn session_is_refused_after_sign_out_and_after_expiry() {
     let b = r["token"].as_str().unwrap().to_string();
     assert_eq!(i.query("mandant.list", Some(&b), None, json!({})).await.0, 200);
     i.clock
-        .set(i.clock.now() + decuma_mandant::account::SITZUNG_DAUER + chrono::Duration::seconds(1));
+        .set(i.clock.now() + SESSION_IDLE_LIMIT + chrono::Duration::seconds(1));
     assert_eq!(i.query("mandant.list", Some(&b), None, json!({})).await.0, 401);
+    i.db.drop().await.unwrap();
+}
+
+use decuma_mandant::account::{SESSION_ABSOLUTE_LIMIT, SESSION_IDLE_LIMIT, SESSION_RENEWAL_INTERVAL};
+
+/// When the session `token` now expires if unused (the row's end).
+async fn session_end(i: &I, token: &str) -> chrono::DateTime<chrono::Utc> {
+    let id: Uuid = token.split('.').nth(2).unwrap().parse().unwrap();
+    sqlx::query_scalar("select laeuft_ab_am from sitzung where id = $1")
+        .bind(id)
+        .fetch_one(&mut i.admin().await)
+        .await
+        .unwrap()
+}
+
+/// A session slides: each use extends it to 30 days from that use, so a person who comes back
+/// within 30 days stays signed in; 30 days without use end it.
+#[tokio::test]
+async fn a_session_slides_with_use_and_ends_after_30_days_idle() {
+    let i = start().await;
+    let (_, t) = i.account("gleiten@example.com").await;
+    let tag = chrono::Duration::days(1);
+    for _ in 0..2 {
+        i.clock.set(i.clock.now() + SESSION_IDLE_LIMIT - tag);
+        assert_eq!(
+            i.query("account.get", Some(&t), None, json!({})).await.0,
+            200,
+            "used within 30 days"
+        );
+    }
+    i.clock
+        .set(i.clock.now() + SESSION_IDLE_LIMIT + chrono::Duration::seconds(1));
+    assert_eq!(
+        i.query("account.get", Some(&t), None, json!({})).await.0,
+        401,
+        "30 days idle"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// However often it is used, a session ends 90 days after the sign-in.
+#[tokio::test]
+async fn a_session_ends_90_days_after_sign_in_however_often_used() {
+    let i = start().await;
+    let anfang = i.clock.now();
+    let (_, t) = i.account("absolut@example.com").await;
+    while i.clock.now() + chrono::Duration::days(10) < anfang + SESSION_ABSOLUTE_LIMIT {
+        i.clock.set(i.clock.now() + chrono::Duration::days(10));
+        assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    }
+    assert!(session_end(&i, &t).await <= anfang + SESSION_ABSOLUTE_LIMIT);
+    i.clock
+        .set(anfang + SESSION_ABSOLUTE_LIMIT + chrono::Duration::seconds(1));
+    assert_eq!(
+        i.query("account.get", Some(&t), None, json!({})).await.0,
+        401,
+        "used a day ago, still ended"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// A use writes the extension at most once an hour, not on every request.
+#[tokio::test]
+async fn the_extension_is_written_at_most_once_an_hour() {
+    let i = start().await;
+    let (_, t) = i.account("drossel@example.com").await;
+    let ende = session_end(&i, &t).await;
+    i.clock
+        .set(i.clock.now() + SESSION_RENEWAL_INTERVAL - chrono::Duration::minutes(1));
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    assert_eq!(session_end(&i, &t).await, ende, "within the hour: no write");
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(2));
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    assert_eq!(
+        session_end(&i, &t).await,
+        i.clock.now() + SESSION_IDLE_LIMIT,
+        "after it: extended"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// Switching the second factor off (its reset) ends every other session of the Account, as a
+/// password change does; the one that did it stays.
+#[tokio::test]
+async fn switching_the_second_factor_off_ends_the_other_sessions() {
+    let i = start().await;
+    let (_, t) = i.account("aus@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let code = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let anmelden = json!({ "email": "aus@example.com", "password": PASSWORT, "code": code });
+    let (_, r) = i.cmd("session.sign_in", None, None, anmelden).await;
+    let andere = r["token"].as_str().unwrap().to_string();
+    let (s, r) = i
+        .cmd(
+            "account.second_factor.disable",
+            Some(&t),
+            None,
+            json!({ "password": PASSWORT }),
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    assert_eq!(i.query("account.get", Some(&andere), None, json!({})).await.0, 401);
+    assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    i.db.drop().await.unwrap();
+}
+
+/// Step-up: a marked Command needs a code of the second factor confirmed in this session within
+/// the last 15 minutes (`STEP_UP_VALIDITY`), however young the session; confirming a code with
+/// `session.confirm_second_factor` opens it again. A wrong code is refused without signing out.
+#[tokio::test]
+async fn a_marked_command_needs_a_fresh_code_and_confirming_one_opens_it() {
+    let i = start().await;
+    let (_, t) = i.account("frisch@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
+    let neu = json!({ "password": PASSWORT, "new_password": "Anderes-Passwort-0815" });
+    let (s, r) = i.cmd("account.update_password", Some(&t), None, neu.clone()).await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("second_factor_required")),
+        "16 minutes after the code: {r}"
+    );
+    let (s, r) = i
+        .cmd(
+            "session.confirm_second_factor",
+            Some(&t),
+            None,
+            json!({ "code": "000000" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "a wrong code: {r}");
+    let code = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let (s, r) = i
+        .cmd("session.confirm_second_factor", Some(&t), None, json!({ "code": code }))
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (s, r) = i.cmd("account.update_password", Some(&t), None, neu).await;
+    assert_eq!(s, 200, "a fresh code: {r}");
+    i.db.drop().await.unwrap();
+}
+
+/// The Bankzugang, the rights of the team and the Einreichung need the fresh second factor in a
+/// person's session too; an API-Schlüssel keeps its own rules (no step-up for programs).
+#[tokio::test]
+async fn bankzugang_rights_and_einreichung_need_a_fresh_code_in_a_session() {
+    let i = start().await;
+    let (_, t) = i.account("stufe@example.com").await;
+    let m = i.gmbh(&t, "Stufe GmbH").await;
+    let (_, key) = i.key(&t, &m, json!(["administration", "money"]), None).await;
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
+    for name in [
+        "bank_connection.start",
+        "bank_connection.complete",
+        "access.invite",
+        "access.set_permissions",
+        "access.revoke",
+        "submission.release",
+    ] {
+        let (s, r) = i.cmd(name, Some(&t), Some(&m), json!({})).await;
+        assert_eq!(
+            (s, r["code"].as_str()),
+            (403, Some("second_factor_required")),
+            "{name}: {r}"
+        );
+        let (_, r) = i.cmd(name, Some(&key), Some(&m), json!({})).await;
+        assert_ne!(
+            r["code"].as_str(),
+            Some("second_factor_required"),
+            "{name} by a key: {r}"
+        );
+    }
     i.db.drop().await.unwrap();
 }
 
@@ -848,6 +1023,7 @@ async fn invitation_register_answers_alike_twice_and_in_the_state() {
     let (_, t) = i.account("inhaber4@example.com").await;
     i.account("da4@example.com").await;
     let m = i.gmbh(&t, "Muster GmbH").await;
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let mut seen = vec![];
     for email in ["da4@example.com", "frei4@example.com"] {
         let (_, e) = i
@@ -1030,6 +1206,7 @@ async fn registration_answers_alike_whether_the_address_has_an_account() {
     assert_eq!(s, 200, "the password stays: {r}");
 
     let m = i.gmbh(&t, "Muster GmbH").await;
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let einladen = |email: &'static str| {
         let (i, t, m) = (&i, &t, &m);
         async move {
@@ -2678,9 +2855,9 @@ async fn second_factor_with_recovery_codes_and_signing_out_everywhere() {
     // Past the window of the failed sign-ins above (wrong and replayed codes count).
     i.clock.set(i.clock.now() + chrono::Duration::minutes(16));
     assert_eq!(i.cmd("session.sign_in", None, None, anmelden(None)).await.0, 200);
-    // Überall abmelden: every session, this one too.
+    // Überall abmelden: every session, this one too (switching the factor off ended the others).
     let (s, r) = i.cmd("session.end_all", Some(&t), None, json!({})).await;
-    assert_eq!((s, r["ended"].as_u64().unwrap() >= 3), (200, true));
+    assert_eq!((s, r["ended"].as_u64()), (200, Some(2)));
     for token in [&t, &zweite] {
         assert_eq!(i.query("account.get", Some(token), None, json!({})).await.0, 401);
     }
@@ -2715,7 +2892,11 @@ async fn browser_session_is_an_http_only_cookie_that_needs_the_client_header() {
     assert_eq!(s, 200);
     assert!(body.get("token").is_none(), "the browser never sees the token");
     let set = h["set-cookie"].to_str().unwrap().to_string();
-    for attr in ["HttpOnly", "SameSite=Strict", "Path=/", "Secure", "Max-Age=1209600"] {
+    // Lax, not Strict: a browser that withholds Strict cookies from a page it did not open by a
+    // direct navigation (a restored tab, the return from a bank) would sign the person out. The
+    // header above still guards every request the cookie counts on. The cookie lives as long as
+    // the session can at most (90 days); the server ends it earlier when idle.
+    for attr in ["HttpOnly", "SameSite=Lax", "Path=/", "Secure", "Max-Age=7776000"] {
         assert!(set.contains(attr), "{set}");
     }
     let cookie = set.split(';').next().unwrap().to_string();
@@ -3066,6 +3247,9 @@ async fn export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_file
 
     // Deletion: kein_export without an export of today (Berlin), none with one; the Account stays.
     i.clock.set("2026-03-03T09:00:00Z".parse().unwrap());
+    decuma_server::step_up(&i.app, &t, "muster-passwort-2026")
+        .await
+        .unwrap();
     let zweite = i.gmbh(&t, "Zweite GmbH").await;
     let (_, r) = i
         .cmd(
@@ -3899,5 +4083,122 @@ async fn an_origin_text_is_no_begruendung_of_an_inner_command() {
         )
         .await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// REVIEW (red): the step-up is "the Account has the factor on", never a fresh code. A session
+/// kept alive 85 days after its last code creates an API-Schlüssel without presenting the factor.
+#[tokio::test]
+async fn review_an_85_day_old_session_creates_a_key_without_a_fresh_second_factor() {
+    let i = start().await;
+    let (_, t) = i.account("stale@example.com").await;
+    let m = i.gmbh(&t, "Stale GmbH").await;
+    decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    for _ in 0..4 {
+        i.clock.set(i.clock.now() + chrono::Duration::days(21));
+        assert_eq!(i.query("account.get", Some(&t), None, json!({})).await.0, 200);
+    }
+    let (s, r) = i
+        .cmd(
+            "api_key.create",
+            Some(&t),
+            Some(&m),
+            json!({ "name": "Skript", "approval_classes": [] }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("second_factor_required")),
+        "84 days without a code, still: {s} {r}"
+    );
+    i.db.drop().await.unwrap();
+}
+
+/// REVIEW (red): `session.confirm_second_factor` from an address the Account already had a session
+/// from (the hijacked browser, the same office) is never closed: `above_ceiling(..).1` is false for
+/// a known source, and the route has no limiter class and no `vorpruefen`. 30 wrong codes in a row
+/// are all answered "wrong code", none "too many".
+#[tokio::test]
+async fn review_confirm_second_factor_is_not_closed_from_a_known_source() {
+    let i = start().await;
+    let (_, t) = i.account("brute@example.com").await;
+    let g = decuma_server::zweiter_faktor_einschalten(&i.app, &t, PASSWORT)
+        .await
+        .unwrap();
+    let quelle = "192.0.2.77";
+    let code = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let anmelden = json!({ "email": "brute@example.com", "password": PASSWORT, "code": code });
+    let (s, r) = sign_in_from(&i, quelle, &anmelden).await;
+    assert_eq!(s, 200, "{r}");
+    let s2 = r["token"].as_str().unwrap().to_string();
+    let bearer = format!("Bearer {s2}");
+    let gueltig: Vec<String> = [-60i64, -30, 0, 30, 60]
+        .iter()
+        .map(|d| decuma_mandant::totp_code(&g, i.clock.now() + chrono::Duration::seconds(*d)).unwrap())
+        .collect();
+    let mut codes = (0..).map(|n| format!("{n:06}")).filter(|c| !gueltig.contains(c));
+    let mut antworten = vec![];
+    for _ in 0..(3 * decuma_mandant::account::CODE_FAILURES_PER_ACCOUNT) {
+        let (s, _, r) = raw(
+            &i,
+            "/v1/commands/session.confirm_second_factor",
+            &[("x-forwarded-for", quelle), ("authorization", bearer.as_str())],
+            json!({ "code": codes.next().unwrap() }),
+        )
+        .await;
+        antworten.push((s, r["code"].as_str().unwrap_or_default().to_string()));
+    }
+    assert!(
+        antworten.iter().any(|(_, c)| c == "not_allowed"),
+        "never closed: {:?}",
+        &antworten[antworten.len() - 3..]
+    );
+    // Closed after CODE_FAILURES_PER_ACCOUNT wrong codes, whatever the source, for the hour: a
+    // right code is refused too, the refusal names the wait, and the session stays.
+    let zehn = decuma_mandant::account::CODE_FAILURES_PER_ACCOUNT as usize;
+    assert!(antworten[..zehn].iter().all(|(s, _)| *s == 422), "{antworten:?}");
+    assert!(
+        antworten[zehn..]
+            .iter()
+            .all(|(s, c)| (*s, c.as_str()) == (403, "not_allowed")),
+        "{antworten:?}"
+    );
+    i.clock.set(i.clock.now() + chrono::Duration::minutes(2));
+    let richtig = decuma_mandant::totp_code(&g, i.clock.now()).unwrap();
+    let (s, _, r) = raw(
+        &i,
+        "/v1/commands/session.confirm_second_factor",
+        &[("authorization", bearer.as_str())],
+        json!({ "code": richtig }),
+    )
+    .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "a right code in the lock: {r}"
+    );
+    assert!(r["next_step"].as_str().unwrap().contains("hour"), "{r}");
+    let (s, _, r) = raw(
+        &i,
+        "/v1/queries/account.get",
+        &[("authorization", bearer.as_str())],
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, 200, "the lock signs nobody out: {r}");
+    // The sign-in's own code step is closed the same way, from a source the Account knows too.
+    let (s, r) = sign_in_from(
+        &i,
+        quelle,
+        &json!({ "email": "brute@example.com", "password": PASSWORT, "code": richtig }),
+    )
+    .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "sign-in in the lock: {r}"
+    );
     i.db.drop().await.unwrap();
 }

@@ -76,7 +76,7 @@ Commands:
   account.second_factor.confirm
           Switch the second factor on with a code from the authenticator app.
   account.second_factor.disable
-          Switch the second factor off and remove the recovery codes.
+          Switch the second factor off and remove the recovery codes; your other sessions end.
   account.second_factor.set_up
           Start the second factor: returns a secret for an authenticator app; confirm it with a code.
   account.set_data
@@ -999,6 +999,8 @@ Commands:
           What the instance clock does for this Mandant today: the due runs of series and of recurring expenses, and the Rechnungen whose next Mahnung level falls due when automatic drafts are on.
   search
           One search over pages and functions, Belege, invoices, contacts, Buchungen, Bankumsätze (payer or payee, remittance text) and the knowledge base: a few letters, a number, an amount in German notation (1.428,00) or a date (TT.MM.JJJJ).
+  session.confirm_second_factor
+          Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes.
   session.end
           End one of your sessions, for example on a lost device.
   session.end_all

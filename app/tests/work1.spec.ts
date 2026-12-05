@@ -4,7 +4,7 @@
 // after the Work 1 part of the seed, and the browser with the same day. Every test runs at 390 px
 // and at 1280 px.
 import type { APIRequestContext, Browser } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, stepUp, PASSWORT } from './hilfe'
+import { test as basis, expect, a11y, api, konto, anmelden, link, neueAdresse, keinQuerscrollen, png, einliefern, lesung, stepUp, faktorAn, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2026-07-25T09:00:00Z'
@@ -41,6 +41,8 @@ const seedMandant = async (r: APIRequestContext) => (await api(r, 'queries', 'ma
 
 test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt, Nur lesen mit Rückgängig, Zugriff entziehen, ohne Verwalten kein API-Schlüssel', async ({ page, browser, baseURL }) => {
   const { mandant } = await konto(page, { mandant: 'Team Muster GmbH' })
+  // Inviting, rights and revoking need the second factor (step-up, ADR 0036).
+  await faktorAn(page.request)
   const h: H = { 'Decuma-Mandant': mandant! }
   const email = neueAdresse()
 
@@ -121,6 +123,7 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
 
 test('Einladung: ungültiger Link, zurückgezogen, angemeldet mit einer anderen Adresse', async ({ page, browser, baseURL }) => {
   const { mandant } = await konto(page, { mandant: 'Link Muster GmbH' })
+  await faktorAn(page.request)
   const h: H = { 'Decuma-Mandant': mandant! }
   const b = await zweite(browser, baseURL!)
   await b.p.goto('/#/einladung?token=kaputt')
