@@ -10871,6 +10871,47 @@
         ],
         "type": "object"
       },
+      "BookedOpen": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/BookedOpenKind"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kinds"
+        ],
+        "type": "object"
+      },
+      "BookedOpenKind": {
+        "properties": {
+          "count": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "vorsteuer": {
+            "description": "The question on the recipient of a Buchung with Vorsteuer, open for the check before the\nVoranmeldung.",
+            "type": "boolean"
+          },
+          "withdrawn": {
+            "description": "question.settle_booked withdraws these; the others stay open.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "withdrawn",
+          "vorsteuer",
+          "count"
+        ],
+        "type": "object"
+      },
       "BoundAccount": {
         "description": "A Bankkonto read through a Bankzugang.",
         "properties": {
@@ -98246,6 +98287,89 @@
           "idempotent": false,
           "kind": "query",
           "scope": "installation",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/question.count_booked_open": {
+      "post": {
+        "operationId": "question.count_booked_open",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/SettleBookedPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookedOpen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true).",
+        "tags": [
+          "question"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
           "secondFactor": false
         }
       }

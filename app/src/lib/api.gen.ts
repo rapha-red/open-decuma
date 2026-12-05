@@ -8657,6 +8657,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/question.count_booked_open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true). */
+        post: operations["question.count_booked_open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/question.groups": {
         parameters: {
             query?: never;
@@ -13281,6 +13298,21 @@ export interface components {
             kind: components["schemas"]["AbgleichDifferenz"];
             /** @description The Konto of the difference (the first line booked for it). */
             konto: string;
+        };
+        BookedOpen: {
+            kinds: components["schemas"]["BookedOpenKind"][];
+        };
+        BookedOpenKind: {
+            /** Format: uint */
+            count: number;
+            kind: string;
+            /**
+             * @description The question on the recipient of a Buchung with Vorsteuer, open for the check before the
+             *     Voranmeldung.
+             */
+            vorsteuer: boolean;
+            /** @description question.settle_booked withdraws these; the others stay open. */
+            withdrawn: boolean;
         };
         /** @description A Bankkonto read through a Bankzugang. */
         BoundAccount: {
@@ -50178,6 +50210,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PushSchluessel"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "question.count_booked_open": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["SettleBookedPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookedOpen"];
                 };
             };
             /** @description Problem */

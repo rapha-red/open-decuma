@@ -3803,6 +3803,22 @@ pub struct BookedDifference {
     pub konto: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookedOpen {
+    pub kinds: Vec<BookedOpenKind>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BookedOpenKind {
+    pub count: u64,
+    pub kind: String,
+    /// The question on the recipient of a Buchung with Vorsteuer, open for the check before the
+    /// Voranmeldung.
+    pub vorsteuer: bool,
+    /// question.settle_booked withdraws these; the others stay open.
+    pub withdrawn: bool,
+}
+
 /// A Bankkonto read through a Bankzugang.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BoundAccount {
@@ -18890,6 +18906,8 @@ pub type PruefvermerkListPayload = PruefvermerkMeldungPayload;
 pub type PruefvermerkListOutput = Vec<Pruefvermerk>;
 pub type PushKeyPayload = Leer;
 pub type PushKeyOutput = PushSchluessel;
+pub type QuestionCountBookedOpenPayload = SettleBookedPayload;
+pub type QuestionCountBookedOpenOutput = BookedOpen;
 pub type QuestionGroupsPayload = Leer;
 pub type QuestionGroupsOutput = QuestionGroups;
 pub type QuoteGetPayload = AngebotId;
@@ -22702,6 +22720,13 @@ impl crate::Client {
     /// The VAPID public key the browser subscribes with.
     pub async fn push_key(&self, payload: &Leer) -> Result<crate::Outcome<PushSchluessel>, crate::Error> {
         self.query("push.key", payload).await
+    }
+    /// The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true).
+    pub async fn question_count_booked_open(
+        &self,
+        payload: &SettleBookedPayload,
+    ) -> Result<crate::Outcome<BookedOpen>, crate::Error> {
+        self.query("question.count_booked_open", payload).await
     }
     /// The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.
     pub async fn question_groups(&self, payload: &Leer) -> Result<crate::Outcome<QuestionGroups>, crate::Error> {

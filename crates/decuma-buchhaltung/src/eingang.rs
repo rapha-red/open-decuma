@@ -850,7 +850,7 @@ pub(crate) async fn mark_booked(ctx: &mut Ctx, vorgang: Uuid) -> Result<(), Erro
 /// other stays open and is named. `recipient_decided`: the capture checked the recipient itself.
 pub(crate) async fn settle_questions(ctx: &mut Ctx, vorgang: Uuid, recipient_decided: bool) -> Result<(), Error> {
     let by_person = crate::reading::by_person(ctx);
-    let settled = settle(ctx, vorgang, recipient_decided, by_person).await?;
+    let settled = settle(ctx, vorgang, recipient_decided, by_person, true).await?;
     let mut open: Vec<&str> = settled.iter().filter(|q| !q.withdrawn).map(|q| q.kind.as_str()).collect();
     open.dedup();
     if !open.is_empty() {
@@ -885,6 +885,7 @@ async fn settle(
     vorgang: Uuid,
     recipient_decided: bool,
     by_person: bool,
+    apply: bool,
 ) -> Result<Vec<SettledQuestion>, Error> {
     use crate::reading::QuestionKind as Q;
     let answered: Vec<String> = [
@@ -907,18 +908,23 @@ async fn settle(
     .bind(vorgang)
     .fetch_one(ctx.db())
     .await?;
-    let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(
-        "with q as (
-           select r.id, r.art, (r.art = 'kategorie_waehlen' or (r.art = $3 and $9) or (r.art = $6 and $7)
+    const Q: &str = "select r.id, r.art, (r.art = 'kategorie_waehlen' or (r.art = $3 and $9) or (r.art = $6 and $7)
                   or (r.art = $4 and r.bezug->>'question_kind' = any($5) and (not r.bezug ? $8 or $7))) as answered
              from rueckfrage r join vorgang v on v.id = r.vorgang_id
-            where r.vorgang_id = $1 and r.zustand = 'offen' and r.erstellt_am <= coalesce(v.gebucht_am, $2)
-         ), w as (
-           update rueckfrage r set zustand = 'zurueckgezogen', beantwortet_am = $2
-             from q where r.id = q.id and q.answered returning r.id
-         )
-         select id, art, answered from q order by art, id",
-    )
+            where r.vorgang_id = $1 and r.zustand = 'offen' and r.erstellt_am <= coalesce(v.gebucht_am, $2)";
+    // Without `apply` only read (the count of a read-only query).
+    let sql = if apply {
+        format!(
+            "with q as ({Q}), w as (
+               update rueckfrage r set zustand = 'zurueckgezogen', beantwortet_am = $2
+                 from q where r.id = q.id and q.answered returning r.id
+             )
+             select id, art, answered from q order by art, id"
+        )
+    } else {
+        format!("select id, art, answered from ({Q}) q order by art, id")
+    };
+    let rows: Vec<(Uuid, String, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
     .bind(vorgang)
     .bind(ctx.now)
     .bind(crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE)
@@ -963,17 +969,71 @@ impl Command for SettleBooked {
     type Payload = SettleBookedPayload;
     type Output = SettledBooked;
     async fn handle(_: SettleBookedPayload, ctx: &mut Ctx) -> Result<SettledBooked, Error> {
-        let cases: Vec<Uuid> = sqlx::query_scalar(
-            "select distinct v.id from vorgang v join rueckfrage r on r.vorgang_id = v.id
-              where v.zustand = 'gebucht' and r.zustand = 'offen' order by v.id",
-        )
-        .fetch_all(ctx.db())
-        .await?;
-        let mut questions = vec![];
-        for v in cases {
-            questions.extend(settle(ctx, v, false, false).await?);
+        Ok(SettledBooked {
+            questions: settle_booked(ctx, true).await?,
+        })
+    }
+}
+
+async fn settle_booked(ctx: &mut Ctx, apply: bool) -> Result<Vec<SettledQuestion>, Error> {
+    let cases: Vec<Uuid> = sqlx::query_scalar(
+        "select distinct v.id from vorgang v join rueckfrage r on r.vorgang_id = v.id
+          where v.zustand = 'gebucht' and r.zustand = 'offen' order by v.id",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let mut questions = vec![];
+    for v in cases {
+        questions.extend(settle(ctx, v, false, false, apply).await?);
+    }
+    Ok(questions)
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BookedOpenKind {
+    pub kind: String,
+    /// question.settle_booked withdraws these; the others stay open.
+    pub withdrawn: bool,
+    /// The question on the recipient of a Buchung with Vorsteuer, open for the check before the
+    /// Voranmeldung.
+    pub vorsteuer: bool,
+    pub count: usize,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BookedOpen {
+    pub kinds: Vec<BookedOpenKind>,
+}
+
+/// What question.settle_booked would do, counted by kind: the screen of the repair asks it first
+/// and shows its entry only when something would be withdrawn.
+pub struct CountBookedOpen;
+
+impl Command for CountBookedOpen {
+    const NAME: &'static str = "question.count_booked_open";
+    const DESCRIPTION: &'static str = "The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true).";
+    const KIND: Kind = Kind::Query;
+    type Payload = SettleBookedPayload;
+    type Output = BookedOpen;
+    async fn handle(_: SettleBookedPayload, ctx: &mut Ctx) -> Result<BookedOpen, Error> {
+        let mut kinds: Vec<BookedOpenKind> = vec![];
+        for q in settle_booked(ctx, false).await? {
+            let vorsteuer = !q.withdrawn && q.kind == crate::rechnungspruefung::EMPFAENGER_RUECKFRAGE;
+            match kinds
+                .iter_mut()
+                .find(|k| k.kind == q.kind && k.withdrawn == q.withdrawn)
+            {
+                Some(k) => k.count += 1,
+                None => kinds.push(BookedOpenKind {
+                    kind: q.kind,
+                    withdrawn: q.withdrawn,
+                    vorsteuer,
+                    count: 1,
+                }),
+            }
         }
-        Ok(SettledBooked { questions })
+        kinds.sort_by(|a, b| (b.withdrawn, &a.kind).cmp(&(a.withdrawn, &b.kind)));
+        Ok(BookedOpen { kinds })
     }
 }
 

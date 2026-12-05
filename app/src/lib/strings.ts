@@ -28,6 +28,7 @@ import { STEUERN } from './strings/steuern.ts'
 import { BERICHTE } from './strings/berichte.ts'
 import { BOOKS5 } from './strings/books5.ts'
 import { BOOKS6 } from './strings/books6.ts'
+import { BEREINIGEN } from './strings/bereinigen.ts'
 import { ERFASSUNG } from './strings/erfassung.ts'
 import { BOOKS7 } from './strings/books7.ts'
 import { AUFNAHME } from './strings/aufnahme.ts'
@@ -2076,6 +2077,7 @@ export const S = {
   ...FRAGEN,
   ...SAMMELN,
   ...BANKZUGANG,
+  ...BEREINIGEN,
 } satisfies Record<string, Entry>
 
 export type Key = keyof typeof S

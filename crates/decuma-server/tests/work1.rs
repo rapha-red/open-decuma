@@ -2288,6 +2288,17 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         v.sort();
         v
     };
+    let count = i.q(&t, &m, "question.count_booked_open", json!({})).await;
+    let kind = |k: &str, withdrawn: bool, count: usize| json!({ "kind": k, "withdrawn": withdrawn, "vorsteuer": k == "empfaenger_weicht_ab" && !withdrawn, "count": count });
+    assert_eq!(
+        count["kinds"],
+        json!([
+            kind("empfaenger_weicht_ab", true, 1),
+            kind("kategorie_waehlen", true, 2),
+            kind("reading_question", true, 1),
+            kind("empfaenger_weicht_ab", false, 1)
+        ])
+    );
     let all = vec![
         ("empfaenger_weicht_ab".to_string(), false),
         ("empfaenger_weicht_ab".to_string(), true),
@@ -2309,6 +2320,8 @@ async fn a_booking_withdraws_the_questions_it_answers() {
     assert_eq!(open(&with).await, ["empfaenger_weicht_ab"]);
     let r = i.ok(&t, &m, "question.settle_booked", json!({})).await;
     assert_eq!(settled(&r), [("empfaenger_weicht_ab".to_string(), false)], "{r}");
+    let count = i.q(&t, &m, "question.count_booked_open", json!({})).await;
+    assert_eq!(count["kinds"], json!([kind("empfaenger_weicht_ab", false, 1)]));
     i.ende().await;
 }
 

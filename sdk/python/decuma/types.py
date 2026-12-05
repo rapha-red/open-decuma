@@ -2104,6 +2104,17 @@ class BookedDifference(TypedDict):
     konto: str
 
 
+class BookedOpen(TypedDict):
+    kinds: list[BookedOpenKind]
+
+
+class BookedOpenKind(TypedDict):
+    count: int
+    kind: str
+    vorsteuer: bool
+    withdrawn: bool
+
+
 class BoundAccount(TypedDict):
     "A Bankkonto read through a Bankzugang."
     bank_account_id: str
@@ -11350,6 +11361,8 @@ PruefvermerkListPayload = PruefvermerkMeldungPayload
 PruefvermerkListOutput = list[Pruefvermerk]
 PushKeyPayload = Leer
 PushKeyOutput = PushSchluessel
+QuestionCountBookedOpenPayload = SettleBookedPayload
+QuestionCountBookedOpenOutput = BookedOpen
 QuestionGroupsPayload = Leer
 QuestionGroupsOutput = QuestionGroups
 QuoteGetPayload = AngebotId
@@ -13481,6 +13494,10 @@ class Methods:
     def push_key(self, payload: Leer | None = None) -> PushSchluessel:
         "The VAPID public key the browser subscribes with."
         return self.query("push.key", payload)
+
+    def question_count_booked_open(self, payload: SettleBookedPayload | None = None) -> BookedOpen:
+        "The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true)."
+        return self.query("question.count_booked_open", payload)
 
     def question_groups(self, payload: Leer | None = None) -> QuestionGroups:
         "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group."

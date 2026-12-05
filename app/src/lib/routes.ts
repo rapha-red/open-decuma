@@ -22,6 +22,7 @@ export const ROUTES = [
   '/eingang',
   '/eingang/einstellungen',
   '/eingang/import',
+  '/eingang/bereinigen',
   '/ausgaben/uebersicht',
   '/ausgaben/eingangsrechnungen',
   '/ausgaben/eingangsrechnungen/:id',
