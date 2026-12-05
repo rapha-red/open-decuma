@@ -5670,6 +5670,10 @@ async fn every_query_hides_payroll_without_the_right() {
         .fetch_all(&pool)
         .await
         .unwrap();
+    let bankkonten: Vec<String> = sqlx::query_scalar("select id::text from bankkonto")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
     // The payloads: every required field from its name, one payload per value of a name.
     let werte = |name: &str| -> Vec<Value> {
         match name {
@@ -5687,6 +5691,7 @@ async fn every_query_hides_payroll_without_the_right() {
             ],
             "text" => vec![json!("KANARIE"), json!("Anna"), json!("4711.22")],
             "kasse_id" => vec![json!(kasse)],
+            "bank_account_id" => bankkonten.iter().map(|x| json!(x)).collect(),
             "business_partner_id" => vec![json!(partner)],
             "open_item_id" => vec![json!(korrekturen[0])],
             "buchung_id" => korrekturen.iter().map(|k| json!(k)).collect(),

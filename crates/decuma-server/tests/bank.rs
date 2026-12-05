@@ -1552,7 +1552,7 @@ async fn a_fetch_after_a_csv_file_adds_no_line_twice() {
 /// held back for the person (kb banking/kontoauszugsformate-camt-und-mt940.md, "CSV-Profile"; M4).
 /// A mark is taken back by a row of its own (H3); a key cannot run the repair (M2); a later read of
 /// the same bookings adds nothing.
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn mark_duplicates_marks_untouched_lines_read_twice() {
     let i = start().await;
     let (t, m) = i.gmbh("doppelt@example.com").await;
@@ -1600,6 +1600,37 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
         "{probe}"
     );
     assert_eq!(probe["rows"][0]["original_source"], "file", "{probe}");
+    // Each line names its Vorgang, the Vorgang's Rückfragen, and what the repair does to it.
+    let fall = &probe["rows"][0]["cases"][0];
+    assert_eq!(
+        (
+            fall["on_apply"].as_str(),
+            fall["questions"][0]["state"].as_str(),
+            probe["rows"][2]["cases"][0]["on_apply"].as_str()
+        ),
+        (Some("closed_bankumsatz_doppelt"), Some("offen"), Some("unchanged")),
+        "{probe}"
+    );
+    // The Inhaber runs it with the CLI and the session of `decuma login` (a token of a person).
+    let cli = std::process::Command::new(env!("CARGO_BIN_EXE_decuma"))
+        .args([
+            "bank_transaction.list_duplicates",
+            "--payload",
+            &liste.to_string(),
+            "--output",
+            "json",
+        ])
+        .env("DECUMA_URL", &i.url)
+        .env("DECUMA_API_KEY", &t)
+        .env("DECUMA_MANDANT", &m)
+        .output()
+        .unwrap();
+    assert!(
+        cli.status.success() && String::from_utf8_lossy(&cli.stdout).contains("closed_bankumsatz_doppelt"),
+        "{} {}",
+        String::from_utf8_lossy(&cli.stdout),
+        String::from_utf8_lossy(&cli.stderr)
+    );
     assert!(
         probe["rows"][0].get("amount").is_none(),
         "no amounts in the list: {probe}"

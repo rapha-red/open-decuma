@@ -3936,46 +3936,18 @@
   },
   {
     "_meta": {
-      "approval_class": "ledger_write",
+      "approval_class": null,
       "human_only": false
     },
     "annotations": {
-      "readOnlyHint": false
+      "readOnlyHint": true
     },
-    "description": "One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default). With apply true it marks each pair the rule decides whose later line is untouched (no Buchung, no assignment, no proposal, no answered question): the line leaves balances, lists and matching and its Vorgang is closed; nothing is deleted. A line no rule decides is listed as ambiguous and left.",
+    "description": "The dry run of bank_transaction.mark_duplicates: the Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, on the same day only, each with the earlier line and what the repair would do. Writes nothing.",
     "inputSchema": {
       "properties": {
-        "dry_run": {
-          "description": "Check only; nothing is kept.",
-          "type": "boolean"
-        },
-        "origin": {
-          "description": "Optional: the automation or integration behind the call.",
-          "properties": {
-            "display_name": {
-              "type": "string"
-            },
-            "id": {
-              "type": "string"
-            },
-            "kind": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "id",
-            "display_name"
-          ],
-          "type": "object"
-        },
         "payload": {
           "additionalProperties": false,
           "properties": {
-            "apply": {
-              "description": "false (the default): a dry run that only lists. true: marks every row listed with action `mark`.",
-              "type": "boolean"
-            },
             "bank_account_id": {
               "format": "uuid",
               "type": "string"
@@ -3985,21 +3957,15 @@
             "bank_account_id"
           ],
           "type": "object"
-        },
-        "rationale": {
-          "description": "Why; stored in the Command-Log.",
-          "minLength": 1,
-          "type": "string"
         }
       },
       "required": [
-        "payload",
-        "rationale"
+        "payload"
       ],
       "type": "object"
     },
-    "name": "bank_transaction_mark_duplicates",
-    "title": "bank_transaction.mark_duplicates"
+    "name": "bank_transaction_list_duplicates",
+    "title": "bank_transaction.list_duplicates"
   },
   {
     "_meta": {

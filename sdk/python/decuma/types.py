@@ -2617,10 +2617,17 @@ class DokumentePayload(TypedDict):
     year: int
 
 
+class DuplicateCase(TypedDict):
+    case_id: str
+    on_apply: str
+    questions: Any
+    state: str
+
+
 class DuplicateRow(TypedDict):
     action: str
     bank_transaction_id: str
-    case_ids: list[str]
+    cases: list[DuplicateCase]
     counterparty: NotRequired[str | None]
     original_id: str
     original_posting_date: str
@@ -2629,11 +2636,17 @@ class DuplicateRow(TypedDict):
     posting_date: str
 
 
+class Duplicates(TypedDict):
+    bank_account_id: str
+
+
 class DuplicatesMarked(TypedDict):
     applied: bool
     bank_account_id: str
+    held: int
     left: int
     marked: int
+    question_ids: list[str]
     rows: list[DuplicateRow]
 
 
@@ -6257,11 +6270,6 @@ class ManuelleBuchung(TypedDict):
     text: str
 
 
-class MarkDuplicates(TypedDict):
-    apply: NotRequired[bool]
-    bank_account_id: str
-
-
 class MarkPayoutPayload(TypedDict):
     advance: NotRequired[AdvanceInput | None]
     bank_transaction_id: str
@@ -9125,7 +9133,15 @@ class UmstiegZuruecknehmenPayload(TypedDict):
     umstieg_id: str
 
 
+class Unmark(TypedDict):
+    bank_transaction_id: str
+
+
 class UnmarkPayload(TypedDict):
+    bank_transaction_id: str
+
+
+class Unmarked(TypedDict):
     bank_transaction_id: str
 
 
@@ -9445,6 +9461,7 @@ class VorgelegteZeile(TypedDict):
     "A line held back by an import: equal to a line held already (a file without balances), or\nwithout booking day (MT940 over several days)."
     amount: Decimal | str
     bank_reference: NotRequired[str | None]
+    bank_transaction_id: NotRequired[str | None]
     buchungstag_ohne_jahr: NotRequired[str | None]
     ende_zu_ende_referenz: NotRequired[str | None]
     hint: NotRequired[str | None]
@@ -10464,7 +10481,7 @@ BankTransactionDeliverPayload = Lieferung
 BankTransactionDeliverOutput = Import
 BankTransactionFetchPayload = Fetch
 BankTransactionFetchOutput = Import
-BankTransactionMarkDuplicatesPayload = MarkDuplicates
+BankTransactionMarkDuplicatesPayload = Duplicates
 BankTransactionMarkDuplicatesOutput = DuplicatesMarked
 BankTransactionMarkPayoutPayload = MarkPayoutPayload
 BankTransactionMarkPayoutOutput = PayoutMarked
@@ -10476,6 +10493,8 @@ BankTransactionSetPostingDatePayload = BuchungstagFestlegung
 BankTransactionSetPostingDateOutput = VorgelegtEntschieden
 BankTransactionUnassignPayload = UmsatzId
 BankTransactionUnassignOutput = Geloest
+BankTransactionUnmarkDuplicatePayload = Unmark
+BankTransactionUnmarkDuplicateOutput = Unmarked
 BankTransactionUnmarkPayoutPayload = UnmarkPayload
 BankTransactionUnmarkPayoutOutput = PayoutUnmarked
 BelegAssignPayload = EingangZuordnenPayload
@@ -11097,6 +11116,8 @@ BankTransactionGetPayload = UmsatzId
 BankTransactionGetOutput = Abgleich
 BankTransactionListPayload = Listenabfrage
 BankTransactionListOutput = Umsatzliste
+BankTransactionListDuplicatesPayload = Duplicates
+BankTransactionListDuplicatesOutput = DuplicatesMarked
 BelegGetPayload = BelegId
 BelegGetOutput = Beleg
 BelegListPayload = Listenabfrage
@@ -11682,8 +11703,8 @@ class Methods:
         "Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key."
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def bank_transaction_mark_duplicates(self, payload: MarkDuplicates, *, idempotency_key: str | None = None, rationale: str | None = None) -> DuplicatesMarked:
-        "One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default). With apply true it marks each pair the rule decides whose later line is untouched (no Buchung, no assignment, no proposal, no answered question): the line leaves balances, lists and matching and its Vorgang is closed; nothing is deleted. A line no rule decides is listed as ambiguous and left."
+    def bank_transaction_mark_duplicates(self, payload: Duplicates, *, idempotency_key: str | None = None, rationale: str | None = None) -> DuplicatesMarked:
+        "One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new."
         return self.command("bank_transaction.mark_duplicates", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
@@ -11705,6 +11726,10 @@ class Methods:
     def bank_transaction_unassign(self, payload: UmsatzId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Geloest:
         "Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen."
         return self.command("bank_transaction.unassign", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_unmark_duplicate(self, payload: Unmark, *, idempotency_key: str | None = None, rationale: str | None = None) -> Unmarked:
+        "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found."
+        return self.command("bank_transaction.unmark_duplicate", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_unmark_payout(self, payload: UnmarkPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutUnmarked:
         "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only."
@@ -12961,6 +12986,10 @@ class Methods:
     def bank_transaction_list(self, payload: Listenabfrage | None = None) -> Umsatzliste:
         "The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums."
         return self.query("bank_transaction.list", payload)
+
+    def bank_transaction_list_duplicates(self, payload: Duplicates) -> DuplicatesMarked:
+        "The dry run of bank_transaction.mark_duplicates: the Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, on the same day only, each with the earlier line and what the repair would do. Writes nothing."
+        return self.query("bank_transaction.list_duplicates", payload)
 
     def beleg_get(self, payload: BelegId) -> Beleg:
         "Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen."

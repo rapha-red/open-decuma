@@ -44,12 +44,24 @@ pub struct DuplicateRow {
     /// `file` or `api`: how the earlier line came, and the day its delivery arrived.
     pub original_source: &'static str,
     pub original_received_on: Option<NaiveDate>,
-    /// The Vorgänge of the later line.
-    pub case_ids: Vec<Uuid>,
+    /// The Vorgänge of the later line, with their Rückfragen and what the repair does to each.
+    pub cases: Vec<DuplicateCase>,
     /// `mark` (the rule decides it is the earlier line), `hold` (the rule does not decide: held back
     /// for the person), or why the line is left: `booked`, `assigned` (an assignment, a tax payment or
     /// a payout names it), `proposed`, `answered`, `closed`.
     pub action: &'static str,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct DuplicateCase {
+    pub case_id: Uuid,
+    /// The Vorgang's state before the repair.
+    pub state: String,
+    /// Its Rückfragen: `{question_id, kind, state}`.
+    pub questions: serde_json::Value,
+    /// `closed_bankumsatz_doppelt` (rows `mark` and `hold`: the Vorgang is closed with that reason,
+    /// its open Rückfragen withdrawn) or `unchanged`.
+    pub on_apply: &'static str,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -217,11 +229,14 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<
     let mut zurueck: Vec<(Gehalten, Gehalten)> = vec![];
     for (spaet, frueh, eindeutig) in paare {
         let id = spaet.id.expect("a stored line");
-        let faelle: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+        let faelle: Vec<(Uuid, Option<String>, String, serde_json::Value)> = sqlx::query_as(
             "select v.id, case when v.zustand = 'gebucht' or v.gebucht_am is not null then 'booked'
                                when v.vorschlag is not null then 'proposed'
                                when exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand <> 'offen') then 'answered'
-                               when v.zustand not in ('neu', 'gelesen', 'rueckfrage') then 'closed' end
+                               when v.zustand not in ('neu', 'gelesen', 'rueckfrage') then 'closed' end,
+                    v.zustand,
+                    (select coalesce(jsonb_agg(jsonb_build_object('question_id', r.id, 'kind', r.art, 'state', r.zustand) order by r.erstellt_am), '[]')
+                       from rueckfrage r where r.vorgang_id = v.id)
                from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id where bv.umsatz_id = $1 order by v.erstellt_am",
         )
         .bind(id)
@@ -234,7 +249,11 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<
         .bind(id)
         .fetch_one(ctx.db())
         .await?;
-        let action = match (faelle.iter().find_map(|(_, g)| g.as_deref()), zugeordnet, eindeutig) {
+        let action = match (
+            faelle.iter().find_map(|(_, g, _, _)| g.as_deref()),
+            zugeordnet,
+            eindeutig,
+        ) {
             (Some("booked"), _, _) => "booked",
             (_, true, _) => "assigned",
             (Some("proposed"), _, _) => "proposed",
@@ -262,7 +281,19 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<
             original_posting_date: frueh.buchungstag,
             original_source: if frueh.aus_datei { "file" } else { "api" },
             original_received_on: frueh.eingegangen,
-            case_ids: faelle.iter().map(|(v, _)| *v).collect(),
+            cases: faelle
+                .iter()
+                .map(|(v, _, zustand, fragen)| DuplicateCase {
+                    case_id: *v,
+                    state: zustand.clone(),
+                    questions: fragen.clone(),
+                    on_apply: if matches!(action, "mark" | "hold") {
+                        "closed_bankumsatz_doppelt"
+                    } else {
+                        "unchanged"
+                    },
+                })
+                .collect(),
             action,
         });
     }
@@ -310,7 +341,7 @@ async fn markieren(
     ctx: &mut Ctx,
     spaet: &Gehalten,
     frueh: &Gehalten,
-    faelle: &[(Uuid, Option<String>)],
+    faelle: &[(Uuid, Option<String>, String, serde_json::Value)],
     zurueckgehalten: bool,
 ) -> Result<(), Error> {
     sqlx::query(
@@ -341,7 +372,7 @@ async fn markieren(
             DE.tag(frueh.buchungstag)
         )
     };
-    for (v, _) in faelle {
+    for (v, ..) in faelle {
         crate::eingang::erledigen(ctx, *v, CLOSED_AS_DUPLICATE, Some(&notiz)).await?;
     }
     Ok(())

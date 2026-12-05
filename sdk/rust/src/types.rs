@@ -4736,17 +4736,30 @@ pub enum Dubletten {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DuplicateCase {
+    pub case_id: uuid::Uuid,
+    /// `closed_bankumsatz_doppelt` (rows `mark` and `hold`: the Vorgang is closed with that reason,
+    /// its open Rückfragen withdrawn) or `unchanged`.
+    pub on_apply: String,
+    /// Its Rückfragen: `{question_id, kind, state}`.
+    pub questions: serde_json::Value,
+    /// The Vorgang's state before the repair.
+    pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DuplicateRow {
-    /// `mark`, or why the line is left: `ambiguous` (no rule decides which line it is), `booked`,
-    /// `assigned` (an assignment, a tax payment or a payout names it), `proposed`, `answered`, `closed`.
+    /// `mark` (the rule decides it is the earlier line), `hold` (the rule does not decide: held back
+    /// for the person), or why the line is left: `booked`, `assigned` (an assignment, a tax payment or
+    /// a payout names it), `proposed`, `answered`, `closed`.
     pub action: String,
     /// The later line, stored a second time.
     pub bank_transaction_id: uuid::Uuid,
-    /// The Vorgänge of the later line.
-    pub case_ids: Vec<uuid::Uuid>,
+    /// The Vorgänge of the later line, with their Rückfragen and what the repair does to each.
+    pub cases: Vec<DuplicateCase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counterparty: Option<String>,
-    /// The earlier line of the other source it repeats (with `ambiguous`: the one it may repeat).
+    /// The earlier line of the other source it repeats (with `hold`: the one it may repeat).
     pub original_id: uuid::Uuid,
     pub original_posting_date: chrono::NaiveDate,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4757,12 +4770,21 @@ pub struct DuplicateRow {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Duplicates {
+    pub bank_account_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DuplicatesMarked {
+    /// false: the list (`bank_transaction.list_duplicates`); true: done.
     pub applied: bool,
     pub bank_account_id: uuid::Uuid,
+    pub held: u64,
     pub left: u64,
-    /// Rows with action `mark`: marked (applied) or to be marked (dry run).
+    /// Rows with action `mark` and `hold`.
     pub marked: u64,
+    /// The Rückfrage `bankumsaetze_vorgelegt` of the rows held back (applied only).
+    pub question_ids: Vec<uuid::Uuid>,
     pub rows: Vec<DuplicateRow>,
 }
 
@@ -11064,14 +11086,6 @@ pub struct ManuelleBuchung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MarkDuplicates {
-    /// false (the default): a dry run that only lists. true: marks every row listed with action `mark`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub apply: Option<bool>,
-    pub bank_account_id: uuid::Uuid,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarkPayoutPayload {
     /// The payout is an advance: credited before the customers' payments arrived at the provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -16075,7 +16089,17 @@ pub struct UmstiegZuruecknehmenPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Unmark {
+    pub bank_transaction_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnmarkPayload {
+    pub bank_transaction_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Unmarked {
     pub bank_transaction_id: uuid::Uuid,
 }
 
@@ -16629,6 +16653,10 @@ pub struct VorgelegteZeile {
     pub amount: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bank_reference: Option<String>,
+    /// A stored Bankumsatz the repair held back (`bank_transaction.mark_duplicates`): taken over, its
+    /// mark is revoked; otherwise it stays marked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_transaction_id: Option<uuid::Uuid>,
     /// MT940: the booking date as month and day ("MM-TT"), its year not yet known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buchungstag_ohne_jahr: Option<String>,
@@ -18019,7 +18047,7 @@ pub type BankTransactionDeliverPayload = Lieferung;
 pub type BankTransactionDeliverOutput = Import;
 pub type BankTransactionFetchPayload = Fetch;
 pub type BankTransactionFetchOutput = Import;
-pub type BankTransactionMarkDuplicatesPayload = MarkDuplicates;
+pub type BankTransactionMarkDuplicatesPayload = Duplicates;
 pub type BankTransactionMarkDuplicatesOutput = DuplicatesMarked;
 pub type BankTransactionMarkPayoutPayload = MarkPayoutPayload;
 pub type BankTransactionMarkPayoutOutput = PayoutMarked;
@@ -18031,6 +18059,8 @@ pub type BankTransactionSetPostingDatePayload = BuchungstagFestlegung;
 pub type BankTransactionSetPostingDateOutput = VorgelegtEntschieden;
 pub type BankTransactionUnassignPayload = UmsatzId;
 pub type BankTransactionUnassignOutput = Geloest;
+pub type BankTransactionUnmarkDuplicatePayload = Unmark;
+pub type BankTransactionUnmarkDuplicateOutput = Unmarked;
 pub type BankTransactionUnmarkPayoutPayload = UnmarkPayload;
 pub type BankTransactionUnmarkPayoutOutput = PayoutUnmarked;
 pub type BelegAssignPayload = EingangZuordnenPayload;
@@ -18652,6 +18682,8 @@ pub type BankTransactionGetPayload = UmsatzId;
 pub type BankTransactionGetOutput = Abgleich;
 pub type BankTransactionListPayload = Listenabfrage;
 pub type BankTransactionListOutput = Umsatzliste;
+pub type BankTransactionListDuplicatesPayload = Duplicates;
+pub type BankTransactionListDuplicatesOutput = DuplicatesMarked;
 pub type BelegGetPayload = BelegId;
 pub type BelegGetOutput = Beleg;
 pub type BelegListPayload = Listenabfrage;
@@ -19448,10 +19480,10 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.fetch", payload, opts).await
     }
-    /// One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default). With apply true it marks each pair the rule decides whose later line is untouched (no Buchung, no assignment, no proposal, no answered question): the line leaves balances, lists and matching and its Vorgang is closed; nothing is deleted. A line no rule decides is listed as ambiguous and left.
+    /// One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.
     pub async fn bank_transaction_mark_duplicates(
         &self,
-        payload: &MarkDuplicates,
+        payload: &Duplicates,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<DuplicatesMarked>, crate::Error> {
         self.command("bank_transaction.mark_duplicates", payload, opts).await
@@ -19495,6 +19527,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Geloest>, crate::Error> {
         self.command("bank_transaction.unassign", payload, opts).await
+    }
+    /// Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found.
+    pub async fn bank_transaction_unmark_duplicate(
+        &self,
+        payload: &Unmark,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Unmarked>, crate::Error> {
+        self.command("bank_transaction.unmark_duplicate", payload, opts).await
     }
     /// Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only.
     pub async fn bank_transaction_unmark_payout(
@@ -21954,6 +21994,13 @@ impl crate::Client {
         payload: &Listenabfrage,
     ) -> Result<crate::Outcome<Umsatzliste>, crate::Error> {
         self.query("bank_transaction.list", payload).await
+    }
+    /// The dry run of bank_transaction.mark_duplicates: the Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, on the same day only, each with the earlier line and what the repair would do. Writes nothing.
+    pub async fn bank_transaction_list_duplicates(
+        &self,
+        payload: &Duplicates,
+    ) -> Result<crate::Outcome<DuplicatesMarked>, crate::Error> {
+        self.query("bank_transaction.list_duplicates", payload).await
     }
     /// Read a Beleg: its pages, its Belegdaten with every earlier reading, whether it is an E-Rechnung (with the report of a failed check), a credit note's kind and the invoice it corrects, its case and Buchungen.
     pub async fn beleg_get(&self, payload: &BelegId) -> Result<crate::Outcome<Beleg>, crate::Error> {
