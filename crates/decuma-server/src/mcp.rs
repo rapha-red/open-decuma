@@ -184,6 +184,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
         name: &'a str,
         payload: Value,
         begruendung: Option<String>,
+        idempotency_key: Option<String>,
         origin: Option<Value>,
         dry_run: bool,
     ) -> BoxFuture<'a, Result<Value, Problem>> {
@@ -216,6 +217,11 @@ impl decuma_mcp::Ruf for InProzess<'_> {
                 .map(serde_json::from_value)
                 .transpose()
                 .map_err(|e| problem(decuma_commands::aus_serde(e)))?;
+            let idempotency_key = idempotency_key
+                .as_deref()
+                .map(decuma_api::idempotency_key_text)
+                .transpose()
+                .map_err(problem)?;
             let caller = zugang(self.app).mcp(self.headers, scope).await.map_err(problem)?;
             let call = Call {
                 actor: if installation {
@@ -233,7 +239,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
                 },
                 name: name.into(),
                 payload,
-                idempotency_key: None,
+                idempotency_key,
                 begruendung,
                 origin,
             };
