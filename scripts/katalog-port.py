@@ -30,8 +30,9 @@ PROSA_KATEGORIEN = {"anmerkung", "kandidaten", "fragen", "nicht_anbieten", "offe
 # In the invoice catalog `beschreibung` names a listed draft, recipient or issuer, in the year-end
 # catalog the asset or the Beleg (Notebook, Server, Bürostuhl): a given fact.
 PROSA_RECHNUNGEN = PROSA - {"beschreibung"}
-# In the cases of a Beleg without German tax it is what the Beleg is for: it decides the result.
-BESCHREIBUNG_GEGEBEN = "ustva-rc-ohne-ausweis-"
+# In the cases of a Beleg without German tax it is what the Beleg is for: it decides the result
+# (also whether it names an event).
+BESCHREIBUNG_GEGEBEN = ("ustva-rc-ohne-ausweis-", "ustva-rc-veranstaltung-")
 # In the given facts of the year-end catalog `grund` is the reason a person typed (empty or not).
 PROSA_JA_GEGEBEN = PROSA_RECHNUNGEN - {"grund"}
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")

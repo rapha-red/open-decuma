@@ -4591,6 +4591,8 @@ impl Command for RueckfrageBeantworten {
             ctx.warn("self_billing_not_agreed", en, de);
         } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::SEAT_CHANGE.0 {
             crate::kategorie_vorschlag::seat_forget(ctx, vorgang, p.rueckfrage_id).await?;
+        } else if art == "kategorie_waehlen" && crate::kategorie_vorschlag::event_answer(&p.antwort) {
+            crate::kategorie_vorschlag::event_answered(ctx, vorgang, &p.antwort).await?;
         } else if art == "kategorie_waehlen" && p.antwort == crate::kategorie_vorschlag::OTHER_SUPPLY.0 {
             crate::kategorie_vorschlag::other_supply(ctx, vorgang).await?;
         } else if art == crate::anlage::ASSET_QUESTION {

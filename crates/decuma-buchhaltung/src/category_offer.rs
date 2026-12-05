@@ -622,6 +622,57 @@ pub fn insurance(f: &Felder) -> bool {
         && !NOT.iter().any(|w| text.contains(w))
 }
 
+/// Whether the description of the Beleg or of a position names an event admission (kb umsatzsteuer/
+/// reverse-charge-eingangsleistungen.md, "Eintritt zu einer Veranstaltung: wann die Software fragt").
+/// The words of the sources (§ 3a Abs. 3 Nr. 5, § 13b Abs. 6 Nr. 4 UStG; Abschnitt 3a.7a Abs. 2,
+/// 13b.10 Abs. 2 UStAE) and those the rule adds count as a word or a part of a compound (Messeticket,
+/// Fachkongress); a few English ones only as a word. A word an event word only begins is no event.
+/// ponytail: a word list, it asks too often rather than too seldom ("Nichts davon" leads back).
+pub fn event_indicated(f: &Felder) -> bool {
+    const PART: [&str; 12] = [
+        "messe",
+        "kongress",
+        "konferenz",
+        "seminar",
+        "teilnehmer",
+        "teilnahme",
+        "veranstaltung",
+        "eintritt",
+        "workshop",
+        "fortbildung",
+        "schulung",
+        "ticket",
+    ];
+    // Ausstellung only at the start: "Rechnungsausstellung" is no exhibition.
+    const START: [&str; 1] = ["ausstellung"];
+    const WORD: [&str; 8] = [
+        "conference",
+        "conferences",
+        "congress",
+        "exhibition",
+        "event",
+        "events",
+        "admission",
+        "tickets",
+    ];
+    const NOT: [&str; 4] = ["messenger", "videokonferenz", "webkonferenz", "ticketsystem"];
+    let texts = f
+        .leistung
+        .iter()
+        .map(|l| &l.wert)
+        .chain(f.positions.iter().map(|p| &p.text.wert));
+    texts.map(|t| t.to_lowercase()).any(|t| {
+        t.contains("trade fair")
+            || t.split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty() && !NOT.iter().any(|n| w.starts_with(n)))
+                .any(|w| {
+                    PART.iter().any(|p| w.starts_with(p) || w.ends_with(p))
+                        || START.iter().any(|p| w.starts_with(p))
+                        || WORD.contains(&w)
+                })
+    })
+}
+
 /// A row persons booked for an issuer.
 #[derive(Clone, Debug)]
 pub struct BookedRow {
@@ -773,6 +824,54 @@ pub fn as_booked(rows: &[BookedRow], f: &Felder) -> Option<AsBooked> {
 mod tests {
     use super::*;
     use crate::eingang::Feld;
+
+    /// The words of an event, also in a compound or a position; not a word they only begin.
+    #[test]
+    fn an_event_is_named_by_its_words() {
+        let of = |text: &str, position: Option<&str>| Felder {
+            leistung: Some(Feld {
+                wert: text.into(),
+                zustand: Zustand::Gelesen,
+            }),
+            positions: position
+                .map(|p| crate::eingang::PositionFelder {
+                    text: Feld {
+                        wert: p.into(),
+                        zustand: Zustand::Gelesen,
+                    },
+                    steuersatz: None,
+                    brutto: None,
+                    drink: None,
+                })
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        for yes in [
+            "Seminargebühr München",
+            "Messeticket Fachmesse Köln",
+            "Conference ticket, Berlin",
+            "Online-Kongress, virtuelle Teilnahme",
+            "Trade fair admission",
+            "Ausstellungsfläche",
+        ] {
+            assert!(event_indicated(&of(yes, None)), "{yes}");
+        }
+        assert!(event_indicated(&of(
+            "Rechnung",
+            Some("Teilnehmerentgelt Kongress Hamburg")
+        )));
+        for no in [
+            "Software-Abonnement Oktober",
+            "Beratung zur Einführung einer Buchhaltungssoftware",
+            "Messenger Business Plan",
+            "Videokonferenz Pro",
+            "Prevent Security Suite",
+            "Software für Rechnungsausstellung",
+        ] {
+            assert!(!event_indicated(&of(no, None)), "{no}");
+        }
+    }
 
     /// A number that still needs a look narrows the answers and proposes nothing.
     #[test]

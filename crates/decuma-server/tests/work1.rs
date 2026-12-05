@@ -10940,6 +10940,93 @@ async fn date_holds_any(i: &I, t: &str, m: &str) -> bool {
     any
 }
 
+/// An invoice without German tax from an issuer abroad that names an event is asked who owes the tax,
+/// without a proposal and without asking the decision port, even with a number and the note on the
+/// recipient's tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Eintritt zu einer
+/// Veranstaltung: wann die Software fragt"; catalog ustva-rc-veranstaltung-001, -004): each answer
+/// but "none of these" leaves the case to the person with its next step (an event abroad attended on
+/// site: no Kennzahl, ustva-rc-veranstaltung-005); "none of these" asks the Kategorie.
+#[tokio::test]
+async fn an_invoice_naming_an_event_is_asked_who_owes_the_tax() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("veranstaltung@example.com").await;
+    i.ok(
+        &t,
+        &m,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false }),
+    )
+    .await;
+    let eu = json!({ "issuer_ust_idnr": "IE1234567AB" }); // leakguard: allow
+    let mut answered = vec![];
+    for (n, answer) in [
+        ("EV-1", "event_organiser_owes"),
+        ("EV-2", "event_recipient_owes"),
+        ("EV-3", "event_abroad_on_site"),
+        ("EV-4", "not_an_event"),
+    ] {
+        i.entscheidung.danach(antwort(&[("software_eu", 0.95)]));
+        let port = i.entscheidung.gefragt().len();
+        let mut f = without_german_tax(
+            n,
+            "Beispiel Events",
+            "Seminargebühr, Seminar in München",
+            "500.00",
+            eu.clone(),
+        );
+        f["reverse_charge_note"] = json!({ "wert": true, "zustand": "gelesen" });
+        let b = i.beleg_gelesen(&t, &m, n, f).await;
+        let v = i.vorgang(&t, &m, &b).await;
+        assert_eq!(
+            (
+                v["state"].as_str(),
+                v["proposal"].is_null(),
+                i.entscheidung.gefragt().len()
+            ),
+            (Some("rueckfrage"), true, port),
+            "{v}"
+        );
+        assert_eq!(
+            offered(&v),
+            [
+                "event_organiser_owes",
+                "event_recipient_owes",
+                "event_abroad_on_site",
+                "not_an_event"
+            ],
+            "{v}"
+        );
+        let q = v["questions"][0]["question_id"].clone();
+        let r = i
+            .ok(&t, &m, "question.answer", json!({ "question_id": q, "answer": answer }))
+            .await;
+        let v = i.q(&t, &m, "case.get", json!({ "case_id": v["case_id"] })).await;
+        answered.push((answer, codes_of(&r), v["state"].as_str().map(String::from), offered(&v)));
+    }
+    assert!(
+        answered[0].1.contains(&"event_organiser_owes".to_string()),
+        "{answered:?}"
+    );
+    assert!(
+        answered[1].1.contains(&"event_recipient_owes".to_string()),
+        "{answered:?}"
+    );
+    assert!(
+        answered[2].1.contains(&"event_abroad_on_site".to_string()),
+        "{answered:?}"
+    );
+    for a in &answered[..3] {
+        assert_eq!(a.2.as_deref(), Some("gelesen"), "{answered:?}");
+    }
+    // "None of these": the Kategorien of the seat, with the way out, none preselected.
+    assert_eq!(answered[3].2.as_deref(), Some("rueckfrage"));
+    assert!(
+        answered[3].3.contains(&"software_eu".to_string()) && answered[3].3.contains(&"other_supply".to_string()),
+        "{answered:?}"
+    );
+    assert!(i.kz(&t, &m, "ustva-2026-03", "84").await.is_none(), "nothing is booked");
+}
+
 /// An invoice without German tax from an issuer abroad is offered the Kategorien of his seat whose
 /// tax the recipient owes, and books the key, not the rate 0 (kb umsatzsteuer/reverse-charge-
 /// eingangsleistungen.md, "Rückfragen bei einer Rechnung aus dem Ausland"; cases ausgaben.angebot,
