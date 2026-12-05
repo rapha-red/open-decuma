@@ -1438,6 +1438,7 @@ export const S = {
   'dedup.aktion.closed': { de: 'bleibt: schon erledigt', en: 'stays: already done' },
   'dedup.markieren': { de: '{n} {n?doppelten Umsatz|doppelte Umsätze} markieren', en: 'Mark {n} {n?duplicate|duplicates}' },
   'dedup.frage': { de: '{n} {n?doppelten Umsatz|doppelte Umsätze} markieren?', en: 'Mark {n} {n?duplicate|duplicates}?' },
+  'dedup.nur_inhaber': { de: 'Markieren kann nur der Inhaber.', en: 'Only the Inhaber can mark them.' },
   'dedup.folge': { de: 'Die Umsätze bleiben gespeichert und werden als doppelt markiert. Das lässt sich rückgängig machen.', en: 'The Bankumsätze stay stored and are marked as duplicates. This can be undone.' },
   'dedup.markiert': { de: '{n} {n?Umsatz|Umsätze} als doppelt markiert, {m} in der Rückfrage.', en: '{n} {n?Bankumsatz|Bankumsätze} marked as duplicates, {m} in the Rückfrage.' },
   'bank.schliessen.zeile': { de: 'Bankumsätze nach diesem Tag werden danach abgelehnt.', en: 'Bankumsätze after this day are refused from then on.' },

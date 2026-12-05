@@ -1,13 +1,14 @@
 <script lang="ts">
   // Konto > Unternehmen > Bank > Doppelte Umsätze: the dry run of the one-off repair (ADR 0060,
   // `bank_transaction.list_duplicates`) for one Bankkonto, then `mark_duplicates` after a confirm.
-  // Lines are marked, never removed; the Inhaber or a person with Verwalten only (the server decides).
+  // Lines are marked, never removed; the list for the Inhaber and Verwalten, the mark for the Inhaber only (the server decides).
   import { command, query, Problem, type Schemas } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
   import { toast } from '../lib/toast.svelte'
   import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Confirm from '../lib/Confirm.svelte'
+  import { inhaber } from '../lib/app.svelte'
 
   let { id }: { id: string } = $props()
   const zurueck = '#/konto/unternehmen/bank'
@@ -74,11 +75,12 @@
       </ul>
     {/if}
   {/if}
+  {#if (n || m) && !inhaber()}<p class="note">{t('dedup.nur_inhaber')}</p>{/if}
   <Refusal {error} />
 
   {#snippet foot()}
     <a class="btn" href={zurueck}>{t(n || m ? 'aktion.abbrechen' : 'aktion.fertig')}</a>
-    {#if n || m}<button type="button" class="btn primary" onclick={() => (frage = true)}>{t('dedup.markieren', { n })}</button>{/if}
+    {#if (n || m) && inhaber()}<button type="button" class="btn primary" onclick={() => (frage = true)}>{t('dedup.markieren', { n })}</button>{/if}
   {/snippet}
 </Sheet>
 
