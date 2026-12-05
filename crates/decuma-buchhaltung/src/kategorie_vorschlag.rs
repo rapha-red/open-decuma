@@ -1169,6 +1169,19 @@ impl Command for KategorieVorschlagen {
             }
             fragen.push((i, menge));
         }
+        // A word of an event and a line whose tax the recipient may owe: the question on the event,
+        // no proposal (kb "Eintritt zu einer Veranstaltung: wann die Software fragt").
+        if offer::event_indicated(&f) && fragen.iter().any(|(i, _)| asks_seat(seat, basis, &f.zeilen[*i])) {
+            if beside {
+                return Ok(nichts);
+            }
+            let id = event_question(ctx, p.vorgang_id).await?;
+            return Ok(Entschieden {
+                ergebnis: Ergebnis::Rueckfrage,
+                rueckfrage_id: Some(id),
+                rueckfrage_ids: vec![id],
+            });
+        }
         let mehrere = f.zeilen.len() > 1;
         let mut entschieden: Vec<(usize, String, Herkunft)> = vec![];
         let mut offen = vec![];
@@ -1339,6 +1352,99 @@ impl Command for KategorieVorschlagen {
     }
 }
 
+/// The answers of the question on an event of an issuer abroad without German tax, as (code, German,
+/// English) (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Eintritt zu einer Veranstaltung:
+/// wann die Software fragt", Nummer 3). None is preselected; the first two make no Vorschlag.
+pub const EVENT_ANSWERS: [(&str, &str, &str); 3] = [
+    (
+        EVENT_ORGANISER_OWES,
+        "Der Veranstalter schuldet die Steuer: Eintritt zu einer Messe, einer Ausstellung, einem Kongress oder einem Seminar in Deutschland (§ 13b Abs. 6 Nr. 4 UStG)",
+        "The organiser owes the tax: admission to a fair, an exhibition, a congress or a seminar in Germany (§ 13b Abs. 6 Nr. 4 UStG)",
+    ),
+    (
+        EVENT_RECIPIENT_OWES,
+        "Ich schulde die Steuer (§ 13b UStG)",
+        "I owe the tax (§ 13b UStG)",
+    ),
+    (
+        NOT_AN_EVENT,
+        "Nichts davon: keine Veranstaltung, oder sie findet im Ausland statt",
+        "None of these: no event, or it takes place abroad",
+    ),
+];
+/// § 13b Abs. 6 Nr. 4 UStG: no Kennzahl; without German tax shown no Vorsteuer.
+pub const EVENT_ORGANISER_OWES: &str = "event_organiser_owes";
+/// On site in Germany § 13b Abs. 2 Nr. 1 UStG (84/85), virtual by § 3a Abs. 2 UStG.
+pub const EVENT_RECIPIENT_OWES: &str = "event_recipient_owes";
+/// Back to the question on the Kategorie, without a proposal.
+pub const NOT_AN_EVENT: &str = "not_an_event";
+pub const EVENT_ORGANISER_OWES_NEXT: (&str, &str) = (
+    "You owe no tax for this admission and no Kennzahl applies; without German tax on the invoice there is no Vorsteuer. Ask the organiser for an invoice with German tax (its tax is then Vorsteuer), or capture this one without Vorsteuer (Steuerschlüssel VST_KEINE).",
+    "Für diesen Eintritt schuldest du keine Steuer, es gibt keine Kennzahl; ohne deutsche Steuer auf der Rechnung gibt es keine Vorsteuer. Fordere beim Veranstalter eine Rechnung mit deutscher Steuer an (ihre Steuer ist dann Vorsteuer), oder erfasse diese ohne Vorsteuer (Steuerschlüssel VST_KEINE).",
+);
+pub const EVENT_RECIPIENT_OWES_NEXT: (&str, &str) = (
+    "Capture the invoice with your Kategorie and the Steuerschlüssel on the net amount: participation on site in Germany RC_AUSLAND_19 (Kennzahl 84 and 85, also for an organiser in another EU member state); virtual participation RC_EU_19 for an organiser in another EU member state (Kennzahl 46 and 47), else RC_AUSLAND_19.",
+    "Erfasse die Rechnung mit deiner Kategorie und dem Steuerschlüssel auf den Nettobetrag: Teilnahme vor Ort in Deutschland RC_AUSLAND_19 (Kennzahl 84 und 85, auch bei einem Veranstalter aus einem anderen EU-Staat); virtuelle Teilnahme RC_EU_19 bei einem Veranstalter aus einem anderen EU-Staat (Kennzahl 46 und 47), sonst RC_AUSLAND_19.",
+);
+
+/// Whether a code answers the question on an event.
+pub fn event_answer(code: &str) -> bool {
+    EVENT_ANSWERS.iter().any(|a| a.0 == code)
+}
+
+/// Opens the question on an event on the Beleg: no proposal, no preselection.
+async fn event_question(ctx: &mut Ctx, vorgang: Uuid) -> Result<Uuid, Error> {
+    let mut texte_de = serde_json::Map::new();
+    let mut texte_en = serde_json::Map::new();
+    for (code, de, en) in &EVENT_ANSWERS {
+        texte_de.insert(code.to_string(), json!(de));
+        texte_en.insert(code.to_string(), json!(en));
+    }
+    let codes: Vec<&str> = EVENT_ANSWERS.iter().map(|a| a.0).collect();
+    eingang::rueckfrage_anlegen(
+        ctx,
+        vorgang,
+        "kategorie_waehlen",
+        &codes,
+        json!({
+            "frage_de": "Diese Rechnung nennt eine Veranstaltung und weist keine deutsche Steuer aus. Wer schuldet die Steuer?",
+            "frage_en": "This invoice names an event and shows no German tax. Who owes the tax?",
+            "antwort_texte": texte_de,
+            "antwort_texte_de": texte_de,
+            "antwort_texte_en": texte_en,
+        }),
+    )
+    .await
+}
+
+/// An answer of EVENT_ANSWERS: the first two leave the case to the person with the next step, the
+/// third asks the Kategorie as without a word of an event, without a proposal.
+pub(crate) async fn event_answered(ctx: &mut Ctx, vorgang: Uuid, antwort: &str) -> Result<(), Error> {
+    let next = match antwort {
+        EVENT_ORGANISER_OWES => EVENT_ORGANISER_OWES_NEXT,
+        EVENT_RECIPIENT_OWES => EVENT_RECIPIENT_OWES_NEXT,
+        _ => {
+            let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 limit 1")
+                .bind(vorgang)
+                .fetch_optional(ctx.db())
+                .await?;
+            let f = match beleg {
+                Some(b) => eingang::verlauf(ctx, b).await?.into_iter().next().map(|d| d.felder),
+                None => None,
+            };
+            if let Some(f) = f {
+                let seat = seat_for_offer(ctx, &f).await?;
+                return ask_categories(ctx, vorgang, &f, seat).await;
+            }
+            eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
+            return Ok(());
+        }
+    };
+    eingang::zustand_setzen(ctx, vorgang, "gelesen").await?;
+    ctx.warn(antwort, next.0, next.1);
+    Ok(())
+}
+
 /// The answer beside the Kategorien of an issuer abroad: no Kategorie of them fits.
 pub const OTHER_SUPPLY: (&str, &str, &str) = (
     "other_supply",
@@ -1501,6 +1607,16 @@ fn note_as_booked(menge: &mut [KategorieRegel], booked: Option<&offer::AsBooked>
 /// The question on the Kategorie of lines without German tax after the presumed seat (printed or
 /// kept) was called wrong: every answer, each with its seat.
 async fn ask_untaxed(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Result<(), Error> {
+    ask_categories(ctx, vorgang, f, (Seat::Unknown, Basis::Unknown)).await
+}
+
+/// The question on the Kategorie of the lines without one, by the seat given, without a proposal.
+async fn ask_categories(
+    ctx: &mut Ctx,
+    vorgang: Uuid,
+    f: &eingang::Felder,
+    (seat, basis): (Seat, Basis),
+) -> Result<(), Error> {
     let Some(datum) = f.belegdatum.as_ref().map(|d| d.wert) else {
         return Ok(());
     };
@@ -1508,7 +1624,6 @@ async fn ask_untaxed(ctx: &mut Ctx, vorgang: Uuid, f: &eingang::Felder) -> Resul
         .bind(vorgang)
         .fetch_one(ctx.db())
         .await?;
-    let (seat, basis) = (Seat::Unknown, Basis::Unknown);
     let mut offen = vec![];
     for (i, z) in f.zeilen.iter().enumerate().filter(|(_, z)| z.kategorie.is_none()) {
         offen.push((i, closed_set(ctx, betrieb, datum, seat, f, z).await?, None));

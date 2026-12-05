@@ -2428,13 +2428,7 @@ fn ohne_ausweis_fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
             ("antwort_drittland", "RC_AUSLAND_19"),
         ] {
             if let Some(e) = x.get(field) {
-                answer(
-                    key,
-                    &on_v("netto"),
-                    &on_v("leistungsdatum"),
-                    &on_v("rechnungsdatum"),
-                    e,
-                )?;
+                answer(key, &on_v("netto"), &on_v("leistungsdatum"), &on_v("rechnungsdatum"), e)?;
             }
         }
         for (f, category) in [
