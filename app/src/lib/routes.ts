@@ -110,6 +110,7 @@ export const ROUTES = [
   '/konto/unternehmen/:thema',
   '/konto/unternehmen/mandanten/neu',
   '/konto/unternehmen/bank/verbinden',
+  '/konto/unternehmen/bank/doppelt/:id',
   '/konto/unternehmen/umstieg',
   '/konto/unternehmen/umstieg/:schritt',
   '/konto/team',

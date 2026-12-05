@@ -48,6 +48,8 @@ buchung_beleg = "the evidence of a Buchung; a further Beleg is added, never remo
 regelwerk_version = "a loaded rule-set version never changes; a correction is a new version"
 # Books 2: bank import
 bankumsatz = "a line of a bank statement is a fact; a known line is skipped, never changed"
+bankumsatz_duplicate = "the mark of a Bankumsatz read twice is a fact (ADR 0060)"
+bankumsatz_duplicate_revoked = "a mark is revoked by a fact of its own, never changed (ADR 0060)"
 meldung_freigabe = "a Freigabe is a fact bound to one Meldungsstand (ADR 0009, 0025)"
 uebermittlung = "an Übermittlung is a fact; its result is a row of its own"
 uebermittlung_ergebnis = "the result of an Übermittlung with its Transferticket"
@@ -229,6 +231,8 @@ payout_not_paid = "the reference seed takes no payment through a payment provide
 ku_advance = "the reference seed is no Kleinunternehmer"
 zahlungsdienstleister_vertrag = "the reference seed takes no payment through a payment provider"
 bank_connection = "the reference seed reads no bank live (a Bankzugang needs a consent at the bank)"
+bankumsatz_duplicate = "the reference seed reads no Bankumsatz twice"
+bankumsatz_duplicate_revoked = "the reference seed reads no Bankumsatz twice"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]
@@ -282,6 +286,8 @@ tables = [
   "bankkonto",
   "bankprofil",
   "bankumsatz",
+  "bankumsatz_duplicate",
+  "bankumsatz_duplicate_revoked",
   "bankumsatz_vorgang",
   "beleg",
   "belegdaten",

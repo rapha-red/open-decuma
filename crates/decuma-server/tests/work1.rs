@@ -7666,6 +7666,11 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
                 json!({ "approval_class": "filing", "column": "api_schluessel", "entscheidung": "darf_allein" }),
             ),
             ("approval_policy.set", filing_zeile.clone()),
+            // The repair of Bankumsätze read twice (ADR 0060); its dry run stays open to Verwalten.
+            (
+                "bank_transaction.mark_duplicates",
+                json!({ "bank_account_id": Uuid::new_v4(), "digest": "" }),
+            ),
         ] {
             let (s, r) = i.cmd(wer, &m, name, p).await;
             assert!(

@@ -804,6 +804,10 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "sv_meldung.record",
         "the SV-Meldeportal is filled by a person by hand only",
     ),
+    (
+        "bank_transaction.mark_duplicates",
+        "the Inhaber marks Bankumsätze read twice after seeing the list, bound to its digest (ADR 0060)",
+    ),
 ];
 
 /// What only a person releases, by design, through Commands a program may otherwise use: its call is

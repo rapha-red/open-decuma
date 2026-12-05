@@ -923,6 +923,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.mark_duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new. */
+        post: operations["bank_transaction.mark_duplicates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.mark_payout": {
         parameters: {
             query?: never;
@@ -1002,6 +1019,23 @@ export interface paths {
         put?: never;
         /** Zuordnung lösen, a Korrektur: every live link of the Bankumsatz ends; a payment Buchung the link posted is reversed by a Storno and its Offene Posten reopen. */
         post: operations["bank_transaction.unassign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bank_transaction.unmark_duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. */
+        post: operations["bank_transaction.unmark_duplicate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6374,6 +6408,23 @@ export interface paths {
         put?: never;
         /** The Bankumsätze of the Mandant (lines of bank statements and deliveries), oldest first, with the state of their Abgleich (offen, zugeordnet, rueckfrage), whether one candidate fits, and the sums. */
         post: operations["bank_transaction.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/bank_transaction.list_duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The dry run of bank_transaction.mark_duplicates: the Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, on the same day only, each with the earlier line and what the repair would do. Writes nothing. */
+        post: operations["bank_transaction.list_duplicates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14123,6 +14174,75 @@ export interface components {
         };
         /** @enum {string} */
         Dubletten: "ablehnen" | "zulassen";
+        DuplicateCase: {
+            /** Format: uuid */
+            case_id: string;
+            /**
+             * @description `closed_bankumsatz_doppelt` (rows `mark` and `hold`: the Vorgang is closed with that reason,
+             *     its open Rückfragen withdrawn) or `unchanged`.
+             */
+            on_apply: string;
+            /** @description Its Rückfragen: `{question_id, kind, state}`. */
+            questions: unknown;
+            /** @description The Vorgang's state before the repair. */
+            state: string;
+        };
+        DuplicateRow: {
+            /**
+             * @description `mark` (the rule decides it is the earlier line), `hold` (the rule does not decide: held back
+             *     for the person), or why the line is left: `booked`, `assigned` (an assignment, a tax payment or
+             *     a payout names it), `proposed`, `answered`, `closed`.
+             */
+            action: string;
+            /**
+             * Format: uuid
+             * @description The later line, stored a second time.
+             */
+            bank_transaction_id: string;
+            /** @description The Vorgänge of the later line, with their Rückfragen and what the repair does to each. */
+            cases: components["schemas"]["DuplicateCase"][];
+            counterparty?: string | null;
+            /**
+             * Format: uuid
+             * @description The earlier line of the other source it repeats (with `hold`: the one it may repeat).
+             */
+            original_id: string;
+            /** Format: date */
+            original_posting_date: string;
+            /** Format: date */
+            original_received_on?: string | null;
+            /** @description `file` or `api`: how the earlier line came, and the day its delivery arrived. */
+            original_source: string;
+            /** Format: date */
+            posting_date: string;
+        };
+        Duplicates: {
+            /** Format: uuid */
+            bank_account_id: string;
+        };
+        DuplicatesMarked: {
+            /** @description false: the list (`bank_transaction.list_duplicates`); true: done. */
+            applied: boolean;
+            /** Format: uuid */
+            bank_account_id: string;
+            /**
+             * @description sha256 (hex) over the rows in order, each `bank_transaction_id`, `original_id` and `action`:
+             *     `bank_transaction.mark_duplicates` applies only while it is still the same (review D1).
+             */
+            digest: string;
+            /** Format: uint */
+            held: number;
+            /** Format: uint */
+            left: number;
+            /**
+             * Format: uint
+             * @description Rows with action `mark` and `hold`.
+             */
+            marked: number;
+            /** @description The Rückfrage `bankumsaetze_vorgelegt` of the rows held back (applied only). */
+            question_ids: string[];
+            rows: components["schemas"]["DuplicateRow"][];
+        };
         Durchsucht: {
             felder: string[];
             kind: string;
@@ -20400,6 +20520,12 @@ export interface components {
             rows: components["schemas"]["ZeileEingabe"][];
             text: string;
         };
+        MarkDuplicates: {
+            /** Format: uuid */
+            bank_account_id: string;
+            /** @description The `digest` of the bank_transaction.list_duplicates the person saw. */
+            digest: string;
+        };
         MarkPayoutPayload: {
             /** @description The payout is an advance: credited before the customers' payments arrived at the provider. */
             advance?: components["schemas"]["AdvanceInput"] | null;
@@ -25236,7 +25362,15 @@ export interface components {
             /** Format: uuid */
             umstieg_id: string;
         };
+        Unmark: {
+            /** Format: uuid */
+            bank_transaction_id: string;
+        };
         UnmarkPayload: {
+            /** Format: uuid */
+            bank_transaction_id: string;
+        };
+        Unmarked: {
             /** Format: uuid */
             bank_transaction_id: string;
         };
@@ -25756,12 +25890,19 @@ export interface components {
             amount: string | number;
             bank_reference?: string | null;
             /**
+             * Format: uuid
+             * @description A stored Bankumsatz the repair held back (`bank_transaction.mark_duplicates`): taken over, its
+             *     mark is revoked; otherwise it stays marked.
+             */
+            bank_transaction_id?: string | null;
+            /**
              * @description MT940: the booking date as month and day ("MM-TT"), its year not yet known.
              * @default null
              */
             buchungstag_ohne_jahr?: string | null;
             /** @default null */
             ende_zu_ende_referenz?: string | null;
+            hint?: string | null;
             iban?: string | null;
             name?: string | null;
             /** Format: uint32 */
@@ -25772,6 +25913,11 @@ export interface components {
              * @description Its place in the file.
              */
             position: number;
+            /**
+             * Format: uuid
+             * @description A held Bankumsatz this line may be, which no rule decides, and the hint naming it.
+             */
+            possible_duplicate_of?: string | null;
             /**
              * Format: date
              * @description None: the file names none (the value date is a hint only).
@@ -29590,6 +29736,54 @@ export interface operations {
             };
         };
     };
+    "bank_transaction.mark_duplicates": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["MarkDuplicates"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatesMarked"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "bank_transaction.mark_payout": {
         parameters: {
             query?: never;
@@ -29817,6 +30011,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Geloest"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.unmark_duplicate": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Unmark"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Unmarked"];
                 };
             };
             /** @description Problem */
@@ -44754,6 +44996,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Umsatzliste"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.list_duplicates": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Duplicates"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatesMarked"];
                 };
             };
             /** @description Problem */
