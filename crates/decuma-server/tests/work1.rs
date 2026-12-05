@@ -7969,8 +7969,8 @@ fn als(actor: Actor, target: Target, name: &str, p: Value) -> Call {
 
 /// R11: a team member or Berater with Verwalten manages the books and the
 /// administration like the Inhaber, but every Command of the team, deleting the Mandant and the
-/// rows of Meldungen in the Freigaberichtlinie stay with the Inhaber ("Das legt der Inhaber
-/// fest."); the row Buchung can be changed; no Freigabe without its own right.
+/// Freigaberichtlinie stay with the Inhaber ("Das legt der Inhaber fest."), every row of it; no
+/// Freigabe without its own right.
 #[tokio::test]
 async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_rows() {
     let i = start().await;
@@ -8051,13 +8051,20 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
         }
         i.ok(wer, &m, "master_data.set", json!({ "finanzamt": "Finanzamt Muster" }))
             .await;
-        i.ok(
-            wer,
-            &m,
-            "approval_policy.set_cell",
-            json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "fragt_nach" }),
-        )
-        .await;
+        // What a program may do alone is the Inhaber's to set, every row (review of delegated decisions, M1).
+        let (s, r) = i
+            .cmd(
+                wer,
+                &m,
+                "approval_policy.set_cell",
+                json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "fragt_nach" }),
+            )
+            .await;
+        assert_eq!(
+            (s, r["next_step"].as_str()),
+            (403, Some("Das legt der Inhaber fest.")),
+            "{r}"
+        );
         let (s, r) = i
             .cmd(
                 wer,
