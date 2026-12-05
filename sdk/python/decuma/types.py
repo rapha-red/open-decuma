@@ -2643,6 +2643,7 @@ class Duplicates(TypedDict):
 class DuplicatesMarked(TypedDict):
     applied: bool
     bank_account_id: str
+    digest: str
     held: int
     left: int
     marked: int
@@ -6268,6 +6269,11 @@ class ManuelleBuchung(TypedDict):
     rechnung_erhalten_am: NotRequired[str | None]
     rows: list[ZeileEingabe]
     text: str
+
+
+class MarkDuplicates(TypedDict):
+    bank_account_id: str
+    digest: str
 
 
 class MarkPayoutPayload(TypedDict):
@@ -10481,7 +10487,7 @@ BankTransactionDeliverPayload = Lieferung
 BankTransactionDeliverOutput = Import
 BankTransactionFetchPayload = Fetch
 BankTransactionFetchOutput = Import
-BankTransactionMarkDuplicatesPayload = Duplicates
+BankTransactionMarkDuplicatesPayload = MarkDuplicates
 BankTransactionMarkDuplicatesOutput = DuplicatesMarked
 BankTransactionMarkPayoutPayload = MarkPayoutPayload
 BankTransactionMarkPayoutOutput = PayoutMarked
@@ -11703,8 +11709,8 @@ class Methods:
         "Fetch the booked lines of a Bankkonto for a range of days from the bank connection; checked and kept like bank_transaction.deliver (known lines skipped, continuity). Send an Idempotency-Key."
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def bank_transaction_mark_duplicates(self, payload: Duplicates, *, idempotency_key: str | None = None, rationale: str | None = None) -> DuplicatesMarked:
-        "One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new."
+    def bank_transaction_mark_duplicates(self, payload: MarkDuplicates, *, idempotency_key: str | None = None, rationale: str | None = None) -> DuplicatesMarked:
+        "One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new."
         return self.command("bank_transaction.mark_duplicates", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:

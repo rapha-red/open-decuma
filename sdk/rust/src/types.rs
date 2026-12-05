@@ -4779,6 +4779,9 @@ pub struct DuplicatesMarked {
     /// false: the list (`bank_transaction.list_duplicates`); true: done.
     pub applied: bool,
     pub bank_account_id: uuid::Uuid,
+    /// sha256 (hex) over the rows in order, each `bank_transaction_id`, `original_id` and `action`:
+    /// `bank_transaction.mark_duplicates` applies only while it is still the same (review D1).
+    pub digest: String,
     pub held: u64,
     pub left: u64,
     /// Rows with action `mark` and `hold`.
@@ -11083,6 +11086,13 @@ pub struct ManuelleBuchung {
     pub rechnung_erhalten_am: Option<chrono::NaiveDate>,
     pub rows: Vec<ZeileEingabe>,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MarkDuplicates {
+    pub bank_account_id: uuid::Uuid,
+    /// The `digest` of the bank_transaction.list_duplicates the person saw.
+    pub digest: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18047,7 +18057,7 @@ pub type BankTransactionDeliverPayload = Lieferung;
 pub type BankTransactionDeliverOutput = Import;
 pub type BankTransactionFetchPayload = Fetch;
 pub type BankTransactionFetchOutput = Import;
-pub type BankTransactionMarkDuplicatesPayload = Duplicates;
+pub type BankTransactionMarkDuplicatesPayload = MarkDuplicates;
 pub type BankTransactionMarkDuplicatesOutput = DuplicatesMarked;
 pub type BankTransactionMarkPayoutPayload = MarkPayoutPayload;
 pub type BankTransactionMarkPayoutOutput = PayoutMarked;
@@ -19480,10 +19490,10 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.fetch", payload, opts).await
     }
-    /// One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.
+    /// One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.
     pub async fn bank_transaction_mark_duplicates(
         &self,
-        payload: &Duplicates,
+        payload: &MarkDuplicates,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<DuplicatesMarked>, crate::Error> {
         self.command("bank_transaction.mark_duplicates", payload, opts).await

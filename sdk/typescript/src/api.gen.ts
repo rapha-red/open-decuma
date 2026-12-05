@@ -932,7 +932,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new. */
+        /** One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new. */
         post: operations["bank_transaction.mark_duplicates"];
         delete?: never;
         options?: never;
@@ -14220,6 +14220,11 @@ export interface components {
             applied: boolean;
             /** Format: uuid */
             bank_account_id: string;
+            /**
+             * @description sha256 (hex) over the rows in order, each `bank_transaction_id`, `original_id` and `action`:
+             *     `bank_transaction.mark_duplicates` applies only while it is still the same (review D1).
+             */
+            digest: string;
             /** Format: uint */
             held: number;
             /** Format: uint */
@@ -20471,6 +20476,12 @@ export interface components {
             rechnung_erhalten_am?: string | null;
             rows: components["schemas"]["ZeileEingabe"][];
             text: string;
+        };
+        MarkDuplicates: {
+            /** Format: uuid */
+            bank_account_id: string;
+            /** @description The `digest` of the bank_transaction.list_duplicates the person saw. */
+            digest: string;
         };
         MarkPayoutPayload: {
             /** @description The payout is an advance: credited before the customers' payments arrived at the provider. */
@@ -29679,7 +29690,7 @@ export interface operations {
                      */
                     dry_run?: boolean;
                     origin?: components["schemas"]["Origin"];
-                    payload?: components["schemas"]["Duplicates"];
+                    payload?: components["schemas"]["MarkDuplicates"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };
