@@ -10944,7 +10944,8 @@ async fn date_holds_any(i: &I, t: &str, m: &str) -> bool {
 /// without a proposal and without asking the decision port, even with a number and the note on the
 /// recipient's tax (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Eintritt zu einer
 /// Veranstaltung: wann die Software fragt"; catalog ustva-rc-veranstaltung-001, -004): each answer
-/// leaves the case to the person with its next step, "none of these" asks the Kategorie.
+/// but "none of these" leaves the case to the person with its next step (an event abroad attended on
+/// site: no Kennzahl, ustva-rc-veranstaltung-005); "none of these" asks the Kategorie.
 #[tokio::test]
 async fn an_invoice_naming_an_event_is_asked_who_owes_the_tax() {
     let i = start_entscheidung().await;
@@ -10961,7 +10962,8 @@ async fn an_invoice_naming_an_event_is_asked_who_owes_the_tax() {
     for (n, answer) in [
         ("EV-1", "event_organiser_owes"),
         ("EV-2", "event_recipient_owes"),
-        ("EV-3", "not_an_event"),
+        ("EV-3", "event_abroad_on_site"),
+        ("EV-4", "not_an_event"),
     ] {
         i.entscheidung.danach(antwort(&[("software_eu", 0.95)]));
         let port = i.entscheidung.gefragt().len();
@@ -10986,7 +10988,12 @@ async fn an_invoice_naming_an_event_is_asked_who_owes_the_tax() {
         );
         assert_eq!(
             offered(&v),
-            ["event_organiser_owes", "event_recipient_owes", "not_an_event"],
+            [
+                "event_organiser_owes",
+                "event_recipient_owes",
+                "event_abroad_on_site",
+                "not_an_event"
+            ],
             "{v}"
         );
         let q = v["questions"][0]["question_id"].clone();
@@ -11004,12 +11011,17 @@ async fn an_invoice_naming_an_event_is_asked_who_owes_the_tax() {
         answered[1].1.contains(&"event_recipient_owes".to_string()),
         "{answered:?}"
     );
-    assert_eq!(answered[0].2.as_deref(), Some("gelesen"));
-    assert_eq!(answered[1].2.as_deref(), Some("gelesen"));
-    // "None of these": the Kategorien of the seat, with the way out, none preselected.
-    assert_eq!(answered[2].2.as_deref(), Some("rueckfrage"));
     assert!(
-        answered[2].3.contains(&"software_eu".to_string()) && answered[2].3.contains(&"other_supply".to_string()),
+        answered[2].1.contains(&"event_abroad_on_site".to_string()),
+        "{answered:?}"
+    );
+    for a in &answered[..3] {
+        assert_eq!(a.2.as_deref(), Some("gelesen"), "{answered:?}");
+    }
+    // "None of these": the Kategorien of the seat, with the way out, none preselected.
+    assert_eq!(answered[3].2.as_deref(), Some("rueckfrage"));
+    assert!(
+        answered[3].3.contains(&"software_eu".to_string()) && answered[3].3.contains(&"other_supply".to_string()),
         "{answered:?}"
     );
     assert!(i.kz(&t, &m, "ustva-2026-03", "84").await.is_none(), "nothing is booked");

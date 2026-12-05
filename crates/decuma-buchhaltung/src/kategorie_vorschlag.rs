@@ -1354,8 +1354,8 @@ impl Command for KategorieVorschlagen {
 
 /// The answers of the question on an event of an issuer abroad without German tax, as (code, German,
 /// English) (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Eintritt zu einer Veranstaltung:
-/// wann die Software fragt", Nummer 3). None is preselected; the first two make no Vorschlag.
-pub const EVENT_ANSWERS: [(&str, &str, &str); 3] = [
+/// wann die Software fragt", Nummer 3). None is preselected; the first three make no Vorschlag.
+pub const EVENT_ANSWERS: [(&str, &str, &str); 4] = [
     (
         EVENT_ORGANISER_OWES,
         "Der Veranstalter schuldet die Steuer: Eintritt zu einer Messe, einer Ausstellung, einem Kongress oder einem Seminar in Deutschland (§ 13b Abs. 6 Nr. 4 UStG)",
@@ -1367,20 +1367,31 @@ pub const EVENT_ANSWERS: [(&str, &str, &str); 3] = [
         "I owe the tax (§ 13b UStG)",
     ),
     (
+        EVENT_ABROAD_ON_SITE,
+        "Veranstaltung im Ausland, vor Ort besucht",
+        "Event abroad, attended on site",
+    ),
+    (
         NOT_AN_EVENT,
-        "Nichts davon: keine Veranstaltung, oder sie findet im Ausland statt",
-        "None of these: no event, or it takes place abroad",
+        "Nichts davon: keine Veranstaltung",
+        "None of these: no event",
     ),
 ];
 /// § 13b Abs. 6 Nr. 4 UStG: no Kennzahl; without German tax shown no Vorsteuer.
 pub const EVENT_ORGANISER_OWES: &str = "event_organiser_owes";
 /// On site in Germany § 13b Abs. 2 Nr. 1 UStG (84/85), virtual by § 3a Abs. 2 UStG.
 pub const EVENT_RECIPIENT_OWES: &str = "event_recipient_owes";
+/// The place is abroad (§ 3a Abs. 3 Nr. 5 Satz 1 UStG): no Kennzahl, no § 13b UStG.
+pub const EVENT_ABROAD_ON_SITE: &str = "event_abroad_on_site";
 /// Back to the question on the Kategorie, without a proposal.
 pub const NOT_AN_EVENT: &str = "not_an_event";
 pub const EVENT_ORGANISER_OWES_NEXT: (&str, &str) = (
     "You owe no tax for this admission and no Kennzahl applies; without German tax on the invoice there is no Vorsteuer. Ask the organiser for an invoice with German tax (its tax is then Vorsteuer), or capture this one without Vorsteuer (Steuerschlüssel VST_KEINE).",
     "Für diesen Eintritt schuldest du keine Steuer, es gibt keine Kennzahl; ohne deutsche Steuer auf der Rechnung gibt es keine Vorsteuer. Fordere beim Veranstalter eine Rechnung mit deutscher Steuer an (ihre Steuer ist dann Vorsteuer), oder erfasse diese ohne Vorsteuer (Steuerschlüssel VST_KEINE).",
+);
+pub const EVENT_ABROAD_ON_SITE_NEXT: (&str, &str) = (
+    "An admission to an event abroad attended on site is supplied there: no German tax, no Kennzahl, and foreign tax on the invoice is no Vorsteuer. Capture the invoice without Vorsteuer (Steuerschlüssel VST_KEINE).",
+    "Der Eintritt zu einer Veranstaltung im Ausland mit Teilnahme vor Ort wird dort ausgeführt: keine deutsche Steuer, keine Kennzahl, und ausländische Steuer auf der Rechnung ist keine Vorsteuer. Erfasse die Rechnung ohne Vorsteuer (Steuerschlüssel VST_KEINE).",
 );
 pub const EVENT_RECIPIENT_OWES_NEXT: (&str, &str) = (
     "Capture the invoice with your Kategorie and the Steuerschlüssel on the net amount: participation on site in Germany RC_AUSLAND_19 (Kennzahl 84 and 85, also for an organiser in another EU member state); virtual participation RC_EU_19 for an organiser in another EU member state (Kennzahl 46 and 47), else RC_AUSLAND_19.",
@@ -1417,12 +1428,13 @@ async fn event_question(ctx: &mut Ctx, vorgang: Uuid) -> Result<Uuid, Error> {
     .await
 }
 
-/// An answer of EVENT_ANSWERS: the first two leave the case to the person with the next step, the
-/// third asks the Kategorie as without a word of an event, without a proposal.
+/// An answer of EVENT_ANSWERS: the first three leave the case to the person with the next step, the
+/// last asks the Kategorie as without a word of an event, without a proposal.
 pub(crate) async fn event_answered(ctx: &mut Ctx, vorgang: Uuid, antwort: &str) -> Result<(), Error> {
     let next = match antwort {
         EVENT_ORGANISER_OWES => EVENT_ORGANISER_OWES_NEXT,
         EVENT_RECIPIENT_OWES => EVENT_RECIPIENT_OWES_NEXT,
+        EVENT_ABROAD_ON_SITE => EVENT_ABROAD_ON_SITE_NEXT,
         _ => {
             let beleg: Option<Uuid> = sqlx::query_scalar("select id from beleg where vorgang_id = $1 limit 1")
                 .bind(vorgang)
