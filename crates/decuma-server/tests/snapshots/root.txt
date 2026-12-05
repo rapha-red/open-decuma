@@ -880,11 +880,11 @@ Commands:
   question.answer
           Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once.
   question.count_booked_open
-          The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true).
+          The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes.
   question.groups
           The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer.
   question.settle_booked
-          Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states, a recipient question where no Vorsteuer is booked), as a booking does now; lists every open question of a booked case with whether it was withdrawn.
+          Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn.
   question.withdraw
           Withdraw an open question; the case returns to the state before it.
   quote.convert_to_invoice

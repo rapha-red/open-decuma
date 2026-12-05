@@ -29581,7 +29581,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true).",
+    "description": "The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes. Writes nothing.",
     "inputSchema": {
       "properties": {
         "payload": {

@@ -4706,7 +4706,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states, a recipient question where no Vorsteuer is booked), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A recipient question of a Buchung with Vorsteuer stays open for the check before the Voranmeldung. Inhaber only; send it with dry_run first. */
+        /** Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only. */
         post: operations["question.settle_booked"];
         delete?: never;
         options?: never;
@@ -8667,7 +8667,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The open questions of booked cases by kind: how many question.settle_booked would withdraw and how many stay open (a recipient question of a Buchung with Vorsteuer: vorsteuer true). */
+        /** The dry run of question.settle_booked: the open questions of booked cases by kind (and the kind of a question of the reading), how many it would withdraw and how many stay open, with the digest it takes. Writes nothing. */
         post: operations["question.count_booked_open"];
         delete?: never;
         options?: never;
@@ -13301,17 +13301,16 @@ export interface components {
             konto: string;
         };
         BookedOpen: {
+            /** @description What question.settle_booked takes to withdraw exactly these. */
+            digest: string;
             kinds: components["schemas"]["BookedOpenKind"][];
         };
         BookedOpenKind: {
             /** Format: uint */
             count: number;
             kind: string;
-            /**
-             * @description The question on the recipient of a Buchung with Vorsteuer, open for the check before the
-             *     Voranmeldung.
-             */
-            vorsteuer: boolean;
+            /** @description The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...). */
+            reading_kind?: string | null;
             /** @description question.settle_booked withdraws these; the others stay open. */
             withdrawn: boolean;
         };
@@ -23401,7 +23400,10 @@ export interface components {
             /** Format: int32 */
             year: number;
         };
-        SettleBookedPayload: Record<string, never>;
+        SettleBookedPayload: {
+            /** @description The `digest` of the question.count_booked_open the person saw. */
+            digest: string;
+        };
         SettledBooked: {
             questions: components["schemas"]["SettledQuestion"][];
         };
@@ -23411,6 +23413,8 @@ export interface components {
             kind: string;
             /** Format: uuid */
             question_id: string;
+            /** @description The kind of a question of the reading (`missing_supply_date`, `tax_amount`, ...). */
+            reading_kind?: string | null;
             /** @description Withdrawn: the booking answered it; otherwise it stays open. */
             withdrawn: boolean;
         };
@@ -50238,7 +50242,7 @@ export interface operations {
             content: {
                 "application/json": {
                     origin?: components["schemas"]["Origin"];
-                    payload?: components["schemas"]["SettleBookedPayload"];
+                    payload?: components["schemas"]["Leer"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };

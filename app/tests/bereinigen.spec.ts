@@ -61,7 +61,9 @@ test('Rückfragen gebuchter Vorgänge: Hinweis im Eingang, Probelauf nach Art, s
   let bestaetigen = page.getByRole('dialog', { name: '1 Rückfrage schließen?' })
   await expect(bestaetigen).toContainText('Die Rückfragen werden zurückgezogen; ihre Vorgänge bleiben gebucht.')
   await bestaetigen.getByRole('button', { name: '1 Rückfrage schließen' }).click()
-  await expect(bestaetigen).toContainText('Seit der Prüfung hat sich etwas geändert')
+  // The dialog stays with the refusal; its question follows the new count.
+  bestaetigen = page.getByRole('dialog', { name: '2 Rückfragen schließen?' })
+  await expect(bestaetigen.getByRole('alert')).toContainText('Seit der Prüfung hat sich etwas geändert; es wurde nichts geschlossen.')
   await bestaetigen.getByRole('button', { name: 'Abbrechen' }).click()
   await expect(sheet.getByTestId('bereinigen-arten').getByRole('listitem')).toHaveText(['Kategorie wählen: 2 werden geschlossen', offen])
 
