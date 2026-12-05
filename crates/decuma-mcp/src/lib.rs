@@ -254,8 +254,7 @@ pub fn tools(registry: &Registry, visible: Option<&[String]>) -> Vec<Value> {
                     "required": ["kind", "id", "display_name"] });
                 properties["dry_run"] = json!({ "type": "boolean", "description": "Check only; nothing is kept." });
                 if e.idempotent {
-                    properties["idempotency_key"] = json!({ "type": "string", "minLength": 1, "maxLength": 255,
-                        "description": "Optional: a repeat with the same key and payload returns the first result and runs nothing." });
+                    properties["idempotency_key"] = json!({ "type": "string" });
                 }
             }
             json!({
@@ -459,7 +458,15 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         }
     };
     match ruf
-        .rufen(entry.kind, entry.name, payload, begruendung, idempotency_key, origin, dry_run)
+        .rufen(
+            entry.kind,
+            entry.name,
+            payload,
+            begruendung,
+            idempotency_key,
+            origin,
+            dry_run,
+        )
         .await
     {
         Ok(v) => json!({

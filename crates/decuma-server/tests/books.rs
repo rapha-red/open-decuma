@@ -663,7 +663,12 @@ async fn an_mcp_retry_with_the_same_idempotency_key_books_once() {
     let (t, m) = i.gmbh("mcp-retry@example.com").await;
     let b = i.beleg(&t, &m, "Miete").await;
     let k = i
-        .ok(&t, &m, "api_key.create", json!({ "name": "Agent", "approval_classes": ["ledger_write"] }))
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
         .await;
     let key = k["token"].as_str().unwrap().to_string();
     let buchung = |amount: &str| {
@@ -694,9 +699,7 @@ async fn an_mcp_retry_with_the_same_idempotency_key_books_once() {
     let client = Client::new(&i.url, Some(key.clone()), None);
     let stdio = |a: Value| {
         let (registry, client) = (&registry, &client);
-        async move {
-            decuma_mcp::handle(registry, client, &msg(a)).await.unwrap()["result"].clone()
-        }
+        async move { decuma_mcp::handle(registry, client, &msg(a)).await.unwrap()["result"].clone() }
     };
     let mut admin = i.admin().await;
 
@@ -735,7 +738,10 @@ async fn an_mcp_retry_with_the_same_idempotency_key_books_once() {
     ] {
         let r = http(args("100.00", Some(falsch))).await;
         assert_eq!(r["structuredContent"]["code"], "validation", "{r}");
-        assert!(r["structuredContent"]["detail"].as_str().unwrap().contains(detail), "{r}");
+        assert!(
+            r["structuredContent"]["detail"].as_str().unwrap().contains(detail),
+            "{r}"
+        );
     }
     assert_eq!(buchungen(&mut admin).await, 1, "nothing booked by a refused key");
 
