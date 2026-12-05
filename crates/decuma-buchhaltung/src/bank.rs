@@ -1115,7 +1115,7 @@ pub(crate) async fn gehalten_laden(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec
     Ok(out)
 }
 
-/// Whether the reads of this transaction see Bankumsätze marked as read twice (migration 0172).
+/// Whether the reads of this transaction see Bankumsätze marked as read twice (migration `bankumsatz_duplicate`).
 pub(crate) async fn mit_markierten(ctx: &mut Ctx, an: bool) -> Result<(), Error> {
     sqlx::query("select set_config('decuma.with_marked', $1, true)")
         .bind(if an { "on" } else { "off" })

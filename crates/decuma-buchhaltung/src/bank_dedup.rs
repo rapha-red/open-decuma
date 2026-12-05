@@ -6,7 +6,7 @@
 //! its log keeps the original content and the fact of the change recognisable (§ 146 Abs. 4 AO, GoBD
 //! Rz. 59 and 110, kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Unveränderbarkeit und
 //! Protokollierung"). The mark hides the line from the operational reads of the application, not from
-//! the data access export (migration 0172); its untouched Vorgang is closed with the reason, as a
+//! the data access export (migration `bankumsatz_duplicate`); its untouched Vorgang is closed with the reason, as a
 //! Beleg closed without Buchung for being a Doppel (same kb document, "Belege ohne Buchung am
 //! Jahresende", number 2). A line the rule does not decide is held back for the person like a line of
 //! an import (`bankumsaetze_vorgelegt`, kb banking/kontoauszugsformate-camt-und-mt940.md,

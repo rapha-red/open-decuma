@@ -177,7 +177,7 @@ pub async fn begin_mandant(pool: &PgPool, mandant: MandantId) -> Result<Transact
 /// [`begin_mandant`] for a long read: one snapshot, so rows written meanwhile are in none of its
 /// reads, and read only. It is the read of the exports: the data access holds every row unfiltered
 /// (GoBD Rz. 108, 173), so a Bankumsatz marked as read twice stays in it, its mark beside it
-/// (`decuma.with_marked`, migration 0172).
+/// (`decuma.with_marked`, migration `bankumsatz_duplicate`).
 pub async fn begin_mandant_snapshot(pool: &PgPool, mandant: MandantId) -> Result<Transaction<'static, Postgres>> {
     let mut tx = pool.begin().await?;
     sqlx::query("set transaction isolation level repeatable read, read only")
