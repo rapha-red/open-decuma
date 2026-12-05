@@ -280,7 +280,9 @@ async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_ever
             .filter(|e| {
                 (e.scope == Scope::Mandant || (e.scope == Scope::Installation && e.kind == Kind::Query))
                     // A Freigabe a standing approval gives is offered; the policy decides per key.
-                    && (e.standing_approval || (!e.human_inhaber_only && !e.zweiter_faktor))
+                    && (e.standing_approval
+                        || e.run_by == decuma_commands::RunBy::Decision
+                        || (!e.human_inhaber_only && !e.zweiter_faktor))
                     && !e.fuer_team
                     && matches!(e.run_by, decuma_commands::RunBy::Anyone | decuma_commands::RunBy::Decision)
             })
@@ -946,7 +948,11 @@ fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() 
             "{h}: no reason, or the app does not use it"
         );
         // Under a standing approval the policy, not the tool list, keeps the Freigabe a person's.
-        let standing = |n: &str| entries.iter().any(|e| e.name == n && e.standing_approval);
+        let standing = |n: &str| {
+            entries
+                .iter()
+                .any(|e| e.name == n && (e.standing_approval || e.run_by == decuma_commands::RunBy::Decision))
+        };
         assert!(
             !covered.iter().any(|n| offered(n) && !standing(n)),
             "{h} is on HUMAN_ONLY but offered to programs"

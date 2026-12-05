@@ -3444,7 +3444,11 @@ async fn review_a_major_decision_without_a_computed_amount_stays_with_the_person
             "/v1/commands/buchung.record",
             &key,
             None,
-            capture(&b, "T-1", json!({ "category": "buerobedarf", "netto": "5000.00", "steuersatz": "19" })),
+            capture(
+                &b,
+                "T-1",
+                json!({ "category": "buerobedarf", "netto": "5000.00", "steuersatz": "19" }),
+            ),
             None,
         )
         .await;

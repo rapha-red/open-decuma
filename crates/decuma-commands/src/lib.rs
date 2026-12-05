@@ -1198,7 +1198,7 @@ pub struct Ctx {
     /// A delegated decision was kept with the person: its item lies above the amount limit.
     major: std::sync::atomic::AtomicBool,
     /// What the delegated decision concerns, for its audit and the amount limit.
-    decision_item: Option<(String, Option<Betrag>)>,
+    decision_item: Option<DecisionItem>,
     /// Values computed once per query: its transaction is read only, so they cannot change while it
     /// runs, and a query reading the same state through several sub-queries computes it once
     /// (#226). None for a Command, whose own writes would make a value stale.
@@ -1276,6 +1276,13 @@ impl Ctx {
         }
     }
 
+    /// Whether a Command is the person's alone, never delegated: run by a person only, or marked
+    /// human Inhaber only without a delegate's way through (a decision, a standing approval).
+    pub fn personal(&self, name: &str) -> bool {
+        self.registry.get(name).is_some_and(|e| {
+            e.run_by == RunBy::Person || (e.human_inhaber_only && e.run_by != RunBy::Decision && !e.standing_approval)
+        })
+    }
     /// The Begründung the caller gave, if any (it is written to the Command-Log).
     pub fn begruendung(&self) -> Option<&str> {
         self.begruendung.as_deref()
@@ -1318,16 +1325,43 @@ impl Ctx {
         .next("Ask the person to decide it, or the Inhaber to grant your API-Schlüssel the class decision.")
         .next_de("Bitte die Person, das zu entscheiden, oder den Inhaber, deinem API-Schlüssel die Klasse „Für die Person entscheiden“ zu geben."))
     }
-    /// The amount and the limit, when the item of this decision lies above the Mandant's limit.
-    fn over_limit(&self) -> Option<(Betrag, Betrag)> {
+    /// The amount counted and the limit, when the item of this decision is a major one: above the
+    /// Mandant's limit, or of an amount not known in euro (fail closed: a foreign currency, an
+    /// amount not computed, a Command without one). The part of an item a call names (the rows of a
+    /// Buchung) counts with what earlier delegated calls decided on the same Beleg or case.
+    fn over_limit(&self) -> Option<(Option<Betrag>, Betrag)> {
         let limit = self.delegate.as_ref()?.amount_limit?;
-        let amount = self.decision_item.as_ref()?.1?;
-        (amount.abs() > limit).then_some((amount, limit))
+        let Some(item) = self.decision_item.as_ref() else {
+            return Some((None, limit));
+        };
+        let counted = item.amount.map(|a| match item.whole {
+            true => a.abs(),
+            false => a.abs() + item.before,
+        });
+        match counted {
+            Some(a) if a <= limit => None,
+            _ => Some((counted, limit)),
+        }
     }
-    /// What a decision of this handler concerns (a Beleg's line and gross amount): named in the
-    /// audit of a delegated decision and compared with the Mandant's amount limit.
+    /// What a decision of this handler concerns (a Beleg's or case's line and its whole gross amount
+    /// in euro, None when not known): named in the audit of a delegated decision and compared with
+    /// the Mandant's amount limit.
     pub fn decision_item(&mut self, line: impl Into<String>, amount: Option<Betrag>) {
-        self.decision_item = Some((line.into(), amount));
+        let target = self.decision_item.take().map(|i| i.target).unwrap_or_default();
+        self.decision_item = Some(DecisionItem {
+            line: line.into(),
+            amount,
+            whole: true,
+            before: Betrag::ZERO,
+            target,
+        });
+    }
+    /// Names one more id the decision concerns (a case, a question): the audit carries it, so its
+    /// Event is hidden with that row and can be joined to it.
+    pub fn decision_target(&mut self, field: &str, id: Uuid) {
+        if let Some(i) = self.decision_item.as_mut() {
+            i.target.insert(field.into(), Value::String(id.to_string()));
+        }
     }
     /// A refusal that keeps a decision with the person because its item lies above the amount limit
     /// names the item, its amount and the limit.
@@ -1335,21 +1369,38 @@ impl Ctx {
         if e.code != Code::NeedsHuman || !self.major.load(std::sync::atomic::Ordering::Relaxed) {
             return e;
         }
-        let (Some((a, limit)), Some((line, _))) = (self.over_limit(), self.decision_item.as_ref()) else {
+        let Some((a, limit)) = self.over_limit() else {
             return e;
         };
+        let line = self.decision_item.as_ref().map_or("", |i| i.line.as_str());
         let (en, de) = (e.detail(Sprache::En).to_string(), e.detail(Sprache::De).to_string());
-        Error {
-            message: format!(
-                "{en}: a major decision stays the person's: {line} ({}) is above the limit of {}",
-                Sprache::En.eur(a),
-                Sprache::En.eur(limit)
+        let (why, why_de) = match a {
+            Some(a) => (
+                format!(
+                    "{line} ({}) is above the limit of {}",
+                    Sprache::En.eur(a),
+                    Sprache::En.eur(limit)
+                ),
+                format!(
+                    "{line} ({}) liegt über der Grenze von {}",
+                    Sprache::De.eur(a),
+                    Sprache::De.eur(limit)
+                ),
             ),
-            message_de: Some(format!(
-                "{de} Eine große Entscheidung trifft die Person: {line} ({}) liegt über der Grenze von {}.",
-                Sprache::De.eur(a),
-                Sprache::De.eur(limit)
-            )),
+            None => (
+                format!(
+                    "the amount of {line} in euro is not known, so it counts as above the limit of {}",
+                    Sprache::En.eur(limit)
+                ),
+                format!(
+                    "der Betrag von {line} in Euro ist nicht bekannt und zählt daher als über der Grenze von {}",
+                    Sprache::De.eur(limit)
+                ),
+            ),
+        };
+        Error {
+            message: format!("{en}: a major decision stays the person's: {why}"),
+            message_de: Some(format!("{de} Eine große Entscheidung trifft die Person: {why_de}.")),
             ..e
         }
     }
@@ -1367,10 +1418,10 @@ impl Ctx {
             return Ok(());
         }
         let d = self.delegate.clone().expect("delegated only with a delegate");
-        let (line, amount) = self
-            .decision_item
-            .clone()
-            .unwrap_or_else(|| (entry.name.to_string(), None));
+        let item = self.decision_item.clone().unwrap_or_else(|| DecisionItem {
+            line: entry.name.to_string(),
+            ..Default::default()
+        });
         let basis =
             self.begruendung
                 .clone()
@@ -1394,8 +1445,11 @@ impl Ctx {
                 "granted_at": d.granted_at,
                 "basis": basis,
                 "evidence": origin,
-                "line": line,
-                "amount": amount,
+                "line": item.line,
+                "amount": item.amount,
+                // A part of its item (rows of a Buchung): counted with the next call on the same target.
+                "partial": !item.whole,
+                "target": item.target,
             }),
         );
         Ok(())
@@ -1650,6 +1704,42 @@ pub enum Decision {
 
 /// An API-Schlüssel that decides for the person ([`Policy::delegate`]): who granted it the class
 /// `decision` and when, and the amount above which a decision stays the person's (none: no limit).
+/// What a decision for the person concerns: see [`Ctx::decision_item`].
+#[derive(Clone, Debug, Default)]
+struct DecisionItem {
+    line: String,
+    amount: Option<Betrag>,
+    /// The whole item (a Beleg's gross), not the part one call names.
+    whole: bool,
+    /// What earlier delegated calls decided on parts of the same target.
+    before: Betrag,
+    /// The ids of the call that name its item (`beleg_id`, `case_id`, ...).
+    target: serde_json::Map<String, Value>,
+}
+
+/// The ids of a payload that name what a decision concerns: every top-level `*_id` and the list
+/// `belege`, never the key or the Mandant.
+fn decision_target(payload: &Value) -> serde_json::Map<String, Value> {
+    let mut t = serde_json::Map::new();
+    for (k, v) in payload.as_object().into_iter().flatten() {
+        let ids = match v {
+            Value::Array(a) if k == "belege" => a.clone(),
+            Value::String(_) if k.ends_with("_id") && !["key_id", "mandant_id", "account_id"].contains(&k.as_str()) => {
+                vec![v.clone()]
+            }
+            _ => continue,
+        };
+        let ids: Vec<Value> = ids
+            .into_iter()
+            .filter(|x| x.as_str().is_some_and(|x| x.parse::<Uuid>().is_ok()))
+            .collect();
+        if !ids.is_empty() {
+            t.insert(k.clone(), Value::Array(ids));
+        }
+    }
+    t
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Delegate {
     pub key_id: Uuid,
@@ -2175,7 +2265,7 @@ impl Executor {
         }
         ctx.asks = Some(asks.clone());
         ctx.delegate = self.delegate_of(&mut ctx, call).await?;
-        ctx.decision_item = Some((entry.name.to_string(), (entry.betrag)(&call.payload)));
+        ctx.decision_item = Some(Self::decision_item_of(&mut ctx, entry, &call.payload).await?);
         let out = (entry.run)(call.payload.clone(), &mut ctx).await;
         if asks.pending() {
             // Released before the port is asked; what the handler made of it does not count.
@@ -2221,6 +2311,37 @@ impl Executor {
     }
 
     /// The grant of an API-Schlüssel to decide for the person, asked of the policy once per call.
+    /// The item of a call by default: its Command, the amount the payload names (a part of its
+    /// item), counted with what earlier delegated calls decided on the same ids.
+    async fn decision_item_of(ctx: &mut Ctx, entry: &Entry, payload: &Value) -> Result<DecisionItem, Error> {
+        let target = decision_target(payload);
+        let ids: Vec<String> = target
+            .values()
+            .flat_map(|v| v.as_array().cloned().unwrap_or_default())
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect();
+        let before = match &ctx.delegate {
+            Some(d) if d.amount_limit.is_some() && !ids.is_empty() => sqlx::query_scalar::<_, Option<Betrag>>(
+                "select sum(abs((e.payload->>'amount')::numeric)) from event e
+                  where e.type = 'decision.delegated' and (e.payload->>'partial')::boolean
+                    and exists (select 1 from jsonb_each(e.payload->'target') t, jsonb_array_elements_text(t.value) x
+                                 where x = any($1))",
+            )
+            .bind(&ids)
+            .fetch_one(&mut *ctx.tx)
+            .await?
+            .unwrap_or_default(),
+            _ => Betrag::ZERO,
+        };
+        Ok(DecisionItem {
+            line: entry.name.to_string(),
+            amount: (entry.betrag)(payload),
+            whole: false,
+            before,
+            target,
+        })
+    }
+
     async fn delegate_of(&self, ctx: &mut Ctx, call: &Call) -> Result<Option<Delegate>, Error> {
         if !matches!(call.actor, Actor::ApiSchluessel { .. }) {
             return Ok(None);
@@ -2371,7 +2492,7 @@ impl Executor {
                 return Err(needs_confirmation(entry, &call.payload));
             }
             ctx.delegate = self.delegate_of(&mut ctx, &call).await?;
-            ctx.decision_item = Some((entry.name.to_string(), (entry.betrag)(&call.payload)));
+            ctx.decision_item = Some(Self::decision_item_of(&mut ctx, entry, &call.payload).await?);
             let out = (entry.run)(call.payload.clone(), &mut ctx)
                 .await
                 .map_err(|e| ctx.name_limit(e))?;
@@ -2658,6 +2779,13 @@ pub(crate) async fn pruefen(
             && entry.standing_approval
             && matches!(call.actor, Actor::ApiSchluessel { .. })
             && policy.standing_approval(&mut *db, &call.actor, call.target).await?);
+    // A decision of the Inhaber (a repair, RunBy::Decision): a key the Inhaber let decide for her
+    // passes the mark; its handler still asks who decides (the amount limit).
+    let durch_richtlinie = durch_richtlinie
+        || (entry.human_inhaber_only
+            && entry.run_by == RunBy::Decision
+            && matches!(call.actor, Actor::ApiSchluessel { .. })
+            && policy.delegate(&mut *db, &call.actor, call.target).await?.is_some());
     if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
         return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
     }

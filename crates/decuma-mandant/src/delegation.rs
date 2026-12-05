@@ -182,9 +182,10 @@ pub struct SetMajor;
 
 impl Command for SetMajor {
     const NAME: &'static str = "delegation.set_major_decisions";
-    const DESCRIPTION: &'static str = "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit), and a Berichtigung of a transmitted Meldung.";
+    const DESCRIPTION: &'static str = "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; an amount not known in euro counts as above it), and a Berichtigung of a transmitted Meldung.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
+    const ZWEITER_FAKTOR: bool = true;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(PERSONAL);
     type Payload = MajorPayload;
     type Output = DelegationSettings;

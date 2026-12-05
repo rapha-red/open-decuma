@@ -3702,6 +3702,7 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "account.update_password",
         "api_key.create",
         "dauerfristverlaengerung.release",
+        "delegation.set_major_decisions",
         "delegation.set_standing_approval",
         "ebilanz.release",
         "elster.certificate_remove",

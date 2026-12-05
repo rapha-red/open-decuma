@@ -1508,6 +1508,8 @@ impl Command for Setzen {
     const NAME: &'static str = "approval_policy.set";
     const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.";
     const HUMAN_INHABER_ONLY: bool = true;
+    // Not Verwalten: what a program may do alone is the Inhaber's to set.
+    const NUR_INHABER: bool = true;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = SetzenPayload;
     type Output = Gesetzt;
@@ -1738,6 +1740,8 @@ impl Command for ZelleSetzen {
     const NAME: &'static str = "approval_policy.set_cell";
     const DESCRIPTION: &'static str = "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.";
     const HUMAN_INHABER_ONLY: bool = true;
+    // Not Verwalten: what a program may do alone is the Inhaber's to set.
+    const NUR_INHABER: bool = true;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = ZellePayload;
     type Output = Tabelle;

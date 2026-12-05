@@ -153,7 +153,11 @@ impl Open {
             question_id: self.id,
             case_id: self.case,
             kind: self.kind.clone(),
-            decided_by: decided_by(&self.kind, &self.about),
+            decided_by: decided_by(
+                &self.kind,
+                &self.about,
+                ctx.personal(crate::eingang::answered_by(&self.kind)),
+            ),
             question: self.about[s.pick("frage_en", "frage_de")]
                 .as_str()
                 .unwrap_or_default()
@@ -353,8 +357,12 @@ pub struct QuestionGroups {
 
 /// Whether a question is the person's to answer (or her delegate's): every check of the answer that
 /// keeps it with a person.
-pub(crate) fn decided_by(kind: &str, about: &Value) -> DecidedBy {
+pub(crate) fn decided_by(kind: &str, about: &Value, personal: bool) -> DecidedBy {
     use crate::reading::{DATE_READINGS, HANDWRITTEN, RECORD_ONLY, TIP_RECIPIENT};
+    // Answered by a Command only a person runs: never delegated.
+    if personal {
+        return DecidedBy::Personal;
+    }
     let person = kind == crate::anlage::ASSET_QUESTION
         || about[crate::kategorie_vorschlag::SEAT_QUESTION] == true
         || about.get(DATE_READINGS).is_some()
@@ -388,17 +396,7 @@ impl Command for Groups {
     type Output = QuestionGroups;
     async fn handle(_: Leer, ctx: &mut Ctx) -> Result<QuestionGroups, Error> {
         let hidden = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
-        // Nor of a case with a payroll Beleg or a bank statement beside others: one by one.
-        let belege: Vec<Uuid> = hidden
-            .keys()
-            .copied()
-            .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
-            .collect();
-        let teil: Vec<Uuid> =
-            sqlx::query_scalar("select distinct vorgang_id from beleg where id = any($1) and vorgang_id is not null")
-                .bind(&belege)
-                .fetch_all(ctx.db())
-                .await?;
+        let teil = mixed_cases(ctx, &hidden).await?;
         let s = ctx.sprache;
         let mut by: BTreeMap<String, QuestionGroup> = BTreeMap::new();
         let mut open = vec![];
@@ -479,7 +477,9 @@ pub(crate) async fn case_item(ctx: &mut Ctx, case: Uuid) -> Result<(String, Opti
     .fetch_optional(ctx.db())
     .await?;
     if let Some(f) = data.and_then(|d| serde_json::from_value::<Felder>(d).ok()) {
-        return Ok((line(&f, ctx.sprache), f.brutto_gesamt()));
+        // An amount in another currency is not known in euro (the limit counts it as major).
+        let eur = f.waehrung.as_ref().is_none_or(|w| w.wert.eq_ignore_ascii_case("EUR"));
+        return Ok((line(&f, ctx.sprache), f.brutto_gesamt().filter(|_| eur)));
     }
     let bank: Option<(String, Betrag)> = sqlx::query_as(
         "select concat_ws(', ', u.name, u.buchungstag::text, u.verwendungszweck), u.betrag
@@ -542,6 +542,25 @@ pub struct Precedents {
     pub precedents: Vec<QuestionPrecedent>,
 }
 
+/// The cases with a payroll Beleg or a hidden bank statement beside others: their questions are
+/// listed for nobody who cannot see that Beleg.
+async fn mixed_cases(
+    ctx: &mut Ctx,
+    hidden: &BTreeMap<Uuid, decuma_mandant::richtlinie::Lohnzeile>,
+) -> Result<Vec<Uuid>, Error> {
+    let belege: Vec<Uuid> = hidden
+        .keys()
+        .copied()
+        .chain(decuma_mandant::richtlinie::auszuege_verborgen(ctx).await?)
+        .collect();
+    Ok(
+        sqlx::query_scalar("select distinct vorgang_id from beleg where id = any($1) and vorgang_id is not null")
+            .bind(&belege)
+            .fetch_all(ctx.db())
+            .await?,
+    )
+}
+
 /// How the Mandant answered the same question for the same counterparty before.
 pub struct PrecedentsQuery;
 
@@ -553,12 +572,13 @@ impl Command for PrecedentsQuery {
     type Output = Precedents;
     async fn handle(p: PrecedentsPayload, ctx: &mut Ctx) -> Result<Precedents, Error> {
         let hidden = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let teil = mixed_cases(ctx, &hidden).await?;
+        let shown = |c: &Uuid, q: &Uuid| !hidden.contains_key(c) && !hidden.contains_key(q) && !teil.contains(c);
         let q: Option<(Uuid, String)> = sqlx::query_as("select vorgang_id, art from rueckfrage where id = $1")
             .bind(p.question_id)
             .fetch_optional(ctx.db())
             .await?;
-        let Some((case, kind)) = q.filter(|(c, _)| !hidden.contains_key(c) && !hidden.contains_key(&p.question_id))
-        else {
+        let Some((case, kind)) = q.filter(|(c, _)| shown(c, &p.question_id)) else {
             return Err(crate::not_found("Rückfrage", "Diese Rückfrage"));
         };
         let Some(key) = counterparty(ctx, case).await? else {
@@ -574,14 +594,13 @@ impl Command for PrecedentsQuery {
         .fetch_all(ctx.db())
         .await?;
         let mut precedents = vec![];
+        // ponytail: two queries per answered question of the kind until 20 match; one SQL on the
+        // counterparty if a Mandant's answered questions of one kind grow into the thousands.
         for (id, c, answer, answered_at) in rows {
             if precedents.len() == 20 {
                 break;
             }
-            if hidden.contains_key(&c)
-                || hidden.contains_key(&id)
-                || counterparty(ctx, c).await?.as_deref() != Some(&key)
-            {
+            if !shown(&c, &id) || counterparty(ctx, c).await?.as_deref() != Some(&key) {
                 continue;
             }
             let (line, amount) = case_item(ctx, c).await?;

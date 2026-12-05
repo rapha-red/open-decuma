@@ -4723,8 +4723,49 @@ async fn a_key_decides_for_the_person_only_with_the_inhabers_grant() {
         cell("api_schluessel", "darf_allein"),
     )
     .await;
+    // Its case has no amount in euro: under a limit it is a major decision (fail closed), without one
+    // the key decides.
+    let (s, r) = i
+        .decide(&key, &m, "question.answer", answer.clone(), "Die Inhaberin sagt es")
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    assert!(r.to_string().contains("nicht bekannt"), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "delegation.set_major_decisions",
+        json!({ "amount_limit": null, "correction_keeps_release": true }),
+    )
+    .await;
     let (s, r) = i
         .decide(&key, &m, "question.answer", answer, "Die Inhaberin sagt es")
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let ev: Value = sqlx::query_scalar(
+        "select payload from event where type = 'decision.delegated' and payload->>'command' = 'question.answer'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(
+        ev["target"]["question_id"],
+        json!([q]),
+        "the audit names its target: {ev}"
+    );
+    // A repair of the Inhaber is a decision of the person too: her key runs it, a team member not.
+    let count = i.q(&key, &m, "question.count_booked_open", json!({})).await;
+    let settle = json!({ "digest": count["digest"] });
+    let member = i.mitglied(&t, &m, "team-reparatur@example.com").await;
+    let (s, r) = i.cmd(&member, &m, "question.settle_booked", settle.clone()).await;
+    assert_eq!(s, 403, "{r}");
+    let (s, r) = i
+        .decide(
+            &key,
+            &m,
+            "question.settle_booked",
+            settle,
+            "Die Inhaberin hat die Zählung gesehen",
+        )
         .await;
     assert_eq!(s, 200, "{r}");
     i.ende().await;

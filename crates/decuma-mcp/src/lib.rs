@@ -77,7 +77,8 @@ pub fn tool_name(command: &str) -> String {
 /// Freigabe of a Meldung) and the critical ones that need a person's second factor.
 /// A Freigabe a standing approval of the Mandant can give is offered: the policy decides per key.
 fn nur_mensch(e: &decuma_commands::Entry) -> bool {
-    !e.standing_approval && (e.human_inhaber_only || e.zweiter_faktor)
+    // A decision of the Inhaber (RunBy::Decision) and the standing approval reach a key she let act.
+    !e.standing_approval && e.run_by != decuma_commands::RunBy::Decision && (e.human_inhaber_only || e.zweiter_faktor)
 }
 
 /// What a program reaches over MCP: the Commands and queries of its Mandant, the installation's

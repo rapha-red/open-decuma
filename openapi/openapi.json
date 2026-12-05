@@ -11635,6 +11635,41 @@
         ],
         "type": "string"
       },
+      "CaseBankLine": {
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "posting_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "remittance_info": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_transaction_id",
+          "posting_date",
+          "amount",
+          "remittance_info"
+        ],
+        "type": "object"
+      },
       "CertificateInfo": {
         "properties": {
           "certificate_id": {
@@ -13178,6 +13213,47 @@
           "event_type",
           "at",
           "error"
+        ],
+        "type": "object"
+      },
+      "DecidedBy": {
+        "description": "Who decides an open question: `personal` stays a person's whatever is granted;\n`delegable` is the person's or an API-Schlüssel's the Inhaber granted the class decision; a\n`program` with the class of its Command answers it.",
+        "enum": [
+          "personal",
+          "delegable",
+          "program"
+        ],
+        "type": "string"
+      },
+      "DelegationSettings": {
+        "properties": {
+          "amount_limit": {
+            "description": "A decision for the person on an item above this gross amount (or with a Vorsteuer or\nUmsatzsteuer effect above it) stays the person's; null: no limit.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "correction_keeps_release": {
+            "description": "A Berichtigung of a transmitted Meldung keeps the person's Freigabe, also under a standing\napproval.",
+            "type": "boolean"
+          },
+          "standing_approval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StandingApproval"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The standing approval of the Voranmeldung: an API-Schlüssel with the class filing releases it\nwithout a Freigabe per filing. Null: none."
+          }
+        },
+        "required": [
+          "correction_keeps_release"
         ],
         "type": "object"
       },
@@ -21529,6 +21605,11 @@
           {
             "const": "submission",
             "description": "An Einreichung (an Antrag, an Einspruch, the Fragebogen, a notification to a register): its\nFreigabe and \"eingereicht am\". Its own row of the Freigaberichtlinie, open to an API-\nSchlüssel or the Agent, never to a Regel. Not a Meldung: the Freigabe of a Meldung stays a\nhuman's whatever this row says.",
+            "type": "string"
+          },
+          {
+            "const": "decision",
+            "description": "A decision on the facts of the books a person would otherwise take (the answer to a\nquestion, the asset choice of a line, the facts of a payment provider, the reconciliation of\na tax payment filed elsewhere): granted to an API-Schlüssel by the Inhaber only, never to a\nRegel. No Command has it as its own class; the handler asks whether the key decides.",
             "type": "string"
           },
           {
@@ -31677,6 +31758,28 @@
         ],
         "type": "object"
       },
+      "MajorPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_limit": {
+            "description": "Gross amount above which a decision stays the person's; null: no limit.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "correction_keeps_release": {
+            "description": "A Berichtigung of a transmitted Meldung keeps the person's Freigabe.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "correction_keeps_release"
+        ],
+        "type": "object"
+      },
       "MandantAnlegenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -34533,6 +34636,91 @@
         ],
         "type": "string"
       },
+      "OpenDecision": {
+        "description": "One open question with what an agent needs to decide it or hand it to the person.",
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/EingangSchritt"
+            },
+            "type": "array"
+          },
+          "case_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "command": {
+            "description": "The Command that answers it.",
+            "type": "string"
+          },
+          "confidence": {
+            "description": "The calibrated confidence of the proposal where the instance records one; null otherwise.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "decided_by": {
+            "$ref": "#/components/schemas/DecidedBy"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "line": {
+            "description": "Issuer, date and invoice number of its Beleg.",
+            "type": "string"
+          },
+          "proposal": {
+            "description": "The answer proposed beside the question (by the reading, the decision port or a program's\nearlier answer), to preselect; null without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "question": {
+            "type": "string"
+          },
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason_codes": {
+            "description": "Codes of what holds the case and what the proposal rests on.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "The document of the knowledge base the question rests on, where one is named.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "question_id",
+          "case_id",
+          "kind",
+          "decided_by",
+          "question",
+          "answers",
+          "reason_codes",
+          "command",
+          "line"
+        ],
+        "type": "object"
+      },
       "OpenPart": {
         "description": "A part of a run that a value not final yet would change: not computed, with the refusal that\nnames the value.",
         "properties": {
@@ -36457,6 +36645,34 @@
         ],
         "type": "object"
       },
+      "Precedents": {
+        "properties": {
+          "precedents": {
+            "description": "Answered questions of the same kind on the same counterparty, newest first (at most 20).",
+            "items": {
+              "$ref": "#/components/schemas/QuestionPrecedent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "precedents"
+        ],
+        "type": "object"
+      },
+      "PrecedentsPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id"
+        ],
+        "type": "object"
+      },
       "PrepaidPeriod": {
         "description": "The period of the Vorsteuer of a Beleg paid before its supply in a later month.",
         "oneOf": [
@@ -37645,10 +37861,18 @@
               "$ref": "#/components/schemas/QuestionGroup"
             },
             "type": "array"
+          },
+          "open": {
+            "description": "Every open question one by one, oldest first, with who decides it.",
+            "items": {
+              "$ref": "#/components/schemas/OpenDecision"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "groups"
+          "groups",
+          "open"
         ],
         "type": "object"
       },
@@ -37699,6 +37923,48 @@
           "key",
           "text_de",
           "text_en"
+        ],
+        "type": "object"
+      },
+      "QuestionPrecedent": {
+        "properties": {
+          "amount": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answered_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "case_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          },
+          "question_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_id",
+          "case_id",
+          "line"
         ],
         "type": "object"
       },
@@ -42675,6 +42941,36 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "StandingApproval": {
+        "properties": {
+          "granted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "granted_by": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granted_by",
+          "granted_at"
+        ],
+        "type": "object"
+      },
+      "StandingPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "granted": {
+            "description": "true gives the standing approval of the Voranmeldung, false takes it back.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "granted"
+        ],
         "type": "object"
       },
       "Start": {
@@ -47780,6 +48076,13 @@
               "null"
             ]
           },
+          "bank_transactions": {
+            "description": "The Bankumsätze of the case: the one it asks about and those linked to its Buchungen (its\npayments), oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/CaseBankLine"
+            },
+            "type": "array"
+          },
           "belege": {
             "description": "Its Belege, and further Belege of its Buchungen.",
             "items": {
@@ -47880,6 +48183,7 @@
           "questions",
           "buchungen",
           "next_step",
+          "bank_transactions",
           "hints"
         ],
         "type": "object"
@@ -57075,7 +57379,7 @@
             "cookie": []
           }
         ],
-        "summary": "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.",
+        "summary": "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.",
         "tags": [
           "bank_transaction"
         ],
@@ -57366,7 +57670,7 @@
             "cookie": []
           }
         ],
-        "summary": "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only.",
+        "summary": "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
         "tags": [
           "bank_transaction"
         ],
@@ -57657,7 +57961,7 @@
             "cookie": []
           }
         ],
-        "summary": "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found.",
+        "summary": "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.",
         "tags": [
           "bank_transaction"
         ],
@@ -57754,7 +58058,7 @@
             "cookie": []
           }
         ],
-        "summary": "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only.",
+        "summary": "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
         "tags": [
           "bank_transaction"
         ],
@@ -62328,6 +62632,200 @@
         }
       }
     },
+    "/v1/commands/delegation.set_major_decisions": {
+      "post": {
+        "operationId": "delegation.set_major_decisions",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/MajorPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationSettings"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; an amount not known in euro counts as above it), and a Berichtigung of a transmitted Meldung.",
+        "tags": [
+          "delegation"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": true,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/delegation.set_standing_approval": {
+      "post": {
+        "operationId": "delegation.set_standing_approval",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/StandingPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationSettings"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Give or take back the standing approval of the Voranmeldung (Inhaber in person): with it an API-Schlüssel with the class filing releases a Voranmeldung without a Freigabe per filing, as the Inhaber's own act with his tool; a Berichtigung keeps its Freigabe unless the Inhaber set otherwise. The values go to the Inhaber with each release (Event filing.released_under_standing_approval).",
+        "tags": [
+          "delegation"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": true,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": true
+        }
+      }
+    },
     "/v1/commands/distribution.issue_certificate": {
       "post": {
         "operationId": "distribution.issue_certificate",
@@ -66678,7 +67176,7 @@
             "cookie": []
           }
         ],
-        "summary": "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.",
+        "summary": "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung; under the Mandant's standing approval (delegation.set_standing_approval) also an API-Schlüssel with the class filing, except for a Berichtigung unless the Inhaber set otherwise. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.",
         "tags": [
           "filing"
         ],
@@ -71494,7 +71992,7 @@
             "cookie": []
           }
         ],
-        "summary": "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only.",
+        "summary": "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
         "tags": [
           "kleinunternehmer"
         ],
@@ -76615,7 +77113,7 @@
             "cookie": []
           }
         ],
-        "summary": "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. Run by a person only.",
+        "summary": "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
         "tags": [
           "payment_provider"
         ],
@@ -76809,7 +77307,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.",
+        "summary": "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. A decision of the person: it assesses a contract: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
         "tags": [
           "payment_provider"
         ],
@@ -76906,7 +77404,7 @@
             "cookie": []
           }
         ],
-        "summary": "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.",
+        "summary": "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
         "tags": [
           "payment_provider"
         ],
@@ -78632,7 +79130,7 @@
             "cookie": []
           }
         ],
-        "summary": "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.",
+        "summary": "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold, or an API-Schlüssel the Inhaber granted the class decision, with a rationale. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.",
         "tags": [
           "question"
         ],
@@ -78729,7 +79227,7 @@
             "cookie": []
           }
         ],
-        "summary": "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only.",
+        "summary": "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's).",
         "tags": [
           "question"
         ],
@@ -89980,6 +90478,89 @@
         }
       }
     },
+    "/v1/queries/delegation.get": {
+      "post": {
+        "operationId": "delegation.get",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationSettings"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What an API-Schlüssel with the class decision decides for the person: the amount limit above which a decision stays the person's, whether a Berichtigung keeps its Freigabe, and the standing approval of the Voranmeldung.",
+        "tags": [
+          "delegation"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/disclosure.proposal": {
       "post": {
         "operationId": "disclosure.proposal",
@@ -99111,7 +99692,90 @@
             "cookie": []
           }
         ],
-        "summary": "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.",
+        "summary": "The open decisions: the questions one answer fits (same kind, issuer, facts and answers) with count, total and their questions, for command.batch with question.answer (a question that needs a look at its Beleg is in no group); and every open question one by one (open) with who decides it (personal, delegable, program), the proposal, reason codes, the answering Command, its line, amount and source. Investigate with case.get, beleg.get, question.precedents, report.trial_balance and filing.get.",
+        "tags": [
+          "question"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/question.precedents": {
+      "post": {
+        "operationId": "question.precedents",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PrecedentsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Precedents"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Mandant's earlier answers to the same kind of question for the same counterparty (issuer of the Beleg, else payer or payee of the Bankumsatz), newest first: to reason on a question before deciding it.",
         "tags": [
           "question"
         ],

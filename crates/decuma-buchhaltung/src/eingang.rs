@@ -999,13 +999,15 @@ pub struct SettleBooked;
 
 impl Command for SettleBooked {
     const NAME: &'static str = "question.settle_booked";
-    const DESCRIPTION: &'static str = "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only.";
+    const DESCRIPTION: &'static str = "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     type Payload = SettleBookedPayload;
     type Output = SettledBooked;
     async fn handle(p: SettleBookedPayload, ctx: &mut Ctx) -> Result<SettledBooked, Error> {
+        ctx.require_person_decision(Self::NAME)?;
         if digest(&settle_booked(ctx, None).await?) != p.digest {
             return Err(decuma_commands::conflict(
                 "the open questions of booked cases changed since they were counted; nothing was withdrawn",
@@ -3855,13 +3857,18 @@ impl Command for VorgangLesen {
                   or u.id in (select z.umsatz_id from zuordnung z join buchung b on b.id = z.buchung_id
                                where b.vorgang_id = $1
                                  and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = z.id)))
-                and not u.beleg_id = any($2)
+                and (u.beleg_id is null or not u.beleg_id = any($2))
               order by u.buchungstag, u.position",
         )
         .bind(p.vorgang_id)
         .bind(auszuege.iter().copied().collect::<Vec<_>>())
         .fetch_all(ctx.db())
         .await?;
+        // A payroll line stays hidden without "Sieht Lohn", as in the bank lists.
+        let bank_transactions: Vec<CaseBankLine> = bank_transactions
+            .into_iter()
+            .filter(|u| !verborgen.contains_key(&u.bank_transaction_id))
+            .collect();
         let aktuell = buchungen.iter().rev().find(|b| b.2.is_none()).map(|b| b.0);
         let umrechnung = match aktuell {
             Some(b) => crate::waehrung::der_buchung(ctx, b).await?,
@@ -4636,6 +4643,7 @@ impl Command for RueckfrageBeantworten {
         let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
         let (line, amount) = crate::batch::case_item(ctx, vorgang).await?;
         ctx.decision_item(line, amount);
+        ctx.decision_target("case_id", vorgang);
         if art == "kurs_fehlt" {
             return Err(
                 Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")
