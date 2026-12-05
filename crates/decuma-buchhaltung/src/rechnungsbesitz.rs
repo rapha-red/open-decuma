@@ -181,11 +181,21 @@ pub fn kennung(vaz: &str, tag: NaiveDate) -> String {
     }
 }
 
+/// The period of a day as a person reads it: Mai 2026, 2. Quartal 2026, or the year.
+fn kennung_text(vaz: &str, tag: NaiveDate) -> String {
+    match vaz {
+        "quartal" => format!("{}. Quartal {}", tag.month0() / 3 + 1, tag.year()),
+        "befreit" => tag.year().to_string(),
+        _ => format!("{} {}", crate::rechnung::MONATE[tag.month0() as usize], tag.year()),
+    }
+}
+
 /// The period of a Vorsteuer day and, when it is transmitted already, the step that follows (kb
 /// umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md): a berichtigte Voranmeldung of that period
 /// or the Jahreserklärung, the person decides; never the current period.
 pub(crate) async fn zeitraum_und_schritt(ctx: &mut Ctx, tag: NaiveDate) -> Result<(String, Option<String>), Error> {
-    let z = kennung(&vaz(ctx, tag).await?, tag);
+    let vaz = vaz(ctx, tag).await?;
+    let (z, name) = (kennung(&vaz, tag), kennung_text(&vaz, tag));
     let jahr: bool = sqlx::query_scalar(
         "select exists(select 1 from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
           where u.meldungsart = 'umsatzsteuererklaerung' and extract(year from u.von) = $1)",
@@ -200,7 +210,7 @@ pub(crate) async fn zeitraum_und_schritt(ctx: &mut Ctx, tag: NaiveDate) -> Resul
         ))
     } else if !crate::journal::festgeschrieben(ctx, &[tag]).await?.is_empty() {
         Some(format!(
-            "Der Zeitraum {z} ist schon übermittelt: die Vorsteuer gehört in eine berichtigte Voranmeldung {z} oder in die Umsatzsteuererklärung {}, nicht in den laufenden Zeitraum. Welchen Weg du nimmst, entscheidest du.",
+            "Der Zeitraum {name} ist schon übermittelt: die Vorsteuer gehört in eine berichtigte Voranmeldung {name} oder in die Umsatzsteuererklärung {}, nicht in den laufenden Zeitraum. Welchen Weg du nimmst, entscheidest du.",
             tag.year()
         ))
     } else {

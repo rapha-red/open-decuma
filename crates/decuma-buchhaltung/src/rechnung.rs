@@ -171,23 +171,25 @@ pub fn titel(art: &str) -> &'static str {
     }
 }
 
+/// The German names of the months.
+pub(crate) const MONATE: [&str; 12] = [
+    "Januar",
+    "Februar",
+    "März",
+    "April",
+    "Mai",
+    "Juni",
+    "Juli",
+    "August",
+    "September",
+    "Oktober",
+    "November",
+    "Dezember",
+];
+
 /// The note of an Anzahlungsrechnung that it bills an Anzahlung, with the expected time of the
 /// supply or that it is not agreed (Abschnitt 14.8 Abs. 1 and 4 UStAE, § 31 Abs. 4 UStDV).
 pub fn anzahlung_hinweis(datum: Option<NaiveDate>, zeitraum: Option<Leistungszeitraum>) -> String {
-    const MONATE: [&str; 12] = [
-        "Januar",
-        "Februar",
-        "März",
-        "April",
-        "Mai",
-        "Juni",
-        "Juli",
-        "August",
-        "September",
-        "Oktober",
-        "November",
-        "Dezember",
-    ];
     // A period of one whole calendar month is the Kalendermonat of § 31 Abs. 4 UStDV.
     let ganzer_monat = zeitraum.filter(|z| {
         z.von.day() == 1

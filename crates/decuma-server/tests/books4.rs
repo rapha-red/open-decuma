@@ -2215,7 +2215,7 @@ async fn nacherfassen_tag_des_rechnungsbesitzes() {
     assert!(
         l[0]["next_step"]
             .as_str()
-            .is_some_and(|n| n.contains("berichtigte Voranmeldung 2026-03"))
+            .is_some_and(|n| n.contains("berichtigte Voranmeldung März 2026"))
             && l[1]["next_step"].is_null(),
         "{best}"
     );
@@ -2513,7 +2513,7 @@ async fn warten_auf_berichtigte_rechnung() {
     assert!(
         a["next_step"]
             .as_str()
-            .is_some_and(|n| n.contains("berichtigte Voranmeldung 2026-02")),
+            .is_some_and(|n| n.contains("berichtigte Voranmeldung Februar 2026")),
         "{a}"
     );
     let c = i
