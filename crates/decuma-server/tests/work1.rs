@@ -2237,13 +2237,15 @@ async fn a_booking_withdraws_the_questions_it_answers() {
     let r = i.exec_als(key.clone(), &m, "buchung.record", c).await;
     assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
     assert!(open(&k).await.is_empty());
-    let d = i.beleg_gelesen(&t, &m, "GQ-2", invoice("GQ-2", false, "Muster GmbH")).await;
+    let day = json!({ "outcome": "question", "kind": "missing_supply_date" });
+    let d = i.beleg_mit(&t, &m, "GQ-2", invoice("GQ-2", false, "Muster GmbH"), day).await;
     assert_eq!(open(&d).await, ["reading_question"]);
     let r = i.exec_als(key.clone(), &m, "buchung.record", capture(&d, "GQ-2")).await;
     assert!(r.as_ref().is_ok_and(|r| r["buchung_id"].is_string()), "{r:?}");
     assert!(open(&d).await.is_empty());
 
     // By hand: the Kategorie by the Konto; the recipient only without Vorsteuer.
+    let other = json!({ "outcome": "question", "kind": "other_recipient" });
     i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
     let h = i.beleg_ohne_kategorie(&t, &m, "GQ-3").await;
     assert_eq!(open(&h).await, ["kategorie_waehlen"]);
@@ -2252,11 +2254,11 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         { "konto": "3300", "side": "credit", "amount": "119.00" }]);
     i.ok(&t, &m, "buchung.post", p).await;
     assert!(open(&h).await.is_empty());
-    let with = i.beleg_gelesen(&t, &m, "GQ-4", invoice("GQ-4", true, "Erika Beispiel")).await;
+    let with = i.beleg_mit(&t, &m, "GQ-4", invoice("GQ-4", true, "Erika Beispiel"), other.clone()).await;
     assert_eq!(open(&with).await, ["empfaenger_weicht_ab"]);
     i.ok(&t, &m, "buchung.post", by_hand(&with, true)).await;
     assert_eq!(open(&with).await, ["empfaenger_weicht_ab"], "Vorsteuer booked: the check before the Voranmeldung");
-    let without = i.beleg_gelesen(&t, &m, "GQ-5", invoice("GQ-5", true, "Erika Beispiel")).await;
+    let without = i.beleg_mit(&t, &m, "GQ-5", invoice("GQ-5", true, "Erika Beispiel"), other.clone()).await;
     assert_eq!(open(&without).await, ["empfaenger_weicht_ab"]);
     i.ok(&t, &m, "buchung.post", by_hand(&without, false)).await;
     assert!(open(&without).await.is_empty());
