@@ -2012,9 +2012,7 @@ async fn lines_of_two_rates_are_judged_each_on_its_own() {
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
     let agent = agent_darf_buchen(&i, &t, &m).await;
     let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
-    let row = |net: &str, rate: &str, tax: &str, gross: &str| {
-        json!({ "netto": f(net), "steuersatz": f(rate), "steuer": f(tax), "brutto": f(gross) })
-    };
+    let row = |net: &str, rate: &str, tax: &str, gross: &str| json!({ "netto": f(net), "steuersatz": f(rate), "steuer": f(tax), "brutto": f(gross) });
     let capture = |n: &str, b: &Value, rows: &[(&str, &str, &str)]| {
         let rows: Vec<Value> = rows
             .iter()
@@ -2027,7 +2025,10 @@ async fn lines_of_two_rates_are_judged_each_on_its_own() {
     };
     let two = [("buerobedarf", "180.00", "19"), ("fachliteratur", "120.00", "7")];
     // The rows as read.
-    let read = json!([row("180.00", "19", "34.20", "214.20"), row("120.00", "7", "8.40", "128.40")]);
+    let read = json!([
+        row("180.00", "19", "34.20", "214.20"),
+        row("120.00", "7", "8.40", "128.40")
+    ]);
     let b = i.beleg_zeilen(&t, &m, "ZS-1", "342.60", read).await;
     let r = i
         .exec_als(agent.clone(), &m, "buchung.record", capture("ZS-1", &b, &two))
@@ -2041,14 +2042,20 @@ async fn lines_of_two_rates_are_judged_each_on_its_own() {
         .await;
     assert!(r.is_ok(), "no rows read: {r:?}");
     // One rate: one line of 300.00, held; the refusal names the line, its net amount and the limit.
-    let read = json!([row("180.00", "19", "34.20", "214.20"), row("120.00", "19", "22.80", "142.80")]);
+    let read = json!([
+        row("180.00", "19", "34.20", "214.20"),
+        row("120.00", "19", "22.80", "142.80")
+    ]);
     let b = i.beleg_zeilen(&t, &m, "ZS-3", "357.00", read).await;
     let one = [("buerobedarf", "180.00", "19"), ("fachliteratur", "120.00", "19")];
     let e = i
         .exec_als(agent.clone(), &m, "buchung.record", capture("ZS-3", &b, &one))
         .await
         .unwrap_err();
-    assert!(e.code == Code::NeedsHuman && e.message.contains("may be an asset"), "{e:?}");
+    assert!(
+        e.code == Code::NeedsHuman && e.message.contains("may be an asset"),
+        "{e:?}"
+    );
     let de = e.message_de.clone().unwrap_or_default();
     for (text, what) in [(&e.message, "en"), (&de, "de")] {
         assert!(

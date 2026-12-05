@@ -1024,7 +1024,10 @@ async fn find(
                 .as_ref()
                 .is_none_or(|k| expense.as_ref().is_none_or(|e| e.contains(k)));
             let hers = k.as_ref().is_some_and(|k| regel.contains(k));
-            if books_expense && !hers && stored.get(*n - 1).and_then(|z| z.kategorie.as_ref()).map(|k| &k.wert) != k.as_ref() {
+            if books_expense
+                && !hers
+                && stored.get(*n - 1).and_then(|z| z.kategorie.as_ref()).map(|k| &k.wert) != k.as_ref()
+            {
                 *k = None;
             }
         }
@@ -1118,7 +1121,11 @@ type Row = (usize, Option<String>, ZeileFelder);
 /// not), its rows as positions by their net amounts; their text is not read, so they are no complete
 /// books. Rows whose Kategorie does not count are one line per rate where `by_rate` (their rates are the Beleg's),
 /// else one line whatever their rate. Each line also with the numbers of its rows.
-fn lines(rows: Vec<Row>, read: &[PositionFelder], by_rate: bool) -> (Vec<Row>, Vec<Vec<PositionFelder>>, Vec<Vec<usize>>) {
+fn lines(
+    rows: Vec<Row>,
+    read: &[PositionFelder],
+    by_rate: bool,
+) -> (Vec<Row>, Vec<Vec<PositionFelder>>, Vec<Vec<usize>>) {
     let mut out: Vec<(Row, Vec<Betrag>, Vec<usize>)> = vec![];
     for (n, k, z) in rows {
         let (rate, part) = (wert(&z.steuersatz), net(&z));
@@ -1642,10 +1649,18 @@ pub(crate) async fn hold_capture(
 
 /// The refusal naming its lines: their rows, what the Beleg is for, their net amounts and the limit.
 fn named(mut e: Error, found: &Found) -> Error {
-    let text = found.description.as_deref().map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "));
+    let text = found
+        .description
+        .as_deref()
+        .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "));
     let (mut en, mut de) = (vec![], vec![]);
     for l in &found.lines {
-        let rows: Vec<String> = l["rows"].as_array().into_iter().flatten().map(|n| n.to_string()).collect();
+        let rows: Vec<String> = l["rows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|n| n.to_string())
+            .collect();
         let (rows_en, rows_de) = match rows.split_last() {
             Some((last, [])) => (format!("line {last}"), format!("Zeile {last}")),
             Some((last, first)) => (
@@ -2281,7 +2296,10 @@ mod book_rule_tests {
             let nets: Vec<String> = rows.iter().map(|(.., z)| net(z).unwrap().to_string()).collect();
             (nets, numbers)
         };
-        assert_eq!(nets(true), (vec!["210.00".into(), "120.00".into()], vec![vec![1, 3], vec![2]]));
+        assert_eq!(
+            nets(true),
+            (vec!["210.00".into(), "120.00".into()], vec![vec![1, 3], vec![2]])
+        );
         assert_eq!(nets(false), (vec!["330.00".into()], vec![vec![1, 2, 3]]));
     }
 
