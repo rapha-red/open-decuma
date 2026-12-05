@@ -27,8 +27,11 @@
 
   let dialog = $state<HTMLDialogElement>()
   let fertig = $state<((ok: boolean) => void) | null>(null)
+  // Fixed when the sheet opens: switching the factor on in the sheet keeps its set-up steps.
+  let mitCode = $state(false)
   onZweiterFaktor.fn = () =>
     new Promise<boolean>((ok) => {
+      mitCode = !!app.account?.zweiter_faktor_aktiv
       fertig = ok
       queueMicrotask(() => dialog?.showModal())
     })
@@ -46,7 +49,7 @@
 <svelte:window onhashchange={() => fertig && ende(false)} />
 
 <dialog class="sheet" bind:this={dialog} aria-labelledby="stepup-title" oncancel={(e) => (e.preventDefault(), ende(false))}>
-  {#if fertig && app.account?.zweiter_faktor_aktiv}
+  {#if fertig && mitCode}
     <div class="sheet-body">
       <h2 id="stepup-title" tabindex="-1">{t('stepup.code.titel')}</h2>
       <p class="quiet">{t('stepup.code.text')}</p>

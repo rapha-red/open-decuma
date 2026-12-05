@@ -2435,6 +2435,7 @@ pub(crate) enum Geprueft {
 /// owes for every write; then the replay of an idempotency key and, for anything but a replay, the
 /// limit (ADR 0054). Shared by [`Executor::execute`], its dry run and `command.check`, so all
 /// answer alike.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn pruefen(
     policy: &dyn Policy,
     pool: &PgPool,
