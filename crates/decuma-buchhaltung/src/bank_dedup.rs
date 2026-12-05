@@ -1,31 +1,35 @@
-//! `bank_transaction.mark_duplicates`: the one-off repair for Bankumsätze stored twice before the
-//! pairing rule of ADR 0060 covered a file line and a fetched line of one payment (amended
-//! 2026-12-04). A Bankumsatz is insert-only and stays with its Beleg (ADR 0027), so the later line is
-//! marked, never removed: a deletion mark with its log keeps the original content and the fact of
-//! the change recognisable (§ 146 Abs. 4 AO, GoBD Rz. 59 and 110, kb
-//! buchfuehrung/belegfunktion-und-aufbewahrung.md, "Unveränderbarkeit und Protokollierung"). The mark
-//! hides the line from every read of the application (migration 0172); its untouched Vorgang is
-//! closed with the reason, as a Beleg closed without Buchung for being a Doppel (same kb document,
-//! "Belege ohne Buchung am Jahresende", number 2).
+//! The one-off repair for Bankumsätze stored twice before the pairing rule of ADR 0060 covered a
+//! file line and a fetched line of one payment (amended 2026-12-04): `bank_transaction.list_duplicates`
+//! lists (a query: it writes nothing, not even a log entry), `bank_transaction.mark_duplicates`
+//! applies, `bank_transaction.unmark_duplicate` takes a mark back. A Bankumsatz is insert-only and
+//! stays with its Beleg (ADR 0027), so the later line is marked, never removed: a deletion mark with
+//! its log keeps the original content and the fact of the change recognisable (§ 146 Abs. 4 AO, GoBD
+//! Rz. 59 and 110, kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Unveränderbarkeit und
+//! Protokollierung"). The mark hides the line from the operational reads of the application, not from
+//! the data access export (migration 0172); its untouched Vorgang is closed with the reason, as a
+//! Beleg closed without Buchung for being a Doppel (same kb document, "Belege ohne Buchung am
+//! Jahresende", number 2). A line the rule does not decide is held back for the person like a line of
+//! an import (`bankumsaetze_vorgelegt`, kb banking/kontoauszugsformate-camt-und-mt940.md,
+//! "CSV-Profile"): marked, so neither counted nor booked, until the answer.
+
+use std::collections::HashSet;
 
 use chrono::NaiveDate;
-use decuma_commands::{Command, Ctx, Error, Freigabeklasse};
+use decuma_commands::{Code, Command, Ctx, Error, Freigabeklasse, Kind};
 use decuma_core::Uuid;
 use serde::{Deserialize, Serialize};
 
-use crate::bank::{Gehalten, bankkonto, gehalten_laden, per_gegenueber};
+use crate::bank::{Gehalten, bankkonto, gehalten_laden, hinweis, per_gegenueber, vorlegen};
 use crate::bankformat::{Auszug, Line};
+use crate::{DE, not_found};
 
-/// The reason a Vorgang of a line read twice is closed with.
+/// The reason a Vorgang of a line read twice, or held back as maybe read twice, is closed with.
 pub const CLOSED_AS_DUPLICATE: &str = "bankumsatz_doppelt";
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct MarkDuplicates {
+pub struct Duplicates {
     pub bank_account_id: Uuid,
-    /// false (the default): a dry run that only lists. true: marks every row listed with action `mark`.
-    #[serde(default)]
-    pub apply: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -34,7 +38,7 @@ pub struct DuplicateRow {
     pub bank_transaction_id: Uuid,
     pub posting_date: NaiveDate,
     pub counterparty: Option<String>,
-    /// The earlier line of the other source it repeats (with `ambiguous`: the one it may repeat).
+    /// The earlier line of the other source it repeats (with `hold`: the one it may repeat).
     pub original_id: Uuid,
     pub original_posting_date: NaiveDate,
     /// `file` or `api`: how the earlier line came, and the day its delivery arrived.
@@ -42,134 +46,250 @@ pub struct DuplicateRow {
     pub original_received_on: Option<NaiveDate>,
     /// The Vorgänge of the later line.
     pub case_ids: Vec<Uuid>,
-    /// `mark`, or why the line is left: `ambiguous` (no rule decides which line it is), `booked`,
-    /// `assigned` (an assignment, a tax payment or a payout names it), `proposed`, `answered`, `closed`.
+    /// `mark` (the rule decides it is the earlier line), `hold` (the rule does not decide: held back
+    /// for the person), or why the line is left: `booked`, `assigned` (an assignment, a tax payment or
+    /// a payout names it), `proposed`, `answered`, `closed`.
     pub action: &'static str,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct DuplicatesMarked {
     pub bank_account_id: Uuid,
+    /// false: the list (`bank_transaction.list_duplicates`); true: done.
     pub applied: bool,
-    /// Rows with action `mark`: marked (applied) or to be marked (dry run).
+    /// Rows with action `mark` and `hold`.
     pub marked: usize,
+    pub held: usize,
     pub left: usize,
     pub rows: Vec<DuplicateRow>,
+    /// The Rückfrage `bankumsaetze_vorgelegt` of the rows held back (applied only).
+    pub question_ids: Vec<Uuid>,
+}
+
+pub struct BankTransactionListDuplicates;
+
+impl Command for BankTransactionListDuplicates {
+    const NAME: &'static str = "bank_transaction.list_duplicates";
+    const DESCRIPTION: &'static str = "The dry run of bank_transaction.mark_duplicates: the Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, on the same day only, each with the earlier line and what the repair would do. Writes nothing.";
+    const KIND: Kind = Kind::Query;
+    type Payload = Duplicates;
+    type Output = DuplicatesMarked;
+    async fn handle(p: Duplicates, ctx: &mut Ctx) -> Result<DuplicatesMarked, Error> {
+        reparatur(ctx, p.bank_account_id, false).await
+    }
 }
 
 pub struct BankTransactionMarkDuplicates;
 
 impl Command for BankTransactionMarkDuplicates {
     const NAME: &'static str = "bank_transaction.mark_duplicates";
-    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by an operator after the owner saw the dry run: finds Bankumsätze of a later delivery that repeat lines of an earlier delivery from another source (a fetch after a file, or the reverse) by the pairing rule of bank_transaction.deliver, and lists them (apply false, the default). With apply true it marks each pair the rule decides whose later line is untouched (no Buchung, no assignment, no proposal, no answered question): the line leaves balances, lists and matching and its Vorgang is closed; nothing is deleted. A line no rule decides is listed as ambiguous and left.";
+    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by the Inhaber after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
-    type Payload = MarkDuplicates;
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = Duplicates;
     type Output = DuplicatesMarked;
-    async fn handle(p: MarkDuplicates, ctx: &mut Ctx) -> Result<DuplicatesMarked, Error> {
-        let k = bankkonto(ctx, p.bank_account_id).await?;
-        let alle: Vec<Gehalten> = gehalten_laden(ctx, k.bankkonto_id)
-            .await?
-            .into_iter()
-            .filter(|g| g.id.is_some())
-            .collect();
-        // Deliveries in the order they came, each against the lines kept before it.
-        let mut frueher: Vec<Gehalten> = vec![];
-        let mut paare: Vec<(Gehalten, Gehalten, bool)> = vec![];
-        for lieferung in alle.chunk_by(|x, y| x.einlieferung == y.einlieferung) {
-            let n = lieferung.len();
-            let a = Auszug {
-                format: if lieferung[0].aus_datei { "csv" } else { "api" },
-                iban: None,
-                konto: None,
-                nummer: None,
-                salden: None,
-                anfangsdatum_fehlt: false,
-                zeilen: lieferung.iter().map(zeile).collect(),
-                waehrung: None,
-                abgerufen: false,
-            };
-            let pg = per_gegenueber(&frueher, &a, &vec![vec![]; n], &vec![false; n]);
-            let mut weg = vec![false; frueher.len()];
-            for (x, g) in lieferung.iter().enumerate() {
-                if let Some(o) = pg.paar[x] {
-                    paare.push((g.clone(), frueher[o].clone(), true));
-                    weg[o] = true;
-                } else if let Some(o) = pg.hinweis[x] {
-                    paare.push((g.clone(), frueher[o].clone(), false));
-                }
+    async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
+        decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
+    }
+    async fn handle(p: Duplicates, ctx: &mut Ctx) -> Result<DuplicatesMarked, Error> {
+        reparatur(ctx, p.bank_account_id, true).await
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Unmark {
+    pub bank_transaction_id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Unmarked {
+    pub bank_transaction_id: Uuid,
+}
+
+pub struct BankTransactionUnmarkDuplicate;
+
+impl Command for BankTransactionUnmarkDuplicate {
+    const NAME: &'static str = "bank_transaction.unmark_duplicate";
+    const DESCRIPTION: &'static str = "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found.";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const HUMAN_INHABER_ONLY: bool = true;
+    type Payload = Unmark;
+    type Output = Unmarked;
+    async fn handle(p: Unmark, ctx: &mut Ctx) -> Result<Unmarked, Error> {
+        let id = aufheben(ctx, p.bank_transaction_id).await?;
+        crate::abgleich::nach_import(ctx, &[id]).await?;
+        Ok(Unmarked {
+            bank_transaction_id: id,
+        })
+    }
+}
+
+/// Revokes the mark of a Bankumsatz (insert-only: a row of its own); `not_found` without one.
+pub(crate) async fn aufheben(ctx: &mut Ctx, umsatz: Uuid) -> Result<Uuid, Error> {
+    let mark: Option<Uuid> = sqlx::query_scalar(
+        "select d.id from bankumsatz_duplicate d where d.umsatz_id = $1
+            and not exists (select 1 from bankumsatz_duplicate_revoked r where r.duplicate_id = d.id)",
+    )
+    .bind(umsatz)
+    .fetch_optional(ctx.db())
+    .await?;
+    let mark = mark.ok_or_else(|| not_found("Markierung", "Diese Markierung"))?;
+    sqlx::query(
+        "insert into bankumsatz_duplicate_revoked (mandant_id, duplicate_id, revoked_at, actor) values ($1, $2, $3, $4)",
+    )
+    .bind(ctx.target.id())
+    .bind(mark)
+    .bind(ctx.now)
+    .bind(crate::actor_json(ctx)?)
+    .execute(ctx.db())
+    .await?;
+    ctx.emit(
+        "bank_transaction.duplicate_unmarked",
+        serde_json::json!({ "umsatz_id": umsatz }),
+    );
+    Ok(umsatz)
+}
+
+/// As `aufheben`, for a line whose mark was taken back already (by the Command): nothing to do.
+pub(crate) async fn aufheben_falls_markiert(ctx: &mut Ctx, umsatz: Uuid) -> Result<Uuid, Error> {
+    match aufheben(ctx, umsatz).await {
+        Err(e) if e.code == Code::NotFound => Ok(umsatz),
+        r => r,
+    }
+}
+
+async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: bool) -> Result<DuplicatesMarked, Error> {
+    let k = bankkonto(ctx, bankkonto_id).await?;
+    // Every line a mark names, revoked or not, is decided: the marked line is done, its earlier line
+    // is consumed (it is no second payment's), and a revoked pair is two payments by the person's
+    // word. None of them takes part again, so a second run marks nothing new.
+    let marken: Vec<(Uuid, Uuid)> = sqlx::query_as("select umsatz_id, original_id from bankumsatz_duplicate")
+        .fetch_all(ctx.db())
+        .await?;
+    let entschieden: HashSet<Uuid> = marken.iter().flat_map(|&(a, b)| [a, b]).collect();
+    let alle: Vec<Gehalten> = gehalten_laden(ctx, k.bankkonto_id)
+        .await?
+        .into_iter()
+        .filter(|g| !g.offen && g.id.is_some_and(|i| !entschieden.contains(&i)))
+        .collect();
+    // Deliveries in the order they came, each against the lines kept before it. Without a balance to
+    // confirm it a shifted day is never a pair here: such a line, like any the rule does not decide,
+    // is held back for the person.
+    let mut frueher: Vec<Gehalten> = vec![];
+    let mut paare: Vec<(Gehalten, Gehalten, bool)> = vec![];
+    for lieferung in alle.chunk_by(|x, y| x.einlieferung == y.einlieferung) {
+        let n = lieferung.len();
+        let a = auszug(lieferung);
+        let pg = per_gegenueber(&frueher, &a, &vec![vec![]; n], &vec![false; n], false);
+        let mut weg = vec![false; frueher.len()];
+        for (x, g) in lieferung.iter().enumerate() {
+            if let Some(o) = pg.paar[x] {
+                paare.push((g.clone(), frueher[o].clone(), true));
+                weg[o] = true;
+            } else if let Some(o) = pg.hinweis[x] {
+                paare.push((g.clone(), frueher[o].clone(), false));
             }
-            let mut w = weg.into_iter();
-            frueher.retain(|_| !w.next().unwrap_or(false));
-            frueher.extend(
-                lieferung
-                    .iter()
-                    .enumerate()
-                    .filter(|(x, _)| pg.paar[*x].is_none())
-                    .map(|(_, g)| g.clone()),
-            );
         }
-        let mut out = DuplicatesMarked {
-            bank_account_id: k.bankkonto_id,
-            applied: p.apply,
-            marked: 0,
-            left: 0,
-            rows: vec![],
+        let mut w = weg.into_iter();
+        frueher.retain(|_| !w.next().unwrap_or(false));
+        frueher.extend(
+            lieferung
+                .iter()
+                .enumerate()
+                .filter(|(x, _)| pg.paar[*x].is_none())
+                .map(|(_, g)| g.clone()),
+        );
+    }
+    // A payroll line is neither listed nor touched for a person without "Sieht Lohn".
+    // ponytail: such a pair waits for a run of someone who sees payroll.
+    let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+    paare.retain(|(s, f, _)| ![s.id, f.id].iter().flatten().any(|i| verborgen.contains_key(i)));
+    let mut out = DuplicatesMarked {
+        bank_account_id: k.bankkonto_id,
+        applied: anwenden,
+        marked: 0,
+        held: 0,
+        left: 0,
+        rows: vec![],
+        question_ids: vec![],
+    };
+    let mut zurueck: Vec<(Gehalten, Gehalten)> = vec![];
+    for (spaet, frueh, eindeutig) in paare {
+        let id = spaet.id.expect("a stored line");
+        let faelle: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+            "select v.id, case when v.zustand = 'gebucht' or v.gebucht_am is not null then 'booked'
+                               when v.vorschlag is not null then 'proposed'
+                               when exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand <> 'offen') then 'answered'
+                               when v.zustand not in ('neu', 'gelesen', 'rueckfrage') then 'closed' end
+               from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id where bv.umsatz_id = $1 order by v.erstellt_am",
+        )
+        .bind(id)
+        .fetch_all(ctx.db())
+        .await?;
+        let zugeordnet: bool = sqlx::query_scalar(
+            "select exists(select 1 from zuordnung where umsatz_id = $1) or exists(select 1 from steuerzahlung where bankumsatz_id = $1)
+                 or exists(select 1 from auszahlung where umsatz_id = $1)",
+        )
+        .bind(id)
+        .fetch_one(ctx.db())
+        .await?;
+        let action = match (faelle.iter().find_map(|(_, g)| g.as_deref()), zugeordnet, eindeutig) {
+            (Some("booked"), _, _) => "booked",
+            (_, true, _) => "assigned",
+            (Some("proposed"), _, _) => "proposed",
+            (Some("answered"), _, _) => "answered",
+            (Some(_), _, _) => "closed",
+            (None, false, true) => "mark",
+            (None, false, false) => "hold",
         };
-        for (spaet, frueh, entschieden) in paare {
-            let id = spaet.id.expect("a stored line");
-            let faelle: Vec<(Uuid, Option<String>)> = sqlx::query_as(
-                "select v.id, case when v.zustand = 'gebucht' or v.gebucht_am is not null then 'booked'
-                                   when v.vorschlag is not null then 'proposed'
-                                   when exists(select 1 from rueckfrage r where r.vorgang_id = v.id and r.zustand <> 'offen') then 'answered'
-                                   when v.zustand not in ('neu', 'gelesen', 'rueckfrage') then 'closed' end
-                   from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id where bv.umsatz_id = $1 order by v.erstellt_am",
-            )
-            .bind(id)
-            .fetch_all(ctx.db())
-            .await?;
-            let zugeordnet: bool = sqlx::query_scalar(
-                "select exists(select 1 from zuordnung where umsatz_id = $1) or exists(select 1 from steuerzahlung where bankumsatz_id = $1)
-                     or exists(select 1 from auszahlung where umsatz_id = $1)",
-            )
-            .bind(id)
-            .fetch_one(ctx.db())
-            .await?;
-            let action = match (entschieden, zugeordnet, faelle.iter().find_map(|(_, g)| g.as_deref())) {
-                (false, _, _) => "ambiguous",
-                (_, _, Some("booked")) => "booked",
-                (_, true, _) => "assigned",
-                (_, _, Some("proposed")) => "proposed",
-                (_, _, Some("answered")) => "answered",
-                (_, _, Some(_)) => "closed",
-                _ => "mark",
-            };
-            if action == "mark" {
-                out.marked += 1;
-                if p.apply {
-                    markieren(ctx, &spaet, &frueh, &faelle).await?;
-                }
-            } else {
-                out.left += 1;
+        match action {
+            "mark" => out.marked += 1,
+            "hold" => out.held += 1,
+            _ => out.left += 1,
+        }
+        if anwenden && matches!(action, "mark" | "hold") {
+            markieren(ctx, &spaet, &frueh, &faelle, action == "hold").await?;
+            if action == "hold" {
+                zurueck.push((spaet.clone(), frueh.clone()));
             }
-            out.rows.push(DuplicateRow {
-                bank_transaction_id: id,
-                posting_date: spaet.buchungstag,
-                counterparty: spaet.name.clone(),
-                original_id: frueh.id.expect("a stored line"),
-                original_posting_date: frueh.buchungstag,
-                original_source: if frueh.aus_datei { "file" } else { "api" },
-                original_received_on: frueh.eingegangen,
-                case_ids: faelle.iter().map(|(v, _)| *v).collect(),
-                action,
-            });
         }
-        if p.apply && out.marked > 0 {
-            ctx.emit(
-                "bank_transaction.duplicates_marked",
-                serde_json::json!({ "bankkonto_id": k.bankkonto_id, "anzahl": out.marked }),
-            );
-        }
-        Ok(out)
+        out.rows.push(DuplicateRow {
+            bank_transaction_id: id,
+            posting_date: spaet.buchungstag,
+            counterparty: spaet.name.clone(),
+            original_id: frueh.id.expect("a stored line"),
+            original_posting_date: frueh.buchungstag,
+            original_source: if frueh.aus_datei { "file" } else { "api" },
+            original_received_on: frueh.eingegangen,
+            case_ids: faelle.iter().map(|(v, _)| *v).collect(),
+            action,
+        });
+    }
+    if !zurueck.is_empty() {
+        out.question_ids.push(zurueckhalten(ctx, &k, &zurueck).await?);
+    }
+    if anwenden && out.marked + out.held > 0 {
+        ctx.emit(
+            "bank_transaction.duplicates_marked",
+            serde_json::json!({ "bankkonto_id": k.bankkonto_id, "anzahl": out.marked, "zurueckgehalten": out.held }),
+        );
+    }
+    Ok(out)
+}
+
+/// The lines of one delivery as the statement they came in.
+fn auszug(lieferung: &[Gehalten]) -> Auszug {
+    Auszug {
+        format: if lieferung[0].aus_datei { "csv" } else { "api" },
+        iban: None,
+        konto: None,
+        nummer: None,
+        salden: None,
+        anfangsdatum_fehlt: false,
+        zeilen: lieferung.iter().map(zeile).collect(),
+        waehrung: None,
+        abgerufen: false,
     }
 }
 
@@ -185,39 +305,86 @@ fn zeile(g: &Gehalten) -> Line {
     }
 }
 
-/// Marks `spaet` as `frueh` read again and closes its Vorgänge.
+/// Marks `spaet` as `frueh` read again, with the row as it was, and closes its Vorgänge.
 async fn markieren(
     ctx: &mut Ctx,
     spaet: &Gehalten,
     frueh: &Gehalten,
     faelle: &[(Uuid, Option<String>)],
+    zurueckgehalten: bool,
 ) -> Result<(), Error> {
-    let line = serde_json::json!({
-        "posting_date": spaet.buchungstag, "amount": spaet.betrag, "name": spaet.name, "iban": spaet.iban,
-        "remittance_info": spaet.text, "bank_reference": spaet.bankreferenz,
-    });
     sqlx::query(
-        "insert into bankumsatz_duplicate (mandant_id, umsatz_id, original_id, line, marked_at, actor) values ($1, $2, $3, $4, $5, $6)",
+        "insert into bankumsatz_duplicate (mandant_id, id, umsatz_id, original_id, line, marked_at, actor)
+         select $1, $2, u.id, $3, to_jsonb(u), $4, $5 from bankumsatz u where u.id = $6",
     )
     .bind(ctx.target.id())
-    .bind(spaet.id)
+    .bind(Uuid::new_v4())
     .bind(frueh.id)
-    .bind(line)
     .bind(ctx.now)
     .bind(crate::actor_json(ctx)?)
+    .bind(spaet.id)
     .execute(ctx.db())
     .await?;
-    let notiz = format!(
-        "Derselbe Bankumsatz wie der vom {} aus {} (doppelt eingelesen).",
-        crate::DE.tag(frueh.buchungstag),
-        if frueh.aus_datei {
-            "der Datei"
-        } else {
-            "einer früheren Lieferung"
-        }
-    );
+    let quelle = if frueh.aus_datei {
+        "der Datei"
+    } else {
+        "einer früheren Lieferung"
+    };
+    let notiz = if zurueckgehalten {
+        format!(
+            "Vielleicht derselbe Bankumsatz wie der vom {} aus {quelle}: zurückgehalten, bis du in der Rückfrage entscheidest.",
+            DE.tag(frueh.buchungstag)
+        )
+    } else {
+        format!(
+            "Derselbe Bankumsatz wie der vom {} aus {quelle} (doppelt eingelesen).",
+            DE.tag(frueh.buchungstag)
+        )
+    };
     for (v, _) in faelle {
         crate::eingang::erledigen(ctx, *v, CLOSED_AS_DUPLICATE, Some(&notiz)).await?;
     }
     Ok(())
+}
+
+/// One Rückfrage `bankumsaetze_vorgelegt` for the lines held back, each with its earlier line as hint.
+async fn zurueckhalten(
+    ctx: &mut Ctx,
+    k: &crate::bank::Bankkonto,
+    paare: &[(Gehalten, Gehalten)],
+) -> Result<Uuid, Error> {
+    let spaete: Vec<Gehalten> = paare.iter().map(|(s, _)| s.clone()).collect();
+    let mut zeilen = vorlegen(&auszug(&spaete), &(0..spaete.len()).collect::<Vec<_>>());
+    for (z, (s, f)) in zeilen.iter_mut().zip(paare) {
+        z.bank_transaction_id = s.id;
+        z.possible_duplicate_of = f.id;
+        z.hint = Some(hinweis(f));
+    }
+    // The statement of the first line, as a Rückfrage of an import names its file.
+    crate::bank::mit_markierten(ctx, true).await?;
+    let (einlieferung, beleg): (Uuid, Uuid) =
+        sqlx::query_as("select einlieferung_id, beleg_id from bankumsatz where id = $1")
+            .bind(paare[0].0.id)
+            .fetch_one(ctx.db())
+            .await?;
+    crate::bank::mit_markierten(ctx, false).await?;
+    let hinweise: String = zeilen
+        .iter()
+        .filter_map(|z| z.hint.as_ref().map(|h| format!(" Nr. {}: {h}", z.nr)))
+        .collect();
+    let n = zeilen.len();
+    let v = crate::eingang::vorgang_anlegen(ctx, k.betrieb_id).await?;
+    crate::eingang::rueckfrage_anlegen(
+        ctx,
+        v,
+        "bankumsaetze_vorgelegt",
+        &[],
+        serde_json::json!({
+            "bankkonto_id": k.bankkonto_id, "einlieferung_id": einlieferung, "beleg_id": beleg, "zeilen": zeilen,
+            "zeile": format!("{n} {} zur Entscheidung, {}", if n == 1 { "Umsatz" } else { "Umsätze" }, k.name),
+            "frage_de": format!("{n} gespeicherte Umsätze von {} gleichen Umsätzen aus einer anderen Quelle, ohne dass sich entscheiden lässt, ob es dieselben Zahlungen sind. Sind es neue Zahlungen? Entscheide je Umsatz; bis dahin werden sie weder gebucht noch gezählt.{hinweise}", k.name),
+            "frage_en": format!("{n} stored lines of {} equal lines of another source, and no rule decides whether they are the same payments. Are they new payments? Decide per line; until then they are neither booked nor counted.", k.name),
+        }),
+    )
+    .await
 }

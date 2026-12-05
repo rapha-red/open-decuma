@@ -110,7 +110,13 @@ pub const TYPEN: &[Typ] = &[
         typ: "bank_transaction.duplicates_marked",
         beschreibung: "doppelt eingelesene Bankumsätze markiert wurden",
         beschreibung_en: "bank transactions read twice were marked",
-        felder: &[("bankkonto_id", Id), ("anzahl", Text)],
+        felder: &[("bankkonto_id", Id), ("anzahl", Text), ("zurueckgehalten", Text)],
+    },
+    Typ {
+        typ: "bank_transaction.duplicate_unmarked",
+        beschreibung: "die Markierung eines doppelt eingelesenen Bankumsatzes zurückgenommen wurde",
+        beschreibung_en: "the mark of a bank transaction read twice was taken back",
+        felder: &[("umsatz_id", Id)],
     },
     Typ {
         typ: "transmission.result",

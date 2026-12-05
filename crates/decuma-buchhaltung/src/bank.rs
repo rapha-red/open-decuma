@@ -177,21 +177,27 @@ pub(crate) async fn bankkonto(ctx: &mut Ctx, id: Uuid) -> Result<Bankkonto, Erro
 /// in the continuity checks at once, on the day of their statement's closing balance; only their
 /// booking day and Buchung wait.
 async fn wartend(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec<Gehalten>, Error> {
-    let bezuege: Vec<(String, serde_json::Value)> = sqlx::query_as(
-        "select art, bezug from rueckfrage where art in ('buchungstag_fehlt', 'anfangsdatum_fehlt', 'bankumsaetze_vorgelegt')
-            and zustand = 'offen' and bezug->>'bankkonto_id' = $1",
+    let bezuege: Vec<(String, serde_json::Value, String)> = sqlx::query_as(
+        "select art, bezug, zustand from rueckfrage where art in ('buchungstag_fehlt', 'anfangsdatum_fehlt', 'bankumsaetze_vorgelegt')
+            and (zustand = 'offen' or art = 'bankumsaetze_vorgelegt' and zustand = 'beantwortet') and bezug->>'bankkonto_id' = $1",
     )
     .bind(bankkonto.to_string())
     .fetch_all(ctx.db())
     .await?;
     let mut out = vec![];
-    for (art, b) in bezuege {
+    for (art, b, zustand) in bezuege {
         if art == "bankumsaetze_vorgelegt" {
-            // Held back for the person: known again by bank reference or identity (rank 1), so a daily
-            // overlap does not ask twice; neither counted nor paired (ADR 0060).
+            // Held back for the person, or answered as the same line: known again by bank reference or
+            // identity (rank 1), so a daily overlap does not ask twice; neither counted nor paired (ADR
+            // 0060). A stored line held back by the repair is held as that Bankumsatz already.
             // ponytail: rank 1 only; a held-back line equal to another held-back one of its day is asked again.
+            // ponytail: every answered question of the Bankkonto is read per import; bound it by day once they are many.
             let zeilen: Vec<VorgelegteZeile> = serde_json::from_value(b["zeilen"].clone()).map_err(internal)?;
+            let offen = zustand == "offen";
             out.extend(zeilen.into_iter().filter_map(|z| {
+                if z.bank_transaction_id.is_some() || !offen && z.uebernommen != Some(false) {
+                    return None;
+                }
                 let tag = z.buchungstag?;
                 Some(Gehalten {
                     buchungstag: tag,
@@ -1071,34 +1077,51 @@ pub(crate) async fn gehalten_laden(ctx: &mut Ctx, bankkonto: Uuid) -> Result<Vec
         String,
         bool,
         chrono::DateTime<chrono::Utc>,
+        bool,
     );
-    let mut out: Vec<Gehalten> = sqlx::query_as::<_, Row>(
+    // A line marked as read twice is held too: read again, it is that line (it is no new payment
+    // and its row would collide); it is neither counted nor paired.
+    mit_markierten(ctx, true).await?;
+    let rows = sqlx::query_as::<_, Row>(
         "select u.id, u.einlieferung_id, u.buchungstag, coalesce(u.betrag_waehrung, u.betrag), u.kennung, u.bankreferenz,
-                u.name, u.iban, u.verwendungszweck, e.kanal = 'datei_import', e.eingegangen_am
+                u.name, u.iban, u.verwendungszweck, e.kanal = 'datei_import', e.eingegangen_am, exists (
+                  select 1 from bankumsatz_duplicate d where d.umsatz_id = u.id
+                     and not exists (select 1 from bankumsatz_duplicate_revoked r where r.duplicate_id = d.id))
            from bankumsatz u join einlieferung e on e.id = u.einlieferung_id
           where u.bankkonto_id = $1 order by e.eingegangen_am, u.einlieferung_id, u.position",
     )
     .bind(bankkonto)
     .fetch_all(ctx.db())
-    .await?
-    .into_iter()
-    .map(|r| Gehalten {
-        id: Some(r.0),
-        einlieferung: Some(r.1),
-        buchungstag: r.2,
-        betrag: r.3,
-        line_id: r.4,
-        bankreferenz: r.5,
-        name: r.6,
-        iban: r.7,
-        text: r.8,
-        aus_datei: r.9,
-        eingegangen: Some(r.10.date_naive()),
-        offen: false,
-    })
-    .collect();
+    .await?;
+    mit_markierten(ctx, false).await?;
+    let mut out: Vec<Gehalten> = rows
+        .into_iter()
+        .map(|r| Gehalten {
+            id: Some(r.0),
+            einlieferung: Some(r.1),
+            buchungstag: r.2,
+            betrag: r.3,
+            line_id: r.4,
+            bankreferenz: r.5,
+            name: r.6,
+            iban: r.7,
+            text: r.8,
+            aus_datei: r.9,
+            eingegangen: Some(r.10.date_naive()),
+            offen: r.11,
+        })
+        .collect();
     out.extend(wartend(ctx, bankkonto).await?);
     Ok(out)
+}
+
+/// Whether the reads of this transaction see Bankumsätze marked as read twice (migration 0172).
+pub(crate) async fn mit_markierten(ctx: &mut Ctx, an: bool) -> Result<(), Error> {
+    sqlx::query("select set_config('decuma.with_marked', $1, true)")
+        .bind(if an { "on" } else { "off" })
+        .execute(ctx.db())
+        .await?;
+    Ok(())
 }
 
 /// A line held for a Bankkonto.
@@ -1118,8 +1141,9 @@ pub struct Gehalten {
     /// Came by a file (Kanal `datei_import`), and the day its delivery arrived.
     pub aus_datei: bool,
     pub eingegangen: Option<NaiveDate>,
-    /// Held back for the person (an open `bankumsaetze_vorgelegt`): known again by bank reference or
-    /// identity, never counted in a balance, never paired.
+    /// Held back for the person (an open `bankumsaetze_vorgelegt`), answered as the same line, or a
+    /// Bankumsatz marked as read twice: known again by bank reference or identity, never counted in
+    /// a balance, never paired.
     pub offen: bool,
 }
 
@@ -1151,11 +1175,17 @@ fn kompakt(s: &str) -> String {
         .collect()
 }
 
+/// The shortest text (letters and digits) that counts when found inside another: "1" is in
+/// "Rechnung 17", but no source cuts a text down to so little.
+const KURZ: usize = 4;
+
 /// The same text read by two sources: equal letters and digits, or one inside the other (a source
-/// adds a prefix such as `SVWZ+` or a reference number, or cuts a name short).
+/// adds a prefix such as `SVWZ+` or a reference number, or cuts a name short), the shorter one of
+/// at least KURZ letters and digits.
 fn gleich_gelesen(a: &str, b: &str) -> bool {
     let (a, b) = (kompakt(a), kompakt(b));
-    a == b || !a.is_empty() && !b.is_empty() && (a.contains(&b) || b.contains(&a))
+    let (k, l) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    k == l || k.chars().count() >= KURZ && l.contains(k.as_str())
 }
 
 /// Whether nothing tells two counterparties apart: the IBAN where both carry one, else the name
@@ -1188,12 +1218,23 @@ pub(crate) struct Paarung {
 /// group of lines that all fit each other pairs by rank (first with first: two equal payments stay
 /// two, a third is new); a group where they do not decides nothing. A line without candidate on
 /// its day pairs with a held line up to VERSATZ_TAGE off only when each is the other's only
-/// candidate. A line left without pair gets as hint a held line of its amount on its day, or a
-/// fitting one within the days. Lines known otherwise (`bekannt`) and the held lines they are take
-/// no part; nor does a line held back for the person (`offen`).
+/// candidate, and only with `fenster` and inside the overlap of both sources: the held line's day
+/// within the days of this statement, and this line's day within the days of the held line's
+/// delivery. Where the periods only touch (a file to the 10th, a fetch from the 11th) a recurring
+/// payment of the next day is another payment, so no day is crossed there. Within a group, lines
+/// with equal letters and digits pair first, the rest by rank. A line left without pair gets as
+/// hint a held line of its amount on its day, or a fitting one within the days. Lines known
+/// otherwise (`bekannt`) and the held lines they are take no part; nor does a line held back for
+/// the person or marked as read twice (`offen`).
 // ponytail: quadratic in the lines of a statement and the held lines; an index by amount once statements hold thousands.
-pub(crate) fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>], bekannt: &[bool]) -> Paarung {
-    use std::collections::HashSet;
+pub(crate) fn per_gegenueber(
+    gehalten: &[Gehalten],
+    a: &Auszug,
+    ids: &[Vec<u8>],
+    bekannt: &[bool],
+    fenster: bool,
+) -> Paarung {
+    use std::collections::{HashMap, HashSet};
     let n = a.zeilen.len();
     let mut p = Paarung {
         paar: vec![None; n],
@@ -1228,6 +1269,26 @@ pub(crate) fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>],
             && gleich_gelesen(&z.verwendungszweck, &g.text)
     };
     let am_tag = |i: usize, j: usize| abstand(i, j) == 0 && passt(i, j);
+    let exakt = |i: usize, j: usize| kompakt(&a.zeilen[i].verwendungszweck) == kompakt(&gehalten[j].text);
+    // The days each source covers: this statement's dated lines, a held delivery's lines.
+    let tage = a.zeilen.iter().filter(|z| !z.buchungstag_offen).map(|z| z.buchungstag);
+    let diese = tage.clone().min().zip(tage.max());
+    let mut lieferungen: HashMap<Uuid, (NaiveDate, NaiveDate)> = HashMap::new();
+    for g in gehalten.iter().filter(|g| !g.offen) {
+        if let Some(e) = g.einlieferung {
+            let t = lieferungen.entry(e).or_insert((g.buchungstag, g.buchungstag));
+            *t = (t.0.min(g.buchungstag), t.1.max(g.buchungstag));
+        }
+    }
+    let im_ueberlapp = |i: usize, j: usize| {
+        let (z, g) = (&a.zeilen[i], &gehalten[j]);
+        let drin = |t: NaiveDate, (von, bis): (NaiveDate, NaiveDate)| von <= t && t <= bis;
+        fenster
+            && diese.is_some_and(|p| drin(g.buchungstag, p))
+            && g.einlieferung
+                .and_then(|e| lieferungen.get(&e))
+                .is_some_and(|&p| drin(z.buchungstag, p))
+    };
     let mut benutzt = vec![false; gehalten.len()];
     let (mut z_tag, mut g_tag) = (vec![false; n], vec![false; gehalten.len()]);
     for &start in &offen {
@@ -1258,7 +1319,18 @@ pub(crate) fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>],
         if zs.iter().all(|&i| gs.iter().all(|&j| am_tag(i, j))) {
             zs.sort_unstable();
             gs.sort_unstable();
-            for (&i, &j) in zs.iter().zip(&gs) {
+            let mut rest = vec![];
+            for &i in &zs {
+                match gs.iter().position(|&j| exakt(i, j)) {
+                    Some(x) => {
+                        let j = gs.remove(x);
+                        p.paar[i] = Some(j);
+                        benutzt[j] = true;
+                    }
+                    None => rest.push(i),
+                }
+            }
+            for (&i, &j) in rest.iter().zip(&gs) {
                 p.paar[i] = Some(j);
                 benutzt[j] = true;
             }
@@ -1272,6 +1344,7 @@ pub(crate) fn per_gegenueber(gehalten: &[Gehalten], a: &Auszug, ids: &[Vec<u8>],
             .collect();
         if let [j] = kandidaten[..]
             && offen.iter().filter(|&&x| passt(x, j)).count() == 1
+            && im_ueberlapp(i, j)
         {
             p.paar[i] = Some(j);
             benutzt[j] = true;
@@ -1328,7 +1401,7 @@ pub fn einordnen(
     let referenz = per_referenz(gehalten, a);
     let held_by_id = |i: usize| gehalten.iter().any(|g| g.line_id == ids[i]);
     let bekannt: Vec<bool> = (0..ids.len()).map(|i| referenz[i] || held_by_id(i)).collect();
-    let p = per_gegenueber(gehalten, a, &ids, &bekannt);
+    let p = per_gegenueber(gehalten, a, &ids, &bekannt, true);
     let hinweise = |stellen: &[usize]| -> Vec<(usize, usize)> {
         stellen.iter().filter_map(|&i| p.hinweis[i].map(|j| (i, j))).collect()
     };
@@ -1483,7 +1556,7 @@ pub fn einordnen(
 }
 
 /// What a held-back line may be, in the words of its Rückfrage.
-fn hinweis(g: &Gehalten) -> String {
+pub(crate) fn hinweis(g: &Gehalten) -> String {
     let quelle = if g.aus_datei {
         "aus der Datei"
     } else {
@@ -1500,7 +1573,7 @@ fn hinweis(g: &Gehalten) -> String {
 }
 
 /// The lines at `stellen` as a Rückfrage lists them; an undated one without booking day.
-fn vorlegen(a: &Auszug, stellen: &[usize]) -> Vec<VorgelegteZeile> {
+pub(crate) fn vorlegen(a: &Auszug, stellen: &[usize]) -> Vec<VorgelegteZeile> {
     stellen
         .iter()
         .enumerate()
@@ -1522,6 +1595,7 @@ fn vorlegen(a: &Auszug, stellen: &[usize]) -> Vec<VorgelegteZeile> {
                 buchungstag_ohne_jahr: z.buchungstag_ohne_jahr.map(|(m, d)| format!("{m:02}-{d:02}")),
                 uebernommen: None,
                 possible_duplicate_of: None,
+                bank_transaction_id: None,
                 hint: None,
             }
         })
@@ -1566,6 +1640,10 @@ pub struct VorgelegteZeile {
     pub possible_duplicate_of: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hint: Option<String>,
+    /// A stored Bankumsatz the repair held back (`bank_transaction.mark_duplicates`): taken over, its
+    /// mark is revoked; otherwise it stays marked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bank_transaction_id: Option<Uuid>,
 }
 
 impl VorgelegteZeile {
@@ -2646,7 +2724,10 @@ impl Command for BankumsaetzeVorgelegtEntscheiden {
         let mut neu = vec![];
         for e in p.zeilen.iter().filter(|e| e.uebernehmen) {
             let v = zeilen.iter().find(|z| z.nr == e.nr).expect("checked");
-            neu.push(vorgelegte_buchen(ctx, &b, v).await?);
+            neu.push(match v.bank_transaction_id {
+                Some(id) => crate::bank_dedup::aufheben_falls_markiert(ctx, id).await?,
+                None => vorgelegte_buchen(ctx, &b, v).await?,
+            });
         }
         nach_entscheidung(ctx, &b, &neu).await?;
         // The answer per line stays with the Rückfrage, so the Vorgang shows what was decided.
@@ -2905,6 +2986,8 @@ mod tests {
                 iban: z.iban.clone(),
                 text: z.verwendungszweck.clone(),
                 aus_datei: a.format != "api",
+                // The statement held is one delivery: its days are the period it covers.
+                einlieferung: Some(Uuid::nil()),
                 ..Default::default()
             })
             .collect()
@@ -3207,18 +3290,30 @@ mod tests {
     }
 
     /// The provider dates a line by its value date when the bank gives no booking date, a day or
-    /// two off the file's booking day: with the same text and counterparty and exactly one such
-    /// line on either side it is the held line; with two held candidates it is held back.
+    /// two off the file's booking day: inside the days both sources cover, with the same text and
+    /// counterparty and exactly one such line on either side it is the held line; with two held
+    /// candidates it is held back; three days apart it is another payment.
     #[test]
     fn a_shifted_day_pairs_only_one_to_one() {
-        let held = halten(&datei("1000.00", vec![csv("2027-03-02", "-850.00", "Miete Maerz")]));
+        let held = halten(&datei(
+            "1000.00",
+            vec![
+                gebuehr("2027-03-01", None),
+                csv("2027-03-02", "-850.00", "Miete Maerz"),
+                csv("2027-03-04", "-60.00", "Strom Maerz"),
+            ],
+        ));
         let abruf = ohne_salden(auszug(
             "1000.00",
-            vec![abgerufen("2027-03-03", "-850.00", "Miete Maerz", "E1")],
+            vec![
+                gebuehr("2027-03-01", Some("E0")),
+                abgerufen("2027-03-03", "-850.00", "Miete Maerz", "E1"),
+                abgerufen("2027-03-04", "-60.00", "Strom Maerz", "E2"),
+            ],
             true,
         ));
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
-        assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 1), "{e:?}");
+        assert_eq!((e.neu.len(), e.vorgelegt.len(), e.gepaart), (0, 0, 3), "{e:?}");
         let zwei_ = halten(&datei(
             "1000.00",
             vec![
@@ -3226,8 +3321,21 @@ mod tests {
                 csv("2027-03-05", "-850.00", "Miete Maerz"),
             ],
         ));
-        let e = einordnen(eur("1000.00"), d("2027-02-01"), &zwei_, &abruf).unwrap();
-        assert_eq!((e.neu.len(), e.vorgelegt.clone(), e.gepaart), (0, vec![0], 0), "{e:?}");
+        let breit = ohne_salden(auszug(
+            "1000.00",
+            vec![
+                abgerufen("2027-03-01", "-1.00", "Porto", "E7"),
+                abgerufen("2027-03-03", "-850.00", "Miete Maerz", "E1"),
+                abgerufen("2027-03-05", "-2.00", "Porto", "E8"),
+            ],
+            true,
+        ));
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &zwei_, &breit).unwrap();
+        assert_eq!(
+            (e.neu.clone(), e.vorgelegt.clone(), e.gepaart),
+            (vec![0, 2], vec![1], 0),
+            "{e:?}"
+        );
         let fern = ohne_salden(auszug(
             "1000.00",
             vec![abgerufen("2027-03-05", "-850.00", "Miete Maerz", "E1")],
@@ -3239,6 +3347,68 @@ mod tests {
             (vec![0], 0),
             "three days apart is another payment"
         );
+    }
+
+    /// Review rev-dedup H2: the file ends on the 10th, the fetch starts on the 11th. A recurring
+    /// payment of the 11th equal to the file's line of the 10th is no shifted copy of it (the
+    /// periods only touch): never paired. Without balances it waits for the person with the hint,
+    /// with balances that close only with it it is new; it is neither lost nor a Konflikt.
+    #[test]
+    fn rev_shifted_day_without_overlap_is_never_paired() {
+        let held = halten(&datei(
+            "1000.00",
+            vec![
+                csv("2027-03-01", "-850.00", "Miete Maerz"),
+                csv("2027-03-10", "-9.99", "Abo Cloud"),
+            ],
+        ));
+        let folgt = || {
+            vec![
+                abgerufen("2027-03-11", "-9.99", "Abo Cloud", "E1"),
+                abgerufen("2027-03-12", "-1.00", "Porto", "E2"),
+            ]
+        };
+        let e = einordnen(
+            eur("1000.00"),
+            d("2027-02-01"),
+            &held,
+            &ohne_salden(auszug("140.01", folgt(), true)),
+        )
+        .unwrap();
+        assert_eq!(
+            (e.neu.clone(), e.vorgelegt.clone(), e.gepaart),
+            (vec![1], vec![0], 0),
+            "{e:?}"
+        );
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &auszug("140.01", folgt(), true)).unwrap();
+        assert_eq!(
+            (e.neu.clone(), e.vorgelegt.clone(), e.gepaart),
+            (vec![0, 1], vec![], 0),
+            "{e:?}"
+        );
+    }
+
+    /// Review rev-dedup L1: of two fetched lines that both contain the file's text, the one with
+    /// the same letters and digits is the file's line, not the first by rank; a text of fewer than
+    /// four letters and digits is no part of another.
+    #[test]
+    fn rev_containment_pairs_the_equal_line_first() {
+        let held = halten(&datei("1000.00", vec![csv("2027-03-01", "-850.00", "Miete")]));
+        let abruf = auszug(
+            "1000.00",
+            vec![
+                zeile("2027-03-01", "-850.00", "Miete Dezember", Some("E1")),
+                zeile("2027-03-01", "-850.00", "Miete.", Some("E2")),
+            ],
+            true,
+        );
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &abruf).unwrap();
+        assert_eq!(
+            (e.neu.clone(), e.vorgelegt.clone(), e.gepaart),
+            (vec![0], vec![], 1),
+            "{e:?}"
+        );
+        assert!(gleich_gelesen("Miete", "SVWZ+Miete Maerz") && !gleich_gelesen("17", "Rechnung 17"));
     }
 
     /// Symmetry: the fetch came first, the file of the same bookings follows; its lines are known.
