@@ -3,7 +3,7 @@
   // topics, Daten and the Mandanten of the Account. Every fact and topic opens its sheet.
   import Glosse from '../lib/Glosse.svelte'
   import { query } from '../lib/api'
-  import { app, flag } from '../lib/app.svelte'
+  import { app, flag, verwaltet } from '../lib/app.svelte'
   import { t, monat } from '../lib/i18n.svelte'
   import { bereitschaft, gruppe, heute, themaVon, themen, THEMEN, type Bereitschaft, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
   import { seg } from '../lib/router.svelte'
@@ -20,6 +20,7 @@
   import Haushalt from './Haushalt.svelte'
   import Bank from './Bank.svelte'
   import BankWahl from './BankWahl.svelte'
+  import Doppelt from './Doppelt.svelte'
   import { startbar } from '../lib/bankzugang'
   import ElsterZertifikat from './ElsterZertifikat.svelte'
   import Email from './Email.svelte'
@@ -194,6 +195,8 @@
   <Mandanten neu={s[3] === 'neu'} />
 {:else if s[2] === 'bank' && s[3] === 'verbinden' && app.mandant && startbar()}
   <BankWahl />
+{:else if s[2] === 'bank' && s[3] === 'doppelt' && app.mandant && verwaltet()}
+  <Doppelt id={s[4]} />
 {:else if s[2] === 'bank' && app.mandant}
   <Bank />
 {:else if s[2] === 'elster' && app.mandant && flag('eric')}

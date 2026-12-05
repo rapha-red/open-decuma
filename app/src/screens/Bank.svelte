@@ -16,6 +16,7 @@
   import Warnungen from '../lib/Warnungen.svelte'
   import Bankzugaenge from '../lib/Bankzugaenge.svelte'
   import { verfuegbar } from '../lib/bankzugang'
+  import { verwaltet } from '../lib/app.svelte'
 
   const zurueck = '#/konto/unternehmen'
   let konten = $state<Bankkonto[]>([])
@@ -129,6 +130,7 @@
         </div>
         {#if !k.closed_on}
           <div class="actions">
+            {#if verwaltet()}<a class="link-btn" href={`#/konto/unternehmen/bank/doppelt/${k.bank_account_id}`}>{t('bank.doppelt')}<span class="sr"> {k.name}</span></a>{/if}
             <button type="button" class="link-btn" onclick={() => aendern(k)}>{t('bank.aendern')}<span class="sr"> {k.name}</span></button>
             <button type="button" class="link-btn" onclick={() => ((schliessen = k), (zu = true))}>{t('bank.schliessen')}<span class="sr"> {k.name}</span></button>
           </div>

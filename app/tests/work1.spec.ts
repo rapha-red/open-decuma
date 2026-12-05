@@ -92,6 +92,10 @@ test('Team: einladen, über den Link registrieren und annehmen, ein Recht fehlt,
   // work1.rs).
   await b.p.goto('/#/konto/automatisierung')
   await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Du'])
+  // Nor the repair of Bankumsätze read twice (Inhaber or Verwalten only, ADR 0060).
+  await b.p.goto('/#/konto/unternehmen/bank')
+  await expect(b.p.getByText('umfassen das Verwalten nicht')).toBeVisible()
+  await expect(b.p.getByRole('link', { name: /Doppelte Umsätze prüfen/ })).toHaveCount(0)
   ok(await api(b.p.request, 'commands', 'business_partner.create', { roles: ['lieferant'], name: 'Muster Lieferant GmbH', street: 'Weg 1', postal_code: '12345', city: 'Musterstadt' }, h))
 
   // "Nur lesen" and "Rückgängig" (when they apply: work1.rs).
