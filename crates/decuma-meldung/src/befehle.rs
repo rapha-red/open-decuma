@@ -1712,9 +1712,10 @@ pub struct Freigeben;
 impl Command for Freigeben {
     const NAME: &'static str = "filing.release";
     const ZWEITER_FAKTOR: bool = true;
-    const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.";
+    const DESCRIPTION: &'static str = "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung; under the Mandant's standing approval (delegation.set_standing_approval) also an API-Schlüssel with the class filing, except for a Berichtigung unless the Inhaber set otherwise. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     const HUMAN_INHABER_ONLY: bool = true;
+    const STANDING_APPROVAL: bool = true;
     type Payload = FreigebenPayload;
     type Output = Freigegeben;
     async fn handle(p: FreigebenPayload, ctx: &mut Ctx) -> Result<Freigegeben, Error> {
@@ -1722,6 +1723,40 @@ impl Command for Freigeben {
         may_file(ctx, &s).await?;
         if s.bereits_uebermittelt() {
             return Err(schon_uebermittelt());
+        }
+        // The Bank showed a payment for this period filed elsewhere (tax_payment.reconcile): another
+        // transmission would correct it (§ 153 AO).
+        let filed_elsewhere = match s.meldung.strip_prefix("ustva-").filter(|_| s.gesendet.is_empty()) {
+            Some(period) => sqlx::query_scalar(
+                "select exists(select 1 from steuerzahlung where art = 'bank' and schluessel like 'bank-%' and right(schluessel, length($1)) = $1)",
+            )
+            .bind(period)
+            .fetch_one(ctx.db())
+            .await?,
+            None => false,
+        };
+        // Released under the Mandant's standing approval (no person here, D-415): a Berichtigung of a
+        // transmitted Meldung keeps the person's Freigabe unless the Inhaber set otherwise.
+        let standing = !matches!(ctx.actor, decuma_commands::Actor::Human { .. });
+        if standing
+            && (!s.gesendet.is_empty() || filed_elsewhere)
+            && decuma_mandant::delegation::settings(ctx.db())
+                .await?
+                .correction_keeps_release
+        {
+            return Err(Error::new(
+                Code::NeedsHuman,
+                format!("a Berichtigung keeps the person's Freigabe ({})", s.meldung),
+            )
+            .de("Eine Berichtigung gibt die Person selbst frei.")
+            .next(format!(
+                "The Inhaber gives the Freigabe in person on the Freigabe screen: #/steuern/{}/freigabe",
+                s.meldung
+            ))
+            .next_de(format!(
+                "Der Inhaber gibt die Freigabe selbst im Freigabe-Bildschirm: #/steuern/{}/freigabe",
+                s.meldung
+            )));
         }
         if p.hash != hex::encode(&s.b.hash) {
             let geaendert: Vec<String> =
@@ -1839,22 +1874,18 @@ impl Command for Freigeben {
             let folge = f.folge.clone().unwrap_or_default();
             ctx.warn("frist_expired", &folge, &folge);
         }
-        // The bank showed a payment for this period filed elsewhere (tax_payment.reconcile): another
-        // transmission would correct it (§ 153 AO).
-        if let Some(period) = s.meldung.strip_prefix("ustva-").filter(|_| s.gesendet.is_empty()) {
-            let filed_elsewhere: bool = sqlx::query_scalar(
-                "select exists(select 1 from steuerzahlung where art = 'bank' and schluessel like 'bank-%' and right(schluessel, length($1)) = $1)",
-            )
-            .bind(period)
-            .fetch_one(ctx.db())
-            .await?;
-            if filed_elsewhere {
-                ctx.warn(
-                    "period_filed_elsewhere",
-                    "The Finanzamt already paid or collected for this period: a Voranmeldung was filed elsewhere. Transmitting this one would be a corrected Voranmeldung; record the first one as filed elsewhere (filing.record_external) if that is what it is.",
-                    "Für diesen Zeitraum hat das Finanzamt schon gezahlt oder eingezogen: Eine Voranmeldung wurde außerhalb abgegeben. Diese wäre eine berichtigte Voranmeldung; erfasse die erste als extern abgegeben, wenn das so ist.",
-                );
-            }
+        if standing {
+            ctx.emit(
+                "filing.released_under_standing_approval",
+                json!({ "meldung": s.meldung, "version": s.nummer, "hash": p.hash, "values": s.b.werte, "release_id": id }),
+            );
+        }
+        if filed_elsewhere {
+            ctx.warn(
+                "period_filed_elsewhere",
+                "The Finanzamt already paid or collected for this period: a Voranmeldung was filed elsewhere. Transmitting this one would be a corrected Voranmeldung; record the first one as filed elsewhere (filing.record_external) if that is what it is.",
+                "Für diesen Zeitraum hat das Finanzamt schon gezahlt oder eingezogen: Eine Voranmeldung wurde außerhalb abgegeben. Diese wäre eine berichtigte Voranmeldung; erfasse die erste als extern abgegeben, wenn das so ist.",
+            );
         }
         Ok(Freigegeben {
             freigabe_id: id,

@@ -1123,7 +1123,7 @@ pub(crate) async fn payout_day(
 }
 
 fn person(ctx: &Ctx) -> bool {
-    matches!(ctx.actor, decuma_commands::Actor::Human { .. })
+    ctx.decides_as_person()
 }
 
 /// Why no program answers, over any of the ways to it.
@@ -1745,13 +1745,14 @@ pub struct SetContract;
 
 impl Command for SetContract {
     const NAME: &'static str = "payment_provider.set_contract";
-    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(ASSESSMENT);
-    const DESCRIPTION: &'static str = "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.";
+    const DESCRIPTION: &'static str = "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. A decision of the person: it assesses a contract: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ContractPayload;
     type Output = PaymentProvider;
     async fn handle(p: ContractPayload, ctx: &mut Ctx) -> Result<PaymentProvider, Error> {
+        ctx.require_person_decision(Self::NAME)?;
         set_contract(ctx, p.payment_provider_id, p.contract).await
     }
 }
@@ -1858,16 +1859,17 @@ pub struct UnmarkPayout;
 
 impl Command for UnmarkPayout {
     const NAME: &'static str = "bank_transaction.unmark_payout";
-    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
         "without the mark the credit counts on its own day",
         "ohne die Markierung zählt die Gutschrift an ihrem eigenen Tag.",
     ));
-    const DESCRIPTION: &'static str = "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only.";
+    const DESCRIPTION: &'static str = "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = UnmarkPayload;
     type Output = PayoutUnmarked;
     async fn handle(p: UnmarkPayload, ctx: &mut Ctx) -> Result<PayoutUnmarked, Error> {
+        ctx.require_person_decision(Self::NAME)?;
         let Some(pr) = der_auszahlung(ctx, p.bank_transaction_id).await? else {
             return Err(not_found("payout", "Diese Auszahlung"));
         };
@@ -1914,13 +1916,14 @@ pub struct SetFacts;
 
 impl Command for SetFacts {
     const NAME: &'static str = "payment_provider.set_facts";
-    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(FACTS);
-    const DESCRIPTION: &'static str = "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.";
+    const DESCRIPTION: &'static str = "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = FactsPayload;
     type Output = PaymentProvider;
     async fn handle(p: FactsPayload, ctx: &mut Ctx) -> Result<PaymentProvider, Error> {
+        ctx.require_person_decision(Self::NAME)?;
         set_facts(ctx, p).await
     }
 }
@@ -1943,13 +1946,14 @@ pub struct SetNotPaidUntil;
 
 impl Command for SetNotPaidUntil {
     const NAME: &'static str = "bank_transaction.set_not_paid_until";
-    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(FACTS);
-    const DESCRIPTION: &'static str = "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only.";
+    const DESCRIPTION: &'static str = "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = NotPaidPayload;
     type Output = NotPaid;
     async fn handle(p: NotPaidPayload, ctx: &mut Ctx) -> Result<NotPaid, Error> {
+        ctx.require_person_decision(Self::NAME)?;
         let Some(pr) = der_auszahlung(ctx, p.bank_transaction_id).await? else {
             return Err(not_found("payout", "Diese Auszahlung"));
         };
@@ -1987,16 +1991,17 @@ pub struct ConfirmPayments;
 
 impl Command for ConfirmPayments {
     const NAME: &'static str = "payment_provider.confirm_payments";
-    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
         "the statement that a period is complete decides what is declared in it",
         "die Angabe, dass ein Zeitraum vollständig ist, bestimmt, was darin gemeldet wird.",
     ));
-    const DESCRIPTION: &'static str = "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. Run by a person only.";
+    const DESCRIPTION: &'static str = "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = ConfirmPaymentsPayload;
     type Output = PaymentsConfirmed;
     async fn handle(p: ConfirmPaymentsPayload, ctx: &mut Ctx) -> Result<PaymentsConfirmed, Error> {
+        ctx.require_person_decision(Self::NAME)?;
         lesen(ctx, p.payment_provider_id).await?;
         if p.last_day < p.first_day || p.last_day >= ctx.heute() {
             return Err(validation(

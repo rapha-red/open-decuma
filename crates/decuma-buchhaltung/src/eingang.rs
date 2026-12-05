@@ -3611,6 +3611,9 @@ pub struct Vorgang {
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Option<Uuid>,
+    /// The Bankumsätze of the case: the one it asks about and those linked to its Buchungen (its
+    /// payments), oldest first.
+    pub bank_transactions: Vec<CaseBankLine>,
     // Internal: Books 4
     /// The conversion of its current Buchung from a foreign currency, else null.
     pub umrechnung: Option<Value>,
@@ -3626,6 +3629,15 @@ pub struct Vorgang {
     /// Whether the case waits for the person after its reading, and why; null when its reading
     /// released it (`case.ready`) or it is booked or closed.
     pub held: Option<Held>,
+}
+
+#[derive(Serialize, schemars::JsonSchema, sqlx::FromRow)]
+pub struct CaseBankLine {
+    pub bank_transaction_id: Uuid,
+    pub posting_date: chrono::NaiveDate,
+    pub amount: Betrag,
+    pub name: Option<String>,
+    pub remittance_info: String,
 }
 
 /// Why a case waits for the person: the codes of the checks, flags and questions that hold it
@@ -3835,6 +3847,21 @@ impl Command for VorgangLesen {
                 .bind(p.vorgang_id)
                 .fetch_optional(ctx.db())
                 .await?;
+        let bank_transactions: Vec<CaseBankLine> = sqlx::query_as(
+            "select u.id as bank_transaction_id, u.buchungstag as posting_date, u.betrag as amount, u.name,
+                    u.verwendungszweck as remittance_info
+               from bankumsatz u
+              where (u.id in (select umsatz_id from bankumsatz_vorgang where vorgang_id = $1)
+                  or u.id in (select z.umsatz_id from zuordnung z join buchung b on b.id = z.buchung_id
+                               where b.vorgang_id = $1
+                                 and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = z.id)))
+                and not u.beleg_id = any($2)
+              order by u.buchungstag, u.position",
+        )
+        .bind(p.vorgang_id)
+        .bind(auszuege.iter().copied().collect::<Vec<_>>())
+        .fetch_all(ctx.db())
+        .await?;
         let aktuell = buchungen.iter().rev().find(|b| b.2.is_none()).map(|b| b.0);
         let umrechnung = match aktuell {
             Some(b) => crate::waehrung::der_buchung(ctx, b).await?,
@@ -3869,6 +3896,7 @@ impl Command for VorgangLesen {
             betrag,
             umrechnung,
             umsatz_id,
+            bank_transactions,
             vorgang_id: p.vorgang_id,
             naechster_schritt: naechster_schritt(&zustand, s),
             zustand,
@@ -4595,7 +4623,7 @@ pub struct RueckfrageBeantworten;
 
 impl Command for RueckfrageBeantworten {
     const NAME: &'static str = "question.answer";
-    const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
+    const DESCRIPTION: &'static str = "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold, or an API-Schlüssel the Inhaber granted the class decision, with a rationale. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const BOOKS_BELEGE: bool = true;
     const BATCH: bool = true;
@@ -4606,6 +4634,8 @@ impl Command for RueckfrageBeantworten {
     }
     async fn handle(p: AntwortPayload, ctx: &mut Ctx) -> Result<Beantwortet, Error> {
         let (vorgang, art, antworten) = offene_rueckfrage(ctx, p.rueckfrage_id).await?;
+        let (line, amount) = crate::batch::case_item(ctx, vorgang).await?;
+        ctx.decision_item(line, amount);
         if art == "kurs_fehlt" {
             return Err(
                 Error::new(Code::Conflict, "this Rückfrage is answered by entering the rate")

@@ -52,6 +52,11 @@ pub enum Freigabeklasse {
     /// human's whatever this row says.
     #[serde(rename = "submission")]
     Einreichung,
+    /// A decision on the facts of the books a person would otherwise take (the answer to a
+    /// question, the asset choice of a line, the facts of a payment provider, the reconciliation of
+    /// a tax payment filed elsewhere): granted to an API-Schlüssel by the Inhaber only, never to a
+    /// Regel. No Command has it as its own class; the handler asks whether the key decides.
+    Decision,
     // ADR 0052.
     /// Administration: master data, the Betriebe, the Bankkonten and their bank
     /// details, settings, Regeln, webhooks and inbound channels. No row of the Freigaberichtlinie:
@@ -72,6 +77,7 @@ impl Freigabeklasse {
             Freigabeklasse::Sammelkorrektur => ("Sammelkorrektur", "Sammelkorrektur"),
             Freigabeklasse::Einreichung => ("Einreichung", "Einreichung"),
             Freigabeklasse::Administration => ("Administration", "Verwaltung"),
+            Freigabeklasse::Decision => ("Decide for the person", "Für die Person entscheiden"),
         };
         sp.pick(en, de)
     }
@@ -102,6 +108,10 @@ pub enum RunBy {
     Person,
     /// The installation's own consumers (Actor System) only.
     Installation,
+    /// A decision on the facts of the books: a person of the Mandant, or an API-Schlüssel the
+    /// Inhaber granted the class `decision` ([`Ctx::decides_as_person`]). The handler asks; one that
+    /// never asks is refused after it ran, so a missing check fails closed.
+    Decision,
 }
 
 impl RunBy {
@@ -110,6 +120,7 @@ impl RunBy {
         match self {
             RunBy::Anyone => true,
             RunBy::Person => matches!(actor, Actor::Human { .. }),
+            RunBy::Decision => matches!(actor, Actor::Human { .. } | Actor::ApiSchluessel { .. }),
             RunBy::Installation => matches!(actor, Actor::System { .. }),
         }
     }
@@ -731,6 +742,9 @@ pub trait Command: Send + Sync + 'static {
     /// For a Command no program runs (human-only, `FUER_TEAM`, `RunBy::Person`): why, in English
     /// and German. A program's refusal names it, so that it can tell its user instead of retrying.
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = None;
+    /// A Freigabe a standing approval of the Mandant gives in place of the person's
+    /// ([`Policy::standing_approval`]): the Voranmeldung's.
+    const STANDING_APPROVAL: bool = false;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -800,6 +814,8 @@ pub struct Entry {
     pub books_belege: bool,
     /// `Command::PERSON_ONLY_REASON`.
     pub person_only_reason: Option<(&'static str, &'static str)>,
+    /// `Command::STANDING_APPROVAL`.
+    pub standing_approval: bool,
     /// `Command::batch_check` of a Command marked `BATCH`.
     pub batch: Option<BatchCheck>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
@@ -989,6 +1005,7 @@ pub fn entry<C: Command>() -> Entry {
         columns: C::COLUMNS,
         books_belege: C::BOOKS_BELEGE,
         person_only_reason: C::PERSON_ONLY_REASON,
+        standing_approval: C::STANDING_APPROVAL,
         batch: if C::BATCH { Some(batch_check::<C>) } else { None },
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
@@ -1173,6 +1190,15 @@ pub struct Ctx {
     warnungen: Vec<Warnung>,
     begruendung: Option<String>,
     asks: Option<Arc<ask::Asks>>,
+    /// The API-Schlüssel's grant to decide for the person, read before the handler.
+    delegate: Option<Delegate>,
+    /// Set when the handler took a decision through `delegate` (or asked, for `RunBy::Decision`).
+    delegated: std::sync::atomic::AtomicBool,
+    asked: std::sync::atomic::AtomicBool,
+    /// A delegated decision was kept with the person: its item lies above the amount limit.
+    major: std::sync::atomic::AtomicBool,
+    /// What the delegated decision concerns, for its audit and the amount limit.
+    decision_item: Option<(String, Option<Betrag>)>,
     /// Values computed once per query: its transaction is read only, so they cannot change while it
     /// runs, and a query reading the same state through several sub-queries computes it once
     /// (#226). None for a Command, whose own writes would make a value stale.
@@ -1253,6 +1279,126 @@ impl Ctx {
     /// The Begründung the caller gave, if any (it is written to the Command-Log).
     pub fn begruendung(&self) -> Option<&str> {
         self.begruendung.as_deref()
+    }
+    /// Whether a decision on the facts of the books stands as the person's: a person of the Mandant,
+    /// or an API-Schlüssel the Inhaber granted the class `decision` (its use is audited after the
+    /// handler: basis, evidence, amount limit). Every check that keeps such a decision with a
+    /// person asks this, never the Actor's kind.
+    pub fn decides_as_person(&self) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.asked.store(true, Relaxed);
+        match &self.actor {
+            Actor::Human { .. } => true,
+            Actor::ApiSchluessel { id } => match &self.delegate {
+                Some(d) if d.key_id == *id => {
+                    // Above the Mandant's limit the decision is a major one: the person's (D-414 (8)).
+                    if self.over_limit().is_some() {
+                        self.major.store(true, Relaxed);
+                        return false;
+                    }
+                    self.delegated.store(true, Relaxed);
+                    true
+                }
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+    /// The check of a `RunBy::Decision` Command: refused `needs_human` unless the decision stands
+    /// as the person's ([`Ctx::decides_as_person`]).
+    pub fn require_person_decision(&self, command: &str) -> Result<(), Error> {
+        if self.decides_as_person() {
+            return Ok(());
+        }
+        Err(Error::new(
+            Code::NeedsHuman,
+            format!("{command} is a decision of the person: a person of the Mandant, or an API-Schlüssel the Inhaber let decide for her"),
+        )
+        .de("Das entscheidet die Person selbst oder ein API-Schlüssel, den der Inhaber für sie entscheiden lässt.")
+        .next("Ask the person to decide it, or the Inhaber to grant your API-Schlüssel the class decision.")
+        .next_de("Bitte die Person, das zu entscheiden, oder den Inhaber, deinem API-Schlüssel die Klasse „Für die Person entscheiden“ zu geben."))
+    }
+    /// The amount and the limit, when the item of this decision lies above the Mandant's limit.
+    fn over_limit(&self) -> Option<(Betrag, Betrag)> {
+        let limit = self.delegate.as_ref()?.amount_limit?;
+        let amount = self.decision_item.as_ref()?.1?;
+        (amount.abs() > limit).then_some((amount, limit))
+    }
+    /// What a decision of this handler concerns (a Beleg's line and gross amount): named in the
+    /// audit of a delegated decision and compared with the Mandant's amount limit.
+    pub fn decision_item(&mut self, line: impl Into<String>, amount: Option<Betrag>) {
+        self.decision_item = Some((line.into(), amount));
+    }
+    /// A refusal that keeps a decision with the person because its item lies above the amount limit
+    /// names the item, its amount and the limit.
+    fn name_limit(&self, e: Error) -> Error {
+        if e.code != Code::NeedsHuman || !self.major.load(std::sync::atomic::Ordering::Relaxed) {
+            return e;
+        }
+        let (Some((a, limit)), Some((line, _))) = (self.over_limit(), self.decision_item.as_ref()) else {
+            return e;
+        };
+        let (en, de) = (e.detail(Sprache::En).to_string(), e.detail(Sprache::De).to_string());
+        Error {
+            message: format!(
+                "{en}: a major decision stays the person's: {line} ({}) is above the limit of {}",
+                Sprache::En.eur(a),
+                Sprache::En.eur(limit)
+            ),
+            message_de: Some(format!(
+                "{de} Eine große Entscheidung trifft die Person: {line} ({}) liegt über der Grenze von {}.",
+                Sprache::De.eur(a),
+                Sprache::De.eur(limit)
+            )),
+            ..e
+        }
+    }
+    /// After a handler: a `RunBy::Decision` Command whose handler never asked is refused; a
+    /// delegated decision needs its basis (the Begründung) and is recorded (`decision.delegated`).
+    fn audit_delegation(&mut self, entry: &Entry) -> Result<(), Error> {
+        use std::sync::atomic::Ordering::Relaxed;
+        if entry.run_by == RunBy::Decision && !self.asked.load(Relaxed) {
+            return Err(Error::new(
+                Code::Internal,
+                format!("{} decided without asking who decides", entry.name),
+            ));
+        }
+        if !self.delegated.load(Relaxed) {
+            return Ok(());
+        }
+        let d = self.delegate.clone().expect("delegated only with a delegate");
+        let (line, amount) = self
+            .decision_item
+            .clone()
+            .unwrap_or_else(|| (entry.name.to_string(), None));
+        let basis =
+            self.begruendung
+                .clone()
+                .filter(|b| !b.trim().is_empty())
+                .ok_or_else(|| {
+                    Error::new(
+                Code::Validation,
+                format!("a decision for the person states its basis ({}): give a rationale", entry.name),
+            )
+            .de("Eine Entscheidung für die Person nennt ihre Grundlage: gib eine Begründung an.")
+            .next("Repeat the call with a rationale: what the decision rests on (the person's words, the documents).")
+            .next_de("Wiederhole den Aufruf mit einer Begründung: worauf die Entscheidung beruht.")
+                })?;
+        let origin = self.origin.clone();
+        self.emit(
+            "decision.delegated",
+            serde_json::json!({
+                "command": entry.name,
+                "key_id": d.key_id,
+                "granted_by": d.granted_by.0,
+                "granted_at": d.granted_at,
+                "basis": basis,
+                "evidence": origin,
+                "line": line,
+                "amount": amount,
+            }),
+        );
+        Ok(())
     }
     /// The time zone of the installation (the `Zeitzone` service; Europe/Berlin without one).
     pub fn zeitzone(&self) -> zeitzone::Zeitzone {
@@ -1502,6 +1648,16 @@ pub enum Decision {
     AskHuman,
 }
 
+/// An API-Schlüssel that decides for the person ([`Policy::delegate`]): who granted it the class
+/// `decision` and when, and the amount above which a decision stays the person's (none: no limit).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Delegate {
+    pub key_id: Uuid,
+    pub granted_by: AccountId,
+    pub granted_at: DateTime<Utc>,
+    pub amount_limit: Option<Betrag>,
+}
+
 /// Step 1 (who may act on the target) and step 4 (the Freigaberichtlinie) of execution.
 pub trait Policy: Send + Sync {
     /// Refuse with `not_found` when the Actor has no access, so a foreign target looks absent.
@@ -1550,6 +1706,29 @@ pub trait Policy: Send + Sync {
     /// Mandant. The rule is data (D-260); the shipped policy has no such row, so only a human of
     /// the Mandant gives a Freigabe.
     fn freigabe_ohne_menschen<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        let _ = (db, actor, target);
+        Box::pin(async { Ok(false) })
+    }
+    /// Whether this Actor decides on the facts of the books for the person ([`Ctx::decides_as_person`]):
+    /// an API-Schlüssel the Inhaber granted the class `decision`. None for every other Actor and by
+    /// default, so a policy without the rule keeps every such decision with a person.
+    fn delegate<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<Option<Delegate>, Error>> {
+        let _ = (db, actor, target);
+        Box::pin(async { Ok(None) })
+    }
+    /// Whether a standing approval of the Mandant gives this Actor the Freigabe of a Command marked
+    /// `STANDING_APPROVAL` in place of the person (false by default).
+    fn standing_approval<'a>(
         &'a self,
         db: &'a mut PgConnection,
         actor: &'a Actor,
@@ -1995,13 +2174,16 @@ impl Executor {
             return Err(needs_confirmation(entry, &call.payload));
         }
         ctx.asks = Some(asks.clone());
+        ctx.delegate = self.delegate_of(&mut ctx, call).await?;
+        ctx.decision_item = Some((entry.name.to_string(), (entry.betrag)(&call.payload)));
         let out = (entry.run)(call.payload.clone(), &mut ctx).await;
         if asks.pending() {
             // Released before the port is asked; what the handler made of it does not count.
             ctx.tx.rollback().await?;
             return Err(ask::suspended());
         }
-        let out = out?;
+        let out = out.map_err(|e| ctx.name_limit(e))?;
+        ctx.audit_delegation(entry)?;
         let Ctx {
             mut tx,
             events,
@@ -2038,6 +2220,14 @@ impl Executor {
         Ok(out)
     }
 
+    /// The grant of an API-Schlüssel to decide for the person, asked of the policy once per call.
+    async fn delegate_of(&self, ctx: &mut Ctx, call: &Call) -> Result<Option<Delegate>, Error> {
+        if !matches!(call.actor, Actor::ApiSchluessel { .. }) {
+            return Ok(None);
+        }
+        self.policy.delegate(&mut ctx.tx, &call.actor, call.target).await
+    }
+
     fn ctx(
         &self,
         tx: Transaction<'static, Postgres>,
@@ -2070,6 +2260,11 @@ impl Executor {
             warnungen: Vec::new(),
             begruendung: call.begruendung.clone(),
             asks: None,
+            delegate: None,
+            delegated: Default::default(),
+            asked: Default::default(),
+            major: Default::default(),
+            decision_item: None,
             memo: None,
         }
     }
@@ -2175,7 +2370,12 @@ impl Executor {
             if let Geprueft::Fragen = geprueft {
                 return Err(needs_confirmation(entry, &call.payload));
             }
-            let out = (entry.run)(call.payload.clone(), &mut ctx).await?;
+            ctx.delegate = self.delegate_of(&mut ctx, &call).await?;
+            ctx.decision_item = Some((entry.name.to_string(), (entry.betrag)(&call.payload)));
+            let out = (entry.run)(call.payload.clone(), &mut ctx)
+                .await
+                .map_err(|e| ctx.name_limit(e))?;
+            ctx.audit_delegation(entry)?;
             let Ctx { tx, warnungen, .. } = ctx;
             tx.rollback().await?;
             // A secret the handler made (a key, a link) never existed: it is not shown.
@@ -2281,6 +2481,11 @@ impl Executor {
             warnungen: Vec::new(),
             begruendung: None,
             asks: None,
+            delegate: None,
+            delegated: Default::default(),
+            asked: Default::default(),
+            major: Default::default(),
+            decision_item: None,
             memo: Some(Default::default()),
         };
         let mut payload = call.payload;
@@ -2402,7 +2607,7 @@ fn check_run_by(entry: &Entry, actor: &Actor) -> Result<(), Error> {
         return Ok(());
     }
     Err(match entry.run_by {
-        RunBy::Person => Error::new(
+        RunBy::Person | RunBy::Decision => Error::new(
             Code::NeedsHuman,
             format!("{} needs a person of the Mandant", entry.name),
         )
@@ -2448,6 +2653,11 @@ pub(crate) async fn pruefen(
         && policy
             .freigabe_ohne_menschen(&mut *db, &call.actor, call.target)
             .await?;
+    let durch_richtlinie = durch_richtlinie
+        || (entry.human_inhaber_only
+            && entry.standing_approval
+            && matches!(call.actor, Actor::ApiSchluessel { .. })
+            && policy.standing_approval(&mut *db, &call.actor, call.target).await?);
     if entry.human_inhaber_only && !durch_richtlinie && !access.human_inhaber_only_passes(&call.actor, entry) {
         return Err(human_only_refusal(entry, &call.actor, access, &call.payload));
     }

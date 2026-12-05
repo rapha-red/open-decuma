@@ -5675,6 +5675,10 @@ async fn every_query_hides_payroll_without_the_right() {
         .fetch_all(&pool)
         .await
         .unwrap();
+    let fragen: Vec<String> = sqlx::query_scalar("select id::text from rueckfrage")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
     let umsaetze: Vec<String> = sqlx::query_scalar("select id::text from bankumsatz")
         .fetch_all(&pool)
         .await
@@ -5834,6 +5838,7 @@ async fn every_query_hides_payroll_without_the_right() {
         for f in &pflicht {
             let w: Vec<Value> = match f.as_str() {
                 "case_id" => faelle.iter().map(|x| json!(x)).collect(),
+                "question_id" => fragen.iter().map(|x| json!(x)).collect(),
                 "bank_transaction_id" => umsaetze.iter().map(|x| json!(x)).collect(),
                 "seq" => seqs.iter().map(|x| json!(x)).collect(),
                 f => werte(f),

@@ -1257,7 +1257,7 @@ impl Command for StammdatenAbSetzen {
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
         }
         if let Some(k) = p.business_kind.as_deref().map(str::trim) {
-            if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
+            if !ctx.decides_as_person() {
                 return Err(Error::new(Code::NeedsHuman, "a person states the kind of the business")
                     .de("Die Art des Unternehmens gibt ein Mensch an.")
                     .next("Ask a person of the Mandant to enter it.")

@@ -42,7 +42,8 @@ pub const SCOPES: &[&str] = &[
 fn klasse(s: &str) -> Option<Freigabeklasse> {
     serde_json::from_value(json!(s))
         .ok()
-        .filter(|k| *k != Freigabeklasse::Filing)
+        // The Freigabe and deciding for the person are granted by the Inhaber himself, never to an app.
+        .filter(|k| !matches!(k, Freigabeklasse::Filing | Freigabeklasse::Decision))
 }
 
 pub(crate) fn basis(app: &App) -> String {

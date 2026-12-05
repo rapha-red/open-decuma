@@ -233,6 +233,7 @@ zahlungsdienstleister_vertrag = "the reference seed takes no payment through a p
 bank_connection = "the reference seed reads no bank live (a Bankzugang needs a consent at the bank)"
 bankumsatz_duplicate = "the reference seed reads no Bankumsatz twice"
 bankumsatz_duplicate_revoked = "the reference seed reads no Bankumsatz twice"
+delegation_setting = "the reference seed keeps the defaults of delegated decisions (no row)"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]
@@ -308,6 +309,7 @@ tables = [
   "darlehen",
   "datei",
   "dead_letter",
+  "delegation_setting",
   "eingang_einstellung",
   "eingang_webhook",
   "einladung",

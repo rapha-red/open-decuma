@@ -3412,3 +3412,61 @@ async fn a_batch_holds_only_what_its_closed_list_names() {
     }
     i.ende().await;
 }
+
+/// Review (D-414 (8)): a decision for the person on an item above the Mandant's limit stays the
+/// person's also where the capture's amount is not computed (a line with an explicit Steuerschlüssel,
+/// a foreign currency): a key with the class decision books no 5,950.00 line that may be an asset
+/// without the person's answer.
+#[tokio::test]
+async fn review_a_major_decision_without_a_computed_amount_stays_with_the_person() {
+    let i = start(false).await;
+    let (t, m) = i.gmbh("gross-schluessel@example.com").await;
+    let (_, k) = i
+        .post(
+            "/v1/commands/api_key.create",
+            &t,
+            Some(&m),
+            json!({ "payload": { "name": "Agent", "approval_classes": ["ledger_write", "decision"] } }),
+            None,
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let capture = |b: &Value, nr: &str, row: Value| {
+        json!({ "payload": { "beleg_id": b["beleg_id"], "belegdaten": {
+            "belegart": "rechnung", "issuer": "Technik Muster KG", "belegdatum": "2026-03-10",
+            "leistungsdatum": "2026-03-09", "rechnungsnummer": nr, "brutto": "5950.00",
+            "rechnung_erhalten_am": "2026-03-10", "rows": [row] } },
+            "rationale": "Die Inhaberin sagt: Verbrauch" })
+    };
+    let b = i.beleg(&t, &m, "Technik Muster KG T-1").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/buchung.record",
+            &key,
+            None,
+            capture(&b, "T-1", json!({ "category": "buerobedarf", "netto": "5000.00", "steuersatz": "19" })),
+            None,
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "control: {r}");
+    let b = i.beleg(&t, &m, "Technik Muster KG T-2").await;
+    let (s, r) = i
+        .post(
+            "/v1/commands/buchung.record",
+            &key,
+            None,
+            capture(
+                &b,
+                "T-2",
+                json!({ "category": "buerobedarf", "netto": "5000.00", "steuersatz": "19", "steuerschluessel": "VST_19" }),
+            ),
+            None,
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("needs_human")),
+        "a key decided a 5,950.00 line for the person: {r}"
+    );
+    i.ende().await;
+}

@@ -11856,7 +11856,10 @@ async fn an_invoice_without_german_tax_is_offered_the_kategorien_of_the_issuers_
     }
     assert_eq!(i.entscheidung.gefragt().len(), before);
     let g = i.q(&t, &m, "question.groups", json!({})).await;
-    assert!(!g.to_string().contains("Ohne Sitz"), "the seat decides: no group: {g}");
+    assert!(
+        !g["groups"].to_string().contains("Ohne Sitz"),
+        "the seat decides: no group: {g}"
+    );
     // An insurance has no tax whatever the seat: proposed (Regel 8).
     let v = read("OS-9", "Versicherungsprämie", "70.00", &json!({}), "versicherung").await;
     assert_eq!(

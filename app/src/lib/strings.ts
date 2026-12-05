@@ -516,6 +516,9 @@ export const S = {
   'klasse.bulk_correction.tip': { de: 'Alles zurücknehmen, was eine Regel gebucht hat. Eine Regel löst das nie aus.', en: 'Take back everything a Regel booked (bulk correction). A Regel never triggers it.' },
   'klasse.submission': { de: 'Einreichung', en: 'Einreichung' },
   'klasse.submission.tip': { de: 'Anträge, Einsprüche und Fragebogen freigeben und als eingereicht festhalten. Eine Regel tut das nie; Meldungen gibt nur ein Mensch frei.', en: 'Release Anträge, Einsprüche and the Fragebogen and record them as filed. A Regel never does; Meldungen are released by a human only.' },
+  'klasse.decision.nie_app': { de: 'Nie für eine verbundene App: für dich entscheidet nur ein API-Schlüssel, den du dafür anlegst.', en: 'Never for a connected app: only an API-Schlüssel you create for it decides for you.' },
+  'klasse.decision': { de: 'Für die Person entscheiden', en: 'Decide for the person' },
+  'klasse.decision.tip': { de: 'Entscheidungen zu den Fakten der Buchhaltung treffen, die sonst du triffst: Rückfragen beantworten, ob eine Zeile ein Wirtschaftsgut ist, Steuerzahlungen abgleichen. Jede Entscheidung nennt ihre Grundlage und steht im Verlauf; über deiner Betragsgrenze entscheidest du. Nur der Inhaber gibt dieses Recht; eine Regel bekommt es nie.', en: 'Take the decisions on the facts of the books you would otherwise take: answer questions, whether a line is an asset, reconcile tax payments. Each decision states its basis and stands in the history; above your amount limit you decide. Only the Inhaber grants this right; a Regel never gets it.' },
   'klasse.administration': { de: 'Verwaltung', en: 'Administration' },
   'klasse.administration.tip': { de: 'Stammdaten, Betriebe, Bankkonten und Bankverbindung, Einstellungen, Regeln und Webhooks ändern, also auch, wohin Geld gezahlt wird. Ein Schlüssel oder eine verbundene App mit diesem Recht fragt dafür nicht nach.', en: 'Change master data, Betriebe, Bankkonten and bank details, settings, Regeln and webhooks, so also where money is paid to. A key or connected app with this right does not ask.' },
 
@@ -1965,6 +1968,7 @@ export const S = {
   'fp.zeile.filing': { de: 'Übermittlung', en: 'Übermittlung' },
   'fp.zeile.bulk_correction': { de: 'Sammelkorrektur', en: 'Sammelkorrektur' },
   'fp.zeile.submission': { de: 'Einreichung', en: 'Einreichung' },
+  'fp.zeile.decision': { de: 'Entscheidung für die Person', en: 'Decision for the person' },
   'fp.spalte.teammitglied': { de: 'Teammitglied', en: 'Team member' },
   'fp.spalte.teammitglied.tip': { de: 'Eine Person mit Zugriff auf {m_dem_akk}.', en: 'A person with a Zugriff on {m_dem_nom}.' },
   'fp.spalte.regel': { de: 'Regel', en: 'Regel' },

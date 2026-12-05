@@ -75,7 +75,7 @@ test('API & Agenten: Konto führt hin, Agent verbinden Schritt für Schritt, die
   await keinQuerscrollen(page)
 
   await faktorAn(page.request)
-  const alle = ['ledger_write', 'filing', 'money', 'external_communication', 'bulk_correction', 'submission', 'administration']
+  const alle = ['ledger_write', 'filing', 'money', 'external_communication', 'bulk_correction', 'submission', 'administration', 'decision']
   const h = { 'Decuma-Mandant': mandant! }
   expect((await api(page.request, 'commands', 'api_key.create', { name: 'Breit', approval_classes: alle }, h)).status).toBe(200)
   expect((await api(page.request, 'commands', 'api_key.create', { name: 'Schmal', approval_classes: ['ledger_write'], valid_until: '2099-01-01T00:00:00Z' }, h)).status).toBe(200)
@@ -83,7 +83,7 @@ test('API & Agenten: Konto führt hin, Agent verbinden Schritt für Schritt, die
   await expect(schritte).toContainText([/Agent Muster GmbH/, /eingerichtet/, /Breit|Schmal/])
   await page.goto('/#/konto/automatisierung/schnittstellen/schluessel')
   const zeile = (n: string) => page.getByRole('row').filter({ hasText: n })
-  await expect(zeile('Breit').locator('.klassen > li')).toHaveCount(7)
+  await expect(zeile('Breit').locator('.klassen > li')).toHaveCount(8)
   await expect(zeile('Breit').locator('.status.attn')).toHaveText(['Alle Freigabeklassen', 'Unbegrenzt'])
   await expect(zeile('Schmal').locator('.status.attn')).toHaveCount(0)
   // the primary action stands above the list
@@ -167,5 +167,9 @@ test('Freigabeklassen: der Schlüssel und die Zustimmung einer App zeigen diesel
   await expect(form.getByLabel('Buchen')).toBeVisible()
   expect(await namen(form)).toEqual(schluessel)
   await expect(form.getByRole('checkbox', { name: /Meldungen übermitteln/ })).toBeDisabled()
-  await expect(form.getByTestId('klasse-nie')).toHaveText('Nie für eine verbundene App: Meldungen übermittelst du selbst oder ein API-Schlüssel, den du dafür anlegst.')
+  await expect(form.getByRole('checkbox', { name: /Für die Person entscheiden/ })).toBeDisabled()
+  await expect(form.getByTestId('klasse-nie')).toHaveText([
+    'Nie für eine verbundene App: Meldungen übermittelst du selbst oder ein API-Schlüssel, den du dafür anlegst.',
+    'Nie für eine verbundene App: für dich entscheidet nur ein API-Schlüssel, den du dafür anlegst.',
+  ])
 })

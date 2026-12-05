@@ -42,6 +42,11 @@ pub trait Ruf: Sync {
         origin: Option<Value>,
         dry_run: bool,
     ) -> BoxFuture<'a, Result<Value, Problem>>;
+    /// Whether the credential may be a person's session (never on the MCP endpoint, which takes
+    /// only program credentials): a Freigabe a standing approval gives is a program's only.
+    fn may_be_person(&self) -> bool {
+        false
+    }
 }
 
 impl Ruf for Client {
@@ -58,6 +63,9 @@ impl Ruf for Client {
     ) -> BoxFuture<'a, Result<Value, Problem>> {
         Box::pin(self.call_mit_origin(kind, name, payload, begruendung, idempotency_key, origin, dry_run))
     }
+    fn may_be_person(&self) -> bool {
+        !self.token.as_deref().is_some_and(|t| t.starts_with("dk."))
+    }
 }
 
 /// MCP clients accept `[A-Za-z0-9_-]`; a dot becomes an underscore.
@@ -67,8 +75,9 @@ pub fn tool_name(command: &str) -> String {
 
 /// Commands no program executes, whatever the Freigaberichtlinie says: the human-only ones (the
 /// Freigabe of a Meldung) and the critical ones that need a person's second factor.
+/// A Freigabe a standing approval of the Mandant can give is offered: the policy decides per key.
 fn nur_mensch(e: &decuma_commands::Entry) -> bool {
-    e.human_inhaber_only || e.zweiter_faktor
+    !e.standing_approval && (e.human_inhaber_only || e.zweiter_faktor)
 }
 
 /// What a program reaches over MCP: the Commands and queries of its Mandant, the installation's
@@ -82,9 +91,16 @@ fn reachable(e: &decuma_commands::Entry) -> bool {
 
 /// A tool for a program: reachable, and neither human-only, a person's own administration
 /// (`FUER_TEAM`, whose handlers refuse programs) nor run by a person or the installation only
-/// (`RUN_BY`). What a program with every Freigabeklasse sees.
+/// (`RUN_BY`); a decision on the facts of the books (`RunBy::Decision`) is offered, its handler asks
+/// whether the key decides for the person. What a program with every Freigabeklasse sees.
 pub fn offered(e: &decuma_commands::Entry) -> bool {
-    reachable(e) && !nur_mensch(e) && !e.fuer_team && e.run_by == decuma_commands::RunBy::Anyone
+    reachable(e)
+        && !nur_mensch(e)
+        && !e.fuer_team
+        && matches!(
+            e.run_by,
+            decuma_commands::RunBy::Anyone | decuma_commands::RunBy::Decision
+        )
 }
 
 /// How the pattern of a decimal amount begins (rust_decimal in schemars).
@@ -406,7 +422,8 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
     else {
         return tool_error(json!({ "code": "unknown_command", "detail": format!("unknown tool {name}") }));
     };
-    if nur_mensch(entry) {
+    // Through MCP a person never gives a Freigabe (ADR 0046), also not one a standing approval opens.
+    if nur_mensch(entry) || (entry.standing_approval && ruf.may_be_person()) {
         let why = entry
             .person_only_reason
             .map(|(en, _)| format!(": {en}"))
