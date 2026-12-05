@@ -25,15 +25,23 @@
   laden()
 
   const KNOWN = ['kategorie_waehlen', 'reading_question', 'empfaenger_weicht_ab']
-  const art = (kind: string) => t(`bereinigen.art.${KNOWN.includes(kind) ? kind : 'andere'}` as Key)
+  const LESEN = ['missing_supply_date', 'supply_date', 'tax_amount', 'issue_date', 'document_kind', 'category']
+  const art = (kind: string, lesen?: string | null) =>
+    kind === 'reading_question' && lesen && LESEN.includes(lesen)
+      ? `${t('bereinigen.art.reading_question')} (${t(`bereinigen.lesen.${lesen}` as Key)})`
+      : t(`bereinigen.art.${KNOWN.includes(kind) ? kind : 'andere'}` as Key)
   const kinds = $derived(stand?.kinds ?? [])
   const n = $derived(kinds.filter((k) => k.withdrawn).reduce((s, k) => s + k.count, 0))
 
   async function schliessen() {
-    const r = await command('question.settle_booked', {})
-    ergebnis = t('bereinigen.fertig', { n: r.questions.filter((q) => q.withdrawn).length })
-    toast(ergebnis)
-    await laden()
+    // The digest of the counts shown: the server closes only that selection, never one changed since.
+    try {
+      const r = await command('question.settle_booked', { digest: stand!.digest })
+      ergebnis = t('bereinigen.fertig', { n: r.questions.filter((q) => q.withdrawn).length })
+      toast(ergebnis)
+    } finally {
+      await laden()
+    }
   }
 </script>
 
@@ -41,11 +49,11 @@
   {#if stand}
     {#if ergebnis}<p class="note" role="status">{ergebnis}</p>{/if}
     <ul class="rows" data-testid="bereinigen-arten">
-      {#each kinds as k (`${k.kind}-${k.withdrawn}`)}
+      {#each kinds as k (`${k.kind}-${k.reading_kind}-${k.withdrawn}`)}
         <li class="row static" data-withdrawn={k.withdrawn}>
-          {#if k.withdrawn}{t('bereinigen.zu', { art: art(k.kind), n: k.count })}
-          {:else if k.vorsteuer}{t('bereinigen.vorsteuer', { n: k.count })}
-          {:else}{t('bereinigen.offen', { art: art(k.kind), n: k.count })}{/if}
+          {#if k.withdrawn}{t('bereinigen.zu', { art: art(k.kind, k.reading_kind), n: k.count })}
+          {:else if k.kind === 'empfaenger_weicht_ab'}{t('bereinigen.empfaenger', { n: k.count })}
+          {:else}{t('bereinigen.offen', { art: art(k.kind, k.reading_kind), n: k.count })}{/if}
         </li>
       {/each}
     </ul>

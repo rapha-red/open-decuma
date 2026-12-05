@@ -2177,11 +2177,14 @@ async fn a_kategorie_a_program_stores_opens_the_question_for_the_person() {
 
 /// A booking withdraws the open questions it answers, whichever way the case is booked: the capture
 /// of an API key, a Buchung by hand. The Kategorie is answered by the Konto booked, a missing day of
-/// the supply by the day booked; a question on the recipient only where no Vorsteuer is booked: above
-/// 250 euro the recipient is required for the deduction (kb umsatzsteuer/rechnungsanforderungen-
-/// vorsteuer.md, "Falscher oder ungenauer Rechnungsempfänger"; § 14 Abs. 4 Satz 1 Nr. 1, § 15 Abs. 1
-/// Satz 1 Nr. 1 UStG). Questions left from before are settled by the same rules with
-/// question.settle_booked, the Inhaber's, dry run first.
+/// the supply by the day booked. The question on the recipient no booking answers, with or without
+/// Vorsteuer: that the supply was for the business stays the condition in every row and decides the
+/// Aufwand without Vorsteuer, "nicht für uns" means no Aufwand, "für uns, Rechnung auf andere" asks
+/// for the corrected invoice (kb umsatzsteuer/rechnungsanforderungen-vorsteuer.md, "Falscher oder
+/// ungenauer Rechnungsempfänger": row "keine deutsche Vorsteuer möglich", the first item below the
+/// table, the table of answers; § 15 Abs. 1 Satz 1 UStG, Abschnitt 15.2b Abs. 1 UStAE). Questions
+/// left from before are settled by the same rules with question.settle_booked: the Inhaber's, after
+/// question.count_booked_open, bound to its digest; a question without a reading kind stays open.
 #[tokio::test]
 async fn a_booking_withdraws_the_questions_it_answers() {
     let i = start_entscheidung().await;
@@ -2276,13 +2279,20 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         .await;
     assert_eq!(open(&without).await, ["empfaenger_weicht_ab"]);
     i.ok(&t, &m, "buchung.post", by_hand(&without, false)).await;
-    assert!(open(&without).await.is_empty());
+    assert_eq!(
+        open(&without).await,
+        ["empfaenger_weicht_ab"],
+        "without Vorsteuer the answer still decides the Aufwand"
+    );
 
-    // Left open from before: settled by the same rules, the Inhaber's, dry run first.
+    // Left open from before (withdrawn without a mark of the Buchung): settled by the same rules,
+    // the Inhaber's, after the count and with its digest. An open question of an own invoice
+    // without a reading kind (own_supply_date) stays open and is no error (the Voranmeldung check
+    // own_supply_date_open waits for it).
     let mut db = i.admin().await;
-    let reopen = "update rueckfrage set zustand = 'offen', beantwortet_am = null
+    let reopen = "update rueckfrage set zustand = 'offen', beantwortet_am = null, bezug = bezug - 'withdrawn_by_buchung' - 'withdrawn_by'
                    where zustand = 'zurueckgezogen' and vorgang_id = any($1::uuid[])";
-    let cases: Vec<String> = [&k, &d, &h, &without]
+    let cases: Vec<String> = [&k, &d, &h]
         .iter()
         .map(|b| b["case_id"].as_str().unwrap().to_string())
         .collect();
@@ -2292,9 +2302,18 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         .await
         .unwrap()
         .rows_affected();
-    assert_eq!(n, 4);
+    assert_eq!(n, 3);
+    sqlx::query(
+        "insert into rueckfrage (mandant_id, id, vorgang_id, art, antworten, zustand, erstellt_am, bezug)
+         select mandant_id, gen_random_uuid(), id, 'reading_question', '[\"confirm_supply_date\"]', 'offen', gebucht_am, '{\"own_supply_date\": true}'
+           from vorgang where id = $1::uuid",
+    )
+    .bind(k["case_id"].as_str().unwrap())
+    .execute(&mut db)
+    .await
+    .unwrap();
     let e = i
-        .exec_als(key.clone(), &m, "question.settle_booked", json!({}))
+        .exec_als(key.clone(), &m, "question.settle_booked", json!({ "digest": "" }))
         .await
         .unwrap_err();
     assert_eq!(e.code, decuma_commands::Code::NotAllowed, "{e:?}");
@@ -2314,21 +2333,23 @@ async fn a_booking_withdraws_the_questions_it_answers() {
         v
     };
     let count = i.q(&t, &m, "question.count_booked_open", json!({})).await;
-    let kind = |k: &str, withdrawn: bool, count: usize| json!({ "kind": k, "withdrawn": withdrawn, "vorsteuer": k == "empfaenger_weicht_ab" && !withdrawn, "count": count });
+    let kind = |k: &str, reading: Option<&str>, withdrawn: bool, count: usize| json!({ "kind": k, "reading_kind": reading, "withdrawn": withdrawn, "count": count });
     assert_eq!(
         count["kinds"],
         json!([
-            kind("empfaenger_weicht_ab", true, 1),
-            kind("kategorie_waehlen", true, 2),
-            kind("reading_question", true, 1),
-            kind("empfaenger_weicht_ab", false, 1)
+            kind("kategorie_waehlen", None, true, 2),
+            kind("reading_question", Some("missing_supply_date"), true, 1),
+            kind("empfaenger_weicht_ab", None, false, 2),
+            kind("reading_question", None, false, 1)
         ])
     );
+    let digest = count["digest"].clone();
     let all = vec![
         ("empfaenger_weicht_ab".to_string(), false),
-        ("empfaenger_weicht_ab".to_string(), true),
+        ("empfaenger_weicht_ab".to_string(), false),
         ("kategorie_waehlen".to_string(), true),
         ("kategorie_waehlen".to_string(), true),
+        ("reading_question".to_string(), false),
         ("reading_question".to_string(), true),
     ];
     let (s, dry) = i
@@ -2336,22 +2357,151 @@ async fn a_booking_withdraws_the_questions_it_answers() {
             "/v1/commands/question.settle_booked",
             &t,
             Some(&m),
-            json!({ "payload": {}, "dry_run": true }),
+            json!({ "payload": { "digest": digest }, "dry_run": true }),
         )
         .await;
     assert_eq!(s, 200, "{dry}");
     assert_eq!(settled(&dry["output"]), all, "{dry}");
-    assert_eq!(open(&k).await, ["kategorie_waehlen"], "a dry run changes nothing");
-    let r = i.ok(&t, &m, "question.settle_booked", json!({})).await;
+    assert_eq!(
+        open(&k).await,
+        ["kategorie_waehlen", "reading_question"],
+        "a dry run changes nothing"
+    );
+    // A selection other than the one shown withdraws nothing.
+    let (s, r) = i
+        .cmd(&t, &m, "question.settle_booked", json!({ "digest": "0".repeat(64) }))
+        .await;
+    assert_eq!(s, 409, "{r}");
+    let r = i
+        .ok(&t, &m, "question.settle_booked", json!({ "digest": digest }))
+        .await;
     assert_eq!(settled(&r), all, "{r}");
-    for b in [&k, &d, &h, &without] {
+    assert_eq!(open(&k).await, ["reading_question"]);
+    for b in [&d, &h] {
         assert!(open(b).await.is_empty(), "{b}");
     }
-    assert_eq!(open(&with).await, ["empfaenger_weicht_ab"]);
-    let r = i.ok(&t, &m, "question.settle_booked", json!({})).await;
-    assert_eq!(settled(&r), [("empfaenger_weicht_ab".to_string(), false)], "{r}");
+    for b in [&with, &without] {
+        assert_eq!(open(b).await, ["empfaenger_weicht_ab"]);
+    }
     let count = i.q(&t, &m, "question.count_booked_open", json!({})).await;
-    assert_eq!(count["kinds"], json!([kind("empfaenger_weicht_ab", false, 1)]));
+    assert_eq!(
+        count["kinds"],
+        json!([
+            kind("empfaenger_weicht_ab", None, false, 2),
+            kind("reading_question", None, false, 1)
+        ])
+    );
+    let r = i
+        .ok(&t, &m, "question.settle_booked", json!({ "digest": count["digest"] }))
+        .await;
+    assert!(
+        r["questions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|q| q["withdrawn"] == false),
+        "{r}"
+    );
+    i.ende().await;
+}
+
+/// Review red tests (rev-settle): what a booking must not withdraw, and who may run the repair.
+#[tokio::test]
+async fn review_settle_red() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("rev-settle@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let open = async |b: &Value| -> Vec<String> {
+        let v = i.vorgang(&t, &m, b).await;
+        let q = v["questions"].as_array().unwrap().iter();
+        let mut k: Vec<String> = q
+            .filter(|q| q["state"] == "offen")
+            .map(|q| q["kind"].as_str().unwrap().to_string())
+            .collect();
+        k.sort();
+        k
+    };
+    let invoice = |n: &str, day: bool, recipient: &str, kategorie: &str| {
+        let mut f = complete_invoice(n, "Leistung", "240.00", Some(kategorie));
+        f["empfaenger"] = json!({ "wert": recipient, "zustand": "gelesen" });
+        if !day {
+            f.as_object_mut().unwrap().remove("leistungsdatum");
+        }
+        f
+    };
+    let by_hand = |b: &Value, vorsteuer: bool| {
+        let debit = if vorsteuer {
+            json!({ "konto": "6815", "side": "debit", "amount": "240.00", "steuerschluessel": "VST_19" })
+        } else {
+            json!({ "konto": "6815", "side": "debit", "amount": "285.60" })
+        };
+        json!({ "date": "2026-04-01", "text": "Ausgabe", "belege": [b["beleg_id"]],
+            "rows": [debit, { "konto": "3300", "side": "credit", "amount": "285.60" }] })
+    };
+    let mut failures: Vec<String> = vec![];
+
+    // R2 (HIGH): a Bewirtung above 250 euro made out to someone else: the recipient decides the
+    // Betriebsausgabenabzug also without Vorsteuer (kb rechnungsanforderungen-vorsteuer.md, table
+    // "Wann der Empfänger auf dem Beleg rechtlich zählt", row "Bewirtung über 250 Euro": "auch ohne
+    // Vorsteuer"; BMF 19.11.2025 Rn. 12). Booked gross, the question must stay open.
+    let other = json!({ "outcome": "question", "kind": "other_recipient" });
+    let bw = i
+        .beleg_mit(
+            &t,
+            &m,
+            "RV-2",
+            invoice("RV-2", true, "Erika Beispiel", "bewirtung"),
+            other.clone(),
+        )
+        .await;
+    let before = open(&bw).await;
+    if before.contains(&"empfaenger_weicht_ab".to_string()) {
+        let r = i.cmd(&t, &m, "buchung.post", by_hand(&bw, false)).await;
+        if r.0 != 200 {
+            failures.push(format!("R2 setup: by-hand booking refused {r:?}"));
+        } else if !open(&bw).await.contains(&"empfaenger_weicht_ab".to_string()) {
+            failures.push(
+                "R2: empfaenger_weicht_ab of a Bewirtung above 250 euro withdrawn by a booking without Vorsteuer"
+                    .into(),
+            );
+        }
+    } else {
+        failures.push(format!("R2 setup: no recipient question opened: {before:?}"));
+    }
+
+    // R3 (MEDIUM): a Storno of the booking returns the case to the Eingang; the questions the
+    // booking withdrew come back (or the case is without them and can be booked again unasked).
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.4)]));
+    let k = i.beleg_ohne_kategorie(&t, &m, "RV-3").await;
+    assert_eq!(open(&k).await, ["kategorie_waehlen"]);
+    let p = json!({ "date": "2026-04-01", "text": "Bürobedarf", "belege": [k["beleg_id"]],
+        "rows": [{ "konto": "6815", "side": "debit", "amount": "100.00", "steuerschluessel": "VST_19" },
+                 { "konto": "3300", "side": "credit", "amount": "119.00" }] });
+    let g = i.ok(&t, &m, "buchung.post", p).await;
+    assert!(open(&k).await.is_empty());
+    let s = i
+        .cmd(&t, &m, "buchung.storno", json!({ "buchung_id": g["buchung_id"] }))
+        .await;
+    if s.0 != 200 {
+        failures.push(format!("R3 setup: storno refused {s:?}"));
+    } else if open(&k).await != ["kategorie_waehlen"] {
+        let v = i.vorgang(&t, &m, &k).await;
+        failures.push(format!(
+            "R3: after the Storno the case is '{}' and its kategorie_waehlen stays withdrawn",
+            v["state"]
+        ));
+    }
+
+    // R4 (MEDIUM): "Inhaber only": a team member with Verwalten is no Inhaber.
+    let (team, _) = i
+        .mitglied(&t, &m, "rev-settle-team@example.com", json!({ "verwalten": true }))
+        .await;
+    let r = i.cmd(&team, &m, "question.settle_booked", json!({})).await;
+    if r.0 == 200 {
+        failures.push("R4: a team member with Verwalten (not the Inhaber) ran question.settle_booked".into());
+    }
+
+    assert!(failures.is_empty(), "{failures:#?}");
     i.ende().await;
 }
 
