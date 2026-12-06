@@ -138,7 +138,12 @@ impl I {
             .await
     }
     async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
-        let (s, r) = self.cmd(t, m, name, p).await;
+        let (mut s, mut r) = self.cmd(t, m, name, p.clone()).await;
+        // A Command with the step-up (ADR 0036): the person confirms the second factor, as in the app.
+        if r["code"] == "second_factor_required" {
+            decuma_server::step_up(&self.app, t, PASSWORT).await.unwrap();
+            (s, r) = self.cmd(t, m, name, p).await;
+        }
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
@@ -10514,6 +10519,11 @@ async fn ownership_transfer_needs_the_second_factor() {
     assert_eq!(s, 200, "{r}");
     let m = r["mandant_id"].as_str().unwrap().to_string();
     let (_, z) = i.mitglied(&t, &m, "neu@example.com", Value::Null).await;
+    // The invitation itself needed the step-up (ADR 0036); the Account is without the factor again.
+    sqlx::query("update account set totp_aktiv = false where email = 'ohne@example.com'")
+        .execute(&mut i.admin().await)
+        .await
+        .unwrap();
     let (s, r) = i.cmd(&t, &m, "ownership.transfer", json!({ "access_id": z })).await;
     assert_eq!(r["code"].as_str(), Some("second_factor_required"), "{s} {r}");
     let team = i.q(&t, &m, "team.list", json!({})).await;

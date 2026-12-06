@@ -62,7 +62,17 @@ impl I {
         (r.status().as_u16(), r.json().await.unwrap())
     }
     async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
-        let (s, r) = self.post(&format!("/v1/commands/{name}"), Some(t), Some(m), p).await;
+        let pfad = format!("/v1/commands/{name}");
+        let (mut s, mut r) = self.post(&pfad, Some(t), Some(m), p.clone()).await;
+        // A Command with the step-up (ADR 0036): the person confirms the second factor, as in the app.
+        if r["code"] == "second_factor_required" {
+            // The seeded Accounts have the seed password.
+            if decuma_server::step_up(&self.app, t, PASSWORT).await.is_err() {
+                let seed = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+                decuma_server::step_up(&self.app, t, seed).await.unwrap();
+            }
+            (s, r) = self.post(&pfad, Some(t), Some(m), p).await;
+        }
         assert_eq!(s, 200, "{name}: {r}");
         r
     }

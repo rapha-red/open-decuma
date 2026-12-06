@@ -237,10 +237,14 @@ const ENDS_SESSION: &[&str] = &[
     "account.reset_password",
 ];
 
+/// SameSite=Lax, not Strict: some browsers withhold a Strict cookie from every request of a page
+/// they did not open by a direct navigation (a restored tab, the return from a bank), and the app
+/// would read that as signed out. Lax admits no foreign request either: the cookie counts only
+/// with `X-Decuma-Client`, which no foreign page can set (no CORS).
 fn cookie(api: &Api, value: &str, max_age: i64) -> HeaderValue {
     let secure = if api.secure_cookie { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
-        "{SESSION_COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}"
+        "{SESSION_COOKIE}={value}; HttpOnly; SameSite=Lax; Path=/; Max-Age={max_age}{secure}"
     ))
     .expect("cookie is visible ASCII")
 }
@@ -256,8 +260,9 @@ async fn handle(api: Api, kind: Kind, name: String, headers: HeaderMap, body: By
         if name == "session.sign_in"
             && let Some(Value::String(token)) = v.as_object_mut().and_then(|m| m.remove("token"))
         {
-            // The browser keeps the token where scripts cannot read it.
-            let bis = v["expires_at"]
+            // The browser keeps the token where scripts cannot read it, as long as the session can
+            // live at most; the server ends it earlier when it is not used.
+            let bis = v["ends_at_latest"]
                 .as_str()
                 .and_then(|t| t.parse::<chrono::DateTime<chrono::Utc>>().ok());
             let max_age = bis.map_or(0, |b| (b - api.exec.clock.now()).num_seconds().max(0));
@@ -437,7 +442,7 @@ pub fn openapi(registry: &Registry) -> Value {
                 "approvalClass": e.freigabeklasse,
                 "idempotent": e.idempotent,
                 "humanOwnerOnly": e.human_inhaber_only,
-                "secondFactor": e.zweiter_faktor,
+                "secondFactor": e.zweiter_faktor || e.step_up,
                 "flag": e.flag,
             },
             "requestBody": { "required": false, "content": { "application/json": { "schema": {

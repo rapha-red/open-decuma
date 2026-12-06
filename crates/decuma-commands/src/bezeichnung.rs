@@ -966,6 +966,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("session.sign_out", "Signed out", "Abgemeldet"),
     ("session.end_all", "All sessions ended", "Alle Sitzungen beendet"),
+    (
+        "session.confirm_second_factor",
+        "Second factor confirmed",
+        "Zweiter Faktor bestätigt",
+    ),
     ("session.sign_in", "Signed in", "Angemeldet"),
     ("session.end", "Session ended", "Sitzung beendet"),
     (

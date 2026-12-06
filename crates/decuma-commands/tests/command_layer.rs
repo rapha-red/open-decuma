@@ -847,8 +847,15 @@ async fn a_replay_needs_the_second_factor_as_it_is_now() {
          values ('{KONTO}', 'muster@example.com', 'x', true, now())"
     );
     h.admin.execute(sqlx::AssertSqlSafe(konto)).await.unwrap();
+    // A session that showed a code a minute ago (the clock of the setup).
+    let sitzung = Uuid::new_v4();
+    let s = format!(
+        "insert into sitzung (account_id, id, token_hash, erstellt_am, laeuft_ab_am, second_factor_at)
+         values ('{KONTO}', '{sitzung}', 'x', '2026-01-10T08:00:00Z', '2026-02-10T08:00:00Z', '2026-01-10T08:59:00Z')"
+    );
+    h.admin.execute(sqlx::AssertSqlSafe(s)).await.unwrap();
     let mut c = call(human(), Target::Mandant(A), "beispiel.kritisch", json!({}));
-    (c.session, c.idempotency_key) = (Some(Uuid::new_v4()), Some("k1".into()));
+    (c.session, c.idempotency_key) = (Some(sitzung), Some("k1".into()));
     h.exec.execute(c.clone()).await.unwrap();
     h.exec.policy = kontingent(AllowAll, 0);
     h.exec.execute(c.clone()).await.unwrap();

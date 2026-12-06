@@ -420,6 +420,7 @@ pub struct RechteSetzen;
 
 impl Command for RechteSetzen {
     const NAME: &'static str = "access.set_permissions";
+    const STEP_UP: bool = true;
     const DESCRIPTION: &'static str = "Change the capabilities of a Zugriff; they apply from the next request.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
@@ -542,6 +543,7 @@ pub struct Entziehen;
 
 impl Command for Entziehen {
     const NAME: &'static str = "access.revoke";
+    const STEP_UP: bool = true;
     const ANHALTEN: bool = true;
     const DESCRIPTION: &'static str = "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history.";
     const HUMAN_INHABER_ONLY: bool = true;
@@ -968,6 +970,7 @@ pub struct Einladen;
 
 impl Command for Einladen {
     const NAME: &'static str = "access.invite";
+    const STEP_UP: bool = true;
     const DESCRIPTION: &'static str = "Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;

@@ -8159,6 +8159,10 @@ class SchluesselIdPayload(TypedDict):
     id: str
 
 
+class SecondFactorConfirmed(TypedDict):
+    valid_until: str
+
+
 class SeiteInfo(TypedDict):
     content_hash: str
     hash: str
@@ -8278,6 +8282,7 @@ class SitzungInfo(TypedDict):
 
 class SitzungNeu(TypedDict):
     account_id: str
+    ends_at_latest: str
     expires_at: str
     session_id: str
     token: str
@@ -11154,6 +11159,8 @@ RuleStageRollbackPayload = RuecknahmeVormerkenPayload
 RuleStageRollbackOutput = Vorgemerkt
 RuleUpdatePayload = RegelAendernPayload
 RuleUpdateOutput = Automatisierungsregel
+SessionConfirmSecondFactorPayload = Code6
+SessionConfirmSecondFactorOutput = SecondFactorConfirmed
 SessionEndPayload = SitzungId
 SessionEndOutput = AccountBeendet
 SessionEndAllPayload = Leer
@@ -11744,7 +11751,7 @@ class Methods:
         return self.command("account.second_factor.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def account_second_factor_disable(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountOk:
-        "Switch the second factor off and remove the recovery codes. Needs your password."
+        "Switch the second factor off and remove the recovery codes; your other sessions end. Needs your password."
         return self.command("account.second_factor.disable", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def account_second_factor_set_up(self, payload: NurPasswort, *, idempotency_key: str | None = None, rationale: str | None = None) -> ZweiterFaktor:
@@ -12910,6 +12917,10 @@ class Methods:
     def rule_update(self, payload: RegelAendernPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Automatisierungsregel:
         "Change a Regel; one paused by the loop limit may be switched on again afterwards."
         return self.command("rule.update", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def session_confirm_second_factor(self, payload: Code6, *, idempotency_key: str | None = None, rationale: str | None = None) -> SecondFactorConfirmed:
+        "Confirm a code of your second factor (authenticator app or recovery code) for this session: Commands that need the second factor pass for the next 15 minutes."
+        return self.command("session.confirm_second_factor", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def session_end(self, payload: SitzungId, *, idempotency_key: str | None = None, rationale: str | None = None) -> AccountBeendet:
         "End one of your sessions, for example on a lost device."

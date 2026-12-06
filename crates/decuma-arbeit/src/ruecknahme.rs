@@ -1138,14 +1138,22 @@ async fn vorpruefen(ctx: &mut Ctx, p: &ZuruecknehmenPayload, actor: &Actor) -> R
             .de("Übermittelte Zeiträume bezieht nur ein Mensch mit Freigaberecht ein.")
             .next_de("ohne festgeschriebene Zeiträume zurücknehmen oder einen Menschen mit Freigaberecht bitten"));
         }
-        if ctx.session.is_some() && !decuma_commands::zweiter_faktor_an(&ctx.pool, *account_id).await? {
-            return Err(Error::new(
-                Code::SecondFactorRequired,
-                "including transmitted periods needs the second factor",
-            )
-            .de("Übermittelte Zeiträume einzubeziehen braucht den zweiten Faktor.")
-            .next("Set up the second factor, then retry.")
-            .next_de("zweiten Faktor einrichten, dann erneut versuchen"));
+        if let Some(session) = ctx.session {
+            match decuma_commands::second_factor(&ctx.pool, *account_id, session, ctx.now).await? {
+                decuma_commands::SecondFactor::Fresh => {}
+                decuma_commands::SecondFactor::Stale => {
+                    return Err(decuma_commands::second_factor_stale("including transmitted periods"));
+                }
+                decuma_commands::SecondFactor::Off => {
+                    return Err(Error::new(
+                        Code::SecondFactorRequired,
+                        "including transmitted periods needs the second factor",
+                    )
+                    .de("Übermittelte Zeiträume einzubeziehen braucht den zweiten Faktor.")
+                    .next("Set up the second factor, then retry.")
+                    .next_de("zweiten Faktor einrichten, dann erneut versuchen"));
+                }
+            }
         }
     }
     Ok((hash, begruendung))

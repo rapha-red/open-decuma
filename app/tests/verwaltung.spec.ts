@@ -2,7 +2,7 @@
 // a Bescheid with its Einspruchsfrist and comparison confirmed with "Passt", the payment plan with
 // the Vorauszahlungen without amounts, the Antrag auf Dauerfristverlängerung with Kennzahl 38.
 // The instance runs with its clock set to 10 March 2027. Every test runs at 390 px and at 1280 px.
-import { test as basis, expect, a11y, api, konto, keinQuerscrollen, einliefern, pdf } from './hilfe'
+import { test as basis, expect, a11y, api, konto, keinQuerscrollen, einliefern, pdf, stepUp } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2027-03-10T09:00:00Z'
@@ -226,6 +226,8 @@ test('Verwaltung: Gründung mit drei Tagen; danach ein Antrag vorbereiten, freig
   await keinQuerscrollen(page)
   await page.getByLabel('Ich habe die Werte geprüft.').check()
   await page.getByRole('button', { name: 'Prüfen und freigeben' }).click()
+  // The Freigabe needs the second factor (step-up, ADR 0036).
+  await stepUp(page)
   await page.getByLabel('Transferticket').fill('et-nachricht')
   await page.getByRole('button', { name: 'Speichern' }).click()
   await expect(page.getByText('Die Antwort festhalten, wenn sie eintrifft')).toBeVisible()

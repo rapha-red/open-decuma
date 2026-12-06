@@ -55,7 +55,16 @@ impl I {
         self.post(&format!("/v1/commands/{name}"), Some(t), Some(m), p).await
     }
     async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
-        let (s, r) = self.cmd(t, m, name, p).await;
+        let (mut s, mut r) = self.cmd(t, m, name, p.clone()).await;
+        // A Command with the step-up (ADR 0036): the person confirms the second factor, as in the app.
+        if r["code"] == "second_factor_required" {
+            // The seeded Accounts have the seed password.
+            if decuma_server::step_up(&self.app, t, PASSWORT).await.is_err() {
+                let seed = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
+                decuma_server::step_up(&self.app, t, seed).await.unwrap();
+            }
+            (s, r) = self.cmd(t, m, name, p).await;
+        }
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
@@ -4420,7 +4429,7 @@ async fn payroll_in_command_outputs_only_with_sieht_lohn() {
     assert!(v["detail"].as_str().unwrap().contains("Sieht Lohn"), "{v}");
     assert!(!v.to_string().contains("Anna Beispiel"), "{v}");
     // The Inhaber gives the Freigabe with a reason for the line; the member transmits it.
-    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    decuma_server::step_up(&i.app, &t, pw).await.unwrap();
     let frei_geben = |meldung: &'static str| {
         let (i, t, m) = (&i, &t, &m);
         async move {
@@ -4766,7 +4775,7 @@ async fn export_without_payroll_holds_no_payroll() {
     };
     let url = |r: &Value| r["download_url"].as_str().unwrap().to_string();
     // The warning of a deletion (its dry run): an export without payroll is not the export of today.
-    decuma_server::zweiter_faktor_einschalten(&i.app, &t, pw).await.unwrap();
+    decuma_server::step_up(&i.app, &t, pw).await.unwrap();
     let warnt = || async {
         let r = i
             .http

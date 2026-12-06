@@ -106,7 +106,12 @@ impl I {
             .await
     }
     async fn ok(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
-        let (s, r) = self.cmd(t, m, name, p).await;
+        let (mut s, mut r) = self.cmd(t, m, name, p.clone()).await;
+        // A Command with the step-up (ADR 0036): the person confirms the second factor, as in the app.
+        if r["code"] == "second_factor_required" {
+            decuma_server::step_up(&self.app, t, PASSWORT).await.unwrap();
+            (s, r) = self.cmd(t, m, name, p).await;
+        }
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
@@ -1643,7 +1648,8 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
         (zeilen, vorher),
         "the list changes nothing and logs nothing"
     );
-    // A program cannot run the repair, whatever its rights.
+    // A program cannot run the repair, whatever its rights. Creating the key needs the step-up.
+    decuma_server::step_up(&i.app, &t, PASSWORT).await.unwrap();
     let (_, key) = i
         .cmd(
             &t,
@@ -2767,6 +2773,8 @@ mod bankzugang {
             vec![line("2026-01-20", "500.00", "Rechnung 1", "A2")],
         ));
         let t2 = i.member(&t, &m, "kollege@example.com").await;
+        // The member passes the step-up, so the refusal shown is the starter rule, not the factor.
+        decuma_server::step_up(&i.app, &t2, PASSWORT).await.unwrap();
         let (id, state, code) = i.start_bank(&t, &m, None).await;
         let p = json!({ "state": state, "code": code });
         let (s, r) = i.cmd(&t2, &m, "bank_connection.complete", p.clone()).await;

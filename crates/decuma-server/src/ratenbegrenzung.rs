@@ -231,7 +231,9 @@ impl Begrenzer {
         let mut v = vec![];
         if let Some(name) = pfad.strip_prefix("/v1/commands/") {
             let k = match name {
-                "session.sign_in" | "account.reset_password_with_recovery_code" => Some(Klasse::Anmeldung),
+                "session.sign_in" | "account.reset_password_with_recovery_code" | "session.confirm_second_factor" => {
+                    Some(Klasse::Anmeldung)
+                }
                 "account.register" => Some(Klasse::Registrierung),
                 "account.forgot_password" | "account.reset_password" => Some(Klasse::Reset),
                 "account.request_email_confirmation" | "access.invite" | "invoice.send" | "dunning_notice.send" => {
@@ -242,7 +244,9 @@ impl Begrenzer {
             };
             if let Some(k) = k {
                 let oeffentlich = name == "account.request_email_confirmation";
-                let wer = if k.je_zugang() && !oeffentlich {
+                // The step-up's code is guessed by whoever holds the session: it counts per session.
+                let je_zugang = k.je_zugang() || name == "session.confirm_second_factor";
+                let wer = if je_zugang && !oeffentlich {
                     zugang.clone()
                 } else {
                     None
