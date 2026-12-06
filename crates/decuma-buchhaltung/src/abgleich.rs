@@ -1406,6 +1406,17 @@ pub(crate) async fn verknuepfen(ctx: &mut Ctx, u: &Bankumsatz, buchung: Uuid, ei
     for (v, z) in vorgaenge {
         if z != "gebucht" && z != "erledigt_ohne_buchung" {
             eingang::erledigen(ctx, v, "zugeordnet", None).await?;
+        } else {
+            // A booked case keeps its Buchung; the question of its line ends with the link (kb
+            // banking/zahlungsabgleich-und-offene-posten.md: a matched line is settled).
+            sqlx::query(
+                "update rueckfrage set zustand = 'zurueckgezogen', beantwortet_am = $2
+                  where vorgang_id = $1 and art = 'bankumsatz_ohne_beleg' and zustand = 'offen'",
+            )
+            .bind(v)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
         }
     }
     Ok(())

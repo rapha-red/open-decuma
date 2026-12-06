@@ -1343,7 +1343,7 @@ async fn offene_bankumsaetze(ctx: &mut Ctx, z: &Zeitraum, ist: bool) -> Result<V
     let rows: Vec<(Uuid, NaiveDate, Betrag, String, bool, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select u.id, u.buchungstag, u.betrag, coalesce(u.name, u.verwendungszweck),
                 exists(select 1 from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
-                         join rueckfrage r on r.vorgang_id = v.id and r.art = 'bankumsatz_ohne_beleg'
+                         join rueckfrage r on r.vorgang_id = v.id and r.art = 'bankumsatz_ohne_beleg' and r.zustand = 'offen'
                         where bv.umsatz_id = u.id and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
                           -- booked gross or as an Anzahlung, its invoice to follow: it holds no Voranmeldung
                           -- (kb belegfunktion-und-aufbewahrung.md, Rechnung folgt, 1 and 7)
@@ -1368,7 +1368,8 @@ async fn offene_bankumsaetze(ctx: &mut Ctx, z: &Zeitraum, ist: bool) -> Result<V
             } else {
                 (Some(id), wer)
             };
-            (rueckfrage || (ist && offen && betrag > Betrag::ZERO)).then(|| OffenerBankumsatz {
+            // A line linked in full to Buchungen is settled, whatever case it carries.
+            (offen && (rueckfrage || (ist && betrag > Betrag::ZERO))).then(|| OffenerBankumsatz {
                 umsatz_id: id,
                 buchungstag: tag,
                 betrag,
