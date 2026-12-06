@@ -2,7 +2,7 @@
 # The merge gate (L2): every check on the developer's machine; there is no hosted CI.
 # Usage: scripts/gate.sh [clone dir]. One summary line per step (scripts/step.sh); stops at the first
 # failure. Needs PostgreSQL in DECUMA_DEV_POSTGRES_URL and Node for the app.
-#   GATE_PLAYWRIGHT=1  adds the browser tests (both projects; PW_WORKERS, default 2). Off by default:
+#   GATE_PLAYWRIGHT=1  adds the browser tests (desktop and phone: it sets PW_PHONE=1; PW_WORKERS, default 2). Off by default:
 #                      browser tests run on demand.
 #   GATE_JOBS          cargo build jobs (default CARGO_BUILD_JOBS or 3).
 #   GATE_LOCK=<file>   one gate at a time on a shared host (flock on that file).
@@ -48,7 +48,7 @@ step domain-cases cargo test -q --workspace --test cases
 # nextest runs every test in its own process; its default filter leaves out the two harness = false
 # targets (.config/nextest.toml): `cases` above, `katalog` here. The workspace has no doctests.
 if cargo nextest --version >/dev/null 2>&1; then
-  step cargo-test bash -c 'cargo nextest run --workspace --no-fail-fast && cargo test -q --workspace --test katalog'
+  step cargo-test bash -c 'cargo nextest run --workspace --profile full --no-fail-fast && cargo test -q --workspace --test katalog'
 else
   step cargo-test cargo test --workspace --no-fail-fast --lib --bins --tests
 fi
@@ -57,7 +57,7 @@ if command -v docker >/dev/null 2>&1; then step s3 scripts/s3-conformance.sh; el
 step sdk-drift scripts/sdk.sh check
 step app app_wait
 if [ "${GATE_PLAYWRIGHT:-0}" = 1 ]; then
-  step playwright bash -c "cd app && npm test -- --workers=${PW_WORKERS:-2} --reporter=line"
+  step playwright bash -c "cd app && PW_PHONE=1 npm test -- --workers=${PW_WORKERS:-2} --reporter=line"
 else
   echo "gate: playwright skipped (browser tests on demand: GATE_PLAYWRIGHT=1)"
 fi

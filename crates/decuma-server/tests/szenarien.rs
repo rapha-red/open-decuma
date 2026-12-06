@@ -733,7 +733,7 @@ async fn invariants_of_the_seed_muster_gmbh() {
 
 /// Its first year closed: the opening values of 2027 equal the closing balances of 2026.
 #[tokio::test(flavor = "multi_thread")]
-async fn invariants_of_the_seed_muster_gmbh_jahresabschluss() {
+async fn slow_invariants_of_the_seed_muster_gmbh_jahresabschluss() {
     seed_invarianten(
         "muster-gmbh-jahresabschluss",
         include_str!("../../../tests/fixtures/seeds/muster-gmbh-jahresabschluss.json"),
@@ -744,7 +744,7 @@ async fn invariants_of_the_seed_muster_gmbh_jahresabschluss() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn invariants_of_the_seed_muster_freiberuflerin() {
+async fn slow_invariants_of_the_seed_muster_freiberuflerin() {
     seed_invarianten(
         "muster-freiberuflerin",
         include_str!("../../../tests/fixtures/seeds/muster-freiberuflerin.json"),
@@ -755,7 +755,7 @@ async fn invariants_of_the_seed_muster_freiberuflerin() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn invariants_of_the_seed_muster_gmbh_lohn() {
+async fn slow_invariants_of_the_seed_muster_gmbh_lohn() {
     seed_invarianten(
         "muster-gmbh-lohn",
         include_str!("../../../tests/fixtures/seeds/muster-gmbh-lohn.json"),

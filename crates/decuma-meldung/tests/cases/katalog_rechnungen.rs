@@ -2795,7 +2795,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
             Ok(())
         }
         // The invoice to follow: gross without Vorsteuer, then the tax moves in the period of supply and
-        // possession; the rows of the database: books4.rs an_expense_whose_invoice_follows.
+        // possession; the rows of the database: books4.rs slow_an_expense_whose_invoice_follows.
         "re-eingang-034" => {
             use decuma_buchhaltung::anzahlung::follows_refusal;
             use decuma_buchhaltung::partner::Sitz;
@@ -3142,7 +3142,7 @@ fn eingang_fall(r: &Regeln, id: &str, g: &Value, e: &Value) -> Result<(), String
         }
         // A day the setting gave, changed later by the person: the earlier period loses the Vorsteuer,
         // the new one gets it. The rows, the transmitted June and the protocol of the setting are
-        // compared against the database in books4.rs catalog_re_eingang_050.
+        // compared against the database in books4.rs slow_catalog_re_eingang_050.
         "re-eingang-050" => {
             use chrono::Datelike;
             use decuma_buchhaltung::regeln::{SettingDay as D, setting_day, vorsteuer_day};

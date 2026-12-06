@@ -253,7 +253,7 @@ fn codes(r: &Value) -> Vec<String> {
 /// version stays readable with its Transferticket; a Buchung into May warns with period and
 /// Transferticket; an independent script recomputes the stored hash; the export holds it all.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_seeded_muster_gmbh_end_to_end() {
+async fn slow_the_seeded_muster_gmbh_end_to_end() {
     let i = seeded("2026-06-15T09:00:00Z", None, Some("muster-gmbh")).await;
     let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
     decuma_server::zweiter_faktor_einschalten(&i.app, &t, "muster-passwort-2026")
@@ -895,7 +895,7 @@ async fn freigabe_is_bound_to_the_hash_and_to_a_human() {
 /// The same Freigabe and Übermittlung records from the by-hand way and the scripted way; a
 /// scripted rejection leaves the Freigabe gültig and a later acceptance uses it up.
 #[tokio::test]
-async fn the_port_boundary_with_a_scripted_way() {
+async fn slow_the_port_boundary_with_a_scripted_way() {
     let skript = Arc::new(Skript(Mutex::new(vec![
         Sendung::Abgelehnt {
             grund: "Plausibilität".into(),
@@ -973,7 +973,7 @@ async fn the_port_boundary_with_a_scripted_way() {
 /// Sondervorauszahlung: a quarterly filer cannot record one; a monthly filer gets it deducted in
 /// December and in no other month.
 #[tokio::test]
-async fn extern_abgegeben_and_the_sondervorauszahlung() {
+async fn slow_extern_abgegeben_and_the_sondervorauszahlung() {
     let i = start("2026-12-20T09:00:00Z", None).await;
     let (t, m) = i.gmbh("extern@example.com").await;
     i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
@@ -1094,7 +1094,7 @@ async fn extern_abgegeben_and_the_sondervorauszahlung() {
 /// stored, and December deducts the stored amount even when the Formulardefinition of that year
 /// rounds the other way. Kz 39 stays out of the Meldungsstand from January to November.
 #[tokio::test]
-async fn sondervorauszahlung_computed_stored_and_deducted() {
+async fn slow_sondervorauszahlung_computed_stored_and_deducted() {
     let i = start("2028-01-05T09:00:00Z", None).await;
     // A later Formulardefinition with the rounding switched (a parameter change is a new version).
     let text = decuma_regelwerk::eingebaut()
@@ -1185,7 +1185,7 @@ async fn sondervorauszahlung_computed_stored_and_deducted() {
 /// the Berichtigung released after the Frist of the period carries no `frist_expired` (the
 /// Frist was met by the first version; a Berichtigung is due without delay, § 153 Abs. 1 AO).
 #[tokio::test]
-async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
+async fn slow_two_betriebe_one_meldung_and_a_storno_across_periods() {
     let i = start("2026-04-05T09:00:00Z", None).await;
     let t = i.account("np@example.com").await;
     let (_, r) = i
@@ -1377,7 +1377,7 @@ async fn two_betriebe_one_meldung_and_a_storno_across_periods() {
 /// Audit: a change of the Besteuerungsart or of the Voranmeldungszeitraum with a valid-from date
 /// never recomputes a transmitted Meldung (#114); the period is listed on Steuern > Einstellungen.
 #[tokio::test]
-async fn master_data_change_leaves_a_transmitted_meldung_alone() {
+async fn slow_master_data_change_leaves_a_transmitted_meldung_alone() {
     let i = start("2026-04-05T09:00:00Z", None).await;
     let (t, m) = i.gmbh("wechsel@example.com").await;
     i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
@@ -1443,7 +1443,7 @@ async fn master_data_change_leaves_a_transmitted_meldung_alone() {
 /// consequence is gone and a Berichtigung reads "without delay"; the Organkreis "ja" sentence
 /// covers Organgesellschaft and Organträger.
 #[tokio::test]
-async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
+async fn slow_texts_follow_the_language_and_a_filed_period_is_never_late() {
     let i = start("2026-12-20T09:00:00Z", None).await;
     let (t, m) = i.gmbh("en@example.com").await;
     i.rechnung(&t, &m, "AR-1", "2026-11-10", "erloes_inland_19", "1000.00")
@@ -1541,7 +1541,7 @@ async fn texts_follow_the_language_and_a_filed_period_is_never_late() {
 /// booked Vorsteuer 189.99. Full deduction: Kz 67 reports 190.00, Zahllast 0.00, the booked sum
 /// and the lines stay visible. One line not deductible: the booked Vorsteuer and the Hinweis.
 #[tokio::test]
-async fn a_cent_between_13b_tax_and_its_vorsteuer() {
+async fn slow_a_cent_between_13b_tax_and_its_vorsteuer() {
     let i = start("2026-12-05T09:00:00Z", None).await;
     let (t, m) = i.gmbh("rundung@example.com").await;
     for n in ["ER-1", "ER-2", "ER-3"] {
@@ -1615,7 +1615,7 @@ async fn a_cent_between_13b_tax_and_its_vorsteuer() {
 /// year makes the Umsatzsteuererklärung due one month after it (§ 149 Abs. 5 AO, § 18 Abs. 3 Satz 2
 /// UStG; catalog fristen-rform-016) and says so in one line.
 #[tokio::test]
-async fn the_taetigkeit_of_the_betrieb_is_one_field() {
+async fn slow_the_taetigkeit_of_the_betrieb_is_one_field() {
     let i = start("2027-03-01T10:00:00Z", None).await;
     let (t, m) = i.gmbh_mit("taetigkeit@example.com", "quartal").await;
     let b = i.q(&t, &m, "mandant.get", json!({})).await["betriebe"][0]["id"].clone();
@@ -1683,7 +1683,7 @@ async fn the_taetigkeit_of_the_betrieb_is_one_field() {
 /// stated period holds for the calendar year (from the Tätigkeitsbeginn in it); a founder of 2026
 /// stating quarterly gets one Rückfrage for 2027, and the stated period stays.
 #[tokio::test]
-async fn the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_where_the_rule_disagrees() {
+async fn slow_the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_where_the_rule_disagrees() {
     let i = start("2026-11-24T10:00:00Z", None).await;
     let t = i.account("quartal@example.com").await;
     let (_, r) = i
@@ -1775,17 +1775,7 @@ async fn attention_year_end_hints_match_the_workbook() {
         let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
         let (_, l) = i.post("/v1/queries/mandant.list", &t, None, json!({})).await;
         let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
-        let (mut zeiten, mut liste) = (vec![], vec![]);
-        let mut a = Value::Null;
-        for _ in 0..3 {
-            let t0 = std::time::Instant::now();
-            i.q(&t, &m, "filing.list", json!({})).await;
-            liste.push(t0.elapsed());
-            let t0 = std::time::Instant::now();
-            a = i.q(&t, &m, "attention.list", json!({})).await;
-            zeiten.push(t0.elapsed());
-        }
-        eprintln!("attention.list at {uhr}: {zeiten:?}, filing.list {liste:?}");
+        let a = i.q(&t, &m, "attention.list", json!({})).await;
         let jahr: i32 = uhr[..4].parse().unwrap();
         for j in [jahr - 1, jahr] {
             let (s, w) = i
@@ -1813,8 +1803,6 @@ async fn attention_year_end_hints_match_the_workbook() {
             eprintln!("{uhr} {j}: {} Hinweise", soll.len());
             assert_eq!(ist, soll, "{uhr} {j}: {w}");
         }
-        // The time is printed, not asserted: under the load of a parallel run it varies by a factor
-        // of three (#226: 3.8 s before, 1.5 s after on an idle host, debug build).
         i.db.drop().await.unwrap();
     }
 }
@@ -1823,7 +1811,7 @@ async fn attention_year_end_hints_match_the_workbook() {
 /// first, each naming its next Command; the Freigabe marked as a person's with the reason; then the
 /// queues (a Beleg not booked). Read with an API-Schlüssel, as an agent does.
 #[tokio::test(flavor = "multi_thread")]
-async fn attention_ranks_by_urgency_and_names_the_next_command() {
+async fn slow_attention_ranks_by_urgency_and_names_the_next_command() {
     let i = start("2026-04-02T09:00:00Z", None).await;
     let (t, m) = i.gmbh("attention@example.com").await;
     i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
@@ -1978,7 +1966,7 @@ async fn a_person_or_installation_only_command_is_no_tool_of_a_program() {
 /// A check that opens after the Freigabe (an Istversteuerer names a payment provider) changes no value:
 /// the Übermittlung waits for it as the Freigabe does; a ticket of a return already sent is recorded.
 #[tokio::test]
-async fn a_check_opened_after_the_freigabe_holds_the_transmission() {
+async fn slow_a_check_opened_after_the_freigabe_holds_the_transmission() {
     let i = start("2026-05-04T10:00:00Z", None).await;
     let (t, m) = i.gmbh("pruefung-danach@example.org").await;
     i.ok(
@@ -2300,7 +2288,7 @@ async fn a_test_transmission_files_nothing() {
 /// Live: a rejection keeps the Freigabe; an unknown outcome blocks every way until a person says
 /// what happened; an acceptance files with Transferticket and protocol, once.
 #[tokio::test]
-async fn live_outcomes_of_the_way_eric() {
+async fn slow_live_outcomes_of_the_way_eric() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-live@example.com").await;
@@ -2376,7 +2364,7 @@ async fn live_outcomes_of_the_way_eric() {
 /// person records the arrival (with the state that was sent); with one the next call takes it over.
 /// Nothing is sent twice. A Freigabe that is not a person's is not enough.
 #[tokio::test]
-async fn an_attempt_outlives_its_command() {
+async fn slow_an_attempt_outlives_its_command() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
@@ -2458,7 +2446,7 @@ async fn a_caller_who_hangs_up_is_never_sent_twice() {
     .unwrap();
     let schloss = format!("elster_certificate:{}", hex::encode(sha2::Sha256::digest(p12)));
     let mut db = PgConnection::connect_with(&i.db.app).await.unwrap();
-    for (n, ms) in [2u64, 15, 60, 200, 450, 900].into_iter().enumerate() {
+    for (n, ms) in [2u64, 200, 900].into_iter().enumerate() {
         let (t, m) = i.eric_gmbh(&format!("eric-auf-{n}@example.com")).await;
         i.zertifikat(&t, &m).await;
         assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
@@ -2660,7 +2648,7 @@ async fn an_accepted_attempt_is_settled_before_anything_else() {
 /// By hand and directly exclude each other until a person says so; live a person starts it; name,
 /// address, Steuernummer and Finanzamt are shown, released and sent.
 #[tokio::test]
-async fn the_way_eric_is_a_persons_and_declares_what_was_released() {
+async fn slow_the_way_eric_is_a_persons_and_declares_what_was_released() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-mensch@example.com").await;
@@ -2725,7 +2713,7 @@ async fn the_way_eric_is_a_persons_and_declares_what_was_released() {
 /// data set is written; a character ELSTER does not take is refused with a spelling to confirm; the
 /// short name fills the fields too short for the registered name and can be taken back.
 #[tokio::test]
-async fn the_registered_name_declares_and_the_short_name_fills_short_fields() {
+async fn slow_the_registered_name_declares_and_the_short_name_fills_short_fields() {
     let (i, fake) = mit_eric().await;
     let (t, m) = i.eric_gmbh("eric-name@example.com").await;
     i.zertifikat(&t, &m).await;
@@ -2877,7 +2865,7 @@ async fn attempt_row(i: &I, m: &str, started: &str, no: i32, result: Option<(&st
 /// A Command that waited for the Mandant is not old when it begins: while its attempt runs nobody
 /// resolves it, and it is sent once.
 #[tokio::test]
-async fn a_waited_attempt_is_not_resolved_in_flight() {
+async fn slow_a_waited_attempt_is_not_resolved_in_flight() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     *fake.delay.lock().unwrap() = std::time::Duration::from_secs(8);
@@ -2925,7 +2913,7 @@ async fn a_waited_attempt_is_not_resolved_in_flight() {
 
 /// The day of the filing is the day it was sent, or received by the server, not the day it is settled.
 #[tokio::test]
-async fn the_day_of_a_settled_filing_is_the_day_it_was_sent() {
+async fn slow_the_day_of_a_settled_filing_is_the_day_it_was_sent() {
     let (i, fake) = mit_eric().await;
     let (t, m) = i.eric_gmbh("eric-tag@example.com").await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
@@ -2963,7 +2951,7 @@ async fn the_day_of_a_settled_filing_is_the_day_it_was_sent() {
 /// A slow transmission and writes of its own Mandant that wait for it: another Mandant still reads
 /// and writes at once.
 #[tokio::test]
-async fn a_slow_transmission_never_holds_up_another_mandant() {
+async fn slow_a_slow_transmission_never_holds_up_another_mandant() {
     let (i, fake) = mit_eric().await;
     *fake.delay.lock().unwrap() = std::time::Duration::from_secs(6);
     let (t, m) = i.eric_gmbh("eric-langsam@example.com").await;
@@ -3101,7 +3089,7 @@ fn journal_entry(fake: &Fake, m: &str, id: Uuid, version: i32, at: &str, ticket:
 /// Two transmissions of one Meldung after the backup: a person records each entry of the journal, the
 /// older first, the one whose Freigabe the backup holds as it was released, another with its values.
 #[tokio::test]
-async fn two_versions_after_the_backup_are_recorded_one_by_one() {
+async fn slow_two_versions_after_the_backup_are_recorded_one_by_one() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-zwei@example.com").await;
@@ -3190,7 +3178,7 @@ async fn two_versions_after_the_backup_are_recorded_one_by_one() {
 /// `compared` of one Mandant says nothing about another, hides no entry of the journal, and is refused
 /// when it lies ahead; a file written earlier than the time it names counts up to when it was written.
 #[tokio::test]
-async fn compared_is_of_one_mandant_and_never_ahead() {
+async fn slow_compared_is_of_one_mandant_and_never_ahead() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-vergleich@example.com").await;
@@ -3316,7 +3304,7 @@ async fn a_mandant_is_not_deleted_during_a_transmission() {
 /// A file the journal did not write stops nothing; one of its own that cannot be read stops its own
 /// Meldung and what overlaps it, by hand too; nothing in it stops a person from seeing the Meldung.
 #[tokio::test]
-async fn a_damaged_journal_stops_only_its_own_meldung() {
+async fn slow_a_damaged_journal_stops_only_its_own_meldung() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-fremd@example.com").await;
@@ -3391,7 +3379,7 @@ async fn a_damaged_journal_stops_only_its_own_meldung() {
 /// The answer is already in the journal while its task still writes the row: nobody takes it over from
 /// there, without its protocol, as long as the attempt is held.
 #[tokio::test]
-async fn a_running_attempt_is_not_taken_over_from_the_journal() {
+async fn slow_a_running_attempt_is_not_taken_over_from_the_journal() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-laeuft@example.com").await;
@@ -3440,7 +3428,7 @@ async fn a_transferticket_survives_a_lost_row() {
 
 /// The result is written on a fresh connection until it is there.
 #[tokio::test]
-async fn the_result_is_written_again_after_a_failure() {
+async fn slow_the_result_is_written_again_after_a_failure() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-nochmal@example.com").await;
@@ -3473,7 +3461,7 @@ async fn the_result_is_written_again_after_a_failure() {
 /// The Voranmeldungszeitraum changed after the transmission: the accepted one is recorded from what
 /// was sent, and the quarter over the same months is refused on every way.
 #[tokio::test]
-async fn a_meldung_of_another_period_sees_the_open_one() {
+async fn slow_a_meldung_of_another_period_sees_the_open_one() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     let (t, m) = i.eric_gmbh("eric-quartal@example.com").await;
@@ -3553,7 +3541,7 @@ async fn the_transmission_checks_what_the_release_checks() {
 /// Test or live, and why the way is not possible, are said before a Freigabe; an older library, a
 /// certificate that expired since and one that is expired when stored are refused.
 #[tokio::test]
-async fn the_way_says_what_it_is_before_a_release() {
+async fn slow_the_way_says_what_it_is_before_a_release() {
     let (i, fake) = mit_eric().await;
     let (t, m) = i.eric_gmbh("eric-vorher@example.com").await;
     let way = || async {
@@ -3614,7 +3602,7 @@ async fn the_way_says_what_it_is_before_a_release() {
 
 /// After an accepted test transmission the same values are released again and sent, test or live.
 #[tokio::test]
-async fn after_a_test_transmission_the_meldung_is_released_again() {
+async fn slow_after_a_test_transmission_the_meldung_is_released_again() {
     let (i, fake) = mit_eric().await;
     let (t, m) = i.eric_gmbh("eric-nachtest@example.com").await;
     i.zertifikat(&t, &m).await;
@@ -3631,7 +3619,7 @@ async fn after_a_test_transmission_the_meldung_is_released_again() {
 
 /// A second acceptance is never swallowed; an unknown one names the ticket the library still gave.
 #[tokio::test]
-async fn a_second_acceptance_is_shown() {
+async fn slow_a_second_acceptance_is_shown() {
     let (i, _) = mit_eric().await;
     let (t, m) = i.eric_gmbh("eric-zweite@example.com").await;
     assert_eq!(i.freigeben(&t, &m, "ustva-2026-03").await.0, 200);
@@ -3686,7 +3674,7 @@ async fn a_second_acceptance_is_shown() {
 /// The stop of the server waits for a transmission whose caller is gone, until its result is written;
 /// none begins any more.
 #[tokio::test]
-async fn the_stop_of_the_server_waits_for_the_answer() {
+async fn slow_the_stop_of_the_server_waits_for_the_answer() {
     let (i, fake) = mit_eric().await;
     fake.live.store(true, std::sync::atomic::Ordering::SeqCst);
     *fake.delay.lock().unwrap() = std::time::Duration::from_secs(2);

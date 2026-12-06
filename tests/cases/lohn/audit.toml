@@ -3,7 +3,7 @@
 # A monthly pay up to the Geringfügigkeitsgrenze is a Minijob by law (§ 8 Abs. 1 Nr. 1 SGB IV);
 # an Angestellte with SV duty and such a pay must not be settled with the ordinary contributions
 # (audit of f16-lohn1). Since #133 block 9 the Übergangsbereich above the limit is settled as a
-# Midijob (server test midijob_minijob_limit_and_gf_salary); up to the limit the run refuses and
+# Midijob (server test slow_midijob_minijob_limit_and_gf_salary); up to the limit the run refuses and
 # names the kind.
 [[fall]]
 id = "lohn.monat.uebergangsbereich_abgelehnt"

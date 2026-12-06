@@ -240,7 +240,7 @@ async fn no_lock_and_no_connection_while_a_port_is_asked() {
 /// Two deliveries of the same file under one key at the same time, and a retry after: one Beleg,
 /// one reading, metered once. Without a key the second is the known duplicate.
 #[tokio::test(flavor = "multi_thread")]
-async fn concurrent_deliveries_and_a_retry_read_once() {
+async fn slow_concurrent_deliveries_and_a_retry_read_once() {
     for key in [Some("k-1"), None] {
         let i = start().await;
         let pool = i.exec.pool.clone();
@@ -304,7 +304,7 @@ fn spawn(e: &Executor, c: Call) -> tokio::task::JoinHandle<Result<Value, Error>>
 /// A delivery about to ask while another one of the same file is read and recorded looks again
 /// instead of asking.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_question_whose_answer_was_used_meanwhile_is_not_asked() {
+async fn slow_a_question_whose_answer_was_used_meanwhile_is_not_asked() {
     let i = start().await;
     let gate = i.gate(1);
     let deliver = || i.call("beleg.deliver", json!({ "pages": [i.hash] }), None);
@@ -331,7 +331,7 @@ async fn a_question_whose_answer_was_used_meanwhile_is_not_asked() {
 /// The final run is refused: nothing of it is recorded, the answer stays. The retry uses it: no
 /// second reading, no second metering.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_refused_final_run_keeps_the_answer_for_the_retry() {
+async fn slow_a_refused_final_run_keeps_the_answer_for_the_retry() {
     let i = start().await;
     let (admin, hash) = (i.o.db.admin.clone(), i.hash.as_str().unwrap().to_string());
     i.during(move |_| {
@@ -431,7 +431,7 @@ async fn use_and_drop_lock_the_answer_before_what_it_cost() {
 /// The access of the caller ends while the port is asked: nothing of the Command is recorded; and
 /// while he waits for his turn: his document is not sent at all.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_access_that_ends_during_the_question_records_and_sends_nothing() {
+async fn slow_an_access_that_ends_during_the_question_records_and_sends_nothing() {
     for limit in [Limit::new(1), Limit::new(4).total(1)] {
         access_ends(limit).await;
     }
@@ -611,7 +611,7 @@ async fn those_who_wait_get_their_turn_in_order() {
 /// Whoever gets the turn of a Command sees what it changed: the turn is given back after the end of
 /// the Command, not after its answer.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_turn_is_kept_until_the_command_ended() {
+async fn slow_a_turn_is_kept_until_the_command_ended() {
     let i = start().await;
     let exec = i.with_limit(Limit::new(1));
     let gate = i.gate(1);
@@ -808,7 +808,7 @@ async fn the_dispatcher_holds_no_transaction_while_a_decision_is_asked() {
 /// A kept answer belongs to the version of the port that gave it: another version asks again; a port
 /// that never answers (switched off) neither uses it nor loses what it cost.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_kept_answer_is_used_under_the_version_that_gave_it() {
+async fn slow_a_kept_answer_is_used_under_the_version_that_gave_it() {
     let i = start().await;
     let mut c = i.admin().await;
     // The final run of a decision fails.
@@ -910,7 +910,7 @@ async fn what_an_unused_answer_cost_is_no_row_of_the_mandant_and_goes_with_him()
 /// What the question rests on changes during the reading: it is asked again, with the new state.
 /// A state that changes every time ends in an unread Beleg, not in an endless Command.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_changed_state_asks_again_and_is_bounded() {
+async fn slow_a_changed_state_asks_again_and_is_bounded() {
     let i = start().await;
     let (admin, forever) = (
         i.o.db.admin.clone(),
@@ -995,7 +995,7 @@ async fn what_a_failed_call_consumed_is_not_lost() {
 /// The caller hangs up while the port is asked: an answer is kept and the next one uses it; what a
 /// failed call consumed is recorded. The turn is free again.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_caller_who_hangs_up_loses_no_answer_and_no_figure() {
+async fn slow_a_caller_who_hangs_up_loses_no_answer_and_no_figure() {
     for fails in [false, true] {
         let mut i = start().await;
         i.exec.services = Arc::new((*i.exec.services).clone().with(Limit::new(1)));
@@ -1028,7 +1028,7 @@ async fn a_caller_who_hangs_up_loses_no_answer_and_no_figure() {
 
 /// A process that died while asking: its claim expires and the question is asked once more.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_dead_claim_is_taken_over() {
+async fn slow_a_dead_claim_is_taken_over() {
     let i = start().await;
     let e = i.exec.clone();
     let call = i.call("beleg.deliver", json!({ "pages": [i.hash] }), None);
@@ -1054,7 +1054,7 @@ async fn a_dead_claim_is_taken_over() {
 /// At the limit a further question of the kind waits for a free place, holding nothing; a question
 /// of the other kind does not wait for it.
 #[tokio::test(flavor = "multi_thread")]
-async fn at_most_the_limit_of_a_kind_is_asked_at_the_same_time() {
+async fn slow_at_most_the_limit_of_a_kind_is_asked_at_the_same_time() {
     let mut i = start().await;
     i.exec.services = Arc::new((*i.exec.services).clone().with(Limit::new(1)));
     let (now, most) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
@@ -1124,7 +1124,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Work {
 /// file and the question in one wait), so does one that carries its data, which asks nobody; a
 /// further delivery that waits its turn costs one run more, however long it waits.
 #[tokio::test]
-async fn a_delivery_runs_twice_and_a_waiting_one_three_times() {
+async fn slow_a_delivery_runs_twice_and_a_waiting_one_three_times() {
     use tracing_subscriber::layer::SubscriberExt;
     let mut i = start().await;
     i.exec.services = Arc::new((*i.exec.services).clone().with(Limit::new(1)));

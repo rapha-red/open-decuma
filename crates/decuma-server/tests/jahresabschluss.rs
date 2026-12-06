@@ -458,7 +458,7 @@ fn pruefung<'a>(w: &'a Value, s: &str) -> Vec<&'a Value> {
 /// of the resolution is booked on its day. Two answers at the same instant keep
 /// their order (nr).
 #[tokio::test]
-async fn open_checks_are_listed_and_the_close_needs_a_reason() {
+async fn slow_open_checks_are_listed_and_the_close_needs_a_reason() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     assert_eq!(i.buchen(&t, &m, "2026-01-02", "1800", "2900", "25000.00").await.0, 200);
@@ -810,7 +810,7 @@ fn zeile_von<'a>(r: &'a Value, konto: &str) -> &'a Value {
 /// SuSa, BWA, Liquidität and the Kontoblatt/Kontenplan over the year change: opening 110.000,00 on the bank Konto,
 /// 118.000,00 after the movements; the BWA of January and February 2027 holds only their movements.
 #[tokio::test]
-async fn wechsel_berichte_ohne_doppelzaehlung() {
+async fn slow_wechsel_berichte_ohne_doppelzaehlung() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = gesperrt_2026(&i).await;
     let q = |name: &'static str, p: Value| {
@@ -908,7 +908,7 @@ async fn wechsel_berichte_ohne_doppelzaehlung() {
 /// The year-end of 2027 reads the Konten through the opening values: the Anlagenverzeichnis equals the Journal
 /// (Buchwert 1.500,00 after the Abschreibung 2027), and the closing entries of 2027 start from the opening values.
 #[tokio::test]
-async fn wechsel_jahresabschluss_pruefungen() {
+async fn slow_wechsel_jahresabschluss_pruefungen() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = gesperrt_2026(&i).await;
     let w = i.q(&t, &m, "closing.workbook", json!({ "year": 2027 })).await;
@@ -937,7 +937,7 @@ async fn wechsel_jahresabschluss_pruefungen() {
 /// The Verwaltung over the year change: the bank balance beside the taxes (Rahmen of the distribution) and the final
 /// payment of a Bescheid against the Rückstellung that the Saldenvortrag carried: the Rückstellung counts once.
 #[tokio::test]
-async fn wechsel_verwaltung() {
+async fn slow_wechsel_verwaltung() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = gesperrt_2026(&i).await;
     i.ok(
@@ -1011,7 +1011,7 @@ async fn wechsel_verwaltung() {
 /// the Verprobung of an input key (Vorsteuer) or of reverse charge reported a difference of the
 /// whole tax, because it read only the Umsatzsteuer line and its sign.
 #[tokio::test]
-async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_charge() {
+async fn slow_the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_charge() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     i.ok(
@@ -1087,7 +1087,7 @@ async fn the_workbook_with_a_zusammenfassende_meldung_vorsteuer_and_reverse_char
 /// Found by the scenario runs: in a loss year the tax provisions read 0.00 and could neither be
 /// posted nor declined, so the Jahresabschluss waited for them. Nothing to book is no entry.
 #[tokio::test]
-async fn a_loss_year_declines_the_tax_provisions() {
+async fn slow_a_loss_year_declines_the_tax_provisions() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     assert_eq!(i.buchen(&t, &m, "2026-01-02", "1800", "2900", "25000.00").await.0, 200);
@@ -1125,7 +1125,7 @@ async fn a_loss_year_declines_the_tax_provisions() {
 /// year the taxes wait for the Vortrag of the last Feststellungsbescheid (never assumed 0), then
 /// deduct it, each tax with its own (§ 10d EStG, § 10a GewStG).
 #[tokio::test]
-async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
+async fn slow_the_tax_provisions_ask_for_the_loss_carried_forward() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     assert_eq!(i.buchen(&t, &m, "2026-03-31", "1800", "4400", "30000.00").await.0, 200);
@@ -1192,7 +1192,7 @@ async fn the_tax_provisions_ask_for_the_loss_carried_forward() {
 /// Found by the scenario runs: a Buchung by hand that cites a Beleg books that Beleg's Vorgang, so
 /// it no longer counts as open for the Freigabe of the Voranmeldung; a Storno opens it again.
 #[tokio::test]
-async fn a_buchung_citing_a_beleg_books_its_vorgang() {
+async fn slow_a_buchung_citing_a_beleg_books_its_vorgang() {
     let i = start("2026-03-20T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     let d: Value = i
@@ -1237,7 +1237,7 @@ async fn a_buchung_citing_a_beleg_books_its_vorgang() {
 /// The two master data fields of the year-end are stored (the field list of stammdaten_verlauf
 /// knows them, migration 0055); a UI check found both refused by the database.
 #[tokio::test]
-async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
+async fn slow_the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     i.ok(
@@ -1291,7 +1291,7 @@ async fn the_gwg_setting_and_the_bundesfinanzamtsnummer_are_stored() {
 /// aufbewahrung.md, "Belege ohne Buchung am Jahresende", Nummer 6; catalog re-eingang-029); one
 /// answer confirms it, a day after the Stichtag points to the next year and books nothing.
 #[tokio::test]
-async fn the_days_of_the_supply_without_vorsteuer_are_one_list_before_the_close() {
+async fn slow_the_days_of_the_supply_without_vorsteuer_are_one_list_before_the_close() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     let d: Value = i
@@ -1348,7 +1348,7 @@ async fn the_days_of_the_supply_without_vorsteuer_are_one_list_before_the_close(
 /// belegfunktion-und-aufbewahrung.md, "Belege ohne Buchung am Jahresende", Nummer 7; catalog
 /// re-lesen-005 nr 2).
 #[tokio::test]
-async fn the_confirmed_day_of_the_supply_is_read_by_a_later_capture() {
+async fn slow_the_confirmed_day_of_the_supply_is_read_by_a_later_capture() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = i.gmbh().await;
     let d: Value = i
@@ -1416,7 +1416,7 @@ async fn the_confirmed_day_of_the_supply_is_read_by_a_later_capture() {
 /// see it); one in 2027 shows what executing returns; an invitation is not mailed; and nothing stays: rows, the
 /// head of the chain, Events and attempts are as before.
 #[tokio::test]
-async fn dry_run_shows_the_handler_and_keeps_nothing() {
+async fn slow_dry_run_shows_the_handler_and_keeps_nothing() {
     let i = start("2027-02-15T10:00:00Z").await;
     let (t, m) = gesperrt_2026(&i).await;
     let mid = decuma_core::MandantId(m.parse().unwrap());

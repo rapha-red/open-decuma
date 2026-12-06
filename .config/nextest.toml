@@ -1,15 +1,16 @@
-# cargo nextest (scripts/test.sh full): every test in its own process, test binaries in parallel.
+# cargo nextest. Two tiers, one mechanism.
+#
+# Default profile (every change, `cargo nextest run`): every test of the workspace except the on-demand
+# tier. The on-demand tier is the server tests whose name starts with `slow_` (a full sweep, a catalog
+# replay over HTTP, a sibling of a flow another test proves, a concurrency probe): valuable, slow, and
+# rarely affected. Rename a test `slow_...` to move it there; nothing else changes.
+# `--profile full` (scripts/gate.sh, the full gate on demand) runs everything, `slow_` tests included.
 # The two harness = false targets (decuma-meldung `cases`, decuma-einkommensteuer `katalog`) print
 # their own summary lines and cannot be listed by nextest; scripts/test.sh runs them with cargo test.
 [profile.default]
-default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))"
+default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog)) & not (binary_id(decuma-server::server) & test(/(^|::)slow_/))"
 fail-fast = false
 slow-timeout = { period = "60s", terminate-after = 5 }
-
-# 100 parallel requests on one pool of 10 connections: give it room so a busy host does not time out the pool.
-[[profile.default.overrides]]
-filter = "test(parallel_issuing_is_gapless)"
-threads-required = 4
 
 # The two timing assertions (capture under 2 s, search p95) run one at a time with every test slot,
 # so no other test of the run shares the CPU with them; their limits stay as they are.
@@ -21,9 +22,13 @@ filter = "(binary_id(decuma-belege::capture) & test(=twelve_megapixels_under_two
 test-group = "timing"
 threads-required = "num-test-threads"
 
-# The payroll guard calls every query with every payload as four callers (member, the member's key,
-# the member's Agent, the Inhaber's Agent without payroll); a security guard keeps its full coverage,
-# so it gets more time instead of fewer calls (alone about 270 s, more under a loaded run).
+# The full sweep of the payroll guard calls every query with every payload as four callers (member, the
+# member's key, the member's Agent, the Inhaber's Agent without payroll): alone about 270 s, more under a
+# loaded run (on-demand tier). The default run keeps a reduced form of the guard.
 [[profile.default.overrides]]
-filter = "binary_id(decuma-server::server) & test(=lohn::every_query_hides_payroll_without_the_right)"
+filter = "binary_id(decuma-server::server) & test(=lohn::slow_every_query_hides_payroll_for_every_payload_and_caller)"
 slow-timeout = { period = "60s", terminate-after = 10 }
+
+# The full gate: the default profile without the on-demand exclusion.
+[profile.full]
+default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog))"

@@ -278,7 +278,7 @@ fn codes(r: &Value) -> Vec<String> {
 /// The manual way alone, over REST: a Rechnung captured "noch offen" is an Offener Posten; a
 /// payment recorded by hand settles it; no bank file exists. A second payment is `conflict`.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_manual_way_alone() {
+async fn slow_the_manual_way_alone() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("hand@example.com", "juristische_person", "soll", false).await;
     let (_, e) = i
@@ -349,7 +349,7 @@ async fn the_manual_way_alone() {
 /// exactly one candidate whose amount equals the Bankumsatz; linking that Offener Posten is it,
 /// another Posten is not. Without "Sieht Lohn" a payroll row is no candidate.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_basis_of_a_bank_assignment_is_the_single_fitting_candidate() {
+async fn slow_the_basis_of_a_bank_assignment_is_the_single_fitting_candidate() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("basis-bank@example.com", "juristische_person", "soll", false)
@@ -470,7 +470,7 @@ async fn the_basis_of_a_bank_assignment_is_the_single_fitting_candidate() {
 /// items with another amount, candidates by name only, do not block it. Two of the same amount
 /// without a number in the memo stay ambiguous.
 #[tokio::test(flavor = "multi_thread")]
-async fn name_only_candidates_with_another_amount_leave_the_match_unambiguous() {
+async fn slow_name_only_candidates_with_another_amount_leave_the_match_unambiguous() {
     let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("eindeutig@example.com", "juristische_person", "soll", false)
@@ -592,7 +592,7 @@ async fn one_item_claimed_by_several_lines_is_no_match() {
 /// its currency later only when the amounts give the booked euro; then the card payment of 91.50
 /// leaves an exchange difference.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_euro_capture_takes_the_currency_of_its_invoice() {
+async fn slow_a_euro_capture_takes_the_currency_of_its_invoice() {
     let i = start("2026-12-09T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("waehrung@example.com", "juristische_person", "ist", false)
@@ -789,7 +789,7 @@ async fn a_bankumsatz_settles_and_books_nothing_twice() {
 /// Abgleich: one Bankumsatz to two Offene Posten; a smaller one returns `amount_differs` and
 /// leaves the rest open; "Zuordnung lösen" posts the Storno and reopens the items.
 #[tokio::test(flavor = "multi_thread")]
-async fn two_posten_a_partial_payment_and_loesen() {
+async fn slow_two_posten_a_partial_payment_and_loesen() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("abgleich@example.com", "juristische_person", "soll", false)
@@ -977,7 +977,7 @@ async fn a_bankumsatz_without_candidate_is_a_rueckfrage() {
 /// banking/zahlungsabgleich-und-offene-posten.md, "Kontoauszug als Beleg": every bank Buchung refers
 /// to its single line); linked, nothing more is booked. Another amount does not warn.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_buchung_by_hand_of_an_open_bankumsatz_warns_and_links() {
+async fn slow_a_buchung_by_hand_of_an_open_bankumsatz_warns_and_links() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("hand@example.com", "juristische_person", "soll", false).await;
     let k = i.bankkonto(&t, &m).await;
@@ -1043,7 +1043,7 @@ fn bank_reads(log: &std::sync::Mutex<Vec<u8>>) -> (usize, usize) {
 /// statements, and no more rows. At most three lines are named, the nearest days first.
 /// On one thread: the log of sqlx is read through the thread's own subscriber.
 #[tokio::test]
-async fn the_open_bankumsatz_warning_reads_no_more_with_the_books() {
+async fn slow_the_open_bankumsatz_warning_reads_no_more_with_the_books() {
     struct W(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
     impl std::io::Write for W {
         fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
@@ -1172,7 +1172,7 @@ async fn every_named_filter_of_a_list_is_accepted() {
 
 /// A payment recorded by hand while its Bankumsatz is open warns as a Buchung by hand does.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_payment_by_hand_of_an_open_bankumsatz_warns() {
+async fn slow_a_payment_by_hand_of_an_open_bankumsatz_warns() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("zahlung@example.com", "juristische_person", "soll", false)
@@ -1205,7 +1205,7 @@ async fn a_payment_by_hand_of_an_open_bankumsatz_warns() {
 /// Of several open Rückfragen of a Bankumsatz the rows name the oldest, of the same instant the one
 /// with the smallest id: the same in every list and at every call, with the Command that answers it.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_row_names_the_oldest_open_question() {
+async fn slow_the_row_names_the_oldest_open_question() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("fragen@example.com", "juristische_person", "soll", false)
@@ -1260,7 +1260,7 @@ async fn the_row_names_the_oldest_open_question() {
 /// last, and a Vorgang is named by what it is about: a Rückfrage of a Bankumsatz by its payer or
 /// payee, with the amount and the date in the language of the caller.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_eingang_lists_what_waits_first_and_names_a_vorgang_by_its_subject() {
+async fn slow_the_eingang_lists_what_waits_first_and_names_a_vorgang_by_its_subject() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("reihe@example.com", "juristische_person", "soll", false)
@@ -1486,7 +1486,7 @@ async fn istversteuerung_golden() {
 /// lists it, umsatzsteuer.reclassify_not_due moves its open tax once, and the payment moves it
 /// back with the day of the payment (kb jahresabschluss/abschlussbuchungen.md, Abschnitt 8).
 #[tokio::test(flavor = "multi_thread")]
-async fn ist_tax_posted_before_nicht_faellig_is_moved() {
+async fn slow_ist_tax_posted_before_nicht_faellig_is_moved() {
     let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
     let (t, m) = i
         .mandant("istalt@example.com", "juristische_person", "ist", false)
@@ -1617,7 +1617,7 @@ async fn loesen_in_a_festgeschriebenen_period() {
 /// Meldung of that period appear with the tax owed and no Vorsteuer (kb kleinunternehmer-19-ustg.md:
 /// software from another member state, 100 euros, 19 euros in Kennzahl 46/47, nothing in 67).
 #[tokio::test(flavor = "multi_thread")]
-async fn kleinunternehmer_keys_fristen_and_reverse_charge() {
+async fn slow_kleinunternehmer_keys_fristen_and_reverse_charge() {
     let i = start("2026-04-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("ku@example.com", "natuerliche_person", "soll", true).await;
     let (s, r) = i
@@ -1833,7 +1833,7 @@ async fn kleinunternehmer_threshold() {
 /// the date, computes nothing on a guess and holds revenue with KLEINUNTERNEHMER; the answer
 /// needs the Beginn entered.
 #[tokio::test]
-async fn kleinunternehmer_without_beginn_asks_for_the_date() {
+async fn slow_kleinunternehmer_without_beginn_asks_for_the_date() {
     let i = start("2026-05-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("beginn@example.com", "natuerliche_person", "soll", true)
@@ -1888,7 +1888,7 @@ async fn kleinunternehmer_without_beginn_asks_for_the_date() {
 /// Without a Beginn, only a revenue Buchung of an earlier year proves the year is not the year of
 /// foundation (requirements 2026-11-24): then no Rückfrage; an earlier expense alone still asks.
 #[tokio::test]
-async fn kleinunternehmer_earlier_revenue_settles_the_year_an_expense_does_not() {
+async fn slow_kleinunternehmer_earlier_revenue_settles_the_year_an_expense_does_not() {
     let i = start("2027-05-20T09:00:00Z", mit_2027()).await;
     for (email, kat, frage) in [
         ("umsatz@example.com", "erloes_kleinunternehmer", false),
@@ -1923,7 +1923,7 @@ async fn kleinunternehmer_earlier_revenue_settles_the_year_an_expense_does_not()
 /// The isolation suite with the new tables (foundation.rs runs it on the seed); here: the export
 /// of a Mandant contains the payments and the links.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_export_contains_payments_and_links() {
+async fn slow_the_export_contains_payments_and_links() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("export@example.com", "juristische_person", "soll", false)
@@ -1972,7 +1972,7 @@ async fn the_export_contains_payments_and_links() {
 /// the one Rückfrage; the bank Konten of the Journal equal the statements but for that open line;
 /// each month in the other two formats adds nothing.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_seed_reconciles() {
+async fn slow_the_seed_reconciles() {
     let i = seeded(
         "2026-06-15T09:00:00Z",
         Some("muster-gmbh"),
@@ -2085,7 +2085,7 @@ async fn the_seed_reconciles() {
 /// reduces the base in the period of the return (§ 17 Abs. 1 Satz 8 UStG, Abschnitt 17.1 Abs. 2
 /// Satz 3 UStAE).
 #[tokio::test(flavor = "multi_thread")]
-async fn audit_year_end_partial_payment_and_return_under_ist() {
+async fn slow_audit_year_end_partial_payment_and_return_under_ist() {
     let i = start("2027-02-20T09:00:00Z", mit_2027()).await;
     for (mail, vorher, nachher, dez, jan) in [
         ("sollist@example.com", "soll", "ist", "1000.00", "0"),
@@ -2184,7 +2184,7 @@ async fn audit_year_end_partial_payment_and_return_under_ist() {
 /// change by the limit, a payment of a Posten booked with KLEINUNTERNEHMER warns that it is taxable
 /// (Abschnitt 19.7 Abs. 1 UStAE).
 #[tokio::test(flavor = "multi_thread")]
-async fn audit_gesamtumsatz_net_and_after_the_limit() {
+async fn slow_audit_gesamtumsatz_net_and_after_the_limit() {
     let i = start("2027-06-20T09:00:00Z", mit_2027()).await;
     let (t, m) = i
         .mandant("netto@example.com", "natuerliche_person", "soll", false)
@@ -2299,7 +2299,7 @@ async fn audit_gesamtumsatz_net_and_after_the_limit() {
 /// The Verzicht may start with the activity itself (Abschnitt 19.3 Abs. 1 Satz 5 Nr. 1 UStAE, kb
 /// umsatzsteuer/kleinunternehmer-19-ustg.md); no change is recorded, so no Kennzahl 70.
 #[tokio::test(flavor = "multi_thread")]
-async fn verzicht_from_the_start_of_the_activity() {
+async fn slow_verzicht_from_the_start_of_the_activity() {
     let i = start("2026-05-20T09:00:00Z", regeln(|_| {})).await;
     let (t, m) = i
         .mandant("gruender@example.com", "natuerliche_person", "soll", true)
@@ -2334,7 +2334,7 @@ async fn verzicht_from_the_start_of_the_activity() {
 /// Onboarding sets the first status "from today": it applies from the Tätigkeitsbeginn in the
 /// current year, else from 1 January of the current year (owner decision, ADR 0028).
 #[tokio::test]
-async fn the_first_status_applies_from_the_taetigkeitsbeginn() {
+async fn slow_the_first_status_applies_from_the_taetigkeitsbeginn() {
     let i = start("2026-03-20T09:00:00Z", regeln(|_| {})).await;
     for (email, beginn, vorher, ab) in [
         ("neu@example.com", "2026-02-01", "2026-01-31", "2026-02-10"),
@@ -2503,7 +2503,7 @@ async fn an_overpayment_answer_on_kz41_is_refused() {
 /// The end-to-end reference the payer gave finds the Posten before the reference text does: a
 /// line whose text names no number is matched by it.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_end_to_end_reference_matches_before_the_reference_text() {
+async fn slow_the_end_to_end_reference_matches_before_the_reference_text() {
     let i = start("2026-03-20T09:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("e2e@example.com", "juristische_person", "soll", false).await;
     let k = i.bankkonto(&t, &m).await;

@@ -231,7 +231,7 @@ herleitung = "Not expressible without the database: closing.workbook lists, in i
 [[abweichung]]
 id = "ja-euer-033"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: the Anzahlung before its invoice counts gross in the year of the payment, its line is asked (euer_befehle); proved by crates/decuma-server/tests/books4.rs an_expense_whose_invoice_follows. Not built: the tax of an Anzahlung on an asset in the year of the payment when the invoice comes later (number 3: nothing before the invoice)."
+herleitung = "Not expressible without the database: the Anzahlung before its invoice counts gross in the year of the payment, its line is asked (euer_befehle); proved by crates/decuma-server/tests/books4.rs slow_an_expense_whose_invoice_follows. Not built: the tax of an Anzahlung on an asset in the year of the payment when the invoice comes later (number 3: nothing before the invoice)."
 
 [[abweichung]]
 id = "ja-euer-035"

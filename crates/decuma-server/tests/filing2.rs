@@ -438,7 +438,7 @@ async fn zm_by_hand_from_rechnung_to_transmitted() {
 /// open input sheet blocks it until a person says so; an accepted transmission that is not recorded
 /// refuses a record from elsewhere and is taken over, nothing is sent twice.
 #[tokio::test(flavor = "multi_thread")]
-async fn zm_on_the_way_eric() {
+async fn slow_zm_on_the_way_eric() {
     use decuma_ports::eric::Seen;
     let mut i = start("2026-11-20T09:00:00Z").await;
     i.app.exec.registry = Arc::new(decuma_server::registry("eric").unwrap());
@@ -565,7 +565,7 @@ async fn year_checks_are_not_refused_by_a_zm_in_the_year() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn zm_refusals_and_berichtigung() {
+async fn slow_zm_refusals_and_berichtigung() {
     let i = start("2026-11-20T09:00:00Z").await;
     let (t, m) = i.mandant("zm2@example.com", false, "soll").await;
     let fr = i.eu_kunde(&t, &m, "FR", FR).await;
