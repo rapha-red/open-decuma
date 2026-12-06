@@ -1188,6 +1188,15 @@ fn gleich_gelesen(a: &str, b: &str) -> bool {
     k == l || k.chars().count() >= KURZ && l.contains(k.as_str())
 }
 
+/// The text a source gives a line; where it gives none (a provider fetching a card payment names
+/// only the merchant), the counterparty's name, which the other source's text then has to carry.
+fn gelesen<'a>(text: &'a str, name: &'a Option<String>) -> &'a str {
+    match name {
+        Some(n) if kompakt(text).is_empty() => n,
+        _ => text,
+    }
+}
+
 /// Whether nothing tells two counterparties apart: the IBAN where both carry one, else the name
 /// where both carry one; a side naming neither decides nothing (ADR 0060).
 fn gegenseite_vereinbar(a: (&Option<String>, &Option<String>), b: (&Option<String>, &Option<String>)) -> bool {
@@ -1214,7 +1223,8 @@ pub(crate) struct Paarung {
 /// Pairs the lines of a statement with held lines of another source: a fetched statement with any
 /// held line, any other with the held lines that did not come the same way (file or not), never
 /// two lines that both carry a bank reference. A pair has the same amount, counterparties that do
-/// not differ and the same text (`gleich_gelesen`); day and amount alone never pair. On its day, a
+/// not differ and the same text (`gleich_gelesen`; a line without text by its name, `gelesen`); day
+/// and amount alone never pair. On its day, a
 /// group of lines that all fit each other pairs by rank (first with first: two equal payments stay
 /// two, a third is new); a group where they do not decides nothing. A line without candidate on
 /// its day pairs with a held line up to VERSATZ_TAGE off only when each is the other's only
@@ -1266,10 +1276,13 @@ pub(crate) fn per_gegenueber(
         let (z, g) = (&a.zeilen[i], &gehalten[j]);
         nah(i, j)
             && gegenseite_vereinbar((&z.iban, &z.name), (&g.iban, &g.name))
-            && gleich_gelesen(&z.verwendungszweck, &g.text)
+            && gleich_gelesen(gelesen(&z.verwendungszweck, &z.name), gelesen(&g.text, &g.name))
     };
     let am_tag = |i: usize, j: usize| abstand(i, j) == 0 && passt(i, j);
-    let exakt = |i: usize, j: usize| kompakt(&a.zeilen[i].verwendungszweck) == kompakt(&gehalten[j].text);
+    let exakt = |i: usize, j: usize| {
+        let (z, g) = (&a.zeilen[i], &gehalten[j]);
+        kompakt(gelesen(&z.verwendungszweck, &z.name)) == kompakt(gelesen(&g.text, &g.name))
+    };
     // The days each source covers: this statement's dated lines, a held delivery's lines.
     let tage = a.zeilen.iter().filter(|z| !z.buchungstag_offen).map(|z| z.buchungstag);
     let diese = tage.clone().min().zip(tage.max());
@@ -3446,6 +3459,38 @@ mod tests {
         );
         let e = einordnen(eur("1000.00"), d("2027-02-01"), &halten(&erst), &wieder).unwrap_err();
         assert_eq!(e.code, Code::Conflict, "{}", e.message);
+    }
+
+    /// A card payment as a bank's CSV export gives it (merchant, city and country as name and as
+    /// text) and as the provider fetches it (the merchant as name, no text, an entry reference):
+    /// one payment, paired without balances. Another merchant without text on that day and amount
+    /// is held back (ADR 0060: an empty text is read as the counterparty's name).
+    #[test]
+    fn a_fetched_card_payment_without_text_pairs_by_its_name() {
+        let karte = |tag: &str, betrag: &str| Line {
+            name: Some("hostinger.com, Larnaka, CY".into()),
+            iban: None,
+            ..zeile(tag, betrag, "hostinger.com, Larnaka, CY", None)
+        };
+        let abruf = |tag: &str, betrag: &str, name: &str, r: &str| Line {
+            name: Some(name.into()),
+            iban: None,
+            ..zeile(tag, betrag, "", Some(r))
+        };
+        let held = halten(&ohne_salden(datei(
+            "1000.00",
+            vec![karte("2027-03-01", "-42.93"), karte("2027-03-02", "-42.60")],
+        )));
+        let a = ohne_salden(auszug(
+            "1000.00",
+            vec![
+                abruf("2027-03-01", "-42.93", "hostinger.com", "E1"),
+                abruf("2027-03-02", "-42.60", "netflix.com", "E2"),
+            ],
+            true,
+        ));
+        let e = einordnen(eur("1000.00"), d("2027-02-01"), &held, &a).unwrap();
+        assert_eq!((e.neu.len(), e.vorgelegt.clone(), e.gepaart), (0, vec![1], 1), "{e:?}");
     }
 
     /// ADR 0060 with ADR 0058 (review of #38): the same payment held from a CSV file (no bank
