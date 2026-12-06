@@ -431,6 +431,10 @@ impl Command for Eintragen {
     const BOOKS_BELEGE: bool = true;
     type Payload = EintragNeu;
     type Output = Eingetragen;
+    /// A capture paid bar: the gross of the Belegdaten it creates.
+    fn betrag(p: &EintragNeu) -> Option<Betrag> {
+        p.erfassung.as_ref().and_then(crate::erfassung::capture_amount)
+    }
     async fn handle(p: EintragNeu, ctx: &mut Ctx) -> Result<Eingetragen, Error> {
         let b = betrieb(ctx, None).await?;
         let k = kasse_von(ctx, p.kasse_id).await?;

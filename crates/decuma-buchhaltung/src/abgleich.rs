@@ -2137,6 +2137,32 @@ pub(crate) async fn zuordnen(ctx: &mut Ctx, p: ZuordnenPayload) -> Result<Zugeor
     let mut e = p.erfassung.expect("counted above");
     let fremd = e.belegdaten.waehrung.as_deref().is_some_and(|w| w != "EUR");
     let differenz = p.differenz.or(fremd.then_some(Differenz::Kursdifferenz));
+    // An invoice of another day than the bank line's: the invoice on its date against the
+    // Verbindlichkeit or Forderung, the payment on the day of the bank line (kb banking/
+    // zahlungsabgleich-und-offene-posten.md, "Buchungssätze"); on the same day one Buchung (GoBD Rz. 49).
+    let other_day = e.belegdaten.belegdatum.is_some_and(|d| d != u.buchungstag);
+    if other_day && differenz.is_none() && anbieter.is_none() {
+        e.bezahlt = Some(Bezahlt::NochOffen);
+        let r = erfassung::erfassen(ctx, e, None, None, None)
+            .await
+            .map_err(|e| e.nest("erfassung"))?;
+        let id = r.buchung_id.ok_or_else(|| {
+            validation(
+                "the capture became a Rückfrage (a duplicate?), not a Buchung; answer it first",
+                "Die Erfassung wurde zur Rückfrage (eine Dublette?), nicht zur Buchung; beantworte sie zuerst.",
+            )
+        })?;
+        let rest = zahlung::einer(ctx, id).await?.rest;
+        if rest != u.betrag.abs() {
+            return Err(validation(
+                format!("the capture is over {rest}, the Bankumsatz {}", u.betrag),
+                format!("Die Erfassung lautet über {}, der Bankumsatz über {}.", DE.eur(rest), DE.eur(u.betrag)),
+            )
+            .next("Correct the amounts, or send differenz: kursdifferenz (a Beleg in a foreign currency) or bankgebuehr (a fee of the bank).")
+            .next_de("Korrigiere die Beträge, oder wähle als Differenz Kursdifferenz (Beleg in fremder Währung) oder Bankgebühr (Entgelt der Bank)."));
+        }
+        return an_posten(ctx, &l, &u, &[id], None, tage).await;
+    }
     if matches!(differenz, Some(Differenz::Bankgebuehr | Differenz::Kursdifferenz)) {
         // The Beleg is booked at its own (converted) amount as noch offen, and the Bankumsatz
         // settles that Posten with the difference as answered.
@@ -2220,6 +2246,10 @@ impl Command for Zuordnen {
             verborgene_zahlung_pruefen(ctx, p.umsatz_id).await?;
         }
         zuordnen(ctx, p).await
+    }
+    /// A capture from the bank line: the gross of the Belegdaten it creates.
+    fn betrag(p: &ZuordnenPayload) -> Option<Betrag> {
+        p.erfassung.as_ref().and_then(erfassung::capture_amount)
     }
 }
 
@@ -2763,5 +2793,43 @@ impl Command for Klaeren {
             buchung_id,
             beleg_id,
         })
+    }
+}
+
+#[cfg(test)]
+mod capture_amount {
+    /// A Command that captures a Beleg (from a bank line, in the Kassenbuch) counts the capture's gross
+    /// in euro against the delegation limit, as `buchung.record` does; another currency or a line
+    /// without an amount: not known (the limit counts it as major).
+    #[test]
+    fn a_capture_counts_its_gross_on_every_route() {
+        let erfassung = |currency: &str, rows: serde_json::Value| {
+            serde_json::json!({ "eigenbeleg": { "rationale": "x", "empfaenger": "y", "zweck": "z" },
+                "belegdaten": { "belegart": "rechnung", "currency": currency, "rows": rows } })
+        };
+        let rows = serde_json::json!([{ "category": "fremdleistung", "brutto": "357.00" }]);
+        let routes = |e: serde_json::Value| {
+            let id = decuma_core::Uuid::nil();
+            [
+                (
+                    decuma_commands::entry::<super::Zuordnen>(),
+                    serde_json::json!({ "bank_transaction_id": id, "erfassung": e }),
+                ),
+                (
+                    decuma_commands::entry::<crate::kasse::Eintragen>(),
+                    serde_json::json!({ "kasse_id": id, "kind": "betriebsausgabe", "date": "2026-06-01", "erfassung": e }),
+                ),
+            ]
+        };
+        for (entry, p) in routes(erfassung("EUR", rows.clone())) {
+            assert_eq!((entry.betrag)(&p), Some("357.00".parse().unwrap()), "{}", entry.name);
+        }
+        for (entry, p) in routes(erfassung("USD", rows)) {
+            assert_eq!((entry.betrag)(&p), None, "{}", entry.name);
+        }
+        let without = serde_json::json!([{ "category": "fremdleistung" }]);
+        for (entry, p) in routes(erfassung("EUR", without)) {
+            assert_eq!((entry.betrag)(&p), None, "{}", entry.name);
+        }
     }
 }

@@ -3000,6 +3000,14 @@ async fn an_expense_whose_invoice_follows() {
     ] {
         let (st, r) = i.cmd(&t, &m, "bank_transaction.clarify", antwort(seat, supply)).await;
         assert_eq!(st, 422, "{r}");
+        // Paid before the supply: every way out is named, by the fact that decides between them
+        // (kb "Ausgabe bezahlt, Rechnung folgt", Nummer 1).
+        if supply == "2026-09-30" {
+            let next = r["next_step"].as_str().unwrap_or_default();
+            for way in ["supply_to", "prepayment_for", "ohne Kategorie"] {
+                assert!(next.contains(way), "{way}: {r}");
+            }
+        }
     }
     i.ok(
         &t,
@@ -7957,5 +7965,82 @@ async fn review_the_contract_of_a_large_payout_stays_with_the_person() {
         (403, Some("needs_human")),
         "a key decided the period of a 50,000.00 payout through the contract: {e}"
     );
+    i.ende().await;
+}
+
+/// An invoice captured from its bank line (bank_transaction.assign with erfassung) whose date is not the
+/// bank line's: the invoice is booked on its date against the Verbindlichkeit, the payment on the day of
+/// the bank line (kb banking/zahlungsabgleich-und-offene-posten.md, "Buchungssätze": Eingangsrechnung,
+/// then Zahlungsausgang; Datum der Gutschrift is the Buchungsdatum of the Bankumsatz). Paid on its own day,
+/// one Buchung against the Bank (GoBD Rz. 49).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_day() {
+    let i = start("2026-11-28T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("bankdatum@example.org", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-11-27", "-357.00", "Montage Muster GmbH", "RE-77"),
+                ("2026-11-27", "-119.00", "Muster Büro KG", "RE-78"),
+            ],
+        )
+        .await;
+    let capture = async |u: &str, nr: &str, day: &str, netto: &str| {
+        let bel = i.beleg(&t, &m, nr).await;
+        i.ok(&t, &m, "bank_transaction.assign", json!({ "bank_transaction_id": u, "erfassung": { "beleg_id": bel["beleg_id"],
+            "belegdaten": { "belegart": "rechnung", "issuer": format!("Lieferant {nr}"), "belegdatum": day, "leistungsdatum": day,
+                "rechnungsnummer": nr, "rechnung_erhalten_am": day, "rows": [{ "category": "beratung", "netto": netto, "steuersatz": "19" }] } } }))
+            .await
+    };
+    capture(&u[0], "RE-77", "2026-11-16", "300.00").await;
+    capture(&u[1], "RE-78", "2026-11-27", "100.00").await;
+    let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+        .await
+        .unwrap();
+    let bank: String = sqlx::query_scalar("select konto from bankkonto where id = $1::uuid")
+        .bind(&k)
+        .fetch_one(&mut admin)
+        .await
+        .unwrap();
+    // Per Beleg: the day of each Buchung and whether it moves the Bank.
+    let rows: Vec<(String, chrono::NaiveDate, bool)> = sqlx::query_as(
+        "select b.erfassung->'belegdaten'->>'rechnungsnummer', b.datum, bool_or(l.konto = $1)
+           from buchung b join buchungszeile l on l.buchung_id = b.id
+          where b.erfassung is not null group by b.id order by 1, 2",
+    )
+    .bind(&bank)
+    .fetch_all(&mut admin)
+    .await
+    .unwrap();
+    let paid: Vec<(chrono::NaiveDate, bool)> = sqlx::query_as(
+        "select b.datum, bool_or(l.konto = $1) from buchung b join buchungszeile l on l.buchung_id = b.id
+          where b.id in (select buchung_id from zuordnung where umsatz_id = $2::uuid) group by b.id order by 1",
+    )
+    .bind(&bank)
+    .bind(&u[0])
+    .fetch_all(&mut admin)
+    .await
+    .unwrap();
+    let d = |s: &str| s.parse::<chrono::NaiveDate>().unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("RE-77".into(), d("2026-11-16"), false),
+            ("RE-78".into(), d("2026-11-27"), true)
+        ],
+        "the invoice on its date, not against the Bank; on the bank line's day one Buchung"
+    );
+    assert_eq!(
+        paid,
+        vec![(d("2026-11-27"), true)],
+        "only the payment is linked, on the bank line's day"
+    );
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "66").await["exakt"]), b("76.00"));
     i.ende().await;
 }

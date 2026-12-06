@@ -783,8 +783,8 @@ pub(crate) async fn folgt_buchen(
                 "paid before the supply: that is an Anzahlung, not an expense yet",
                 "Vor der Leistung bezahlt: Das ist eine Anzahlung, noch keine Ausgabe.",
             )
-            .next("Answer beleg_folgt with prepayment_for (goods, service or an asset) instead of category.")
-            .next_de("Antworte „Beleg folgt“ mit der Art der Anzahlung statt der Kategorie."));
+            .next("Whether the supply was made by the day of the payment decides. Made by then: answer beleg_folgt with category and supply_to that day (the expense gross now, the Vorsteuer once the invoice is there). Made later: answer beleg_folgt with prepayment_for (goods, service or an asset) instead of category (an Anzahlung, no expense yet). Not known: answer beleg_folgt without category; the Bankumsatz waits for the Beleg.")
+            .next_de("Entscheidend ist, ob die Leistung bis zum Zahlungstag erbracht war. Ja: Antworte „Beleg folgt“ (beleg_folgt) mit der Kategorie und dem Zahlungstag als Leistungstag (supply_to): Ausgabe brutto jetzt, Vorsteuer mit der Rechnung. Später: Antworte „Beleg folgt“ mit der Art der Anzahlung (prepayment_for) statt der Kategorie: eine Anzahlung, noch keine Ausgabe. Unbekannt: Antworte „Beleg folgt“ ohne Kategorie; der Bankumsatz wartet auf den Beleg."));
         }
         Some(_) => {
             return Err(validation(
