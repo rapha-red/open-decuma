@@ -1433,6 +1433,21 @@ async fn rechtsform_name_and_steuernummer_change_after_the_first_meldung_only_wi
             .status(),
         200
     );
+    // The context is not identity: set without a Begründung after the Meldung, trimmed, read back
+    // by mandant.get, cleared with an empty string; over 1000 characters or with a control
+    // character other than a line break it is refused and the stored text stays.
+    let kontext = |v: Value| async move { stamm(json!({ "context": v }), None).await.unwrap().status() };
+    assert_eq!(
+        kontext(json!("  Handel mit Werkzeug.\nLieferanten: Großhandel. ")).await,
+        200
+    );
+    assert_eq!(kontext(json!("x".repeat(1001))).await, 422);
+    assert_eq!(kontext(json!("a\u{7}b")).await, 422);
+    let (_, info) = i.query("mandant.get", Some(&t), Some(&m), json!({})).await;
+    assert_eq!(info["context"], "Handel mit Werkzeug.\nLieferanten: Großhandel.");
+    assert_eq!(kontext(json!("")).await, 200);
+    let (_, info) = i.query("mandant.get", Some(&t), Some(&m), json!({})).await;
+    assert_eq!(info["context"], Value::Null);
     let r: Value = stamm(json!({ "display_name": "Muster Neu GmbH" }), Some("Umfirmierung"))
         .await
         .unwrap()

@@ -15,6 +15,7 @@
   import Warnungen from '../lib/Warnungen.svelte'
   import Choice from './Choice.svelte'
   import Klein from '../lib/Klein.svelte'
+  import Kontext from '../lib/Kontext.svelte'
   import { cent, dezimal, eingabe } from '../lib/buch'
 
   let { thema, info, stand, gruppe, geaendert }: { thema: Thema; info: MandantInfo; stand: Stand | null; gruppe: Gruppe; geaendert: () => void } = $props()
@@ -44,6 +45,7 @@
       ort: info.city ?? '',
       registergericht: info.registergericht ?? '',
       registernummer: info.registernummer ?? '',
+      context: info.context ?? '',
     },
   })
   const a = anfang()
@@ -159,9 +161,9 @@
 
   const leer = (v: string) => (v.trim() === '' ? null : v.trim())
   const FELDER: Record<string, (keyof typeof f)[]> = {
-    firma: ['anzeigename', 'strasse', 'plz', 'ort', 'steuernummer', 'ust_idnr', 'finanzamt'],
+    firma: ['anzeigename', 'strasse', 'plz', 'ort', 'steuernummer', 'ust_idnr', 'finanzamt', 'context'],
     register: ['registergericht', 'registernummer'],
-    personen: ['steuernummer', 'finanzamt'],
+    personen: ['steuernummer', 'finanzamt', 'context'],
   }
   /** The API name of a form field. */
   const api = (k: string) => ({ anzeigename: 'display_name', strasse: 'street', plz: 'postal_code', ort: 'city' } as Record<string, string>)[k] ?? k
@@ -256,8 +258,9 @@
           if (kurz.trim() !== a.kurz) p.short_name = kurz.trim()
           if (Object.keys(p).length > 1) await command('master_data.set_from', p)
         }
-        const vorher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? info.display_name : ((info as Record<string, unknown>)[api(k)] ?? null)]))
-        const nachher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? f.anzeigename.trim() : leer(f[k])]))
+        // The context is cleared with an empty string (null leaves it as it is).
+        const vorher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? info.display_name : k === 'context' ? (info.context ?? '') : ((info as Record<string, unknown>)[api(k)] ?? null)]))
+        const nachher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' || k === 'context' ? f[k].trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
           const r = await command('master_data.set', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
           warnungen = r.warnings
@@ -364,10 +367,14 @@
         {/if}
       {/if}
       {#each FELDER[thema] as k (k)}
-        <div class="field">
-          <label for={`f-${k}`} use:tip={t(`feld.${k}.tip` as Key)}>{t(`feld.${k}` as Key)}</label>
-          <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
-        </div>
+        {#if k === 'context'}
+          <Kontext bind:value={f.context} privat={gruppe === 'privat'} />
+        {:else}
+          <div class="field">
+            <label for={`f-${k}`} use:tip={t(`feld.${k}.tip` as Key)}>{t(`feld.${k}` as Key)}</label>
+            <input id={`f-${k}`} bind:value={f[k]} autocomplete="off" required={k === 'anzeigename'} />
+          </div>
+        {/if}
       {/each}
       {#if namen}
         <div class="field" data-flag="eric">

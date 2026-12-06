@@ -473,6 +473,9 @@ pub struct MandantInfo {
     pub zugang: std::collections::BTreeMap<String, NaiveDate>,
     /// The Mandant's own brands (mandant.set_brands).
     pub brands: Vec<String>,
+    /// What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+    /// household the person's profession and situation): read it before judging a Beleg.
+    pub context: Option<String>,
     #[serde(rename = "persons")]
     pub personen: Vec<PersonInfo>,
     /// The main Betrieb first (the one a call without betrieb_id acts on), then by creation.
@@ -502,7 +505,7 @@ pub struct Lesen;
 
 impl Command for Lesen {
     const NAME: &'static str = "mandant.get";
-    const DESCRIPTION: &'static str = "Read the Mandant: master data, Personen and Betriebe.";
+    const DESCRIPTION: &'static str = "Read the Mandant: master data, Personen and Betriebe. context: what the Mandant does, in the owner's words; read it before judging a Beleg.";
     const KIND: Kind = Kind::Query;
     type Payload = Leer;
     type Output = MandantInfo;
@@ -545,10 +548,11 @@ impl Command for Lesen {
             .bind(id)
             .fetch_one(ctx.db())
             .await?;
-        let brands: Value = sqlx::query_scalar("select brands from mandant where mandant_id = $1")
-            .bind(id)
-            .fetch_one(ctx.db())
-            .await?;
+        let (brands, context): (Value, Option<String>) =
+            sqlx::query_as("select brands, context from mandant where mandant_id = $1")
+                .bind(id)
+                .fetch_one(ctx.db())
+                .await?;
         let heute = ctx.heute();
         let bilanz = !betriebe.is_empty() && gewinnermittlung(ctx, heute).await? == Some(Gewinnermittlung::Bilanz);
         let mandantenart = Mandantenart::parse(&art)?;
@@ -560,6 +564,7 @@ impl Command for Lesen {
                     || rechtsform.is_some_and(Rechtsform::kapitalgesellschaft)),
             gemeldet: gemeldet(ctx).await?,
             brands: serde_json::from_value(brands).unwrap_or_default(),
+            context,
             mandant_id: MandantId(id),
             anzeigename,
             mandantenart,
@@ -666,6 +671,11 @@ pub struct StammdatenPayload {
     /// former Anschrift, seat, Finanzamt and Steuernummer are kept from the first call.
     #[serde(default)]
     pub sitzverlegung: Option<crate::sitzverlegung::Sitzverlegung>,
+    /// What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+    /// household the person's profession and situation), up to 1000 characters; an empty string
+    /// clears it. Context for anyone reading its Belege; not tax-relevant, no Begründung needed.
+    #[serde(default)]
+    pub context: Option<String>,
 }
 
 /// The identity of the Mandant before a change: name, Steuernummer, USt-IdNr. (I-26). The
@@ -690,6 +700,9 @@ pub struct StammdatenGesetzt {
 
 pub struct StammdatenSetzen;
 
+/// The most characters of the Mandant's context (master_data.set context).
+pub const CONTEXT_MAX: usize = 1000;
+
 impl Command for StammdatenSetzen {
     const NAME: &'static str = "master_data.set";
     // The kind of business decides the tax status: a major decision for a key unless the Inhaber
@@ -697,7 +710,7 @@ impl Command for StammdatenSetzen {
     const DECISION_AMOUNT: decuma_commands::DecisionAmount = decuma_commands::DecisionAmount::Major;
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.";
+    const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. context: what the Mandant does, in the owner's words (up to 1000 characters, empty clears; never needs a Begründung); read it before judging a Beleg.";
     type Payload = StammdatenPayload;
     type Output = StammdatenGesetzt;
     async fn handle(p: StammdatenPayload, ctx: &mut Ctx) -> Result<StammdatenGesetzt, Error> {
@@ -866,16 +879,35 @@ impl Command for StammdatenSetzen {
             )
             .next_de("Gib die Begründung an, etwa das Schreiben des Finanzamts oder die Eintragung im Register."));
         }
+        let context = p.context.as_deref().map(str::trim);
+        if let Some(c) = context
+            && (c.chars().count() > CONTEXT_MAX
+                || c.chars()
+                    .any(|z| (z.is_control() && z != '\n' && z != '\r') || decuma_commands::format_zeichen(z)))
+        {
+            return Err(Error::new(
+                Code::Validation,
+                format!(
+                    "context holds at most {CONTEXT_MAX} characters and no control characters other than line breaks"
+                ),
+            )
+            .de(format!(
+                "Der Kontext hat höchstens {CONTEXT_MAX} Zeichen und keine Steuerzeichen außer Zeilenumbrüchen."
+            ))
+            .next("Shorten the text to what an agent needs to read the Belege.")
+            .next_de("Kürze den Text auf das, was zum Verständnis der Belege nötig ist."));
+        }
         let gespeichert = sqlx::query(
             "update mandant set anzeigename = coalesce($2, anzeigename), steuernummer = coalesce($3, steuernummer),
                ust_idnr = coalesce($4, ust_idnr), finanzamt = coalesce($5, finanzamt),
                registergericht = coalesce($6, registergericht), registernummer = coalesce($7, registernummer),
                strasse = coalesce($8, strasse), plz = coalesce($9, plz), ort = coalesce($10, ort),
                wirtschafts_idnr = coalesce($11, wirtschafts_idnr), unternehmernummer = coalesce($12, unternehmernummer),
-               betriebsnummer = coalesce($13, betriebsnummer), nummern_zugang = nummern_zugang || $14
+               betriebsnummer = coalesce($13, betriebsnummer), nummern_zugang = nummern_zugang || $14,
+               context = case when $15::text is null then context else nullif($15, '') end
              where mandant_id = $1
              returning anzeigename, steuernummer, ust_idnr, finanzamt, registergericht, registernummer, strasse, plz, ort,
-               wirtschafts_idnr, unternehmernummer, betriebsnummer",
+               wirtschafts_idnr, unternehmernummer, betriebsnummer, context",
         )
         .bind(ctx.target.id())
         .bind(&p.anzeigename)
@@ -891,6 +923,7 @@ impl Command for StammdatenSetzen {
         .bind(&p.unternehmernummer)
         .bind(&p.betriebsnummer)
         .bind(Value::Object(zugang))
+        .bind(context)
         .fetch_one(ctx.db())
         .await?;
         // The result is the stored master data, not the payload: a field left out shows its value
@@ -909,6 +942,7 @@ impl Command for StammdatenSetzen {
             wirtschafts_idnr: o(9)?,
             unternehmernummer: o(10)?,
             betriebsnummer: o(11)?,
+            context: o(12)?,
             ..p
         };
         if let Some(v) = verlegung {
