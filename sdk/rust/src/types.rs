@@ -11156,6 +11156,10 @@ pub struct MandantInfo {
     pub brands: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
+    /// What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+    /// household the person's profession and situation): read it before judging a Beleg.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     pub display_name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finanzamt: Option<String>,
@@ -14904,6 +14908,11 @@ pub struct StammdatenGesetzt {
     pub betriebsnummer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
+    /// What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+    /// household the person's profession and situation), up to 1000 characters; an empty string
+    /// clears it. Context for anyone reading its Belege; not tax-relevant, no Begründung needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14953,6 +14962,11 @@ pub struct StammdatenPayload {
     pub betriebsnummer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
+    /// What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+    /// household the person's profession and situation), up to 1000 characters; an empty string
+    /// clears it. Context for anyone reading its Belege; not tax-relevant, no Begründung needed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -21219,7 +21233,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Brands>, crate::Error> {
         self.command("mandant.set_brands", payload, opts).await
     }
-    /// Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.
+    /// Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. context: what the Mandant does, in the owner's words (up to 1000 characters, empty clears; never needs a Begründung); read it before judging a Beleg.
     pub async fn master_data_set(
         &self,
         payload: &StammdatenPayload,
@@ -23000,7 +23014,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Lohnsteuerbescheinigung>, crate::Error> {
         self.query("lohnsteuerbescheinigung.get", payload).await
     }
-    /// Read the Mandant: master data, Personen and Betriebe.
+    /// Read the Mandant: master data, Personen and Betriebe. context: what the Mandant does, in the owner's words; read it before judging a Beleg.
     pub async fn mandant_get(&self, payload: &Leer) -> Result<crate::Outcome<MandantInfo>, crate::Error> {
         self.query("mandant.get", payload).await
     }

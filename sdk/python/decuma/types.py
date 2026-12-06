@@ -6303,6 +6303,7 @@ class MandantInfo(TypedDict):
     bilanzbericht: bool
     brands: list[str]
     city: NotRequired[str | None]
+    context: NotRequired[str | None]
     display_name: str
     finanzamt: NotRequired[str | None]
     gemeldet: bool
@@ -8423,6 +8424,7 @@ class StammdatenGesetzt(TypedDict):
     "Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-\nIdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal\nchecks. The Mandantenart is not among them; it is fixed at creation."
     betriebsnummer: NotRequired[str | None]
     city: NotRequired[str | None]
+    context: NotRequired[str | None]
     display_name: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
     postal_code: NotRequired[str | None]
@@ -8443,6 +8445,7 @@ class StammdatenPayload(TypedDict):
     "Master data that are simply changed (the change is in the Command-Log). Steuernummer and USt-\nIdNr. are stored as entered; a Steuernummer of 13 digits (ELSTER format) must pass the formal\nchecks. The Mandantenart is not among them; it is fixed at creation."
     betriebsnummer: NotRequired[str | None]
     city: NotRequired[str | None]
+    context: NotRequired[str | None]
     display_name: NotRequired[str | None]
     finanzamt: NotRequired[str | None]
     postal_code: NotRequired[str | None]
@@ -12588,7 +12591,7 @@ class Methods:
         return self.command("mandant.set_brands", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def master_data_set(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> StammdatenGesetzt:
-        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung."
+        "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. context: what the Mandant does, in the owner's words (up to 1000 characters, empty clears; never needs a Begründung); read it before judging a Beleg."
         return self.command("master_data.set", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def master_data_set_from(self, payload: AbPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AbPayload:
@@ -13628,7 +13631,7 @@ class Methods:
         return self.query("lohnsteuerbescheinigung.get", payload)
 
     def mandant_get(self, payload: Leer | None = None) -> MandantInfo:
-        "Read the Mandant: master data, Personen and Betriebe."
+        "Read the Mandant: master data, Personen and Betriebe. context: what the Mandant does, in the owner's words; read it before judging a Beleg."
         return self.query("mandant.get", payload)
 
     def mandant_list(self, payload: Listenabfrage | None = None) -> ListeMandantKurz:

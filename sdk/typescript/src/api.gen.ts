@@ -3856,7 +3856,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. */
+        /** Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. context: what the Mandant does, in the owner's words (up to 1000 characters, empty clears; never needs a Begründung); read it before judging a Beleg. */
         post: operations["master_data.set"];
         delete?: never;
         options?: never;
@@ -8310,7 +8310,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Read the Mandant: master data, Personen and Betriebe. */
+        /** Read the Mandant: master data, Personen and Betriebe. context: what the Mandant does, in the owner's words; read it before judging a Beleg. */
         post: operations["mandant.get"];
         delete?: never;
         options?: never;
@@ -20715,6 +20715,11 @@ export interface components {
             /** @description The Mandant's own brands (mandant.set_brands). */
             brands: string[];
             city?: string | null;
+            /**
+             * @description What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+             *     household the person's profession and situation): read it before judging a Beleg.
+             */
+            context?: string | null;
             display_name: string;
             finanzamt?: string | null;
             /** @description A Meldung was transmitted or recorded as filed: a change of the Rechtsform needs a Begründung. */
@@ -24204,6 +24209,13 @@ export interface components {
             betriebsnummer?: string | null;
             /** @default null */
             city?: string | null;
+            /**
+             * @description What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+             *     household the person's profession and situation), up to 1000 characters; an empty string
+             *     clears it. Context for anyone reading its Belege; not tax-relevant, no Begründung needed.
+             * @default null
+             */
+            context?: string | null;
             /** @default null */
             display_name?: string | null;
             /** @default null */
@@ -24267,6 +24279,13 @@ export interface components {
             betriebsnummer?: string | null;
             /** @default null */
             city?: string | null;
+            /**
+             * @description What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a
+             *     household the person's profession and situation), up to 1000 characters; an empty string
+             *     clears it. Context for anyone reading its Belege; not tax-relevant, no Begründung needed.
+             * @default null
+             */
+            context?: string | null;
             /** @default null */
             display_name?: string | null;
             /** @default null */
