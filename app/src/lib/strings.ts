@@ -40,6 +40,7 @@ import { SAMMELN } from './strings/sammeln.ts'
 import { FRAGEN } from './strings/fragen.ts'
 import { BANKZUGANG } from './strings/bankzugang.ts'
 import { AUTOBUCHEN } from './strings/autobuchen.ts'
+import { KONTEXT } from './strings/kontext.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -2107,6 +2108,7 @@ export const S = {
   ...SAMMELN,
   ...BANKZUGANG,
   ...AUTOBUCHEN,
+  ...KONTEXT,
   ...BEREINIGEN,
 } satisfies Record<string, Entry>
 

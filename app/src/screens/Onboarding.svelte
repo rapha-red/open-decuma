@@ -12,6 +12,7 @@
   import { S, type Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
+  import Kontext from '../lib/Kontext.svelte'
 
   type Art = 'firma' | 'selbst' | 'gesellschaft' | 'privat' | 'gruendung'
   type Nutzung = NonNullable<NonNullable<typeof app.account>['usage']>
@@ -26,6 +27,8 @@
     taetigkeit: null as 'gewerbebetrieb' | 'freiberuflich' | null,
     /** The activity in the person's words: what the sources say about it (#208); never an answer. */
     was: '',
+    /** The Mandant's context in the person's words (optional); a Selbstständige's is the activity above. */
+    kontext: '',
     vorname: app.account?.display_name?.split(' ')[0] ?? '',
     nachname: app.account?.display_name?.split(' ').slice(1).join(' ') ?? '',
     zweite: false,
@@ -176,6 +179,8 @@
       mandantHeader.id = r.mandant_id
       if (a.art === 'selbst') await command('betrieb.create', { name: a.name.trim(), person_id: r.persons[0], kontenrahmen: rahmen, taetigkeitsart: a.taetigkeit! })
       if (a.finanzamt) await command('master_data.set', { finanzamt: a.finanzamt })
+      const kontext = (a.art === 'selbst' ? a.was : a.kontext).trim()
+      if (kontext) await command('master_data.set', { context: kontext })
       if (a.gewinn) await command('master_data.set_from', { valid_from: heute(), gewinnermittlung: a.gewinn })
       // The Tätigkeitsbeginn first: the backend dates the first Kleinunternehmer status from it.
       if (a.beginn) await command('master_data.set_from', { valid_from: a.beginn, taetigkeit_beginn: true })
@@ -314,6 +319,7 @@
               <div class="field"><label for="ob-vor2">{t('feld.vorname_zweite')}</label><input id="ob-vor2" bind:value={a.vorname2} required autocomplete="off" /></div>
               <div class="field"><label for="ob-nach2">{t('feld.nachname_zweite')}</label><input id="ob-nach2" bind:value={a.nachname2} required autocomplete="off" /></div>
             {/if}
+            <Kontext bind:value={a.kontext} privat optional id="ob-kontext" />
           {/if}
           <Refusal {error} />
           <button class="btn primary" disabled={busy}>{t('aktion.weiter')}</button>
@@ -321,6 +327,7 @@
       {:else if schritt === 'name'}
         <form onsubmit={(e) => (e.preventDefault(), weiter())}>
           <div class="field"><label for="ob-name">{t(a.art === 'selbst' ? 'feld.betrieb' : 'feld.firmenname')}</label><input id="ob-name" bind:value={a.name} required autocomplete="organization" /></div>
+          {#if a.art !== 'selbst'}<Kontext bind:value={a.kontext} optional id="ob-kontext" />{/if}
           <button class="btn primary">{t('aktion.weiter')}</button>
         </form>
       {:else if schritt === 'gewinn'}

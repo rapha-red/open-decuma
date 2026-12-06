@@ -25344,7 +25344,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "Read the Mandant: master data, Personen and Betriebe.",
+    "description": "Read the Mandant: master data, Personen and Betriebe. context: what the Mandant does, in the owner's words; read it before judging a Beleg.",
     "inputSchema": {
       "properties": {
         "payload": {
@@ -25485,7 +25485,7 @@
     "annotations": {
       "readOnlyHint": false
     },
-    "description": "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.",
+    "description": "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. context: what the Mandant does, in the owner's words (up to 1000 characters, empty clears; never needs a Begründung); read it before judging a Beleg.",
     "inputSchema": {
       "properties": {
         "dry_run": {
@@ -25527,6 +25527,13 @@
               ]
             },
             "city": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "context": {
+              "description": "What the Mandant does, in the owner's words (industry, typical suppliers and customers; for a household the person's profession and situation), up to 1000 characters; an empty string clears it. Context for anyone reading its Belege; not tax-relevant, no Begründung needed.",
               "type": [
                 "string",
                 "null"

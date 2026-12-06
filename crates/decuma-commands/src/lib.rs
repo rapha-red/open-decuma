@@ -2038,7 +2038,7 @@ pub fn check_origin(o: &Origin) -> Result<(), Error> {
 
 /// An invisible format character (Unicode category Cf: bidi controls, zero-width characters), which
 /// could make a display name read as something else.
-fn format_zeichen(c: char) -> bool {
+pub fn format_zeichen(c: char) -> bool {
     matches!(c as u32,
         0xAD | 0x600..=0x605 | 0x61C | 0x6DD | 0x70F | 0x890..=0x891 | 0x8E2 | 0x180E | 0x200B..=0x200F
         | 0x202A..=0x202E | 0x2060..=0x2064 | 0x2066..=0x206F | 0xFEFF | 0xFFF9..=0xFFFB | 0x110BD | 0x110CD

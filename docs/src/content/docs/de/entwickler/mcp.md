@@ -26,4 +26,8 @@ Den Schlüssel legt eine Person mit dem zweiten Faktor an, für einen Mandanten,
 - Commands, die nur eine Person ausführen darf (die Freigabe einer Meldung), werden nicht angeboten, und ein Aufruf, der den zweiten Faktor braucht, antwortet `needs_human`.
 - `/mcp?areas=belege,bank` listet eine kleinere Auswahl (Bereiche: core, belege, bank, books, reports, assets, sales, filings, year_end, payroll, company, administration); sie ändert die Liste, nicht die Rechte.
 
+## Kontext des Mandanten
+
+`mandant.get` (Tool `mandant_get`) liefert `context`: was der Mandant tut, in den Worten des Inhabers (Branche, typische Lieferanten und Kunden; bei einem Haushalt Beruf und Situation der Person), oder null. Lies ihn, bevor du einen Beleg beurteilst. Gesetzt wird er mit `master_data.set` (`context`, bis 1000 Zeichen, ein leerer Text löscht ihn) oder in der App unter Konto > Unternehmen; er ist steuerlich ohne Bedeutung und braucht nie eine Begründung.
+
 Jedes Tool mit seinen Payload-Feldern: [MCP-Tools](/docs/referenz/mcp).

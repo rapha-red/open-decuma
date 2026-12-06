@@ -26,4 +26,8 @@ The key is created by a person with the second factor, for one Mandant, with the
 - Commands only a person may do (the Freigabe of a Meldung) are not offered, and a call that needs the second factor answers `needs_human`.
 - `/mcp?areas=belege,bank` lists a smaller set (areas: core, belege, bank, books, reports, assets, sales, filings, year_end, payroll, company, administration); it changes the list, not the rights.
 
+## The Mandant's context
+
+`mandant.get` (tool `mandant_get`) returns `context`: what the Mandant does in the owner's words (industry, typical suppliers and customers; for a household the person's profession and situation), or null. Read it before judging a Beleg. It is set with `master_data.set` (`context`, up to 1000 characters, an empty string clears it) or in the app under Konto > Unternehmen; it is not tax-relevant and never needs a Begründung.
+
 Every tool with its payload fields: [MCP tools](/en/docs/reference/mcp).
