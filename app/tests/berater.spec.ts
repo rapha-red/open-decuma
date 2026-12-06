@@ -4,7 +4,7 @@
 // the Inhaber sees the Prüfvermerk at the Freigabe. Runs at 390 px and at 1280 px. With SHOTS=<dir>
 // it saves a screenshot of each screen there.
 import type { Browser, Page } from '@playwright/test'
-import { test as basis, expect, a11y, api, konto, link, neueAdresse, keinQuerscrollen, PASSWORT } from './hilfe'
+import { test as basis, expect, a11y, api, konto, link, neueAdresse, keinQuerscrollen, faktorAn, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 
 const UHR = '2026-04-02T09:00:00Z'
@@ -34,6 +34,8 @@ const foto = async (p: Page, name: string, projekt: string) => {
 test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Team; der Inhaber sieht ihn an der Freigabe', async ({ page, browser, baseURL }, info) => {
   const projekt = info.project.name
   const { mandant } = await konto(page, { mandant: 'Kanzlei Muster GmbH' })
+  // Granting Zugriff needs the second factor (step-up, ADR 0036).
+  await faktorAn(page.request)
   const h = { 'Decuma-Mandant': mandant! }
   expect((await api(page.request, 'commands', 'master_data.set_from', { valid_from: '2026-01-01', besteuerungsart: 'soll', voranmeldungszeitraum: 'monat', kleinunternehmer: false }, h)).status).toBe(200)
   const email = neueAdresse()
