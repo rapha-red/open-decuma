@@ -1781,7 +1781,7 @@ fn an_installation_guard_in_the_handler_declares_run_by_installation() {
         }
     }
     // Exactly the guarded handlers known today: a new one is looked at, a lost one noticed.
-    assert_eq!(geprueft, 13, "guarded handlers found");
+    assert_eq!(geprueft, 14, "guarded handlers found");
     assert!(
         ohne.is_empty(),
         "installation guard without RUN_BY = Installation: {ohne:#?}"
@@ -3701,6 +3701,7 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "account.second_factor.disable",
         "account.update_password",
         "api_key.create",
+        "auto_booking.set",
         "dauerfristverlaengerung.release",
         "delegation.set_major_decisions",
         "delegation.set_standing_approval",
