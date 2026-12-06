@@ -1340,19 +1340,20 @@ pub(crate) async fn offenes(
 }
 
 async fn offene_bankumsaetze(ctx: &mut Ctx, z: &Zeitraum, ist: bool) -> Result<Vec<OffenerBankumsatz>, Error> {
-    let rows: Vec<(Uuid, NaiveDate, Betrag, String, bool, bool)> = sqlx::query_as(
+    let rows: Vec<(Uuid, NaiveDate, Betrag, String, bool, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select u.id, u.buchungstag, u.betrag, coalesce(u.name, u.verwendungszweck),
                 exists(select 1 from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
                          join rueckfrage r on r.vorgang_id = v.id and r.art = 'bankumsatz_ohne_beleg'
                         where bv.umsatz_id = u.id and v.zustand not in ('gebucht', 'erledigt_ohne_buchung')
-                          -- booked gross, its invoice to follow: listed (invoices_to_follow), it holds no
-                          -- Voranmeldung (kb belegfunktion-und-aufbewahrung.md, Rechnung folgt, 1 and 7)
-                          and not exists (select 1 from buchung b where b.vorgang_id = v.id and b.erfassung ? 'invoice_follows'
+                          -- booked gross or as an Anzahlung, its invoice to follow: it holds no Voranmeldung
+                          -- (kb belegfunktion-und-aufbewahrung.md, Rechnung folgt, 1 and 7)
+                          and not exists (select 1 from buchung b where b.vorgang_id = v.id and {}
                                            and b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id))),
                 u.betrag <> coalesce((select sum(o.betrag) from zuordnung o where o.umsatz_id = u.id
                   and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = o.id)), 0)
          from bankumsatz u where u.buchungstag between $1 and $2 order by u.buchungstag, u.position, u.id",
-    )
+        decuma_buchhaltung::anzahlung::WAITS_FOR_INVOICE
+    )))
     .bind(z.von)
     .bind(z.bis)
     .fetch_all(ctx.db())

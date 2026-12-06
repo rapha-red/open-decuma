@@ -850,6 +850,11 @@ pub(crate) async fn folgt_buchen(
     Ok(id)
 }
 
+/// A Buchung `b` of a payment whose invoice is to come (kb buchfuehrung/belegfunktion-und-aufbewahrung.md,
+/// "Ausgabe bezahlt, Rechnung folgt", Nummer 1): booked gross as the expense (`invoice_follows`), or as a
+/// geleistete Anzahlung where the supply is not made yet (`prepayment_gross`).
+pub const WAITS_FOR_INVOICE: &str = "(b.erfassung ? 'invoice_follows' or b.erfassung ? 'prepayment_gross')";
+
 /// Not settled by an invoice of its Vorgang (b: the Buchung, l: its gross line).
 const UNSETTLED: &str = "b.storno_von is null and not exists (select 1 from buchung s where s.storno_von = b.id)
     and not exists (select 1 from zahlung z join buchung i on i.id = z.posten_id
@@ -926,7 +931,7 @@ pub(crate) async fn vorab(ctx: &mut Ctx, vorgang: Uuid) -> Result<Option<Vorab>,
     let r: Option<(NaiveDate, serde_json::Value, String, Betrag)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select b.datum, coalesce(b.erfassung->'prepayment_gross', 'null'::jsonb), l.konto, l.betrag from buchung b
            join buchungszeile l on l.buchung_id = b.id and l.seite = 'soll'
-         where b.vorgang_id = $1 and (b.erfassung ? 'prepayment_gross' or b.erfassung ? 'invoice_follows') and {UNSETTLED}
+         where b.vorgang_id = $1 and {WAITS_FOR_INVOICE} and {UNSETTLED}
          limit 1",
     )))
     .bind(vorgang)
