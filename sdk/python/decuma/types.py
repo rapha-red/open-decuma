@@ -2595,7 +2595,7 @@ class DeadLetter(TypedDict):
 class DelegationSettings(TypedDict):
     amount_limit: NotRequired[Decimal | str | None]
     correction_keeps_release: bool
-    major_commands: NotRequired[list[str] | None]
+    major_commands: list[str]
     standing_approval: NotRequired[StandingApproval | None]
 
 
@@ -11845,7 +11845,7 @@ class Methods:
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_duplicates(self, payload: MarkDuplicates, *, idempotency_key: str | None = None, rationale: str | None = None) -> DuplicatesMarked:
-        "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new."
+        "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; the sum of the lines it marks or holds back counts against the amount limit): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new."
         return self.command("bank_transaction.mark_duplicates", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
@@ -12749,7 +12749,7 @@ class Methods:
         return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_settle_booked(self, payload: SettleBookedPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SettledBooked:
-        "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's)."
+        "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; it books nothing, so it does not count against the amount limit)."
         return self.command("question.settle_booked", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:

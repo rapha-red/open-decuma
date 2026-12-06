@@ -110,7 +110,7 @@ pub struct BankTransactionMarkDuplicates;
 
 impl Command for BankTransactionMarkDuplicates {
     const NAME: &'static str = "bank_transaction.mark_duplicates";
-    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.";
+    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; the sum of the lines it marks or holds back counts against the amount limit): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const HUMAN_INHABER_ONLY: bool = true;
     // Not Verwalten: a bulk change of the recorded bank data stays with the Inhaber (ADR 0060);
@@ -341,10 +341,10 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: Option<&str>) ->
             "Sieh dir die neue Liste an und bestätige dann noch einmal.",
         ));
     }
-    // A decision of the person: the sum of the lines it marks counts against the amount limit (a
-    // line held back moves no money).
-    let summe: decuma_core::Betrag = anwendbar.iter().filter(|a| !a.3).map(|a| a.0.betrag.abs()).sum();
-    ctx.decision_item(format!("{} Bankumsätze", out.marked), Some(summe));
+    // A decision of the person: the sum of the lines it marks or holds back counts against the
+    // amount limit (both leave balances, lists and matching).
+    let summe: decuma_core::Betrag = anwendbar.iter().map(|a| a.0.betrag.abs()).sum();
+    ctx.decision_item(format!("{} Bankumsätze", out.marked + out.held), Some(summe));
     ctx.require_person_decision(BankTransactionMarkDuplicates::NAME)?;
     let mut zurueck: Vec<(Gehalten, Gehalten)> = vec![];
     for (spaet, frueh, faelle, halten) in anwendbar {

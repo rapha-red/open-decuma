@@ -1354,10 +1354,8 @@ impl Ctx {
         let d = self.delegate.as_ref()?;
         let item = self.decision_item.as_ref();
         let (command, kind) = item.map_or(("", DecisionAmount::Sum), |i| (i.command, i.kind));
-        let listed = match &d.major_commands {
-            Some(l) => l.iter().any(|c| c == command),
-            None => kind == DecisionAmount::Major,
-        };
+        let listed = (kind == DecisionAmount::Major && !d.major_removed.iter().any(|c| c == command))
+            || d.major_added.iter().any(|c| c == command);
         if listed {
             return Some(Major::Listed);
         }
@@ -1402,6 +1400,16 @@ impl Ctx {
             before: Betrag::ZERO,
             ..i
         });
+    }
+    /// Takes the declaration of another Command for this decision (`Command::DECISION_AMOUNT`):
+    /// the same decision reached through another Command (a question's answer) counts alike.
+    pub fn decision_as(&mut self, command: &str) {
+        let e = self.registry.get(command).map(|e| (e.name, e.decision_amount));
+        if let (Some(i), Some((name, kind))) = (self.decision_item.as_mut(), e) {
+            i.command = name;
+            i.kind = kind;
+            i.line = name.to_string();
+        }
     }
     /// Names one more id the decision concerns (a case, a question): the audit carries it, so its
     /// Event is hidden with that row and can be joined to it.
@@ -1820,9 +1828,10 @@ pub struct Delegate {
     pub granted_by: AccountId,
     pub granted_at: DateTime<Utc>,
     pub amount_limit: Option<Betrag>,
-    /// The Commands whose decision stays the person's whatever the amount; None: those declared
-    /// `DecisionAmount::Major`.
-    pub major_commands: Option<Vec<String>>,
+    /// The Inhaber's changes to the list of major decisions (those declared `DecisionAmount::Major`):
+    /// taken off it, and added to it. A Command declared major later is on it.
+    pub major_removed: Vec<String>,
+    pub major_added: Vec<String>,
 }
 
 /// Step 1 (who may act on the target) and step 4 (the Freigaberichtlinie) of execution.

@@ -4810,7 +4810,7 @@ async fn payout_of_a_payment_provider() {
         assert!(offen(&i, &t, &m, va, "payout_receipt_day").await.is_empty(), "{va}");
     }
     // A key deciding for the person (ADR 0061): the payments of a period count against the amount
-    // limit (July's two payouts, 1,271.30, are above 1,000.00), a contract's terms carry no sum.
+    // limit: what the confirmation releases (fail closed), a contract's terms are a major decision.
     let (_, k) = i
         .cmd(
             &t,
@@ -4839,7 +4839,7 @@ async fn payout_of_a_payment_provider() {
     .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
     assert!(
-        r.to_string().contains("1,271.30") || r.to_string().contains("1.271,30"),
+        r.to_string().contains("1,000.00") || r.to_string().contains("1.000,00"),
         "{r}"
     );
     // Before each Voranmeldung a person confirms the provider's payments of the period (Regel 9).
@@ -4907,14 +4907,12 @@ async fn payout_of_a_payment_provider() {
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
-    // Back to a provider that collects: the payout is named for review, nothing is recomputed. The
-    // key decides it for the person under the limit: no sum.
-    let (s, p) = decide(
-        "payment_provider.set_contract",
-        json!({ "payment_provider_id": provider, "contract": "collects" }),
-    )
-    .await;
-    assert_eq!(s, 200, "{p}");
+    // Back to a provider that collects: the payout is named for review, nothing is recomputed. A
+    // key does not decide it for the person: a major decision.
+    let contract = json!({ "payment_provider_id": provider, "contract": "collects" });
+    let (s, r) = decide("payment_provider.set_contract", contract.clone()).await;
+    assert!(s == 403 && r.to_string().contains("major decisions"), "{r}");
+    let p = i.ok(&t, &m, "payment_provider.set_contract", contract).await;
     assert_eq!(p["payouts_to_review"][0]["counted_on"], "2026-07-02", "{p}");
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
     assert_eq!(offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_day").await.len(), 1);
@@ -7875,6 +7873,89 @@ async fn an_answered_difference_is_asked_again_for_another_invoice() {
     assert!(
         difference_asked(&i, &t, &m, "Planung Muster", "62,00").await.is_some(),
         "second invoice's over-payment not asked"
+    );
+    i.ende().await;
+}
+
+/// Review delta 1 (D-414 (8)): what the contract with a payment provider says decides the period of
+/// its payments; a key with the class decision does not take that decision above the Mandant's
+/// limit. The same answer is refused over question.answer on the 50,000.00 payout; over
+/// payment_provider.set_contract (declared NoAmount) it must be refused too.
+#[tokio::test(flavor = "multi_thread")]
+async fn review_the_contract_of_a_large_payout_stays_with_the_person() {
+    let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("vertrag-gross@example.org", "juristische_person", "ist", false)
+        .await;
+    let konto = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &konto,
+            &[("2026-07-02", "50000.00", "Muster Pay Ltd", "Auszahlung 7")],
+        )
+        .await;
+    let a = i
+        .ok(
+            &t,
+            &m,
+            "payment_provider.create",
+            json!({ "name": "Muster Pay Ltd", "seat": "eu" }),
+        )
+        .await;
+    let provider = a["payment_provider_id"].clone();
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "bank_transaction.mark_payout",
+            json!({ "bank_transaction_id": u[0], "payment_provider_id": provider }),
+        )
+        .await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "decision"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let decide = |name: &str, p: Value| {
+        let (i, key, m) = (&i, &key, &m);
+        let name = name.to_string();
+        async move {
+            let r = i
+                .http
+                .post(format!("{}/v1/commands/{name}", i.url))
+                .json(&json!({ "payload": p, "rationale": "Vertrag gelesen" }))
+                .header("accept-language", "de")
+                .bearer_auth(key)
+                .header("decuma-mandant", m)
+                .send()
+                .await
+                .unwrap();
+            (r.status().as_u16(), r.json::<Value>().await.unwrap())
+        }
+    };
+    let (s, e) = decide(
+        "question.answer",
+        json!({ "question_id": r["question_id"], "answer": "collects" }),
+    )
+    .await;
+    assert_eq!((s, e["code"].as_str()), (403, Some("needs_human")), "control: {e}");
+    let (s, e) = decide(
+        "payment_provider.set_contract",
+        json!({ "payment_provider_id": provider, "contract": "collects" }),
+    )
+    .await;
+    assert_eq!(
+        (s, e["code"].as_str()),
+        (403, Some("needs_human")),
+        "a key decided the period of a 50,000.00 payout through the contract: {e}"
     );
     i.ende().await;
 }

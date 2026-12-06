@@ -14,8 +14,10 @@ create table delegation_setting (
   correction_keeps_release boolean not null,
   standing_approval_by uuid,
   standing_approval_at timestamptz,
-  -- The Commands whose decision stays the person's whatever the amount; null: those declared major.
-  major_commands text[],
+  -- The Inhaber's changes to the list of major decisions (the Commands declared major in code):
+  -- those taken off, those added. A Command declared major later is on the list.
+  major_removed text[] not null default '{}',
+  major_added text[] not null default '{}',
   changed_by uuid not null,
   changed_at timestamptz not null,
   check ((standing_approval_by is null) = (standing_approval_at is null))

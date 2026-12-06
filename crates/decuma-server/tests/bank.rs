@@ -1661,8 +1661,8 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
         )
         .await;
     assert_ne!(s, 200, "{r}");
-    // A key the Inhaber let decide for her runs it (ADR 0061): the sum of the lines it marks counts
-    // against the amount limit.
+    // A key the Inhaber let decide for her runs it (ADR 0061): the sum of the lines it marks or
+    // holds back counts against the amount limit.
     let (_, agent) = i
         .cmd(
             &t,
@@ -1689,7 +1689,7 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
         .await;
     let (s, r) = decide().await;
     assert!(
-        s == 403 && r.to_string().contains("3 Bankumsätze"),
+        s == 403 && r.to_string().contains("4 Bankumsätze"),
         "the sum of the lines counts: {r}"
     );
     i.ok(&t, &m, "delegation.set_major_decisions", limit(Value::Null)).await;

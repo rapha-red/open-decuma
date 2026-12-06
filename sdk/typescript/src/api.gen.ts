@@ -932,7 +932,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new. */
+        /** One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; the sum of the lines it marks or holds back counts against the amount limit): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new. */
         post: operations["bank_transaction.mark_duplicates"];
         delete?: never;
         options?: never;
@@ -4774,7 +4774,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's). */
+        /** Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; it books nothing, so it does not count against the amount limit). */
         post: operations["question.settle_booked"];
         delete?: never;
         options?: never;
@@ -14228,10 +14228,10 @@ export interface components {
             correction_keeps_release: boolean;
             /**
              * @description The Commands whose decision stays the person's whatever the amount (the major decisions), as
-             *     in force: those declared major (the tax status: kleinunternehmer.set_advance_period, the
-             *     master data) until the Inhaber sets the list.
+             *     in force: those declared major (the tax status, a payment provider's contract and facts),
+             *     without those the Inhaber took off, with those he added.
              */
-            major_commands?: string[] | null;
+            major_commands: string[];
             /**
              * @description The standing approval of the Voranmeldung: an API-Schlüssel with the class filing releases it
              *     without a Freigabe per filing. Null: none.
@@ -20539,8 +20539,9 @@ export interface components {
             /** @description A Berichtigung of a transmitted Meldung keeps the person's Freigabe. */
             correction_keeps_release: boolean;
             /**
-             * @description The Commands whose decision stays the person's whatever the amount; absent: the list stays as
-             *     it is (by default those declared major, see delegation.get).
+             * @description The Commands whose decision stays the person's whatever the amount, the whole list; absent:
+             *     it stays as it is (by default those declared major, see delegation.get). Stored as the change
+             *     to the declared list, so a Command declared major later is on it.
              * @default null
              */
             major_commands?: string[] | null;
