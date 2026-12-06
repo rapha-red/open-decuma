@@ -4840,7 +4840,7 @@ async fn review_a_team_member_does_not_reopen_the_row_decision() {
 /// payment plan beside its own answers (kb verwaltung/steuerzahlungen-und-vorauszahlungen.md: a payment
 /// to the Finanzamt is matched to its row of the payment plan); a line to anyone else names none.
 #[tokio::test]
-async fn slow_a_bank_line_to_the_tax_office_names_the_tax_payment_commands() {
+async fn a_bank_line_to_the_tax_office_names_the_tax_payment_commands() {
     let i = start("2026-06-12T09:00:00Z").await;
     let (t, m) = i.gmbh("finanzamt-frage@example.com", "monat").await;
     let (maerz, _, _db) = refunds_filed_elsewhere(&i, &t, &m).await;

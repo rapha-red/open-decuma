@@ -3198,7 +3198,7 @@ async fn slow_an_invoice_that_follows_is_found_and_settles_only_its_payment() {
 /// (Nummer 1: "Ist die Leistung noch nicht erbracht, wird eine geleistete Anzahlung gebucht"); a bank
 /// line nobody clarified still needs resolving or a reason.
 #[tokio::test(flavor = "multi_thread")]
-async fn slow_an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
+async fn an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
     let i = start("2026-07-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("folgt-frei@example.org", "juristische_person", "soll", false)
@@ -7979,7 +7979,7 @@ async fn review_the_contract_of_a_large_payout_stays_with_the_person() {
 /// then Zahlungsausgang; Datum der Gutschrift is the Buchungsdatum of the Bankumsatz). Paid on its own day,
 /// one Buchung against the Bank (GoBD Rz. 49).
 #[tokio::test(flavor = "multi_thread")]
-async fn slow_a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_day() {
+async fn a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_day() {
     let i = start("2026-11-28T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("bankdatum@example.org", "juristische_person", "soll", false)
@@ -8055,7 +8055,7 @@ async fn slow_a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_d
 /// for 84/85 the paid part counts on the earlier day of payment and issue of the invoice): the tax stays in
 /// the period of the invoice; the payment moves nothing.
 #[tokio::test(flavor = "multi_thread")]
-async fn slow_a_reverse_charge_invoice_paid_after_its_issue_keeps_the_period_of_the_invoice() {
+async fn a_reverse_charge_invoice_paid_after_its_issue_keeps_the_period_of_the_invoice() {
     let i = start("2026-12-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("rc-rechnung@example.org", "juristische_person", "soll", false)
