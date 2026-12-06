@@ -13675,35 +13675,6 @@ async fn only_the_inhaber_sets_it_and_it_holds_only_while_he_is_inhaber() {
     i.ende().await;
 }
 
-/// D-413 (1): on for new Mandanten, off for those there before (the migration switches none on).
-#[tokio::test]
-async fn the_migration_leaves_the_mandanten_there_before_off() {
-    let i = start().await;
-    let (t, m) = i.gmbh("auto-5@example.com").await;
-    assert_eq!(i.q(&t, &m, "auto_booking.get", json!({})).await["enabled"], true);
-    let sql = include_str!("../../decuma-store/migrations/0176_auto_booking.sql");
-    let backfill = sql
-        .split(';')
-        .find(|s| {
-            s.trim_start()
-                .lines()
-                .find(|l| !l.starts_with("--"))
-                .is_some_and(|l| l.starts_with("insert into auto_booking_setting"))
-        })
-        .unwrap();
-    sqlx::query(sqlx::AssertSqlSafe(backfill.to_string()))
-        .execute(&mut i.admin().await)
-        .await
-        .unwrap();
-    let g = i.q(&t, &m, "auto_booking.get", json!({})).await;
-    assert_eq!(
-        (g["enabled"].as_bool(), g["changed_by"].is_null()),
-        (Some(false), true),
-        "{g}"
-    );
-    i.ende().await;
-}
-
 /// D-413 (6): question.groups gives the confidence of a proposal from the decision port's stored answer.
 #[tokio::test]
 async fn question_groups_gives_the_confidence_of_the_ports_stored_answer() {
@@ -13724,5 +13695,80 @@ async fn question_groups_gives_the_confidence_of_the_ports_stored_answer() {
         (Some("buerobedarf"), Some(0.6)),
         "{o}"
     );
+    i.ende().await;
+}
+
+// ---------- review (rev-auto) ----------
+
+/// Review (D-413 (1); brief MIGRATIONS 2026-11-30): migration 0176 as it runs, as the owner (no
+/// superuser, forced row-level security), leaves a Mandant there before off: without a row it is
+/// off; only mandant.create writes the on row of a new Mandant.
+#[tokio::test]
+async fn review_the_backfill_switches_existing_mandanten_off_as_the_owner() {
+    let i = start().await;
+    let (t, m) = i.gmbh("rev-auto-mig@example.com").await;
+    assert_eq!(
+        i.q(&t, &m, "auto_booking.get", json!({})).await["enabled"],
+        true,
+        "a new Mandant is on"
+    );
+    // The state before the migration: no table.
+    sqlx::query("drop table auto_booking_setting")
+        .execute(&mut i.admin().await)
+        .await
+        .unwrap();
+    let mut owner = sqlx::PgConnection::connect_with(&i.db.owner).await.unwrap();
+    let bypasses: bool =
+        sqlx::query_scalar("select rolsuper or rolbypassrls from pg_roles where rolname = current_user")
+            .fetch_one(&mut owner)
+            .await
+            .unwrap();
+    assert!(!bypasses, "the owner role must not bypass row-level security");
+    let sql = include_str!("../../decuma-store/migrations/0176_auto_booking.sql");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    let g = i.q(&t, &m, "auto_booking.get", json!({})).await;
+    assert_eq!(
+        g["enabled"], false,
+        "an existing Mandant stays on after the migration: {g}"
+    );
+    i.ende().await;
+}
+
+/// Review (D-413 (2)): the threshold calibrated for a kind is precision first, a Wilson lower bound of
+/// at least 99 %. A calibration the provider measured at 60 % does not let a case book alone.
+#[tokio::test]
+async fn review_a_calibration_below_the_precision_first_rule_books_nothing() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("rev-auto-cal@example.com").await;
+    i.entscheidung.kalibrieren(vec![decuma_ports::Calibration {
+        kind: "category".into(),
+        threshold: 0.5,
+        precision: 0.6,
+        wilson_lower: 0.55,
+        cases: 40,
+        version: "cal-weak".into(),
+    }]);
+    let v = i.sicher(&t, &m, "W-1", "100.00", 0.97).await;
+    assert!(
+        !gebucht(&v),
+        "booked alone on a calibration measured at 60 % precision: {v}"
+    );
+    i.ende().await;
+}
+
+/// Review (D-413 (4)): a narrowing of the Freigaberichtlinie by the Mandant beats every basis. With
+/// the cell Agent / Buchungen set to "fragt nach", nothing books alone.
+#[tokio::test]
+async fn review_the_mandants_narrowing_of_the_policy_stops_automatic_booking() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("rev-auto-cell@example.com").await;
+    i.kalibrieren(0.9);
+    let cell = json!({ "approval_class": "ledger_write", "column": "agent", "entscheidung": "fragt_nach" });
+    i.ok(&t, &m, "approval_policy.set_cell", cell).await;
+    let v = i.sicher(&t, &m, "N-1", "100.00", 0.97).await;
+    assert!(!gebucht(&v), "booked alone although Buchungen of the Agent ask: {v}");
     i.ende().await;
 }

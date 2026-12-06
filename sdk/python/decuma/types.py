@@ -5211,6 +5211,7 @@ class Kennzahlwert(TypedDict):
 class KindThreshold(TypedDict):
     calibration: NotRequired[Calibration | None]
     kind: str
+    precision_first: bool
     threshold: NotRequired[float | None]
 
 

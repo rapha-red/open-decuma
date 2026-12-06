@@ -308,6 +308,16 @@ impl Command for Anlegen {
         .bind(serde_json::to_value(&ctx.actor).map_err(internal)?)
         .execute(ctx.db())
         .await?;
+        // "Automatisch buchen ab Konfidenz" on for a new Mandant (ADR 0062), in the creator's name: it
+        // holds while he is Inhaber. Without a row it is off (the Mandanten there before).
+        sqlx::query(
+            "insert into auto_booking_setting (mandant_id, enabled, changed_by, changed_at) values ($1, true, $2, $3)",
+        )
+        .bind(id.0)
+        .bind(account.0)
+        .bind(ctx.now)
+        .execute(ctx.db())
+        .await?;
         for (kind, klasse, entscheidung) in DEFAULT_RICHTLINIE {
             sqlx::query(
                 "insert into freigaberichtlinie (mandant_id, id, actor_kind, freigabeklasse, entscheidung) values ($1, $2, $3, $4, $5)",

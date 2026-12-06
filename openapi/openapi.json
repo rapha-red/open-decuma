@@ -26521,6 +26521,10 @@
           "kind": {
             "type": "string"
           },
+          "precision_first": {
+            "description": "The calibration is precision first (Wilson lower bound at least 99 %, at least one case) and\ngives the threshold where the Inhaber set none; false: without his threshold the kind never books alone.",
+            "type": "boolean"
+          },
           "threshold": {
             "description": "The threshold in force: the Inhaber's, else the calibrated one; null: this kind never books alone.",
             "format": "double",
@@ -26531,7 +26535,8 @@
           }
         },
         "required": [
-          "kind"
+          "kind",
+          "precision_first"
         ],
         "type": "object"
       },

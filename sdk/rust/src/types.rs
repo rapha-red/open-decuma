@@ -9241,6 +9241,9 @@ pub struct KindThreshold {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calibration: Option<Calibration>,
     pub kind: String,
+    /// The calibration is precision first (Wilson lower bound at least 99 %, at least one case) and
+    /// gives the threshold where the Inhaber set none; false: without his threshold the kind never books alone.
+    pub precision_first: bool,
     /// The threshold in force: the Inhaber's, else the calibrated one; null: this kind never books alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threshold: Option<f64>,

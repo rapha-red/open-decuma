@@ -51,7 +51,7 @@ async fn setting(ctx: &mut Ctx) -> Result<Setting, Error> {
     .await?;
     let Some((enabled, default_threshold, thresholds, changed_by, changed_at)) = row else {
         return Ok(Setting {
-            enabled: true,
+            enabled: false,
             default_threshold: None,
             thresholds: BTreeMap::new(),
             changed_by: None,
@@ -81,14 +81,22 @@ fn calibration(ctx: &Ctx) -> Vec<Calibration> {
         .collect()
 }
 
-/// The threshold of a kind: the Inhaber's for it, his default, else the calibrated one; none: the
-/// kind never books alone.
+/// Precision first (D-413 (2)): a calibration gives the threshold only with a Wilson lower bound of at
+/// least 99 % over at least one case.
+pub const MIN_WILSON_LOWER: f64 = 0.99;
+
+fn precision_first(c: &Calibration) -> bool {
+    c.wilson_lower >= MIN_WILSON_LOWER && c.cases > 0
+}
+
+/// The threshold of a kind: the Inhaber's for it, his default, else the calibrated one that is
+/// precision first; none: the kind never books alone.
 fn threshold(s: &Setting, kind: &str, cal: &[Calibration]) -> Option<f64> {
-    s.thresholds
-        .get(kind)
-        .copied()
-        .or(s.default_threshold)
-        .or_else(|| cal.iter().find(|c| c.kind == kind).map(|c| c.threshold))
+    s.thresholds.get(kind).copied().or(s.default_threshold).or_else(|| {
+        cal.iter()
+            .find(|c| c.kind == kind && precision_first(c))
+            .map(|c| c.threshold)
+    })
 }
 
 async fn amount_limit(ctx: &mut Ctx) -> Result<Option<Betrag>, Error> {
@@ -137,6 +145,24 @@ pub(crate) async fn confidence(ctx: &mut Ctx, case: Uuid, line: usize, option: &
         .and_then(|s| s.antwort.wahrscheinlichkeiten.get(option).copied()))
 }
 
+/// The facts the question gave the port (`case.propose_category`) are those of the Belegdaten the
+/// proposal rests on: issuer, text, gross amount, date, and the line's amount and rate.
+fn asked_on(k: &Value, f: &eingang::Felder, line: usize) -> bool {
+    let s = |x: Option<String>| x.map_or(Value::Null, Value::String);
+    let same = k["aussteller"] == s(f.aussteller.as_ref().map(|a| a.wert.clone()))
+        && k["text"] == s(f.leistung.as_ref().map(|l| l.wert.clone()))
+        && k["betrag"] == s(f.brutto_gesamt().map(|b| b.to_string()))
+        && k["datum"] == s(f.belegdatum.as_ref().map(|d| d.wert.to_string()));
+    let z = &k["zeile"];
+    let row = f.zeilen.get(line);
+    let line_same = (z.is_null() && f.zeilen.len() == 1)
+        || (z["nr"] == line + 1
+            && z["von"] == f.zeilen.len()
+            && z["brutto"] == s(row.and_then(|r| r.brutto.as_ref()).map(|b| b.wert.to_string()))
+            && z["steuersatz"] == s(row.and_then(|r| r.steuersatz.as_ref()).map(|b| b.wert.to_string())));
+    same && line_same
+}
+
 // ---------- the setting ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -146,6 +172,9 @@ pub struct KindThreshold {
     pub threshold: Option<f64>,
     /// What the provider of the decision port measured; null without one.
     pub calibration: Option<Calibration>,
+    /// The calibration is precision first (Wilson lower bound at least 99 %, at least one case) and
+    /// gives the threshold where the Inhaber set none; false: without his threshold the kind never books alone.
+    pub precision_first: bool,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -175,6 +204,7 @@ async fn view(ctx: &mut Ctx) -> Result<AutoBooking, Error> {
                 kind: k.to_string(),
                 threshold: threshold(&s, k, &cal),
                 calibration: cal.iter().find(|c| c.kind == *k).cloned(),
+                precision_first: cal.iter().any(|c| c.kind == *k && precision_first(c)),
             })
             .collect(),
         thresholds: s.thresholds,
@@ -347,6 +377,20 @@ impl Command for BookAutomatically {
                 "der Betrag liegt über der Grenze oder ist nicht in Euro bekannt.",
             ));
         }
+        let payload = crate::json(&e)?;
+        let narrowed = decuma_mandant::richtlinie::agent_narrowed(
+            ctx.db(),
+            decuma_commands::Freigabeklasse::LedgerWrite,
+            &decuma_commands::entry::<Erfassen>(),
+            &payload,
+        )
+        .await?;
+        if narrowed {
+            return Err(waits(
+                "the Freigaberichtlinie asks for Buchungen of the Agent",
+                "die Freigaberichtlinie fragt bei Buchungen des Agenten nach.",
+            ));
+        }
         let cal = calibration(ctx);
         let mut questions = vec![];
         for (line, h) in v.herkunft.iter().enumerate() {
@@ -365,6 +409,12 @@ impl Command for BookAutomatically {
                             "keine gespeicherte Antwort des Entscheidungsmoduls.",
                         ));
                     };
+                    if !asked_on(&st.frage.kontext, &f, line) {
+                        return Err(waits(
+                            "the answer rests on other Belegdaten",
+                            "die Antwort beruht auf anderen Belegdaten.",
+                        ));
+                    }
                     let kind = KINDS.iter().find(|(_, q)| *q == st.frage.frage).map(|(k, _)| *k);
                     let t = kind.and_then(|k| threshold(&s, k, &cal));
                     let (Some(kind), Some(t)) = (kind, t) else {

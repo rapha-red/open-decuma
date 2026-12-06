@@ -234,7 +234,6 @@ bank_connection = "the reference seed reads no bank live (a Bankzugang needs a c
 bankumsatz_duplicate = "the reference seed reads no Bankumsatz twice"
 bankumsatz_duplicate_revoked = "the reference seed reads no Bankumsatz twice"
 delegation_setting = "the reference seed keeps the defaults of delegated decisions (no row)"
-auto_booking_setting = "the reference seed keeps the default of automatic booking (no row)"
 
 # Mandant tables left out of the export of a Mandant (mandant.export), with the reason.
 [not_exported]

@@ -18768,6 +18768,11 @@ export interface components {
             calibration?: components["schemas"]["Calibration"] | null;
             kind: string;
             /**
+             * @description The calibration is precision first (Wilson lower bound at least 99 %, at least one case) and
+             *     gives the threshold where the Inhaber set none; false: without his threshold the kind never books alone.
+             */
+            precision_first: boolean;
+            /**
              * Format: double
              * @description The threshold in force: the Inhaber's, else the calibrated one; null: this kind never books alone.
              */

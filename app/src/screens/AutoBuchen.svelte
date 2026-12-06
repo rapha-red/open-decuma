@@ -70,11 +70,12 @@
         {#each s.kinds as k (k.kind)}
           <label class="field">
             <span>{t(`auto.kind.${k.kind}` as Key)}: {t('auto.schwelle')}</span>
-            <input inputmode="decimal" autocomplete="off" bind:value={je[k.kind]} placeholder={k.calibration ? `${pct(k.calibration.threshold)} (${t('auto.kalibriert')})` : ''} />
+            <input inputmode="decimal" autocomplete="off" bind:value={je[k.kind]} placeholder={k.calibration && k.precision_first ? `${pct(k.calibration.threshold)} (${t('auto.kalibriert')})` : ''} />
           </label>
           <p class="quiet small">
             {#if k.calibration}
               {t('auto.gemessen', { s: pct(k.calibration.threshold), p: pct(k.calibration.precision), w: pct(k.calibration.wilson_lower), n: k.calibration.cases, v: k.calibration.version })}
+              {#if !k.precision_first}{' '}{t('auto.unter')}{/if}
             {:else}{t('auto.ohne')}{/if}
           </p>
         {/each}

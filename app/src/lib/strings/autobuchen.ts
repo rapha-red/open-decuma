@@ -10,6 +10,7 @@ export const AUTOBUCHEN = {
   'auto.standard': { de: 'Schwelle für alle Fragenarten ohne eigene, in %', en: 'Threshold for every question kind without its own, in %' },
   'auto.kalibriert': { de: 'leer: kalibrierte Schwelle', en: 'empty: calibrated threshold' },
   'auto.gemessen': { de: 'Gemessen bei {s} %: Präzision {p} %, untere Grenze {w} % (Wilson), {n} Fälle, Stand {v}', en: 'Measured at {s} %: precision {p} %, lower bound {w} % (Wilson), {n} cases, version {v}' },
+  'auto.unter': { de: 'Das liegt unter der Mindestpräzision (untere Grenze 99 %): ohne eigene Schwelle bucht diese Fragenart nicht allein.', en: 'That is below the minimum precision (lower bound 99 %): without a threshold of your own this question kind does not book alone.' },
   'auto.ohne': { de: 'Keine Kalibrierung: ohne eigene Schwelle bucht diese Fragenart nicht allein.', en: 'No calibration: without a threshold of your own this question kind does not book alone.' },
   'auto.grenze': { de: 'Höchstens bis Bruttobetrag je Beleg (€, leer: ohne Grenze)', en: 'At most up to the gross amount per Beleg (EUR, empty: no limit)' },
   'auto.speichern': { de: 'Speichern', en: 'Save' },

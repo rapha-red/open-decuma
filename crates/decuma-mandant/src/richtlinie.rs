@@ -911,6 +911,29 @@ pub async fn im_rahmen(ctx: &mut Ctx, entry: &Entry, payload: &serde_json::Value
 /// Values of the condition of a Freigaberichtlinie row: the amount of the Command and its name.
 pub const POLICY_FELDER: &[(&str, Feldtyp)] = &[("betrag", Feldtyp::Betrag), ("command", Feldtyp::Text)];
 
+/// Whether the Mandant narrowed the Agent column of `klasse` for this Command (a cell a person set
+/// that asks, or whose condition does not hold for the payload): what a program does alone under a
+/// standing setting of the Mandant stops there (ADR 0062). The shipped default narrows nothing.
+pub async fn agent_narrowed(
+    db: &mut PgConnection,
+    klasse: Freigabeklasse,
+    entry: &Entry,
+    payload: &serde_json::Value,
+) -> Result<bool, Error> {
+    let own: bool = sqlx::query_scalar(
+        "select exists(select 1 from freigaberichtlinie
+           where actor_kind = 'agent' and actor_id is null and freigabeklasse = $1 and own)",
+    )
+    .bind(klasse_str(klasse))
+    .fetch_one(&mut *db)
+    .await?;
+    Ok(own
+        && !matches!(
+            zeile(db, "agent", None, klasse, entry, payload).await?,
+            Some(Decision::Allow)
+        ))
+}
+
 async fn zeile(
     db: &mut PgConnection,
     kind: &str,
