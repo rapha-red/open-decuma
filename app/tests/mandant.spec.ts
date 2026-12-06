@@ -1,7 +1,7 @@
 // Mandant: Privat with two Personen, questionnaire and readiness, switcher, table, flags, deletion.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { test, expect, a11y, api, konto, keinQuerscrollen, faktorAn, PASSWORT } from './hilfe'
+import { test, expect, a11y, api, konto, keinQuerscrollen, faktorAn, link, neueAdresse, PASSWORT } from './hilfe'
 import { ROUTES } from '../src/lib/routes'
 import { S } from '../src/lib/strings'
 
@@ -47,8 +47,9 @@ test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unt
   await api(page.request, 'commands', 'account.set_usage', { usage: 'unternehmen' })
   await api(page.request, 'commands', 'mandant.create', { display_name: 'Erste Muster GmbH', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   const seite = isMobile ? '/#/mehr' : '/#/startseite' // on the phone the switcher sits on Mehr
-  await page.goto(seite)
+  // load the new Mandant first: the app without one leads every screen to the onboarding
   await page.reload()
+  await page.goto(seite)
   await expect(page.getByRole('combobox', { name: 'Unternehmen' })).toBeVisible()
   await api(page.request, 'commands', 'mandant.create', { display_name: 'Zweite Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.reload()
@@ -277,4 +278,35 @@ test('Ohne Mandant: kein Bildschirm ruft den Server ohne Mandanten an, keiner ze
   await page.goto('/#/konto/du')
   const name = page.locator('.mtop .who .name')
   if (await name.isVisible()) expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), await name.innerText()).toBe(true)
+})
+
+test('Onboarding ist Pflicht: ohne Mandant oder ohne Namen führt jede Seite dorthin, ohne Ausweg', async ({ page }) => {
+  // Without a Mandant: every screen leads to the interview, and it offers no way to leave or skip.
+  await konto(page)
+  for (const ziel of ['/#/startseite', '/#/einnahmen']) {
+    await page.goto(ziel)
+    await expect(page).toHaveURL(/#\/start$/)
+  }
+  await expect(page.getByRole('heading', { name: 'Wofür nutzt du Decuma?' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Später' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Überspringen' })).toHaveCount(0)
+
+  // A Mandant but no name (an Account from before the name was asked): the name only, no new Mandant.
+  await page.context().clearCookies()
+  const email = neueAdresse()
+  const r = page.request
+  await api(r, 'commands', 'account.register', { email, password: PASSWORT })
+  await api(r, 'commands', 'account.confirm_email', { token: new URL((await link(r, email)).replace('/#/', '/')).searchParams.get('token') })
+  await api(r, 'commands', 'session.sign_in', { email, password: PASSWORT })
+  await api(r, 'commands', 'mandant.create', { display_name: 'Muster GmbH', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
+  await page.goto('about:blank')
+  await page.goto('/#/startseite')
+  await expect(page).toHaveURL(/#\/start$/)
+  await expect(page.getByRole('heading', { name: 'Wie heißt du?' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Später' })).toHaveCount(0)
+  await page.getByLabel('Vorname', { exact: true }).fill('Erika')
+  await page.getByLabel('Nachname', { exact: true }).fill('Muster')
+  await page.getByRole('button', { name: 'Weiter' }).click()
+  await expect(page.getByRole('heading', { name: 'Hallo, Erika.' })).toBeVisible()
+  expect((await api(r, 'queries', 'mandant.list')).body.total).toBe(1)
 })

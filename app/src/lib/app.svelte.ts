@@ -266,3 +266,7 @@ export async function zaehlen() {
   zaehler.erledigen = z.offen
   zaehler.rueckfrage = z.questions > 0
 }
+
+/** The onboarding is not done: no Mandant yet, or no name of the person (the Startseite greets by
+ * it). Until it is, every screen of the app leads to it; only the Konto and public pages stay open. */
+export const onboardingOffen = () => !!app.account && (!app.mandanten.length || !app.account.display_name?.trim())

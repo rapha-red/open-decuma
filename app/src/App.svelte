@@ -6,7 +6,7 @@
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
   import ErweiterungSeite from './lib/ErweiterungSeite.svelte'
-  import { seiteVon, seitenZaehlen } from './lib/app.svelte'
+  import { seiteVon, seitenZaehlen, onboardingOffen } from './lib/app.svelte'
   import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { isIconName } from './lib/Icon.svelte'
@@ -80,6 +80,9 @@
   let verbindet = $state(false)
   let ladefehler = $state<unknown>(null)
   const voruebergehend = (e: unknown) => istProblem(e) && (e.code === 'offline' || e.code === 'internal' || e.status >= 500)
+  $effect(() => {
+    if (bereit && onboardingOffen() && s[0] !== 'start' && s[0] !== 'konto' && !PUBLIC.includes(s[0])) go('/start')
+  })
   async function start() {
     clearTimeout(naechster)
     naechster = undefined
@@ -87,7 +90,6 @@
       await laden()
       bereit = true
       ;[verbindet, ladefehler, versuche] = [false, null, 0]
-      if (!app.mandanten.length && s[0] !== 'start' && s[0] !== 'konto' && !PUBLIC.includes(s[0])) go('/start')
     } catch (e) {
       if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()
       else if (voruebergehend(e)) {

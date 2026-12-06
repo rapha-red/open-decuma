@@ -50,7 +50,12 @@
   const neu = $derived(!!a.beginn && Number(a.beginn.slice(0, 4)) === jahr)
   // The question comes once, before the first Mandant; the answer is an Account setting.
   const fragtNutzung = app.mandanten.length === 0 && !app.account?.usage
-  let schritt = $state<Schritt>(fragtNutzung ? 'nutzung' : a.nutzung === 'haushalt' ? 'person' : 'art')
+  // An Account that has a Mandant but no name of its person (one from before the name was asked, or
+  // invited to a Mandant) is asked the name only, and no Mandant is created.
+  const nurName = app.mandanten.length > 0 && !app.account?.display_name?.trim()
+  // Until the onboarding is done there is no way out of it (onboardingOffen); a further Mandant can be left.
+  const pflicht = app.mandanten.length === 0 || nurName
+  let schritt = $state<Schritt>(nurName ? 'person' : fragtNutzung ? 'nutzung' : a.nutzung === 'haushalt' ? 'person' : 'art')
   let angelegt = $state(false)
   let error = $state<unknown>(null)
   let busy = $state(false)
@@ -58,6 +63,7 @@
 
   /** The steps that apply to the answers so far. */
   const folge = $derived.by((): Schritt[] => {
+    if (nurName) return ['person']
     const s: Schritt[] = fragtNutzung ? ['nutzung'] : []
     if (a.nutzung !== 'haushalt') s.push('art')
     if (a.art === 'selbst') s.push('taetigkeit')
@@ -109,13 +115,11 @@
     }
   }
   /** An answer to the first question: stored as the Account setting, and "haushalt" settles the art. */
-  async function nutzen(k: Nutzung | null) {
+  async function nutzen(k: Nutzung) {
     error = null
     try {
-      if (k) {
-        const info = await command('account.set_usage', { usage: k })
-        if (app.account) app.account.usage = info.usage
-      }
+      const info = await command('account.set_usage', { usage: k })
+      if (app.account) app.account.usage = info.usage
       a.nutzung = k
       a.art = k === 'haushalt' ? 'privat' : null
       await weiter()
@@ -179,6 +183,8 @@
       if (a.ust) await command('master_data.set_from', { valid_from: heute(), kleinunternehmer: a.ust === 'klein', voranmeldungszeitraum: a.vaz ?? undefined })
       if (a.unbekannt && !neu && a.steuer) await command('master_data.set_from', { valid_from: `${jahr}-01-01`, steuer_vorjahr: typedNumber(a.steuer) })
       if (a.vaz) await command('voranmeldungszeitraum.check', {})
+      // after the Mandant exists a failure must not repeat the steps above; a missing name is asked
+      // again on the next screen (onboardingOffen)
       await command('account.set_data', { display_name: `${a.vorname.trim()} ${a.nachname.trim()}` }).catch(() => {})
       await laden()
       wechseln(r.mandant_id)
@@ -192,6 +198,20 @@
     }
   }
   const key = crypto.randomUUID()
+
+  async function nameSpeichern() {
+    busy = true
+    error = null
+    try {
+      await command('account.set_data', { display_name: `${a.vorname.trim()} ${a.nachname.trim()}` })
+      await laden()
+      go('/startseite')
+    } catch (err) {
+      error = err
+    } finally {
+      busy = false
+    }
+  }
 
   async function vorschlagen(e: SubmitEvent) {
     e.preventDefault()
@@ -209,7 +229,7 @@
 <header class="bare-top">
   <span class="wordmark"><img class="wm" src="/wordmark.svg" alt="Decuma" width="134" height="26" /></span>
   <span class="quiet">{t('ob.schritt', { n: index + 1, m: folge.length })}</span>
-  <a href={app.mandanten.length ? '#/startseite' : '#/konto/du'}>{t('ob.verlassen')}</a>
+  {#if !pflicht}<a href="#/startseite">{t('ob.verlassen')}</a>{/if}
 </header>
 
 <main class="interview" id="main">
@@ -240,7 +260,6 @@
           {/each}
         </div>
         <Refusal {error} />
-        <p><button type="button" class="btn" onclick={() => nutzen(null)}>{t('ob.nutzung.ueberspringen')}</button></p>
       {:else if schritt === 'art'}
         <div class="cards">
           {#each (['firma', 'selbst', 'gesellschaft', 'privat', 'gruendung'] as Art[]).filter((k) => !(k === 'privat' && a.nutzung === 'unternehmen')) as k (k)}
@@ -286,17 +305,18 @@
           {/each}
         </div>
       {:else if schritt === 'person'}
-        <form onsubmit={(e) => (e.preventDefault(), weiter())}>
+        <form onsubmit={(e) => (e.preventDefault(), nurName ? nameSpeichern() : weiter())}>
           <div class="field"><label for="ob-vor">{t('feld.vorname')}</label><input id="ob-vor" bind:value={a.vorname} required autocomplete="given-name" /></div>
           <div class="field"><label for="ob-nach">{t('feld.nachname')}</label><input id="ob-nach" bind:value={a.nachname} required autocomplete="family-name" /></div>
-          {#if a.art === 'privat'}
+          {#if a.art === 'privat' && !nurName}
             <label class="check"><input type="checkbox" bind:checked={a.zweite} /><span>{t('ob.zweite')}</span></label>
             {#if a.zweite}
               <div class="field"><label for="ob-vor2">{t('feld.vorname_zweite')}</label><input id="ob-vor2" bind:value={a.vorname2} required autocomplete="off" /></div>
               <div class="field"><label for="ob-nach2">{t('feld.nachname_zweite')}</label><input id="ob-nach2" bind:value={a.nachname2} required autocomplete="off" /></div>
             {/if}
           {/if}
-          <button class="btn primary">{t('aktion.weiter')}</button>
+          <Refusal {error} />
+          <button class="btn primary" disabled={busy}>{t('aktion.weiter')}</button>
         </form>
       {:else if schritt === 'name'}
         <form onsubmit={(e) => (e.preventDefault(), weiter())}>

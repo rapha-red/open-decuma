@@ -70,7 +70,8 @@ export async function konto(page: Page, opts: { mandant?: string; sprache?: 'de'
   const token = new URL((await link(r, email)).replace('/#/', '/')).searchParams.get('token')
   expect((await api(r, 'commands', 'account.confirm_email', { token })).status).toBe(200)
   expect((await api(r, 'commands', 'session.sign_in', { email, password: PASSWORT })).status).toBe(200)
-  if (opts.sprache) await api(r, 'commands', 'account.set_data', { language: opts.sprache, display_name: 'Erika Muster' })
+  // the onboarding asks the name; an Account of a test has it, as after the onboarding
+  await api(r, 'commands', 'account.set_data', { ...(opts.sprache && { language: opts.sprache }), display_name: 'Erika Muster' })
   let mandant: string | undefined
   if (opts.mandant) {
     const m = await api(r, 'commands', 'mandant.create', { display_name: opts.mandant, mandantenart: 'juristische_person', rechtsform: 'gmbh' })

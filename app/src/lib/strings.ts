@@ -222,7 +222,6 @@ export const S = {
   'ob.nutzung.haushalt.zeile': { de: 'Die Steuererklärung allein oder zu zweit', en: 'Your tax return, on your own or as a couple' },
   'ob.nutzung.mehrere': { de: 'Für mehrere Unternehmen, z. B. als Berater', en: 'For several businesses, e.g. as an advisor' },
   'ob.nutzung.mehrere.zeile': { de: 'Du führst die Bücher mehrerer Unternehmen oder Haushalte', en: 'You keep the books of several businesses or households' },
-  'ob.nutzung.ueberspringen': { de: 'Überspringen', en: 'Skip' },
   'ob.art.frage': { de: 'Was beschreibt dich am besten?', en: 'What describes you best?' },
   'ob.art.erkennen': { de: 'Die Rechtsform steht im Handelsregister oder auf deiner Gewerbeanmeldung.', en: 'The legal form is in the Handelsregister (commercial register) or on your Gewerbeanmeldung (trade registration).' },
   'ob.art.warum': { de: 'Davon hängt ab, welche Meldungen für dich gelten.', en: 'It decides which Meldungen (filings) apply to you.' },
