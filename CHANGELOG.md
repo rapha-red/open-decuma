@@ -30,6 +30,10 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- A capture from a bank line (`bank_transaction.assign` with `erfassung`) and in the Kassenbuch (`cash_book.enter`) counts the capture's gross in euro against the delegation limit and a condition of the Freigaberichtlinie, as `buchung.record` does; another currency or a line without an amount stays unknown.
+- A capture from a bank line whose invoice date is not the bank line's books the invoice on its date against the Verbindlichkeit or Forderung and the payment on the bank line's day; on the same day it stays one Buchung against the Bank.
+- "Paid before the supply" on `bank_transaction.clarify` `beleg_folgt` names every way out by the fact that decides: the supply made by the payment day (`supply_to` that day), made later (`prepayment_for`), or not known (without `category`).
+- The MCP server's instructions start with `question.groups`, say when to ask the person, and how an own outgoing invoice is captured and matched.
 - The Freigaberichtlinie (`approval_policy.set`, `approval_policy.set_cell`) is set by the Inhaber only: a team member with Verwalten could change what programs do alone.
 
 - Voranmeldung: a bank line booked gross as an expense whose invoice follows (`bank_transaction.clarify` `beleg_folgt` with a category) is no longer an unresolved Bankumsatz of the period (`open_bank_transactions`, release step `bankumsaetze_bestaetigen`); it stays listed in the notice `invoices_to_follow` until its invoice is captured, and its Vorsteuer follows with the invoice.

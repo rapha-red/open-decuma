@@ -4881,6 +4881,13 @@ fn bewirtung_aufteilen(
     Ok(())
 }
 
+/// The amount a Command that captures Belegdaten counts against the delegation limit and a
+/// condition of the Freigaberichtlinie, on every route (`buchung.record`, from a bank line, in the
+/// Kassenbuch): the capture's gross in euro, none for another currency or a line without amount.
+pub fn capture_amount(e: &Erfassung) -> Option<Betrag> {
+    <Erfassen as Command>::betrag(e)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
