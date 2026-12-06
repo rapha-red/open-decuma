@@ -2150,6 +2150,25 @@ pub struct AuswertungZeitraum {
     pub von: chrono::NaiveDate,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutoBooking {
+    /// Gross amount per Beleg above which nothing books alone (delegation.set_major_decisions); null: no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_limit: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Who set it last and when; null: the default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed_by: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_threshold: Option<f64>,
+    /// "Automatisch buchen ab Konfidenz", as in force (off when the person who set it is no longer Inhaber).
+    pub enabled: bool,
+    pub kinds: Vec<KindThreshold>,
+    /// The Inhaber's threshold per question kind.
+    pub thresholds: std::collections::BTreeMap<String, f64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct AutomatikListePayload {
     /// Only what this reason paused; all reasons when left out.
@@ -4053,6 +4072,19 @@ pub struct CalendarPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub betrieb_id: Option<uuid::Uuid>,
     pub year: i32,
+}
+
+/// The calibration of one question kind: at the score `threshold` the answers were right with
+/// `precision` over `cases` cases, the Wilson lower bound (95 %) of that precision `wilson_lower`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Calibration {
+    pub cases: u64,
+    pub kind: String,
+    pub precision: f64,
+    pub threshold: f64,
+    /// The provider's name for this calibration run.
+    pub version: String,
+    pub wilson_lower: f64,
 }
 
 /// Why a picture is below the limits.
@@ -9204,6 +9236,17 @@ pub enum Kind {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KindThreshold {
+    /// What the provider of the decision port measured; null without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibration: Option<Calibration>,
+    pub kind: String,
+    /// The threshold in force: the Inhaber's, else the calibrated one; null: this kind never books alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kirchensteuermerkmal {
     /// The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the
     /// Steuerbescheinigung names it (§ 51a Abs. 2c Satz 6 EStG); taken when the certificate is issued.
@@ -12075,7 +12118,7 @@ pub struct OpenDecision {
     pub case_id: uuid::Uuid,
     /// The Command that answers it.
     pub command: String,
-    /// The calibrated confidence of the proposal where the instance records one; null otherwise.
+    /// The confidence the decision port gave the proposal, from its stored answer; null otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confidence: Option<f64>,
     pub decided_by: DecidedBy,
@@ -14524,6 +14567,17 @@ pub struct SetDays {
     /// Days mainly at home with both activities.
     pub shared: i64,
     pub year: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetPayload {
+    /// For every kind without its own; absent: the calibrated threshold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_threshold: Option<f64>,
+    pub enabled: bool,
+    /// Per question kind (`category`), each above 0 and at most 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thresholds: Option<std::collections::BTreeMap<String, f64>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18252,6 +18306,8 @@ pub type AssetRecordDisposalPayload = AbgangPayload;
 pub type AssetRecordDisposalOutput = AbgangErgebnis;
 pub type AssetUpdateUsefulLifePayload = NutzungsdauerAendern;
 pub type AssetUpdateUsefulLifeOutput = AnlageZeile;
+pub type AutoBookingSetPayload = SetPayload;
+pub type AutoBookingSetOutput = AutoBooking;
 pub type AutomationPausePayload = GrundPayload;
 pub type AutomationPauseOutput = Pausiert;
 pub type AutomationResumePayload = GrundPayload;
@@ -18357,6 +18413,8 @@ pub type BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe;
 pub type BusinessPartnerUpdateOutput = Geschaeftspartner;
 pub type CarPostPrivateUsePayload = PostPrivateUse;
 pub type CarPostPrivateUseOutput = PrivateUsePosted;
+pub type CaseBookAutomaticallyPayload = VorgangPayload;
+pub type CaseBookAutomaticallyOutput = ErfassungErfasst;
 pub type CaseProposeCategoryPayload = VorgangPayload;
 pub type CaseProposeCategoryOutput = KategorieVorschlagEntschieden;
 pub type CaseResolveWithoutBuchungPayload = ErledigenPayload;
@@ -18917,6 +18975,8 @@ pub type AssetKindsOutput = Anlagearten;
 pub type AssetListPayload = AbschlussJahrPayload;
 pub type AssetListOutput = Verzeichnis;
 pub type AttentionListOutput = AttentionList;
+pub type AutoBookingGetPayload = Leer;
+pub type AutoBookingGetOutput = AutoBooking;
 pub type AutomationListPayload = AutomatikListePayload;
 pub type AutomationListOutput = Vec<Posten>;
 pub type BankAccountListPayload = Leer;
@@ -19577,6 +19637,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<AnlageZeile>, crate::Error> {
         self.command("asset.update_useful_life", payload, opts).await
     }
+    /// Switch "Automatisch buchen ab Konfidenz" on or off and set its thresholds (Inhaber in person, logged with person and time): a read case with a Beleg is booked as proposed when every Kategorie rests on an answer of the decision port at or above the threshold of its kind, within the amount limit, and nothing holds it. It holds while its author is Inhaber.
+    pub async fn auto_booking_set(
+        &self,
+        payload: &SetPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<AutoBooking>, crate::Error> {
+        self.command("auto_booking.set", payload, opts).await
+    }
     /// Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused.
     pub async fn automation_pause(
         &self,
@@ -20001,6 +20069,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<PrivateUsePosted>, crate::Error> {
         self.command("car.post_private_use", payload, opts).await
+    }
+    /// Book a read case alone as proposed (the installation only, after the decision port's proposal) when "Automatisch buchen ab Konfidenz" is on and all hold: a Beleg with pages; every Kategorie from the decision port's stored answer at or above the threshold of its kind and in the closed set the engine asked with, or as persons booked it for the issuer; no open question, hold, mark of the reading or field to check; the invoice check ok; the gross amount within the limit; the capture warns of nothing. Event case.booked_automatically with the evidence; reversed by buchung.storno.
+    pub async fn case_book_automatically(
+        &self,
+        payload: &VorgangPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<ErfassungErfasst>, crate::Error> {
+        self.command("case.book_automatically", payload, opts).await
     }
     /// Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln).
     pub async fn case_propose_category(
@@ -22231,6 +22307,10 @@ impl crate::Client {
         payload: &AttentionListPayload,
     ) -> Result<crate::Outcome<AttentionList>, crate::Error> {
         self.query("attention.list", payload).await
+    }
+    /// "Automatisch buchen ab Konfidenz" of the Mandant: whether it is on, the thresholds per question kind with the calibration the decision port's provider measured (precision, Wilson lower bound, number of cases), the amount limit per Beleg, and who set it when.
+    pub async fn auto_booking_get(&self, payload: &Leer) -> Result<crate::Outcome<AutoBooking>, crate::Error> {
+        self.query("auto_booking.get", payload).await
     }
     /// What is paused by a reason, with what would have run since (listed, not caught up).
     pub async fn automation_list(

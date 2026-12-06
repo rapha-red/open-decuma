@@ -1228,6 +1228,16 @@ class AuswertungZeitraum(TypedDict):
     von: str
 
 
+class AutoBooking(TypedDict):
+    amount_limit: NotRequired[Decimal | str | None]
+    changed_at: NotRequired[str | None]
+    changed_by: NotRequired[str | None]
+    default_threshold: NotRequired[float | None]
+    enabled: bool
+    kinds: list[KindThreshold]
+    thresholds: dict[str, float]
+
+
 class AutomatikListePayload(TypedDict):
     reason: NotRequired[str | None]
 
@@ -2249,6 +2259,16 @@ class Calendar(TypedDict):
 class CalendarPayload(TypedDict):
     betrieb_id: NotRequired[str | None]
     year: int
+
+
+class Calibration(TypedDict):
+    "The calibration of one question kind: at the score `threshold` the answers were right with\n`precision` over `cases` cases, the Wilson lower bound (95 %) of that precision `wilson_lower`."
+    cases: int
+    kind: str
+    precision: float
+    threshold: float
+    version: str
+    wilson_lower: float
 
 
 class CaseBankLine(TypedDict):
@@ -5186,6 +5206,12 @@ class Kennzahlwert(TypedDict):
     schluessel: str
     unit: str
     zeile: int
+
+
+class KindThreshold(TypedDict):
+    calibration: NotRequired[Calibration | None]
+    kind: str
+    threshold: NotRequired[float | None]
 
 
 class Kirchensteuermerkmal(TypedDict):
@@ -8215,6 +8241,12 @@ class SetDays(TypedDict):
     year: int
 
 
+class SetPayload(TypedDict):
+    default_threshold: NotRequired[float | None]
+    enabled: bool
+    thresholds: NotRequired[dict[str, float]]
+
+
 class SettleBookedPayload(TypedDict):
     digest: str
 
@@ -10570,6 +10602,8 @@ AssetRecordDisposalPayload = AbgangPayload
 AssetRecordDisposalOutput = AbgangErgebnis
 AssetUpdateUsefulLifePayload = NutzungsdauerAendern
 AssetUpdateUsefulLifeOutput = AnlageZeile
+AutoBookingSetPayload = SetPayload
+AutoBookingSetOutput = AutoBooking
 AutomationPausePayload = GrundPayload
 AutomationPauseOutput = Pausiert
 AutomationResumePayload = GrundPayload
@@ -10675,6 +10709,8 @@ BusinessPartnerUpdatePayload = GeschaeftspartnerEingabe
 BusinessPartnerUpdateOutput = Geschaeftspartner
 CarPostPrivateUsePayload = PostPrivateUse
 CarPostPrivateUseOutput = PrivateUsePosted
+CaseBookAutomaticallyPayload = VorgangPayload
+CaseBookAutomaticallyOutput = ErfassungErfasst
 CaseProposeCategoryPayload = VorgangPayload
 CaseProposeCategoryOutput = KategorieVorschlagEntschieden
 CaseResolveWithoutBuchungPayload = ErledigenPayload
@@ -11235,6 +11271,8 @@ AssetKindsOutput = Anlagearten
 AssetListPayload = AbschlussJahrPayload
 AssetListOutput = Verzeichnis
 AttentionListOutput = AttentionList
+AutoBookingGetPayload = Leer
+AutoBookingGetOutput = AutoBooking
 AutomationListPayload = AutomatikListePayload
 AutomationListOutput = list[Posten]
 BankAccountListPayload = Leer
@@ -11764,6 +11802,10 @@ class Methods:
         "Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows."
         return self.command("asset.update_useful_life", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def auto_booking_set(self, payload: SetPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> AutoBooking:
+        "Switch \"Automatisch buchen ab Konfidenz\" on or off and set its thresholds (Inhaber in person, logged with person and time): a read case with a Beleg is booked as proposed when every Kategorie rests on an answer of the decision port at or above the threshold of its kind, within the amount limit, and nothing holds it. It holds while its author is Inhaber."
+        return self.command("auto_booking.set", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def automation_pause(self, payload: GrundPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Pausiert:
         "Pause everything that fires by itself in one step, with a reason: the Regeln, the series of recurring Rechnungen, the recurring expenses and the automatic Mahnwesen. Nothing is deleted or changed; what a person paused before is left alone. One notice lists what was paused."
         return self.command("automation.pause", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -11975,6 +12017,10 @@ class Methods:
     def car_post_private_use(self, payload: PostPrivateUse, *, idempotency_key: str | None = None, rationale: str | None = None) -> PrivateUsePosted:
         "Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent)."
         return self.command("car.post_private_use", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def case_book_automatically(self, payload: VorgangPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> ErfassungErfasst:
+        "Book a read case alone as proposed (the installation only, after the decision port's proposal) when \"Automatisch buchen ab Konfidenz\" is on and all hold: a Beleg with pages; every Kategorie from the decision port's stored answer at or above the threshold of its kind and in the closed set the engine asked with, or as persons booked it for the issuer; no open question, hold, mark of the reading or field to check; the invoice check ok; the gross amount within the limit; the capture warns of nothing. Event case.booked_automatically with the evidence; reversed by buchung.storno."
+        return self.command("case.book_automatically", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def case_propose_category(self, payload: VorgangPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
         "Ask the decision port for the Kategorie of each line of a read case that has none: when every line is confident the answers become the proposal with its reason; otherwise a question with the closed set for each uncertain line only, and the last answer makes the split proposal (the installation only, after the Regeln)."
@@ -13107,6 +13153,10 @@ class Methods:
     def attention_list(self, payload: AttentionListPayload | None = None) -> AttentionList:
         "What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open questions, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step."
         return self.query("attention.list", payload)
+
+    def auto_booking_get(self, payload: Leer | None = None) -> AutoBooking:
+        "\"Automatisch buchen ab Konfidenz\" of the Mandant: whether it is on, the thresholds per question kind with the calibration the decision port's provider measured (precision, Wilson lower bound, number of cases), the amount limit per Beleg, and who set it when."
+        return self.query("auto_booking.get", payload)
 
     def automation_list(self, payload: AutomatikListePayload | None = None) -> list[Posten]:
         "What is paused by a reason, with what would have run since (listed, not caught up)."

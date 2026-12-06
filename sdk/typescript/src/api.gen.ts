@@ -583,6 +583,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/auto_booking.set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch "Automatisch buchen ab Konfidenz" on or off and set its thresholds (Inhaber in person, logged with person and time): a read case with a Beleg is booked as proposed when every Kategorie rests on an answer of the decision port at or above the threshold of its kind, within the amount limit, and nothing holds it. It holds while its author is Inhaber. */
+        post: operations["auto_booking.set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/automation.pause": {
         parameters: {
             query?: never;
@@ -1478,6 +1495,23 @@ export interface paths {
         put?: never;
         /** Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg. Reads the car Angaben of the Einnahmenüberschussrechnung (filing.set_input car.*, also car.acquired_with_vorsteuer). Idempotent per month: a month booked with the same amounts stays, a changed basis cancels its Buchung (Storno) and books anew. Refused with the open question where the simplification does not hold (fraction of the list price, Kostendeckelung, acquired without Vorsteuer, Fahrtenbuch, business use up to 50 percent). */
         post: operations["car.post_private_use"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/case.book_automatically": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Book a read case alone as proposed (the installation only, after the decision port's proposal) when "Automatisch buchen ab Konfidenz" is on and all hold: a Beleg with pages; every Kategorie from the decision port's stored answer at or above the threshold of its kind and in the closed set the engine asked with, or as persons booked it for the issuer; no open question, hold, mark of the reading or field to check; the invoice check ok; the gross amount within the limit; the capture warns of nothing. Event case.booked_automatically with the evidence; reversed by buchung.storno. */
+        post: operations["case.book_automatically"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6323,6 +6357,23 @@ export interface paths {
         put?: never;
         /** What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open questions, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end. Each item names its due day, amount, and the Command to call next, or why only a person can take the step. */
         post: operations["attention.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/auto_booking.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Automatisch buchen ab Konfidenz" of the Mandant: whether it is on, the thresholds per question kind with the calibration the decision port's provider measured (precision, Wilson lower bound, number of cases), the amount limit per Beleg, and who set it when. */
+        post: operations["auto_booking.get"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11850,6 +11901,26 @@ export interface components {
             /** Format: date */
             von: string;
         };
+        AutoBooking: {
+            /** @description Gross amount per Beleg above which nothing books alone (delegation.set_major_decisions); null: no limit. */
+            amount_limit?: string | number | null;
+            /** Format: date-time */
+            changed_at?: string | null;
+            /**
+             * Format: uuid
+             * @description Who set it last and when; null: the default.
+             */
+            changed_by?: string | null;
+            /** Format: double */
+            default_threshold?: number | null;
+            /** @description "Automatisch buchen ab Konfidenz", as in force (off when the person who set it is no longer Inhaber). */
+            enabled: boolean;
+            kinds: components["schemas"]["KindThreshold"][];
+            /** @description The Inhaber's threshold per question kind. */
+            thresholds: {
+                [key: string]: number;
+            };
+        };
         AutomatikListePayload: {
             /**
              * @description Only what this reason paused; all reasons when left out.
@@ -13645,6 +13716,23 @@ export interface components {
             betrieb_id?: string | null;
             /** Format: int32 */
             year: number;
+        };
+        /**
+         * @description The calibration of one question kind: at the score `threshold` the answers were right with
+         *     `precision` over `cases` cases, the Wilson lower bound (95 %) of that precision `wilson_lower`.
+         */
+        Calibration: {
+            /** Format: uint64 */
+            cases: number;
+            kind: string;
+            /** Format: double */
+            precision: number;
+            /** Format: double */
+            threshold: number;
+            /** @description The provider's name for this calibration run. */
+            version: string;
+            /** Format: double */
+            wilson_lower: number;
         };
         /**
          * @description Why a picture is below the limits.
@@ -18675,6 +18763,16 @@ export interface components {
         };
         /** @enum {string} */
         Kind: "command" | "query";
+        KindThreshold: {
+            /** @description What the provider of the decision port measured; null without one. */
+            calibration?: components["schemas"]["Calibration"] | null;
+            kind: string;
+            /**
+             * Format: double
+             * @description The threshold in force: the Inhaber's, else the calibrated one; null: this kind never books alone.
+             */
+            threshold?: number | null;
+        };
         Kirchensteuermerkmal: {
             /**
              * @description The Religionsgemeinschaft of the Religionsschlüssel returned with it, in plain text as the
@@ -21525,7 +21623,7 @@ export interface components {
             command: string;
             /**
              * Format: double
-             * @description The calibrated confidence of the proposal where the instance records one; null otherwise.
+             * @description The confidence the decision port gave the proposal, from its stored answer; null otherwise.
              */
             confidence?: number | null;
             decided_by: components["schemas"]["DecidedBy"];
@@ -23763,6 +23861,22 @@ export interface components {
             shared: number;
             /** Format: int32 */
             year: number;
+        };
+        SetPayload: {
+            /**
+             * Format: double
+             * @description For every kind without its own; absent: the calibrated threshold.
+             * @default null
+             */
+            default_threshold?: number | null;
+            enabled: boolean;
+            /**
+             * @description Per question kind (`category`), each above 0 and at most 1.
+             * @default {}
+             */
+            thresholds?: {
+                [key: string]: number;
+            };
         };
         SettleBookedPayload: {
             /** @description The `digest` of the question.count_booked_open the person saw. */
@@ -29028,6 +29142,54 @@ export interface operations {
             };
         };
     };
+    "auto_booking.set": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["SetPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoBooking"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "automation.pause": {
         parameters: {
             query?: never;
@@ -31559,6 +31721,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivateUsePosted"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "case.book_automatically": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["VorgangPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErfassungErfasst"];
                 };
             };
             /** @description Problem */
@@ -45064,6 +45274,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttentionList"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "auto_booking.get": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoBooking"];
                 };
             };
             /** @description Problem */
