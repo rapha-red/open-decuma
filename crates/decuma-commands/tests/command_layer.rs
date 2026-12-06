@@ -1599,7 +1599,7 @@ async fn slow_a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds()
 /// to wait shortly for a busy one: inside it a Command waits for its turn that long at most and is
 /// `busy`; it never waits longer than the installation's TurnWait; outside it the TurnWait holds.
 #[tokio::test]
-async fn patient_shortens_the_wait_for_a_busy_mandant_and_never_lengthens_it() {
+async fn slow_patient_shortens_the_wait_for_a_busy_mandant_and_never_lengthens_it() {
     use decuma_commands::turn::{TurnWait, patient};
     use std::time::{Duration, Instant};
     let mut h = setup(Arc::new(HumansOnly)).await;
