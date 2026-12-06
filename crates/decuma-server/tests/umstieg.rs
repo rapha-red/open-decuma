@@ -894,7 +894,7 @@ async fn umstieg_im_laufenden_jahr() {
 /// that is no reversal); the posted Buchungen give the case's Verkehrszahlen in the SuSa: the
 /// reversal lowers the totals on the side of the original, an ordinary reverse entry raises them.
 #[tokio::test(flavor = "multi_thread")]
-async fn generalumkehr_senkt_die_verkehrszahlen() {
+async fn slow_generalumkehr_senkt_die_verkehrszahlen() {
     let i = start("2026-04-10T09:00:00Z").await;
     let (t, m) = i.gmbh("gu@example.com").await;
     // Founded in 2026: the file needs no opening entries (datev-stapel-007 does not apply).
@@ -1250,7 +1250,7 @@ fn extf(kopf: &str, n: usize, zeilen: &[&[(usize, &str)]]) -> Vec<u8> {
 /// Belegfeld 2 asks for the due date. The package's document is linked by the GUID of the
 /// Beleglink, one without a Buchung goes to the Eingang; another ZIP file is refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn umstieg_offene_posten_kontakte_belegpaket() {
+async fn slow_umstieg_offene_posten_kontakte_belegpaket() {
     let i = start("2026-04-10T09:00:00Z").await;
     let (t, m) = i.gmbh("op@example.com").await;
     let guid = "0F1E2D3C-4B5A-4978-8695-A4B3C2D1E0F9";

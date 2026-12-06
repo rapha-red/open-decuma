@@ -71,7 +71,7 @@ async function uebermitteln(page: Page, h: H, ticket: string) {
 
 const FREIGEGEBEN = 'freigegeben, noch nicht übermittelt'
 
-test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblatt in Formularreihenfolge, Transferticket; vorher überall "freigegeben, noch nicht übermittelt"', async ({ page, isMobile }) => {
+test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblatt in Formularreihenfolge, Transferticket; vorher überall "freigegeben, noch nicht übermittelt" @smoke', async ({ page, isMobile }) => {
   await steuerMandant(page)
   await page.goto(`/#/steuern/${M}`)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Dezember 2026')

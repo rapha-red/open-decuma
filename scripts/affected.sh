@@ -44,7 +44,7 @@ fi
 # one build (a -p selection resolves other dependency features and built the tree again per step and
 # per selection). The first run in a clone builds every test target; later runs build what changed.
 [ -n "$nextest$specs" ] || [ "$regel" = 1 ] && step build cargo test --workspace --no-run
-[ -n "$nextest" ] && step nextest cargo nextest run --workspace --no-fail-fast --ignore-default-filter -E "$nextest"
+[ -n "$nextest" ] && step nextest cargo nextest run --workspace --no-fail-fast -E "$nextest"
 [ "$katalog" = 1 ] && step katalog cargo test -q --workspace --test katalog
 [ "$regel" = 1 ] && step regelwerk target/debug/decuma check-rule-data regelwerk
 # --test cases also runs decuma-auswertung's cases (seconds).

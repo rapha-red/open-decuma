@@ -39,7 +39,7 @@ async function scannen(page: Page, isMobile: boolean, seiten: Buffer[]) {
   await page.getByRole('button', { name: isMobile ? 'Fertig' : 'Fertig: 1 einreichen' }).click()
 }
 
-test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Passt, Rückgängig lässt Buchung und Storno', async ({ page, isMobile }) => {
+test('Scannen: zwei Fotos ein Beleg, Fertig, Erfassen mit zwei Steuersätzen, Passt, Rückgängig lässt Buchung und Storno @smoke', async ({ page, isMobile }) => {
   await konto(page, { mandant: 'Scan Muster GmbH' })
   const [a, sa, b, sb] = await zweiSaetze(page)
   await scannen(page, isMobile, [png(), png()])

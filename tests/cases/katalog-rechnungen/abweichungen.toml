@@ -168,7 +168,7 @@ herleitung = "Not expressible without the database: a Kleinunternehmer's proposa
 [[abweichung]]
 id = "re-lesen-005"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: the day confirmed in the list before the close (closing.set_input leistungstage) is the day of supply every later capture of the Beleg reads (rechnungsbesitz::supply_confirmed); the Beleg stays unchanged, the answer is kept with actor and time; proved by crates/decuma-server/tests/jahresabschluss.rs the_confirmed_day_of_the_supply_is_read_by_a_later_capture."
+herleitung = "Not expressible without the database: the day confirmed in the list before the close (closing.set_input leistungstage) is the day of supply every later capture of the Beleg reads (rechnungsbesitz::supply_confirmed); the Beleg stays unchanged, the answer is kept with actor and time; proved by crates/decuma-server/tests/jahresabschluss.rs slow_the_confirmed_day_of_the_supply_is_read_by_a_later_capture."
 
 [[abweichung]]
 id = "re-lesen-006"

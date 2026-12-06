@@ -220,7 +220,7 @@ async fn umsatzsteuererklaerung_from_the_open_months_to_the_lock() {
 /// the yearly returns of its year: 31.07.2027 (a Saturday, so Monday 02.08.) becomes the end of
 /// February 2028; the Steuern > Einstellungen read is master_data.valid.
 #[tokio::test]
-async fn adviser_engaged_moves_the_abgabefrist() {
+async fn slow_adviser_engaged_moves_the_abgabefrist() {
     let i = start("2027-03-01T09:00:00Z").await;
     let (t, m) = i.gmbh().await;
     async fn frist(i: &I, t: &str, m: &str, art: &str) -> Option<String> {
@@ -255,7 +255,7 @@ async fn adviser_engaged_moves_the_abgabefrist() {
 /// Angabe on a computed line and a Hebesatz below the floor of its year are refused; the amount on
 /// the flag of a verdeckte Gewinnausschüttung is taken from a person.
 #[tokio::test]
-async fn income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
+async fn slow_income_tax_returns_wait_for_the_jahresabschluss_and_check_angaben() {
     let i = start("2027-03-01T09:00:00Z").await;
     let (t, m) = i.gmbh().await;
     let (s, r) = i.query(&t, &m, "ertragsteuer.get", json!({ "year": 2026 })).await;
@@ -809,7 +809,7 @@ async fn yearly_returns_of_the_muster_gmbh_after_year_end_1() {
 /// AVEÜR and the Umsatzsteuer effect; Freigabe, input sheet and Transferticket. A Betrieb with a
 /// balance sheet is refused with not_allowed.
 #[tokio::test]
-async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
+async fn slow_einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
     let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
     let m = vars["freib"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -890,7 +890,7 @@ async fn einnahmenueberschussrechnung_of_the_muster_freiberuflerin() {
 /// Entfernungspauschale in Zeile 74. A gift needs its recipient; two gifts to one recipient above the
 /// Freigrenze stand in Zeile 63 "nicht abziehbar", one below it "abziehbar".
 #[tokio::test]
-async fn home_office_car_and_gifts_in_the_euer() {
+async fn slow_home_office_car_and_gifts_in_the_euer() {
     let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
     let m = vars["freib"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -1120,7 +1120,7 @@ async fn an_unset_gewinnermittlung_is_asked_with_the_proposal() {
 /// it and the EÜR is still computed; the recorded notice of the Finanzamt refuses the EÜR from the
 /// following year.
 #[tokio::test]
-async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_year() {
+async fn slow_euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_year() {
     let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
     let m = vars["freib"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -1220,7 +1220,7 @@ async fn euer_warns_above_the_limits_of_141_ao_and_the_notice_refuses_the_next_y
 /// own Journal; without betrieb_id a query reads the main Betrieb (the first one), and the Belege
 /// and the Journal filter by Betrieb.
 #[tokio::test]
-async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
+async fn slow_one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
     let i = start("2027-03-01T09:00:00Z").await;
     let t = i.konto("zwei@example.org").await;
     let (_, r) = i
@@ -1362,7 +1362,7 @@ async fn one_voranmeldung_over_the_betriebe_and_one_euer_per_betrieb() {
 /// recorded; a GbR gets the Feststellung, and a question instead of the Gewerbesteuer until it
 /// states gewerblich or freiberuflich.
 #[tokio::test]
-async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
+async fn slow_frist_list_shows_the_yearly_returns_of_the_rechtsform() {
     let i = start("2027-03-01T09:00:00Z").await;
     let t = i.konto("rform@example.org").await;
     let jahr = |m: String| {
@@ -1486,7 +1486,7 @@ async fn frist_list_shows_the_yearly_returns_of_the_rechtsform() {
 /// Gliederung and Jahresabschluss) and its Körperschaftsteuererklärung 2025 shows the lines of the
 /// 2025 forms; the Gewerbesteuer starts at GewSt 1 A Zeile 39.
 #[tokio::test]
-async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
+async fn slow_a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
     let i = start("2026-03-02T09:00:00Z").await;
     let t = i.konto("inhaberin@example.org").await;
     let (s, r) = i
@@ -1595,7 +1595,7 @@ async fn a_2025_year_closes_and_its_returns_show_the_2025_form_lines() {
 /// version of the keys) and the Voranmeldung of a 2025 month computes (the 2025 Formulardefinition);
 /// a period before 2025 is refused with Mein ELSTER as the next step.
 #[tokio::test]
-async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes() {
+async fn slow_a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes() {
     let i = start("2026-03-02T09:00:00Z").await;
     let t = i.konto("inhaberin@example.org").await;
     let (s, r) = i
@@ -1755,7 +1755,7 @@ async fn a_2025_month_books_with_steuerschluessel_and_its_voranmeldung_computes(
 /// Gesellschafter is a neutral refusal; Freigabe, input sheet and Transferticket. Year 2025 (#222: the EÜR
 /// rule data of 2025), so the rows carry the lines of the Anlage FE-G 2025.
 #[tokio::test]
-async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
+async fn slow_feststellungserklaerung_of_a_gbr_with_sonderbereich() {
     let i = start("2026-03-02T09:00:00Z").await;
     let t = i.konto("gbr@example.org").await;
     let (_, r) = i
@@ -1951,7 +1951,7 @@ async fn feststellungserklaerung_of_a_gbr_with_sonderbereich() {
 /// price cancels each month and books it anew. Zeile 20 of the EÜR is the booked amount, never twice;
 /// Kostendeckelung and an electric car are refused with the question.
 #[tokio::test]
-async fn car_private_use_booked_monthly() {
+async fn slow_car_private_use_booked_monthly() {
     let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
     let m = vars["freib"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -2114,7 +2114,7 @@ async fn car_private_use_booked_monthly() {
 /// The Anlage N is offered for 2025 only and the seed's EÜR starts in 2026: the same input per year is
 /// read by the EÜR of 2026 and the Anlage N of 2025.
 #[tokio::test]
-async fn home_office_days_one_input_for_both_sides() {
+async fn slow_home_office_days_one_input_for_both_sides() {
     let (i, vars) = seeded("2027-03-01T09:00:00Z", Some("muster-freiberuflerin")).await;
     let (m, mia) = (vars["freib"].clone(), vars["mia"].clone());
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)

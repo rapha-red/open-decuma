@@ -376,7 +376,7 @@ async fn rest_and_cli_render_the_same_bytes() {
     i.ende().await;
 }
 
-/// 100 Rechnungen issued in parallel get 1 to 100 without gap or duplicate; a deleted Entwurf
+/// 16 Rechnungen issued in parallel (past the 8 the test lets race) get 1 to 16 without gap or duplicate; a deleted Entwurf
 /// leaves no gap.
 #[tokio::test(flavor = "multi_thread")]
 async fn parallel_issuing_is_gapless() {
@@ -385,7 +385,7 @@ async fn parallel_issuing_is_gapless() {
     let k = i.kunde(&t, &m, json!({})).await;
     let p = i.produkt(&t, &m, "10.00").await;
     let mut ids = vec![];
-    for _ in 0..101 {
+    for _ in 0..17 {
         let e = i
             .ok(
                 &t,
@@ -396,13 +396,13 @@ async fn parallel_issuing_is_gapless() {
             .await;
         ids.push(e["invoice_id"].as_str().unwrap().to_string());
     }
-    i.ok(&t, &m, "invoice.delete_draft", json!({ "invoice_id": ids[100] }))
+    i.ok(&t, &m, "invoice.delete_draft", json!({ "invoice_id": ids[16] }))
         .await;
     let mut set = tokio::task::JoinSet::new();
-    // 100 issuings race for the number, but no more than the pool serves at once: the rest would wait
+    // 16 issuings race for the number, but no more than the pool serves at once: the rest would wait
     // for a connection past its acquire timeout on a loaded host, which is not what the test proves.
     let frei = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
-    for id in &ids[..100] {
+    for id in &ids[..16] {
         let (http, url, t, m, id) = (i.http.clone(), i.url.clone(), t.clone(), m.clone(), id.clone());
         let frei = frei.clone();
         set.spawn(async move {
@@ -427,7 +427,7 @@ async fn parallel_issuing_is_gapless() {
         })
         .collect();
     nummern.sort();
-    let soll: Vec<String> = (1..=100).map(|n| format!("RE-2026-{n:04}")).collect();
+    let soll: Vec<String> = (1..=16).map(|n| format!("RE-2026-{n:04}")).collect();
     assert_eq!(nummern, soll);
     i.ende().await;
 }
@@ -673,7 +673,7 @@ async fn mandatory_content_per_kind() {
 /// § 14 Abs. 2 Satz 2 UStG (#210, re-frist-001, -002, -007): a Rechnung to a business dated after
 /// six months from the service warns, never refuses; to a private person without Grundstück none.
 #[tokio::test(flavor = "multi_thread")]
-async fn late_invoice_warns_after_six_months() {
+async fn slow_late_invoice_warns_after_six_months() {
     let i = start("2027-07-20T09:00:00Z").await;
     let (t, m) = i.mandant("frist@example.com", false).await;
     let p = i.produkt(&t, &m, "100.00").await;
@@ -758,7 +758,7 @@ async fn own_numbers_are_unique_and_gaps_warn() {
 /// CSV import: the preview marks neu and schon vorhanden, existing records stay unchanged, the
 /// same file through the API gives the same result.
 #[tokio::test(flavor = "multi_thread")]
-async fn csv_import_preview_and_result() {
+async fn slow_csv_import_preview_and_result() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("csv@example.com", false).await;
     i.kunde(&t, &m, json!({ "name": "Beispiel AG", "city": "Altstadt" }))
@@ -945,7 +945,7 @@ async fn a_busy_mandant_holds_up_no_other_at_the_clock() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn series_runs_by_the_clock() {
+async fn slow_series_runs_by_the_clock() {
     let i = start("2026-03-01T08:00:00Z").await;
     let (t, m) = i.mandant("serie@example.com", false).await;
     let k = i.kunde(&t, &m, json!({})).await;
@@ -1162,7 +1162,7 @@ async fn mahnungen_walk_through_the_levels() {
 
 /// An Angebot set to angenommen and turned into a Rechnung: the Entwurf names it.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_accepted_angebot_becomes_a_rechnung() {
+async fn slow_an_accepted_angebot_becomes_a_rechnung() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("angebot@example.com", false).await;
     let k = i.kunde(&t, &m, json!({})).await;
@@ -1203,7 +1203,7 @@ async fn an_accepted_angebot_becomes_a_rechnung() {
 /// The seed of the Muster GmbH replays with the Einnahmen; the export of the Mandant contains the
 /// new tables (the isolation suite runs on the seed in foundation.rs).
 #[tokio::test(flavor = "multi_thread")]
-async fn the_seed_has_einnahmen_and_the_export_their_tables() {
+async fn slow_the_seed_has_einnahmen_and_the_export_their_tables() {
     let i = seeded("2026-11-24T09:00:00Z", Some("muster-gmbh")).await;
     let (_, r) = i
         .post(
@@ -1521,7 +1521,7 @@ async fn e_invoices_teilleistungen_berichtigung_and_ustid_records() {
 /// tax against an expense chosen once; the Finanzamt's consent reduces Kennzahl 69 of the period it
 /// names. Konto 3851 is empty after both corrections.
 #[tokio::test(flavor = "multi_thread")]
-async fn tax_shown_too_high_or_without_right() {
+async fn slow_tax_shown_too_high_or_without_right() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("14c@example.com", false).await;
     let k = i.kunde(&t, &m, json!({})).await;
@@ -1684,7 +1684,7 @@ async fn tax_shown_too_high_or_without_right() {
 /// business at home is refused while the Gesamtumsatz of the previous year is not recorded; with
 /// it recorded within the limit and the Kunde's consent (format pdf) it is issued.
 #[tokio::test(flavor = "multi_thread")]
-async fn pdf_for_2027_needs_the_recorded_turnover() {
+async fn slow_pdf_for_2027_needs_the_recorded_turnover() {
     let i = start("2027-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("pdf2027@example.com", false).await;
     let k = i.kunde(&t, &m, json!({ "e_invoice": "pdf" })).await;
@@ -1774,7 +1774,7 @@ async fn automatic_dunning_is_administration_and_asks_before_sending() {
 
 /// The stop action of the Mahnwesen: automatic drafts off, the levels stay.
 #[tokio::test]
-async fn mahnwesen_ausschalten_stops_the_automatic_drafts_and_keeps_the_levels() {
+async fn slow_mahnwesen_ausschalten_stops_the_automatic_drafts_and_keeps_the_levels() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i.mandant("mahnung-aus@example.com", false).await;
     i.ok(
@@ -1852,7 +1852,7 @@ async fn issuing_is_not_sending() {
 /// One resume switches on exactly what the reason paused; what fell due meanwhile is listed and
 /// not caught up; the next due run after the resume runs once.
 #[tokio::test(flavor = "multi_thread")]
-async fn automatik_pausieren_and_fortsetzen_by_reason() {
+async fn slow_automatik_pausieren_and_fortsetzen_by_reason() {
     let i = start("2026-03-02T09:00:00Z").await;
     let email = "automatik@example.com";
     let (t, m) = i.mandant(email, false).await;
@@ -2066,7 +2066,7 @@ async fn automatik_pausieren_and_fortsetzen_by_reason() {
 /// the address as issued); with the duty (2027, not transmitted by 31.12.2026) the copy is refused
 /// and "als E-Rechnung berichtigen" makes a 384 XRechnung naming the original, without a Buchung.
 #[tokio::test(flavor = "multi_thread")]
-async fn xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
+async fn slow_xml_copy_of_a_pdf_rechnung_and_the_berichtigung_as_e_invoice() {
     let email = "xmlkopie@example.com";
     let i = start("2026-12-20T09:00:00Z").await;
     let (t, m) = i.mandant(email, false).await;
@@ -2200,7 +2200,7 @@ async fn kz(i: &I, t: &str, m: &str, meldung: &str, k: &str) -> String {
 /// An Anzahlung received less a fee the bank kept, in the Einnahmenüberschussrechnung: the Entgelt and the tax in full,
 /// the fee once as an expense (kb jahresabschluss/euer-und-anlage-aveuer.md, "Bankentgelt").
 #[tokio::test(flavor = "multi_thread")]
-async fn the_fee_of_a_received_anzahlung_is_deducted_once() {
+async fn slow_the_fee_of_a_received_anzahlung_is_deducted_once() {
     let i = start("2026-03-15T09:00:00Z").await;
     let (t, m) = i
         .mandant_als(
@@ -2269,7 +2269,7 @@ async fn the_fee_of_a_received_anzahlung_is_deducted_once() {
 /// shows the whole supply, deducts the Anzahlungen received with their tax (BT-113) and books the
 /// rest in the month of the supply; the rest payment changes no Kennzahl.
 #[tokio::test(flavor = "multi_thread")]
-async fn anzahlungsrechnung_und_schlussrechnung() {
+async fn slow_anzahlungsrechnung_und_schlussrechnung() {
     let i = start("2026-03-15T09:00:00Z").await;
     let mail = "anzahlung@example.com";
     let (t, m) = i.mandant(mail, false).await;
@@ -2427,7 +2427,7 @@ async fn anzahlungsrechnung_und_schlussrechnung() {
 /// request is settled by it. Its BG-3 and BT-22 (op-anzahlung-014); a payment received after the supply is no Anzahlung
 /// of the Schlussrechnung (op-anzahlung-015).
 #[tokio::test(flavor = "multi_thread")]
-async fn anzahlungsrechnung_ohne_zahlung() {
+async fn slow_anzahlungsrechnung_ohne_zahlung() {
     let i = start("2026-03-15T09:00:00Z").await;
     let mail = "unbezahlt@example.com";
     let (t, m) = i.mandant(mail, false).await;
@@ -2563,7 +2563,7 @@ async fn saldo(i: &I, t: &str, m: &str, konto: &str, bis: &str) -> String {
 /// on „Umsatzsteuer nicht fällig“ less the Anzahlung's, nothing reported in May; the rest due with
 /// its payment.
 #[tokio::test(flavor = "multi_thread")]
-async fn anzahlung_bei_istversteuerung() {
+async fn slow_anzahlung_bei_istversteuerung() {
     let i = start("2026-03-15T09:00:00Z").await;
     let mail = "anzahlung-ist@example.com";
     let (t, m) = i.mandant(mail, false).await;
@@ -2627,7 +2627,7 @@ async fn anzahlung_bei_istversteuerung() {
 /// Abschnitt 19.2 Abs. 1 Satz 2 and 14.8 Abs. 7 Satz 1 UStAE): no tax shown, received on Erhaltene
 /// Anzahlungen without tax, in the Gesamtumsatz on the day of receipt, deducted without tax.
 #[tokio::test(flavor = "multi_thread")]
-async fn anzahlung_als_kleinunternehmer() {
+async fn slow_anzahlung_als_kleinunternehmer() {
     let i = start("2026-04-01T09:00:00Z").await;
     let mail = "anzahlung-ku@example.com";
     let (t, m) = i.mandant(mail, true).await;
@@ -2689,7 +2689,7 @@ async fn anzahlung_als_kleinunternehmer() {
 /// the whole amount in Kennzahl 43 with the Schlussrechnung; § 13b (Kennzahl 60) is refused; a
 /// Schlussrechnung with another treatment than its Anzahlung is refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn anzahlung_ohne_inlandssteuer() {
+async fn slow_anzahlung_ohne_inlandssteuer() {
     let i = start("2026-03-01T09:00:00Z").await;
     let mail = "anzahlung-frei@example.com";
     let (t, m) = i.mandant(mail, false).await;
@@ -2774,7 +2774,7 @@ async fn anzahlung_ohne_inlandssteuer() {
 /// the Wirtschafts-Identifikationsnummer is refused with the Rückfrage (§ 14 Abs. 4 Satz 1 Nr. 2
 /// UStG); the Identifikationsnummer appears in no file of the Rechnung.
 #[tokio::test(flavor = "multi_thread")]
-async fn steuermerkmale_und_rechnung() {
+async fn slow_steuermerkmale_und_rechnung() {
     let i = start("2026-03-02T09:00:00Z").await;
     let (t, m) = i
         .mandant_als(

@@ -487,7 +487,7 @@ async fn refusals_name_what_is_wrong_and_the_next_step_on_rest_cli_and_mcp() {
 /// A capture whose gross differs from what the fake read books and warns with both values; the
 /// same with fitting amounts warns not; without "Wie bezahlt?" it books against the open items.
 #[tokio::test]
-async fn warnings_name_the_differing_amount_and_the_missing_counter_account() {
+async fn slow_warnings_name_the_differing_amount_and_the_missing_counter_account() {
     let i = start(true).await;
     let (t, m) = i.gmbh("warn@example.com").await;
     let gelesen = |n: &str| {
@@ -874,7 +874,7 @@ async fn an_oversized_file_and_an_unsupported_type_are_refused_and_nothing_is_st
 /// With the fake returning one field as unsure, the reading marks that field "bitte prüfen" and
 /// the Vorgang waits for a look instead of offering a Vorschlag.
 #[tokio::test]
-async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
+async fn slow_a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
     let i = start(true).await;
     let (t, m) = i.gmbh("pruefen@example.com").await;
     let bytes = pdf("b3");
@@ -920,7 +920,7 @@ async fn a_field_the_fake_is_unsure_of_is_bitte_pruefen() {
 /// transaction (metering by the embedding product); a failed reading leaves the Beleg stored
 /// unread with a warning, as without a provider (ADR 0045).
 #[tokio::test]
-async fn reading_usage_is_an_event_and_a_failed_reading_stores_the_beleg_unread() {
+async fn slow_reading_usage_is_an_event_and_a_failed_reading_stores_the_beleg_unread() {
     let i = start(true).await;
     let (t, m) = i.gmbh("verbrauch@example.com").await;
     i.fake.verbrauch(decuma_ports::Verbrauch {
@@ -961,7 +961,7 @@ async fn reading_usage_is_an_event_and_a_failed_reading_stores_the_beleg_unread(
 /// Correcting a read amount on a booked Vorgang writes a new Belegdaten record, a Storno and a
 /// new Buchung; the earlier reading stays readable.
 #[tokio::test]
-async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
+async fn slow_correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
     let i = start(true).await;
     let (t, m) = i.gmbh("b3@example.com").await;
     let bytes = pdf("Software Muster");
@@ -1034,7 +1034,7 @@ async fn correcting_a_read_amount_on_a_booked_vorgang_posts_a_korrektur() {
 /// The tab "Ohne Buchung": each of the three next steps works; "Nicht relevant" without a reason
 /// is refused.
 #[tokio::test]
-async fn belege_without_buchung_offer_three_next_steps() {
+async fn slow_belege_without_buchung_offer_three_next_steps() {
     let i = start(false).await;
     let (t, m) = i.gmbh("offen@example.com").await;
     let a = i.beleg(&t, &m, "A").await;
@@ -1250,7 +1250,7 @@ async fn a_privat_mandant_collects_belege_but_has_no_journal() {
 /// Who files a Voranmeldung: a Kleinunternehmer with only own turnover does not; once the
 /// Journal holds tax he owes as recipient of a service (§ 13b), he does.
 #[tokio::test]
-async fn a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipient() {
+async fn slow_a_kleinunternehmer_files_a_voranmeldung_only_with_tax_he_owes_as_recipient() {
     let i = start(false).await;
     let (t, m) = i.gmbh("klein@example.com").await;
     i.ok(
@@ -1441,7 +1441,7 @@ async fn the_capture_refuses_what_it_cannot_decide_and_names_the_norm() {
 /// clock. A change of the Voranmeldungszeitraum changes only the Fristen from its date; without
 /// the Land of the Finanzamt every Frist is marked; Dauerfristverlängerung moves the Frist.
 #[tokio::test]
-async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
+async fn slow_fristen_follow_master_data_valid_on_the_period_and_the_clock() {
     let i = start(false).await;
     let (t, m) = i.gmbh("fristen@example.com").await;
     let ab = |p: Value| i.ok(&t, &m, "master_data.set_from", p);
@@ -1581,7 +1581,7 @@ async fn fristen_follow_master_data_valid_on_the_period_and_the_clock() {
 /// umsatzsteuer/reverse-charge-eingangsleistungen.md) posts reverse charge: what is paid is the
 /// net amount, the tax stands on both sides (owed and Vorsteuer), never as a domestic expense.
 #[tokio::test]
-async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
+async fn slow_a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
     let i = start(false).await;
     let (t, m) = i.gmbh("rc@example.com").await;
     i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
@@ -1634,7 +1634,7 @@ async fn a_13b_kategorie_of_the_manual_capture_posts_reverse_charge() {
 /// and whether it is paid; a GmbH without Registergericht and Registernummer is told that the
 /// Jahresabschluss needs them (§ 264 Abs. 1a HGB).
 #[tokio::test]
-async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_its_register() {
+async fn slow_lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_its_register() {
     let i = start(false).await;
     let (t, m) = i.gmbh("listen@example.com").await;
     let netto = |b: &Value, bezahlt: &str| {
@@ -1717,7 +1717,7 @@ async fn lists_show_kategorie_source_gross_and_payment_and_the_jahresabschluss_i
 /// so the open rest of the list equals what the Offene Posten count as still to pay; its
 /// Belegdaten are completed without a Korrektur (nothing in the Journal changes).
 #[tokio::test]
-async fn verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_korrektur() {
+async fn slow_verbindlichkeit_without_belegdaten_is_listed_and_completed_without_a_korrektur() {
     let i = start(false).await;
     let (t, m) = i.gmbh("ohnedaten@example.com").await;
     let b = i.beleg(&t, &m, "Von Hand gebucht").await;
@@ -1903,7 +1903,7 @@ async fn bereit(i: &I, beleg: &Value) -> i64 {
 /// belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt"; Abschnitt
 /// 15.2a Abs. 1a Satz 11 UStAE).
 #[tokio::test]
-async fn confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
+async fn slow_confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
     let i = start(true).await;
     let (t, m) = i.gmbh("zweifel-datum@example.com").await;
     let mut f = rechnung("Papier Muster KG", None, "19.00");
@@ -1958,7 +1958,7 @@ async fn confirming_a_vorschlag_over_a_doubtful_date_books_nothing() {
 /// assumed; kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht
 /// festlegt", Nummer 7).
 #[tokio::test]
-async fn a_far_supply_date_without_tax_stays_for_a_look() {
+async fn slow_a_far_supply_date_without_tax_stays_for_a_look() {
     let i = start(true).await;
     let (t, m) = i.gmbh("weit-weg@example.com").await;
     i.ok(
@@ -1984,7 +1984,7 @@ async fn a_far_supply_date_without_tax_stays_for_a_look() {
 /// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Datum, dessen Lesart der Beleg nicht festlegt",
 /// Nummer 5: "eigene Rechnung").
 #[tokio::test]
-async fn an_own_invoice_read_two_ways_holds_the_earlier_voranmeldung() {
+async fn slow_an_own_invoice_read_two_ways_holds_the_earlier_voranmeldung() {
     let i = start(true).await;
     let (t, m) = i.gmbh("eigene-lesart@example.com").await;
     i.ok(
@@ -2015,7 +2015,7 @@ async fn an_own_invoice_read_two_ways_holds_the_earlier_voranmeldung() {
 /// A reading question becomes one Rückfrage of the case (no `case.ready` yet); answering it with
 /// an option, or with typed text, writes the field as the person's record and continues the case.
 #[tokio::test]
-async fn a_reading_question_is_answered_and_the_case_continues() {
+async fn slow_a_reading_question_is_answered_and_the_case_continues() {
     let i = start(true).await;
     let (t, m) = i.gmbh("frage@example.com").await;
     let b = gelesen_mit(
@@ -2091,7 +2091,7 @@ async fn a_reading_question_is_answered_and_the_case_continues() {
 /// The reading port knows the Mandant (#132 point 7): a Kleinunternehmer's proposal books the
 /// tax shown as part of the expense (VST_KEINE, § 15 Abs. 2 Satz 1 Nr. 1, § 19 Abs. 1 UStG).
 #[tokio::test]
-async fn the_reader_knows_the_mandant_and_a_kleinunternehmer_gets_no_vorsteuer() {
+async fn slow_the_reader_knows_the_mandant_and_a_kleinunternehmer_gets_no_vorsteuer() {
     let i = start(true).await;
     let (t, m) = i.gmbh("ku-lesen@example.com").await;
     i.ok(
@@ -2126,7 +2126,7 @@ async fn the_reader_knows_the_mandant_and_a_kleinunternehmer_gets_no_vorsteuer()
 /// later Belege until revoked (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Rechnung ohne
 /// Leistungszeitpunkt", Nummer 3); credit counts with the last day of its month, or is no supply.
 #[tokio::test]
-async fn a_person_answers_once_per_issuer_until_revoked() {
+async fn slow_a_person_answers_once_per_issuer_until_revoked() {
     let i = start(true).await;
     let (t, m) = i.gmbh("aussteller@example.com").await;
     let deliver = async |nr: &str, issuer: &str| {
@@ -2233,7 +2233,7 @@ async fn a_person_answers_once_per_issuer_until_revoked() {
 /// with three choices, the day inside "deduct" with the Belegdatum as proposal and its note; the
 /// warning stays after the answer; "wait" and "without Vorsteuer" shape the Vorschlag.
 #[tokio::test]
-async fn a_missing_supply_date_is_one_question_with_choices() {
+async fn slow_a_missing_supply_date_is_one_question_with_choices() {
     let i = start(true).await;
     let (t, m) = i.gmbh("leistung@example.com").await;
     let ohne_tag = |nr: &str| {
@@ -2361,7 +2361,7 @@ async fn a_missing_supply_date_is_one_question_with_choices() {
 /// An own brand (mandant.set_brands) spares the question about the recipient of a
 /// small receipt (re-eingang-037).
 #[tokio::test]
-async fn an_own_brand_is_a_sign_of_the_mandant() {
+async fn slow_an_own_brand_is_a_sign_of_the_mandant() {
     let i = start(true).await;
     let (t, m) = i.gmbh("marke@example.com").await;
     i.ok(&t, &m, "mandant.set_brands", json!({ "brands": ["Musterwerk"] }))
@@ -2392,7 +2392,7 @@ async fn an_own_brand_is_a_sign_of_the_mandant() {
 /// rechnungsanforderungen-vorsteuer.md, "Falscher oder ungenauer Rechnungsempfänger": the one question
 /// does not hide the other; re-eingang-037 Nr. 9).
 #[tokio::test]
-async fn the_day_is_asked_when_the_recipient_is_not() {
+async fn slow_the_day_is_asked_when_the_recipient_is_not() {
     let i = start(true).await;
     let (t, m) = i.gmbh("tag-fehlt@example.com").await;
     i.ok(&t, &m, "mandant.set_brands", json!({ "brands": ["Musterwerk"] }))
@@ -2475,7 +2475,7 @@ async fn the_day_is_asked_when_the_recipient_is_not() {
 /// rechnungsanforderungen-vorsteuer.md, "Eigene USt-IdNr."): equal shows the Mandant, another one, also a
 /// second one stored for the invoices, is asked about.
 #[tokio::test]
-async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
+async fn slow_the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
     let i = start(true).await;
     let (t, m) = i.gmbh("nummer@example.com").await;
     i.ok(
@@ -2530,7 +2530,7 @@ async fn the_own_number_of_the_invoice_details_is_a_sign_of_the_mandant() {
 /// (re-eingang-037 Nr. 1); a capture that leaves out what was read takes it from the Beleg, names a
 /// value it overrides, and leaves no answered question open.
 #[tokio::test]
-async fn a_capture_completes_from_the_reading() {
+async fn slow_a_capture_completes_from_the_reading() {
     let i = start(true).await;
     let (t, m) = i.gmbh("ergaenzt@example.com").await;
     let mut f = rechnung("Papier Muster KG", None, "19.00");
@@ -2606,7 +2606,7 @@ async fn a_capture_completes_from_the_reading() {
 /// catalog re-eingang-040, -042): with its year it fills the period and is kept as a month through a capture
 /// that only repeats the computed day; without its year it is asked, the year is never completed silently.
 #[tokio::test]
-async fn a_printed_month_is_kept_and_one_without_its_year_is_asked() {
+async fn slow_a_printed_month_is_kept_and_one_without_its_year_is_asked() {
     let i = start(true).await;
     let (t, m) = i.gmbh("monat@example.com").await;
     let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "19.00");
@@ -2667,7 +2667,7 @@ async fn a_printed_month_is_kept_and_one_without_its_year_is_asked() {
 /// No Beleg: nothing written or proposed, the Rückfrage closes the case on "Stimmt"; a page to
 /// capture again: unread, `retake` names the page; flags: Hinweise of the case.
 #[tokio::test]
-async fn not_a_beleg_recapture_and_flags_are_shown_with_the_case() {
+async fn slow_not_a_beleg_recapture_and_flags_are_shown_with_the_case() {
     let i = start(true).await;
     let (t, m) = i.gmbh("ausgang@example.com").await;
     let b = gelesen_mit(
@@ -2781,7 +2781,7 @@ async fn not_a_beleg_recapture_and_flags_are_shown_with_the_case() {
 /// no `case.ready`); an invoice the Mandant issued gets no expense proposal; a small total sets
 /// the kind.
 #[tokio::test]
-async fn the_checks_hold_a_reading_that_does_not_fit() {
+async fn slow_the_checks_hold_a_reading_that_does_not_fit() {
     let i = start(true).await;
     let (t, m) = i.gmbh("checks@example.com").await;
     let mut f = rechnung("Papier Muster KG", Some("buerobedarf"), "17.00");
@@ -2917,7 +2917,7 @@ async fn the_checks_hold_a_reading_that_does_not_fit() {
 /// A structured E-Rechnung ends like a read Beleg: checks, Vorschlag, `case.ready`, so the
 /// Regeln and the decision port see it.
 #[tokio::test]
-async fn a_structured_e_rechnung_reaches_the_decision_step() {
+async fn slow_a_structured_e_rechnung_reaches_the_decision_step() {
     let i = start(false).await;
     let (t, m) = i.gmbh("erechnung@example.com").await;
     let xml = std::fs::read_to_string(concat!(
@@ -2945,7 +2945,7 @@ async fn a_structured_e_rechnung_reaches_the_decision_step() {
 /// service, also when only its last day comes with the capture; a person's "service" holds for the
 /// issuer's next invoice of the Kategorie; software never asks; goods count with their day.
 #[tokio::test]
-async fn an_e_rechnung_over_a_period_asks_goods_or_service() {
+async fn slow_an_e_rechnung_over_a_period_asks_goods_or_service() {
     let i = start(false).await;
     let (t, m) = i.gmbh("ware@example.com").await;
     i.ok(
@@ -3019,7 +3019,7 @@ async fn an_e_rechnung_over_a_period_asks_goods_or_service() {
 /// configured number of re-reads (default 5): refused with the neutral next step, and
 /// `can_read_again` false, so a caller cannot loop a provider that charges per call.
 #[tokio::test]
-async fn reading_again_without_a_result_is_bounded() {
+async fn slow_reading_again_without_a_result_is_bounded() {
     let i = start(true).await;
     let (t, m) = i.gmbh("nochmal@example.com").await;
     let bytes = pdf("r1");
@@ -3054,7 +3054,7 @@ async fn reading_again_without_a_result_is_bounded() {
 /// (skonto-anzahlung-forderungsausfall.md, "Erhaltene Gutschrift", Nummer 1; re-eingang-030 nr 3):
 /// the question of its kind, nothing booked.
 #[tokio::test]
-async fn no_day_question_without_vorsteuer_and_a_credit_note_asks_its_kind() {
+async fn slow_no_day_question_without_vorsteuer_and_a_credit_note_asks_its_kind() {
     let i = start(true).await;
     let (t, m) = i.gmbh("gutschrift@example.com").await;
     let flug = json!({ "belegart": g("fahrausweis"), "aussteller": g("Muster Air"), "belegdatum": g("2026-03-10"),
@@ -3101,7 +3101,7 @@ const NOT_HERE: (&str, Option<&str>) = ("refused", Some("not_allowed"));
 /// the batch, with one warning for all; a changed one, a held one and one booked meanwhile are
 /// listed and stop nothing; a Storno reverses one item; the chain verifies.
 #[tokio::test]
-async fn a_batch_books_unchanged_proposals_and_lists_the_rest() {
+async fn slow_a_batch_books_unchanged_proposals_and_lists_the_rest() {
     let i = start(true).await;
     let (t, m) = i.gmbh("batch@example.com").await;
     let (mut p, mut seen) = (vec![], vec![]);
@@ -3212,7 +3212,7 @@ async fn a_batch_books_unchanged_proposals_and_lists_the_rest() {
 /// question that needs a look at its Beleg and a second need on the case are refused; the groups
 /// list exactly what the batch takes.
 #[tokio::test]
-async fn one_answer_for_questions_of_one_kind_and_the_same_facts() {
+async fn slow_one_answer_for_questions_of_one_kind_and_the_same_facts() {
     let i = start(true).await;
     let (t, m) = i.gmbh("gruppe@example.com").await;
     let category = json!({ "outcome": "question", "kind": "category", "field": "zeilen[0].kategorie",
@@ -3418,7 +3418,7 @@ async fn a_batch_holds_only_what_its_closed_list_names() {
 /// a foreign currency): a key with the class decision books no 5,950.00 line that may be an asset
 /// without the person's answer.
 #[tokio::test]
-async fn review_a_major_decision_without_a_computed_amount_stays_with_the_person() {
+async fn slow_review_a_major_decision_without_a_computed_amount_stays_with_the_person() {
     let i = start(false).await;
     let (t, m) = i.gmbh("gross-schluessel@example.com").await;
     let (_, k) = i

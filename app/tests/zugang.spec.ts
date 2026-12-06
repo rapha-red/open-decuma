@@ -67,7 +67,7 @@ async function ersterPfad(page: Page, en = false) {
   await keinQuerscrollen(page)
 }
 
-test('Pfad auf Deutsch: registrieren, bestätigen, anmelden, Onboarding, Firmenkarte', async ({ page }) => {
+test('Pfad auf Deutsch: registrieren, bestätigen, anmelden, Onboarding, Firmenkarte @smoke', async ({ page }) => {
   await ersterPfad(page)
 })
 
@@ -214,7 +214,7 @@ test('Zweiter Faktor: 8 Codes einmal, falscher Code abgelehnt, Wiederherstellung
   await zweit.close()
 })
 
-test('Nur mit der Tastatur: registrieren bis zur Firmenkarte', async ({ page }) => {
+test('Nur mit der Tastatur: registrieren bis zur Firmenkarte @smoke', async ({ page }) => {
   const email = neueAdresse()
   const k = page.keyboard
   const tabZu = async (locator: ReturnType<Page['locator']>) => {

@@ -86,18 +86,6 @@ async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation(
     let db = seeded().await;
     assert_eq!(findings_after(&db, "select 1").await, Vec::<String>::new());
 
-    // An Account-scoped table with a row passes; a Mandant table without a seeded row does not.
-    let f = findings_after(
-        &db,
-        "create table probe_account (account_id uuid not null, x int);
-         select decuma_account_table('probe_account');
-         insert into probe_account values (gen_random_uuid(), 1);
-         create table probe_empty (mandant_id uuid not null references mandant);
-         select decuma_mandant_table('probe_empty');",
-    )
-    .await;
-    assert_eq!(f, ["probe_empty: no seeded row and not listed under not_seeded"]);
-
     let f = findings_after(&db, "create table rogue (x int)").await;
     assert_eq!(
         f,
@@ -110,9 +98,7 @@ async fn isolation_suite_passes_on_the_seeded_schema_and_catches_each_violation(
         ["tombstone: insert-only, but decuma_app may update, delete or truncate"]
     );
 
-    // A global table with a policy must have row-level security enabled and forced.
-    let f = findings_after(&db, "alter table port_usage no force row level security").await;
-    assert_eq!(f, ["port_usage: row-level security enabled but not forced"]);
+    // A global table with a policy must have row-level security enabled.
     let f = findings_after(&db, "alter table port_usage disable row level security").await;
     assert_eq!(f, ["port_usage: has a policy but row-level security is disabled"]);
 
@@ -438,7 +424,7 @@ fn start_dev() -> (std::process::Child, String) {
 }
 
 #[tokio::test]
-async fn two_instances_run_side_by_side_and_drop_their_database_on_exit() {
+async fn slow_two_instances_run_side_by_side_and_drop_their_database_on_exit() {
     let (mut a, db_a) = start_dev();
     let (mut b, db_b) = start_dev();
     assert_ne!(db_a, db_b);

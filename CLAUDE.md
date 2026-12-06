@@ -37,7 +37,7 @@ Everything committed here is world-readable forever, including git history. A le
 - Test-driven for logic that matters (bookkeeping, tax calculation, filings, Fristen, payroll, money): the case first, from the kb document and the norm, then the code.
 - Thought-out tests instead of many: one case per equivalence class with its source, a coverage matrix of the rule data; the suite fails when a rule has no case. No tests for trivia.
 - Every audit finding becomes a case. A disagreement between a case catalog and the engine is settled at the source, never by adjusting the expected value to the code.
-- Run the smallest level that proves the change (`scripts/test.sh check`, `affected`); the full gate (`scripts/gate.sh`) runs once per merge. Report the summary lines. Which level when: skill `.claude/skills/testing`; cases: `.claude/skills/domain-tests`; `https://decuma.de/en/docs/developers/verification`.
+- Run the smallest level that proves the change (`scripts/test.sh check`, `affected`); the full gate (`scripts/gate.sh`, nextest `--profile full`) runs once per merge. The default nextest run leaves out the on-demand tier, server tests named `slow_...` (`.config/nextest.toml`). Report the summary lines. Which level when: skill `.claude/skills/testing`; cases: `.claude/skills/domain-tests`; `https://decuma.de/en/docs/developers/verification`.
 
 ## Conventions
 

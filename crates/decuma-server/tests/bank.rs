@@ -1667,6 +1667,21 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
         )
         .await;
     assert_ne!(s, 200, "{r}");
+    // A person with Verwalten runs neither the repair nor its undo: both stay the Inhaber's (ADR 0060, 0061).
+    let verwalter = i.member(&t, &m, "verwalter-doppelt@example.org").await;
+    for (name, p) in [
+        (
+            "bank_transaction.mark_duplicates",
+            json!({ "bank_account_id": k, "digest": probe["digest"] }),
+        ),
+        (
+            "bank_transaction.unmark_duplicate",
+            json!({ "bank_transaction_id": Uuid::new_v4() }),
+        ),
+    ] {
+        let (s, r) = i.cmd(&verwalter, &m, name, p).await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{name}: {r}");
+    }
     // A key the Inhaber let decide for her runs it (ADR 0061): the sum of the lines it marks or
     // holds back counts against the amount limit.
     let (_, agent) = i
@@ -2713,7 +2728,7 @@ mod bankzugang {
 
     impl I {
         /// A member of `m` who may manage it, signed in; returns their session token.
-        async fn member(&self, t: &str, m: &str, email: &str) -> String {
+        pub(super) async fn member(&self, t: &str, m: &str, email: &str) -> String {
             let e = self
                 .ok(
                     t,

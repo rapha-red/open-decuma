@@ -311,7 +311,7 @@ fn codes(r: &Value) -> Vec<String> {
 /// Vorgang waits with `kurs_fehlt`, `question.answer` is `conflict`, and the rate entered
 /// by a person books it with `exchange_rate_manual`.
 #[tokio::test(flavor = "multi_thread")]
-async fn foreign_currency_at_the_monthly_rate() {
+async fn slow_foreign_currency_at_the_monthly_rate() {
     let i = start("2026-12-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("waehrung@example.org", "juristische_person", "soll", false)
@@ -506,7 +506,7 @@ async fn a_bank_line_in_another_amount_than_the_beleg() {
 /// the Vorsteuer by 5.70; the same difference after the period warns
 /// `cash_discount_outside_frist`, is refused as Skonto, and leaves the rest open.
 #[tokio::test(flavor = "multi_thread")]
-async fn skonto_on_both_sides() {
+async fn slow_skonto_on_both_sides() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("skonto@example.org", "juristische_person", "soll", false)
@@ -587,7 +587,7 @@ async fn skonto_on_both_sides() {
 /// corrected in the month of the insolvency (Kz 81 minus 1000.00); a quota paid later posts the
 /// reversal in its own month (Kz 81 plus 100.00) and the Posten stays written off.
 #[tokio::test(flavor = "multi_thread")]
-async fn forderungsausfall_and_a_later_quota() {
+async fn slow_forderungsausfall_and_a_later_quota() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("ausfall@example.org", "juristische_person", "soll", false)
@@ -690,7 +690,7 @@ async fn kz_leer(i: &I, t: &str, m: &str, meldung: &str, k: &str) -> bool {
 /// (Kz 81 minus, Kz 50 in its month); the debtor's reasoned decision reduces Kz 66 and fills Kz 37,
 /// the debt stays open, and a later payment deducts the Vorsteuer of its share again without Kz 37.
 #[tokio::test(flavor = "multi_thread")]
-async fn uneinbringlichkeit_verwalter_und_schuldner() {
+async fn slow_uneinbringlichkeit_verwalter_und_schuldner() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("schuldner@example.org", "juristische_person", "soll", false)
@@ -759,7 +759,7 @@ async fn uneinbringlichkeit_verwalter_und_schuldner() {
 /// meal of 30.12.2025 on a Bon of 02.01.2026 with 7 percent is asked about like any 2025 meal (rule
 /// data kategorie ausgaben 2025, `rueckfrage_je_satz`; catalog ustva-2025-003), not booked at 7.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_kategorie_version_follows_the_leistungsdatum() {
+async fn slow_the_kategorie_version_follows_the_leistungsdatum() {
     let i = start("2026-01-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("kategorie-tag@example.org", "juristische_person", "soll", false)
@@ -786,7 +786,7 @@ async fn the_kategorie_version_follows_the_leistungsdatum() {
 /// 7 percent, drinks at 19 percent: Kz 66 = 5.60 + 3.80). A Vorsteuer capture with invoice data
 /// that lack a mandatory datum warns `invoice_detail_missing` naming it (catalog re-eingang-002).
 #[tokio::test(flavor = "multi_thread")]
-async fn bewirtung_and_the_invoice_check() {
+async fn slow_bewirtung_and_the_invoice_check() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("bewirtung@example.org", "juristische_person", "soll", false)
@@ -923,7 +923,7 @@ async fn bewirtung_and_the_invoice_check() {
 /// Konto equals the running balance; a Storno entry reverses an entry; a Kassensturz books the
 /// difference with an Eigenbeleg; a GmbH has no Privatentnahme; the new tables are exported.
 #[tokio::test(flavor = "multi_thread")]
-async fn kassenbuch() {
+async fn slow_kassenbuch() {
     let i = start("2026-10-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("kasse@example.org", "natuerliche_person", "soll", false)
@@ -1035,7 +1035,7 @@ async fn kassenbuch() {
 /// op-zahlstand-003 and -007): for a GmbH the refund is owed to the Gesellschafter (3510), for an
 /// Einzelunternehmen it is a Privateinlage (2181); the Vorsteuer of a Kleinbetragsrechnung stays.
 #[tokio::test(flavor = "multi_thread")]
-async fn wie_bezahlt_privat_ausgelegt() {
+async fn slow_wie_bezahlt_privat_ausgelegt() {
     let i = start("2027-01-12T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     for (email, art, konto) in [
         ("auslage-gmbh@example.org", "juristische_person", "3510"),
@@ -1078,7 +1078,7 @@ async fn wie_bezahlt_privat_ausgelegt() {
 /// before the performance in May counts in March (Kz 81 2,000.00) and is taken off in May, which
 /// keeps the rest (4,000.00); the payment after the performance adds nothing.
 #[tokio::test(flavor = "multi_thread")]
-async fn anzahlung_under_soll() {
+async fn slow_anzahlung_under_soll() {
     let i = start("2026-06-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("anzahlung@example.org", "juristische_person", "soll", false)
@@ -1124,7 +1124,7 @@ async fn anzahlung_under_soll() {
 /// day (a later one than the payment), split over the rates of a two-rate Rechnung; the supplier's
 /// waiver needs the person's confirmation; a day in a filed period is refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn rest_erlassen() {
+async fn slow_rest_erlassen() {
     let i = start("2026-12-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("erlass@example.org", "juristische_person", "soll", false)
@@ -1268,7 +1268,7 @@ async fn rest_erlassen() {
 /// Kz 66, "for us, made out to someone else" books the gross expense without Vorsteuer, "not for
 /// us" closes the Vorgang without a Buchung. The Mandant's own name asks nothing.
 #[tokio::test(flavor = "multi_thread")]
-async fn wrong_recipient_rueckfrage() {
+async fn slow_wrong_recipient_rueckfrage() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("empfaenger@example.org", "juristische_person", "soll", false)
@@ -1339,7 +1339,7 @@ async fn wrong_recipient_rueckfrage() {
 /// Einlage" books the gross amount on the Gesellschafter's Einlage Konto with the Vorsteuer of the
 /// invoice; the Einzelunternehmen Konten 2101 / 2181 are never used.
 #[tokio::test(flavor = "multi_thread")]
-async fn personengesellschaft_privatkonten() {
+async fn slow_personengesellschaft_privatkonten() {
     let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("ohg@example.org", "personengesellschaft", "soll", false)
@@ -1462,7 +1462,7 @@ async fn personengesellschaft_privatkonten() {
 /// grenze-kleindifferenz at the payment, split in the payment's period, with the Regel as actor;
 /// above the parameter and on the payable side it never fires.
 #[tokio::test(flavor = "multi_thread")]
-async fn kleindifferenz_regel() {
+async fn slow_kleindifferenz_regel() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("kleinregel@example.org", "juristische_person", "soll", false)
@@ -1755,7 +1755,7 @@ async fn rueckfragen(i: &I, art: &str) -> Vec<(Uuid, Value)> {
 /// statement names it). Unanswered, whether the contract names each rate's period, the Vorsteuer
 /// of an unpaid rate waits.
 #[tokio::test(flavor = "multi_thread")]
-async fn fixkosten_vertrag_als_rechnung() {
+async fn slow_fixkosten_vertrag_als_rechnung() {
     let i = start("2026-03-01T08:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m, konto, l) = fixkosten_mandant(&i, "vertrag-angaben@example.org").await;
     let (s, ohne_satz) = serie(&i, &t, &m, &l[0], json!({ "steuersatz": null })).await;
@@ -1857,7 +1857,7 @@ async fn fixkosten_vertrag_als_rechnung() {
 /// 1309.00 once with Vorsteuer 190.00, the tax of the contract; "gehoert_nicht_dazu" leaves the
 /// payment and the rate open and asks no second time.
 #[tokio::test(flavor = "multi_thread")]
-async fn fixkosten_betrag_weicht_ab() {
+async fn slow_fixkosten_betrag_weicht_ab() {
     let i = start("2026-03-01T08:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m, konto, l) = fixkosten_mandant(&i, "abweichung@example.org").await;
     let mut serien = vec![];
@@ -2003,7 +2003,7 @@ async fn fixkosten_betrag_weicht_ab() {
 /// the Forderung (E 600 of N 1000) is used first, only N - V is a Forderungsverlust, the
 /// Umsatzsteuer is corrected on the whole net (Kennzahl 81 minus 1000).
 #[tokio::test(flavor = "multi_thread")]
-async fn forderungsausfall_uses_the_einzelwertberichtigung() {
+async fn slow_forderungsausfall_uses_the_einzelwertberichtigung() {
     let i = start("2027-02-15T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("ewb@example.org", "juristische_person", "soll", false).await;
     let (_, r) = i
@@ -2085,7 +2085,7 @@ async fn forderungsausfall_uses_the_einzelwertberichtigung() {
 /// the proposal, the person confirms it (also in the list of days to confirm) and it books; paid
 /// before a supply in a later month, the person chooses the period.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_day_of_the_supply_is_asked_with_the_belegdatum_and_confirmed_by_the_person() {
+async fn slow_the_day_of_the_supply_is_asked_with_the_belegdatum_and_confirmed_by_the_person() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("leistungstag@example.org", "juristische_person", "soll", false)
@@ -2156,7 +2156,7 @@ async fn the_day_of_the_supply_is_asked_with_the_belegdatum_and_confirmed_by_the
 /// confirmation covers several Belege, each listed with its period, the transmitted March naming the
 /// berichtigte Voranmeldung; the capture then takes the confirmed day.
 #[tokio::test(flavor = "multi_thread")]
-async fn nacherfassen_tag_des_rechnungsbesitzes() {
+async fn slow_nacherfassen_tag_des_rechnungsbesitzes() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("nacherfassen@example.org", "juristische_person", "soll", false)
@@ -2268,7 +2268,7 @@ async fn nacherfassen_tag_des_rechnungsbesitzes() {
 /// one-time notice; a transmitted period is still asked; a later change books a Korrektur and keeps
 /// the earlier day visible; switched off, the day is asked again and a day given stays.
 #[tokio::test(flavor = "multi_thread")]
-async fn invoice_held_from_invoice_date() {
+async fn slow_invoice_held_from_invoice_date() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("besitz-standard@example.org", "juristische_person", "soll", false)
@@ -2389,7 +2389,7 @@ async fn invoice_held_from_invoice_date() {
 /// with it by a Korrektur, the earlier day stays visible; were the new period transmitted, the
 /// correction asks (Nummer 8 a) and the Buchung stays (review rev-besitz M1).
 #[tokio::test(flavor = "multi_thread")]
-async fn setting_day_follows_corrected_belegdatum() {
+async fn slow_setting_day_follows_corrected_belegdatum() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("besitz-red1@example.org", "juristische_person", "soll", false)
@@ -2459,7 +2459,7 @@ async fn setting_day_follows_corrected_belegdatum() {
 /// proven latest possession; a Belegdatum after that day is doubtful, the setting fixes nothing and
 /// the capture refuses as without it (ReceivedLatest::day; review rev-besitz M2).
 #[tokio::test(flavor = "multi_thread")]
-async fn setting_never_after_latest_provable_day() {
+async fn slow_setting_never_after_latest_provable_day() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("besitz-red2@example.org", "juristische_person", "soll", false)
@@ -2484,7 +2484,7 @@ async fn setting_never_after_latest_provable_day() {
 /// setting never books into a transmitted period without the question of Nummer 8 a (review
 /// rev-besitz probe).
 #[tokio::test(flavor = "multi_thread")]
-async fn setting_card_paid_before_supply() {
+async fn slow_setting_card_paid_before_supply() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("besitz-red3@example.org", "juristische_person", "soll", false)
@@ -2520,7 +2520,7 @@ async fn setting_card_paid_before_supply() {
 /// every expected value read from the ported catalog and compared: the days with their origin and
 /// earlier day, the periods, the corrected June, and the protocol of the setting.
 #[tokio::test(flavor = "multi_thread")]
-async fn catalog_re_eingang_050() {
+async fn slow_catalog_re_eingang_050() {
     let text = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/cases/katalog-rechnungen/eingangsrechnung.toml"),
@@ -2666,7 +2666,7 @@ async fn catalog_re_eingang_050() {
 /// belegfunktion-und-aufbewahrung.md, "Tag des Rechnungsbesitzes beim Nacherfassen"): the Vorsteuer
 /// takes the confirmed day like buchung.record does, without the day given again.
 #[tokio::test(flavor = "multi_thread")]
-async fn buchung_post_takes_the_confirmed_day_of_receipt() {
+async fn slow_buchung_post_takes_the_confirmed_day_of_receipt() {
     let i = start("2026-07-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("post-erhalten@example.org", "juristische_person", "soll", false)
@@ -2708,7 +2708,7 @@ async fn buchung_post_takes_the_confirmed_day_of_receipt() {
 /// February (transmitted: the berichtigte Voranmeldung is named), the one of a missing separate tax
 /// counts from May.
 #[tokio::test(flavor = "multi_thread")]
-async fn warten_auf_berichtigte_rechnung() {
+async fn slow_warten_auf_berichtigte_rechnung() {
     let i = start("2026-05-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("berichtigung@example.org", "juristische_person", "soll", false)
@@ -2827,7 +2827,7 @@ async fn warten_auf_berichtigte_rechnung() {
 /// net amount stands on the Anzahlung Konto of what was ordered, not on the expense Konto (kb
 /// anzahlung-und-schlussrechnung-sonderfaelle.md, Abschnitt 5, Regel 1).
 #[tokio::test(flavor = "multi_thread")]
-async fn vorsteuer_aus_einer_anzahlung() {
+async fn slow_vorsteuer_aus_einer_anzahlung() {
     let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("vst-anzahlung@example.org", "juristische_person", "soll", false)
@@ -2870,7 +2870,7 @@ async fn vorsteuer_aus_einer_anzahlung() {
 /// folgt" as an Anzahlung books it gross on the Anzahlung Konto; the invoice captured into that
 /// Vorgang moves its tax share to the Vorsteuer, in April, and owes nothing more.
 #[tokio::test(flavor = "multi_thread")]
-async fn anzahlung_vor_der_anzahlungsrechnung() {
+async fn slow_anzahlung_vor_der_anzahlungsrechnung() {
     let i = start("2026-03-23T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mail = "anzahlung-vorab@example.org";
     let (t, m) = i.mandant(mail, "juristische_person", "soll", false).await;
@@ -2938,7 +2938,7 @@ async fn anzahlung_vor_der_anzahlungsrechnung() {
 /// sections lead to two periods, so the amount per section is asked; a third-country provider's both
 /// lead to April.
 #[tokio::test(flavor = "multi_thread")]
-async fn one_total_for_several_sections_is_asked() {
+async fn slow_one_total_for_several_sections_is_asked() {
     let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("abschnitte@example.org", "juristische_person", "soll", false)
@@ -2965,7 +2965,7 @@ async fn one_total_for_several_sections_is_asked() {
 /// supply still to come. In the Einnahmenüberschussrechnung of the same year the gross is split, and a
 /// fee the bank kept is an expense of its own (ja-euer-029).
 #[tokio::test(flavor = "multi_thread")]
-async fn an_expense_whose_invoice_follows() {
+async fn slow_an_expense_whose_invoice_follows() {
     let i = start("2026-05-19T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mail = "rechnung-folgt@example.org";
     let (t, m) = i.mandant(mail, "natuerliche_person", "soll", false).await;
@@ -3098,7 +3098,7 @@ async fn an_expense_whose_invoice_follows() {
 /// captured outside its case it is asked about, never a second expense; another payment of the day of the set-off
 /// still counts in the Einnahmenüberschussrechnung; it is listed until then.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
+async fn slow_an_invoice_that_follows_is_found_and_settles_only_its_payment() {
     let i = start("2026-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.neu("folgt-folgejahr@example.org", "natuerliche_person").await;
     i.ok(
@@ -3198,7 +3198,7 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
 /// (Nummer 1: "Ist die Leistung noch nicht erbracht, wird eine geleistete Anzahlung gebucht"); a bank
 /// line nobody clarified still needs resolving or a reason.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
+async fn slow_an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
     let i = start("2026-07-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("folgt-frei@example.org", "juristische_person", "soll", false)
@@ -3345,7 +3345,7 @@ async fn difference_asked(i: &I, t: &str, m: &str, nr: &str, amount: &str) -> Op
 /// Paid more than the invoice asks (kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Ausgabe bezahlt, Rechnung
 /// folgt", 3): asked in a case of its own, the booked case stays booked before and after the answer.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_question_of_an_over_payment_leaves_the_case_booked() {
+async fn slow_the_question_of_an_over_payment_leaves_the_case_booked() {
     let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("ueberzahlt@example.org", "juristische_person", "soll", false)
@@ -3398,7 +3398,7 @@ async fn the_question_of_an_over_payment_leaves_the_case_booked() {
 /// invoice is set off with the corrected amount and the question shows the current difference; a bank payment pays
 /// the new Buchung.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_corrected_invoice_is_cleared_against_its_payments_again() {
+async fn slow_a_corrected_invoice_is_cleared_against_its_payments_again() {
     let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("korrigiert-bezahlt@example.org", "juristische_person", "soll", false)
@@ -3482,7 +3482,7 @@ async fn a_corrected_invoice_is_cleared_against_its_payments_again() {
 /// The invoice captured into the case of its payment closes the case it arrived in: it is not booked a second time
 /// (kb, same section, 2); reversed, it is there again.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_invoice_captured_into_the_case_of_its_payment_leaves_no_open_case() {
+async fn slow_an_invoice_captured_into_the_case_of_its_payment_leaves_no_open_case() {
     let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("eigener-vorgang@example.org", "juristische_person", "soll", false)
@@ -3523,7 +3523,7 @@ async fn an_invoice_captured_into_the_case_of_its_payment_leaves_no_open_case() 
 /// "Not that payment" says nothing on the own Anzahlungen to the supplier, and `prepayments: []` nothing on an
 /// expense whose invoice follows (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 3 UStG: the Vorsteuer of an Anzahlung is deducted once).
 #[tokio::test(flavor = "multi_thread")]
-async fn no_to_an_expense_that_follows_still_asks_for_the_anzahlung() {
+async fn slow_no_to_an_expense_that_follows_still_asks_for_the_anzahlung() {
     let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("folgt-und-anzahlung@example.org", "juristische_person", "soll", false)
@@ -3614,7 +3614,7 @@ async fn a_beleg_is_not_booked_into_another_case_with_a_beleg() {
 /// Konto is cleared and the expense carries the whole Entgelt; a deduction without a recorded own
 /// Anzahlung is refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn endrechnung_des_lieferanten() {
+async fn slow_endrechnung_des_lieferanten() {
     let i = start("2026-04-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("endrechnung@example.org", "juristische_person", "soll", false)
@@ -3899,7 +3899,7 @@ fn gwg(x: &Value) -> (Option<String>, Betrag) {
 /// entry of the Anlagenverzeichnis. Without the tax shown the limit is asked, not guessed; a tax
 /// above the tax at the highest rate is refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
+async fn slow_gwg_limit_on_the_net_value_without_vorsteuerabzug() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("gwg-netto@example.org", "natuerliche_person", "soll", true)
@@ -3942,7 +3942,7 @@ async fn gwg_limit_on_the_net_value_without_vorsteuerabzug() {
 /// Two desks of one capture are two entries, each by its own line and with the tax recorded for
 /// it (rev-gwg42 1 and 4; § 6 Abs. 2 Satz 1 EStG: the limit is per Wirtschaftsgut).
 #[tokio::test(flavor = "multi_thread")]
-async fn gwg_one_entry_per_purchase_line() {
+async fn slow_gwg_one_entry_per_purchase_line() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("gwg-zeilen@example.org", "natuerliche_person", "soll", true)
@@ -4057,7 +4057,7 @@ async fn gwg_with_its_kind_is_entered_on_the_gwg_konto() {
 /// A desk posted by hand by a Kleinunternehmer: the tax the invoice shows is asked as in the
 /// capture, then the limit holds the Nettowert (rev-gwg42 2; ja-anlage-010).
 #[tokio::test(flavor = "multi_thread")]
-async fn gwg_limit_of_a_purchase_posted_by_hand() {
+async fn slow_gwg_limit_of_a_purchase_posted_by_hand() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("gwg-hand@example.org", "natuerliche_person", "soll", true)
@@ -4095,7 +4095,7 @@ async fn gwg_limit_of_a_purchase_posted_by_hand() {
 /// Abschreibung until it is completed into a Maschine by an Umbuchung that the Anlagenspiegel shows;
 /// a part not usable on its own is booked on its Anlage once the remaining life is confirmed.
 #[tokio::test(flavor = "multi_thread")]
-async fn books6_anlagearten_im_bau_und_teil() {
+async fn slow_books6_anlagearten_im_bau_und_teil() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("anlagen6@example.org", "juristische_person", "soll", false)
@@ -4261,7 +4261,7 @@ async fn books6_anlagearten_im_bau_und_teil() {
 /// Bau"): the rate asks for the day of the Bauantrag, the first year for its counting, then 3 percent
 /// from the month of completion on 0240; its Abgang takes the share of the year the person chose.
 #[tokio::test(flavor = "multi_thread")]
-async fn books7_bauten_im_bau_bis_zum_abgang() {
+async fn slow_books7_bauten_im_bau_bis_zum_abgang() {
     let i = start("2026-11-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("bau7@example.org", "juristische_person", "soll", false).await;
     let bel = i.beleg(&t, &m, "BB-1").await;
@@ -4313,7 +4313,7 @@ async fn books7_bauten_im_bau_bis_zum_abgang() {
 /// booked, then Kennzahl 81 holds it. Books 7 (ustva-vst-026): an object at 7 percent goes to 4630 and
 /// Kennzahl 86.
 #[tokio::test(flavor = "multi_thread")]
-async fn books6_wertabgabe_je_monat() {
+async fn slow_books6_wertabgabe_je_monat() {
     let i = start("2026-05-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("wertabgabe6@example.org", "natuerliche_person", "soll", false)
@@ -4377,7 +4377,7 @@ async fn books6_wertabgabe_je_monat() {
 /// charged, a fee the ECB rate of the last day before a holiday; the conversion at the Stichtag is
 /// proposed.
 #[tokio::test(flavor = "multi_thread")]
-async fn books6_bankkonto_in_usd() {
+async fn slow_books6_bankkonto_in_usd() {
     let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("usd6@example.org", "juristische_person", "soll", false).await;
     let iban = format!("DE{}{:018}", "00", 61);
@@ -4597,7 +4597,7 @@ async fn books6_bankkonto_in_usd() {
 /// 2 April, captured before the journey: no refusal; the Vorsteuer belongs to March, when Beleg
 /// and payment are both given.
 #[tokio::test(flavor = "multi_thread")]
-async fn books7_fahrausweis_vorab_bezahlt() {
+async fn slow_books7_fahrausweis_vorab_bezahlt() {
     let i = start("2026-03-30T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("ticket7@example.org", "juristische_person", "soll", false)
@@ -4623,7 +4623,7 @@ async fn books7_fahrausweis_vorab_bezahlt() {
 /// Vorsteuer, a credit card with a monthly statement and a refund without its day are refused with
 /// the next step; a refund books on the day the money went back.
 #[tokio::test(flavor = "multi_thread")]
-async fn card_vehicle_partly_deductible_and_refund() {
+async fn slow_card_vehicle_partly_deductible_and_refund() {
     let i = start("2026-04-05T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("ustva8@example.org", "juristische_person", "soll", false)
@@ -4942,7 +4942,7 @@ async fn payout_of_a_payment_provider() {
 /// asked whether it was paid in advance, the payment then decides the period; an invoice of a section
 /// ending after the period is listed on its Voranmeldung until it is paid.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_payment_before_the_supply_decides_the_period_and_an_unpaid_section_is_listed() {
+async fn slow_a_payment_before_the_supply_decides_the_period_and_an_unpaid_section_is_listed() {
     let i = start("2026-04-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("voraus@example.org", "juristische_person", "soll", false)
@@ -5014,7 +5014,7 @@ async fn a_payment_before_the_supply_decides_the_period_and_an_unpaid_section_is
 /// and the answer moves the period. Printed days are asked nothing. A change inside the month asks for the
 /// day at the capture.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_printed_month_is_assumed_or_asked_by_the_deduction() {
+async fn slow_a_printed_month_is_assumed_or_asked_by_the_deduction() {
     let i = start("2026-07-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     for (ku, email) in [(false, "voll@example.org"), (true, "ohne@example.org")] {
         let (t, m) = i.mandant(email, "natuerliche_person", "soll", ku).await;
@@ -5133,7 +5133,7 @@ async fn a_printed_month_is_assumed_or_asked_by_the_deduction() {
 /// by bank before its last day in another month (the bank line gives the day), and over the turn of the
 /// year without full deduction (ustva-rc-abschnitt-006: asked, proposal the last day).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_section_paid_by_bank_or_over_the_turn_of_the_year_is_asked() {
+async fn slow_a_section_paid_by_bank_or_over_the_turn_of_the_year_is_asked() {
     let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let record = async |t: &str, m: &str, nr: &str, paid: &str, day: Option<&str>| {
         let bel = i.beleg(t, m, nr).await;
@@ -5169,7 +5169,7 @@ async fn a_section_paid_by_bank_or_over_the_turn_of_the_year_is_asked() {
 /// a card payment and moves nothing; a movement of another amount, one that returns it, and none
 /// at all while the statements run on each ask a Rückfrage, and the Vorsteuer stays in its month.
 #[tokio::test(flavor = "multi_thread")]
-async fn card_payment_and_its_bank_movement() {
+async fn slow_card_payment_and_its_bank_movement() {
     let i = start("2026-04-25T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("karte@example.org", "juristische_person", "soll", false)
@@ -5245,7 +5245,7 @@ async fn a_payment_provider_fee_at_7_percent_under_13b_is_refused() {
 /// second gift to Kunde E takes the year's net sum to 75 Euro: its Vorsteuer is not deductible and
 /// the 4.75 deducted in April are reduced in December (Kz 66 -4.75); April stays as it was.
 #[tokio::test(flavor = "multi_thread")]
-async fn gift_vorsteuer_above_the_freigrenze() {
+async fn slow_gift_vorsteuer_above_the_freigrenze() {
     let i = start("2026-12-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("geschenk@example.org", "juristische_person", "soll", false)
@@ -5298,7 +5298,7 @@ async fn gift_vorsteuer_above_the_freigrenze() {
 /// forced row-level security; "customer payment" is a provider that collects. The earlier setting no
 /// longer counts: the period waits, and after the answer the payouts counted on the credit are named.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_earlier_receipt_day_is_asked_again() {
+async fn slow_an_earlier_receipt_day_is_asked_again() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
         .await
@@ -5499,7 +5499,7 @@ async fn an_earlier_receipt_day_is_asked_again() {
 /// credit, the day itself decides Kennzahl 67 when the taxation changes inside the month; without the
 /// day it is asked then, and the last day of the month is recorded nowhere.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_day_of_a_credit_decides_the_deduction() {
+async fn slow_the_day_of_a_credit_decides_the_deduction() {
     let i = start("2026-05-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("guthaben@example.org", "juristische_person", "soll", true)
@@ -5555,7 +5555,7 @@ async fn the_day_of_a_credit_decides_the_deduction() {
 /// open; only a person takes the mark back; a Kleinunternehmer is not asked; a payout after the change to
 /// Soll still needs its day; a corrected contract names links made under the other answer.
 #[tokio::test(flavor = "multi_thread")]
-async fn no_way_around_the_day_of_a_payout() {
+async fn slow_no_way_around_the_day_of_a_payout() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("umweg@example.org", "juristische_person", "ist", false).await;
     let konto = i.bankkonto(&t, &m).await;
@@ -5842,7 +5842,7 @@ async fn no_way_around_the_day_of_a_payout() {
 
 /// The small rules around a payout's day, each named when it no longer holds (review, number 20).
 #[tokio::test(flavor = "multi_thread")]
-async fn each_rule_of_the_payout_day_holds() {
+async fn slow_each_rule_of_the_payout_day_holds() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("regeln@example.org", "juristische_person", "ist", false)
@@ -6040,7 +6040,7 @@ async fn each_rule_of_the_payout_day_holds() {
 /// the last day under Istversteuerung is not filed (kb Nr. 9, no fixed distance); a payout marked with the
 /// wrong provider is marked with the right one; a check names its provider.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_payout_long_after_the_change_and_a_wrong_provider() {
+async fn slow_a_payout_long_after_the_change_and_a_wrong_provider() {
     let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("spaet@example.org", "juristische_person", "ist", false).await;
     i.ok(
@@ -6163,7 +6163,7 @@ async fn a_payout_long_after_the_change_and_a_wrong_provider() {
 /// it is held, filed it is corrected. A Posten of the Soll time needs no day once customers are stated never to
 /// pay before the supply; a link on the credit is named for review.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_payout_of_january_for_a_payment_of_december() {
+async fn slow_a_payout_of_january_for_a_payment_of_december() {
     let i = start("2027-01-20T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mut wrong = vec![];
     for filed in [true, false] {
@@ -6462,7 +6462,7 @@ impl<'a> Provider<'a> {
 /// own day; a person's statement that customers never pay before the supply settles the rest, not a payout
 /// credited before the supply.
 #[tokio::test(flavor = "multi_thread")]
-async fn advances_through_a_provider_under_soll() {
+async fn slow_advances_through_a_provider_under_soll() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let p = Provider::new(&i, "soll", "soll", None).await;
     let key = i
@@ -6678,7 +6678,7 @@ async fn advances_through_a_provider_under_soll() {
 /// the supply decides; the statement never releases an unlinked payout that may pay a supply under
 /// Istversteuerung, and is only a lower bound for one that is linked.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_advance_across_the_change_of_the_besteuerungsart() {
+async fn slow_an_advance_across_the_change_of_the_besteuerungsart() {
     let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mut wrong: Vec<String> = vec![];
     let mut check = |ok: bool, what: &str| {
@@ -6796,13 +6796,8 @@ async fn an_advance_stays_when_the_change_is_recorded_after_it() {
         .unwrap();
     let mut wrong: Vec<String> = vec![];
     for (from, to) in [("soll", "ist"), ("ist", "soll")] {
-        for (bank, filed, unstamped) in [
-            (true, false, false),
-            (true, true, false),
-            (false, false, false),
-            (false, true, false),
-            (true, false, true),
-        ] {
+        // The distinct classes: by bank and filed, through a provider and unstamped.
+        for (bank, filed, unstamped) in [(true, true, false), (false, false, true)] {
             let name = format!("nach-{from}-{bank}-{filed}-{unstamped}");
             let p = Provider::new(&i, &name, from, None).await;
             let x = p
@@ -6894,7 +6889,7 @@ async fn an_advance_stays_when_the_change_is_recorded_after_it() {
 /// the payment is booked again, per invoice and per tax line. One payment for two invoices (one of them an advance);
 /// one invoice with lines on both sides of the change.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_payment_booked_before_the_change_to_ist_holds_per_invoice_and_line() {
+async fn slow_a_payment_booked_before_the_change_to_ist_holds_per_invoice_and_line() {
     let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mut wrong: Vec<String> = vec![];
     let held = async |p: &Provider<'_>, m: &str| -> bool {
@@ -7060,7 +7055,7 @@ async fn a_captured_advance_of_a_payout_is_refused_and_not_booked() {
 /// period of it filed (or before these books begin), no open Posten of it, and a person's confirmation that every
 /// supply of it is recorded; and the facts that bound a sold claim (Regel 3, catalog ustva-ist-018).
 #[tokio::test(flavor = "multi_thread")]
-async fn what_a_person_states_releases_the_payouts() {
+async fn slow_what_a_person_states_releases_the_payouts() {
     let i = start("2026-08-31T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mut wrong: Vec<String> = vec![];
     let mut check = |ok: bool, what: String| {
@@ -7228,7 +7223,7 @@ async fn what_a_person_states_releases_the_payouts() {
 /// calendar year, whatever the Besteuerungsart becomes; else asked of a person, the periods wait; a period under
 /// § 19 is declared by hand.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_advance_received_as_a_kleinunternehmer() {
+async fn slow_an_advance_received_as_a_kleinunternehmer() {
     // Payments of the year before need the limits of that year.
     let mut rules = decuma_regelwerk::eingebaut();
     for d in rules.iter_mut().filter(|d| d.name.starts_with("grenze-kleindifferenz")) {
@@ -7547,7 +7542,7 @@ async fn an_advance_received_as_a_kleinunternehmer() {
 /// A purchase of land (catalog ustva-rc-grestg-002; kb reverse-charge-eingangsleistungen.md, "Alle Fälle des § 13b
 /// UStG"): nothing is booked without the answer; opted: Kennzahl 73 and 74, never 84 and 85; else no Kennzahl.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_purchase_of_land_is_asked() {
+async fn slow_a_purchase_of_land_is_asked() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i.mandant("land@example.org", "juristische_person", "soll", false).await;
     let mut wrong: Vec<String> = vec![];
@@ -7627,7 +7622,7 @@ async fn a_purchase_of_land_is_asked() {
 /// there before the supply, per Mandant as the owner under forced row-level security; a Mandant under
 /// Istversteuerung, a Kleinunternehmer and an answered provider are not asked.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_provider_marked_before_is_asked_about_payments_before_the_supply() {
+async fn slow_a_provider_marked_before_is_asked_about_payments_before_the_supply() {
     let i = start("2026-08-03T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
         .await
@@ -7842,7 +7837,7 @@ async fn a_correction_in_the_amended_year_moves_its_payments() {
 /// The answer to the difference of one invoice is no answer for another invoice of the issuer with the same
 /// difference (kb, "Ausgabe bezahlt, Rechnung folgt", 3; invoices without Rechnungsnummer).
 #[tokio::test(flavor = "multi_thread")]
-async fn an_answered_difference_is_asked_again_for_another_invoice() {
+async fn slow_an_answered_difference_is_asked_again_for_another_invoice() {
     let i = start("2026-07-01T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("rev-antwort@example.org", "juristische_person", "soll", false)
@@ -7984,7 +7979,7 @@ async fn review_the_contract_of_a_large_payout_stays_with_the_person() {
 /// then Zahlungsausgang; Datum der Gutschrift is the Buchungsdatum of the Bankumsatz). Paid on its own day,
 /// one Buchung against the Bank (GoBD Rz. 49).
 #[tokio::test(flavor = "multi_thread")]
-async fn a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_day() {
+async fn slow_a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_day() {
     let i = start("2026-11-28T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("bankdatum@example.org", "juristische_person", "soll", false)
@@ -8060,7 +8055,7 @@ async fn a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_day() 
 /// for 84/85 the paid part counts on the earlier day of payment and issue of the invoice): the tax stays in
 /// the period of the invoice; the payment moves nothing.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_reverse_charge_invoice_paid_after_its_issue_keeps_the_period_of_the_invoice() {
+async fn slow_a_reverse_charge_invoice_paid_after_its_issue_keeps_the_period_of_the_invoice() {
     let i = start("2026-12-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
     let (t, m) = i
         .mandant("rc-rechnung@example.org", "juristische_person", "soll", false)

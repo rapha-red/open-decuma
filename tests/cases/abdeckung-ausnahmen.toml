@@ -27,7 +27,7 @@ grund = "open point without an input in the product (case lohn-offen-012, record
 
 [[ausnahme]]
 item = "abschluss.euer.skr04.6610"
-grund = "gifts per recipient in Zeile 63: catalog est-ba-001 to est-ba-005 (decuma-einkommensteuer katalog) and the EÜR path of decuma-server tests/jahreserklaerung.rs home_office_car_and_gifts_in_the_euer"
+grund = "gifts per recipient in Zeile 63: catalog est-ba-001 to est-ba-005 (decuma-einkommensteuer katalog) and the EÜR path of decuma-server tests/jahreserklaerung.rs slow_home_office_car_and_gifts_in_the_euer"
 
 [[ausnahme]]
 item = "abschluss.euer.skr04.7610"
@@ -59,8 +59,8 @@ grund = "gifts per recipient in Zeile 63: catalog est-ba-001 to est-ba-005 and e
 
 [[ausnahme]]
 item = "abschluss.euer.skr04.4645"
-grund = "private use of a car in Zeile 20: catalog est-kfz-017 end to end in the DB test jahreserklaerung::car_private_use_booked_monthly (Zeile 20 equals the booked amount); the Konto line is the rule data entry itself"
+grund = "private use of a car in Zeile 20: catalog est-kfz-017 end to end in the DB test jahreserklaerung::slow_car_private_use_booked_monthly (Zeile 20 equals the booked amount); the Konto line is the rule data entry itself"
 
 [[ausnahme]]
 item = "abschluss.euer.skr04.4639"
-grund = "private use of a car in Zeile 20: catalog est-kfz-017 end to end in the DB test jahreserklaerung::car_private_use_booked_monthly (Zeile 20 equals the booked amount); the Konto line is the rule data entry itself"
+grund = "private use of a car in Zeile 20: catalog est-kfz-017 end to end in the DB test jahreserklaerung::slow_car_private_use_booked_monthly (Zeile 20 equals the booked amount); the Konto line is the rule data entry itself"

@@ -71,7 +71,7 @@ const pruefen = async (page: Page, isMobile: boolean) => {
   if (isMobile) await keinQuerscrollen(page)
 }
 
-test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und senden; nach einer Zahlung von Hand ist sie bezahlt', async ({ page, isMobile }) => {
+test('Von Hand: Kunde und Produkt anlegen, Rechnung schreiben, ausstellen und senden; nach einer Zahlung von Hand ist sie bezahlt @smoke', async ({ page, isMobile }) => {
   const { h } = await mandant(page)
   await kasse(page.request, h)
 

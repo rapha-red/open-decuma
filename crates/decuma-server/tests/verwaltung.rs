@@ -275,7 +275,7 @@ async fn voranmeldungen_2026(i: &I, t: &str, m: &str) {
 /// move by a month, December deducts the stored 3.220 in Kennzahl 39. A quarterly filer files the
 /// Antrag without Kennzahl 38. An Antrag after 10.02. is refused with the next year as next step.
 #[tokio::test]
-async fn dauerfristverlaengerung_als_meldung() {
+async fn slow_dauerfristverlaengerung_als_meldung() {
     let i = start("2027-01-20T09:00:00Z").await;
     let (t, m) = i.gmbh("dfv@example.com", "monat").await;
     let (s, r) = i
@@ -588,7 +588,7 @@ fn warn_codes(r: &Value) -> Vec<String> {
 /// listed until the Einspruch is filed. The Einspruch holds the formal parts and three empty fields;
 /// an API-Schlüssel fills them. A Bescheid of a Gemeinde gets no computed day: typed, then listed.
 #[tokio::test]
-async fn bescheid_vergleich_und_einspruch() {
+async fn slow_bescheid_vergleich_und_einspruch() {
     let i = start("2027-03-10T09:00:00Z").await;
     let (t, m) = i.gmbh("bescheid@example.com", "monat").await;
     let b = i
@@ -805,7 +805,7 @@ async fn bescheid_vergleich_und_einspruch() {
 /// Vorauszahlungen on their shifted days without amounts until a Vorauszahlungsbescheid is
 /// confirmed; a credit nine days late warns with 34,50; a row is settled once.
 #[tokio::test]
-async fn steuerzahlungen_plan() {
+async fn slow_steuerzahlungen_plan() {
     let i = start("2027-01-25T09:00:00Z").await;
     let (t, m) = i.gmbh("plan@example.com", "monat").await;
     let bk = i
@@ -888,7 +888,7 @@ async fn steuerzahlungen_plan() {
 /// day and no Schonfrist shown (vw-zahl-005); a day without an amount is none; a paid row is
 /// erledigt; a person is reminded once within the lead time, never of a paid row.
 #[tokio::test]
-async fn vorauszahlungen_in_den_fristen() {
+async fn slow_vorauszahlungen_in_den_fristen() {
     let i = start("2027-01-25T09:00:00Z").await;
     let (t, m) = i.gmbh("vzfrist@example.com", "monat").await;
     let bk = i
@@ -1004,7 +1004,7 @@ async fn vorauszahlungen_in_den_fristen() {
 /// year in frist.list (no Frist with an amount) until it confirms there is none; an Abschlusszahlung of
 /// a confirmed Bescheid is a Frist with its amount on the due day the Bescheid states.
 #[tokio::test]
-async fn vorauszahlungsbescheid_hinweis_und_abschlusszahlung() {
+async fn slow_vorauszahlungsbescheid_hinweis_und_abschlusszahlung() {
     let i = start("2027-01-25T09:00:00Z").await;
     let (t, m) = i.gmbh("vzhinweis@example.com", "monat").await;
     let art = |f: &Value, a: &str| -> Vec<(String, String)> {
@@ -1075,7 +1075,7 @@ async fn vorauszahlungsbescheid_hinweis_und_abschlusszahlung() {
 /// is found as a Bankumsatz; without it, after the due day it stays open with a hint; a later credit
 /// with the bank's return reason and the debit's end-to-end reference opens it again and names the reason.
 #[tokio::test]
-async fn lastschrift_erst_mit_abbuchung_erledigt() {
+async fn slow_lastschrift_erst_mit_abbuchung_erledigt() {
     let i = start("2027-01-25T09:00:00Z").await;
     let (t, m) = i.gmbh("lastschrift@example.com", "monat").await;
     let bk = i
@@ -1163,7 +1163,7 @@ async fn lastschrift_erst_mit_abbuchung_erledigt() {
 /// (Pfingstmontag) and 15.08. to Monday 16.08.2027; a Bescheid below the minimum of § 37 Abs. 5 EStG
 /// is flagged.
 #[tokio::test]
-async fn zahlungsplan_natuerliche_person() {
+async fn slow_zahlungsplan_natuerliche_person() {
     let i = start("2027-01-25T09:00:00Z").await;
     let t = i.account("person@example.com").await;
     let (_, r) = i
@@ -1780,7 +1780,7 @@ async fn fristen_ohne_va(i: &I, t: &str, m: &str) -> Vec<(String, String)> {
 /// class the earlier eight months); a passed Offenlegung names the Ordnungsgeld. A duty set aside needs a reason,
 /// stays visible in the calendar and leaves the list until taken up again.
 #[tokio::test]
-async fn offenlegung_und_kalender() {
+async fn slow_offenlegung_und_kalender() {
     let i = start("2027-01-10T09:00:00Z").await;
     let (t, m) = i.gmbh("offen@example.com", "monat").await;
     i.ok(
@@ -1947,7 +1947,7 @@ fn feld<'a>(e: &'a Value, name: &str) -> &'a str {
 /// Bankverbindung names the missing mandate; a move of the seat raises the month of § 137 AO until filed; a
 /// Voranmeldung is not extended; an API-Schlüssel prepares and is refused the release.
 #[tokio::test]
-async fn antraege_als_einreichungen() {
+async fn slow_antraege_als_einreichungen() {
     let i = start("2027-07-15T09:00:00Z").await;
     let (t, m) = i.gmbh("antrag@example.com", "monat").await;
     let bk = i
@@ -2155,7 +2155,7 @@ async fn est_frist(i: &I, t: &str, m: &str) -> Value {
 /// verwaltung/antraege-ueber-elster.md): filed it changes nothing, granted with a day the Frist of the
 /// Einkommensteuererklärung of the seeded household ends on that day and names the Antrag.
 #[tokio::test(flavor = "multi_thread")]
-async fn fristverlaengerung_wirkt_bei_bewilligung() {
+async fn slow_fristverlaengerung_wirkt_bei_bewilligung() {
     let (i, vars) = seeded("2026-06-01T09:00:00Z", Some("muster-haushalt")).await;
     let (_, r) = i
         .post(
@@ -2221,7 +2221,7 @@ async fn fristverlaengerung_wirkt_bei_bewilligung() {
 /// 04.01., Eintragung 25.01., Beginn 01.02.2027 yield the Fragebogen by 04.02., the Berufsgenossenschaft by 08.02.
 /// and the first Voranmeldung by 10.03.2027; abschliessen ends it.
 #[tokio::test]
-async fn gruendung_checkliste() {
+async fn slow_gruendung_checkliste() {
     let i = start("2027-01-05T09:00:00Z").await;
     let (t, m) = i.gmbh("gruendung@example.com", "monat").await;
     assert_eq!(
@@ -2707,7 +2707,7 @@ async fn gruendung_fragebogen_und_eroeffnungsbilanz() {
 /// warns verteilung_weicht_ab (§ 29 Abs. 3 GmbHG). The recipient of a Steuerart with a SEPA mandate turns its rows
 /// into collected ones.
 #[tokio::test]
-async fn gesellschafter_stammdaten_und_empfaenger() {
+async fn slow_gesellschafter_stammdaten_und_empfaenger() {
     let i = start("2027-06-14T09:00:00Z").await;
     let (t, m) = i.gmbh("anteile@example.com", "monat").await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
@@ -2977,7 +2977,7 @@ async fn gesellschafter_stammdaten_und_empfaenger() {
 /// Antrag is prepared; the Abschlusszahlung to expect is the Steuerrückstellung; the projection from the books
 /// gives the Hinweis above the Mandant's threshold; intra-Community deliveries in the books bring Intrastat in.
 #[tokio::test]
-async fn rund_um_den_abschluss() {
+async fn slow_rund_um_den_abschluss() {
     let i = start("2027-06-14T09:00:00Z").await;
     let (t, m) = i.gmbh("abschluss-rund@example.com", "monat").await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
@@ -3184,7 +3184,7 @@ async fn buecher(i: &I, t: &str, m: &str, gewinnvortrag: &str, erloese: &str) {
 /// written; the deadline 30.11.2027 of a small company; without a day of payment the day after counts; the text of
 /// the kb template; distribution.post is refused before the signed document and cites it in every Buchung.
 #[tokio::test]
-async fn ausschuettung_rahmen_und_beschluss() {
+async fn slow_ausschuettung_rahmen_und_beschluss() {
     let i = start("2027-06-14T09:00:00Z").await;
     let (t, m) = i.gmbh("beschluss@example.com", "monat").await;
     let bk = i
@@ -3325,7 +3325,7 @@ fn vorschlag<'a>(v: &'a Value, s: &str) -> &'a Value {
 /// afterwards (the quarter cannot be distributed), the equity is unchanged, the Bilanz shows Bilanzgewinn
 /// instead of A.IV and A.V. A year without a positive base posts nothing and leaves the Rahmen as a GmbH's.
 #[tokio::test]
-async fn ug_ruecklage_und_ausschuettung() {
+async fn slow_ug_ruecklage_und_ausschuettung() {
     let i = start("2027-06-14T09:00:00Z").await;
     for (kr, email) in [("skr04", "ug4@example.com"), ("skr03", "ug3@example.com")] {
         let k = |a: &'static str, b: &'static str| if kr == "skr04" { a } else { b };
@@ -3631,7 +3631,7 @@ async fn ug_ruecklage_und_ausschuettung() {
 /// 2027 equals the closing Bilanz of 2026: both sides, the equity in total, the reserve on 2930, and the Bilanzgewinn
 /// opened on 2970 once, not counted twice.
 #[tokio::test]
-async fn ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
+async fn slow_ug_saldenvortrag_eroeffnungsbilanz_gleich_schlussbilanz() {
     let i = start("2027-06-14T09:00:00Z").await;
     let (t, m) = i.gesellschaft("ugsv@example.com", "monat", "skr04", "ug").await;
     buecher(&i, &t, &m, "10000.00", "42194.01").await;
@@ -3961,7 +3961,7 @@ async fn ausschuettung_buchen_und_anmelden() {
 /// and no distribution; a distribution wished in that year is asked back, never computed; equity below half the
 /// Stammkapital brings the warning of § 49 Abs. 3 GmbHG.
 #[tokio::test]
-async fn feststellung_mit_jahresfehlbetrag() {
+async fn slow_feststellung_mit_jahresfehlbetrag() {
     let i = start("2027-06-14T09:00:00Z").await;
     let (t, m) = i.gmbh("fehlbetrag@example.com", "monat").await;
     buecher(&i, &t, &m, "10000.00", "0.01").await;
@@ -4019,7 +4019,7 @@ async fn feststellung_mit_jahresfehlbetrag() {
 /// which rule of § 24 KSVG applies; under Abs. 2 the limit of 1.000 Euro holds. Intrastat names the month a
 /// direction becomes due.
 #[tokio::test]
-async fn ausloeser_aus_den_buechern() {
+async fn slow_ausloeser_aus_den_buechern() {
     let i = start("2027-06-14T09:00:00Z").await;
     let (t, m) = i.gmbh("ausloeser@example.com", "monat").await;
     let partner = |name: &str| json!({ "roles": ["lieferant"], "name": name, "land": "DE", "sitz": "inland" });
@@ -4176,7 +4176,7 @@ async fn ausloeser_aus_den_buechern() {
 /// as questions without a file (never preset); with them the ELSTER data set of the GmbH, with the
 /// Geschäftsführerin as Vertreter and neither Steuerberater nor Empfangsbevollmächtigter.
 #[tokio::test]
-async fn gruendung_fragebogen_datensatz() {
+async fn slow_gruendung_fragebogen_datensatz() {
     // SAFETY: only this test reads the variable; the installation's Hersteller-ID (synthetic).
     unsafe { std::env::set_var("DECUMA_ELSTER_HERSTELLER_ID", "12345") };
     let i = start("2027-01-05T09:00:00Z").await;
@@ -4256,7 +4256,7 @@ async fn gruendung_fragebogen_datensatz() {
 /// zvE 59.964, Einkommensteuer 14.219, the Kapitalertragsteuer never credited. A household of two is
 /// asked first.
 #[tokio::test]
-async fn einkommensteuer_schaetzung() {
+async fn slow_einkommensteuer_schaetzung() {
     let i = start("2026-12-15T09:00:00Z").await;
     let t = i.account("erika@example.com").await;
     let person = |personen: Value| json!({ "display_name": "Erika Muster", "mandantenart": "natuerliche_person", "haushalt": false, "persons": personen });
@@ -4469,7 +4469,7 @@ async fn einkommensteuer_schaetzung() {
 /// natürliche Person is asked for her group of § 2 SGB VI; a teacher without employees gets the
 /// Meldung with its reminder, in the calendar and in frist.list; with no group no duty.
 #[tokio::test]
-async fn sozialversicherung_selbststaendige() {
+async fn slow_sozialversicherung_selbststaendige() {
     let i = start("2026-05-10T09:00:00Z").await;
     let t = i.account("lehrerin@example.com").await;
     let (_, r) = i
@@ -4840,7 +4840,7 @@ async fn review_a_team_member_does_not_reopen_the_row_decision() {
 /// payment plan beside its own answers (kb verwaltung/steuerzahlungen-und-vorauszahlungen.md: a payment
 /// to the Finanzamt is matched to its row of the payment plan); a line to anyone else names none.
 #[tokio::test]
-async fn a_bank_line_to_the_tax_office_names_the_tax_payment_commands() {
+async fn slow_a_bank_line_to_the_tax_office_names_the_tax_payment_commands() {
     let i = start("2026-06-12T09:00:00Z").await;
     let (t, m) = i.gmbh("finanzamt-frage@example.com", "monat").await;
     let (maerz, _, _db) = refunds_filed_elsewhere(&i, &t, &m).await;

@@ -1609,7 +1609,7 @@ pub fn fall(r: &Regeln, f: &Value) -> Result<(), String> {
             }
         }
         // No Verzicht on the reserve; while another closing entry is open it is announced only (the
-        // database test ug_ruecklage_und_ausschuettung checks the announcement through the Commands).
+        // database test slow_ug_ruecklage_und_ausschuettung checks the announcement through the Commands).
         "ja-abschluss-051" => {
             if !["ug_gewinnvortrag", "ug_ruecklage"]
                 .iter()

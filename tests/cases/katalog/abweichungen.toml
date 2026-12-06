@@ -11,7 +11,7 @@
 [[abweichung]]
 id = "ustva-soll-schlussrechnung-001"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database runner: invoice.issue refuses a Rechnung to a Kunde with an Anzahlung received and not settled (Rückfrage whether it belongs to the supply; a Schlussrechnung naming it deducts it, § 14 Abs. 5 Satz 2 UStG); checked by crates/decuma-server/tests/books3.rs (anzahlungsrechnung_und_schlussrechnung, op-anzahlung-005). The pure runner books the events and has no invoice to issue."
+herleitung = "Not expressible without the database runner: invoice.issue refuses a Rechnung to a Kunde with an Anzahlung received and not settled (Rückfrage whether it belongs to the supply; a Schlussrechnung naming it deducts it, § 14 Abs. 5 Satz 2 UStG); checked by crates/decuma-server/tests/books3.rs (slow_anzahlungsrechnung_und_schlussrechnung, op-anzahlung-005). The pure runner books the events and has no invoice to issue."
 
 # fix40: cases the database proves (questions and answers of a read case).
 
@@ -68,7 +68,7 @@ herleitung = "Not expressible without the database: buchung.record of a customer
 [[abweichung]]
 id = "ustva-ku-021"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible without the database: a Kleinunternehmer's own invoice showing tax gets no proposal and the hint own_invoice_tax_kleinunternehmer, worded by recipient; proved by crates/decuma-server/tests/books.rs the_checks_hold_a_reading_that_does_not_fit."
+herleitung = "Not expressible without the database: a Kleinunternehmer's own invoice showing tax gets no proposal and the hint own_invoice_tax_kleinunternehmer, worded by recipient; proved by crates/decuma-server/tests/books.rs slow_the_checks_hold_a_reading_that_does_not_fit."
 
 [[abweichung]]
 id = "ustva-rc-falscher-ausweis-003"

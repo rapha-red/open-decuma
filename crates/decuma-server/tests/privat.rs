@@ -616,7 +616,7 @@ async fn freigabe_of_the_joint_erklaerung() {
 /// Erstattung follows from it (est-bescheid-002, -006 through the command layer); the est.* Commands
 /// act on an Einkommensteuerbescheid only.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_einkommensteuerbescheid_against_the_transmitted_erklaerung() {
+async fn slow_the_einkommensteuerbescheid_against_the_transmitted_erklaerung() {
     let i = start("2027-03-10T09:00:00Z").await;
     let t = i.account("max.mustermann@example.com").await;
     let (m, p) = i.haushalt(&t, "Haushalt").await;
@@ -755,7 +755,7 @@ async fn the_einkommensteuerbescheid_against_the_transmitted_erklaerung() {
 /// Einzelveranlagung of spouses: two Meldungen, each with its own hash and Freigabe; releasing
 /// one leaves the other an Entwurf.
 #[tokio::test(flavor = "multi_thread")]
-async fn einzelveranlagung_has_two_meldungen() {
+async fn slow_einzelveranlagung_has_two_meldungen() {
     let i = start("2026-03-02T09:00:00Z").await;
     let t = i.account("max.einzeln@example.com").await;
     let (m, p) = i.haushalt(&t, "Haushalt").await;
@@ -1066,7 +1066,7 @@ async fn refusals_warnings_and_hinweise() {
 /// A Betrieb that keeps its books here says so (`has_bookings`, so the app hides the profit form)
 /// and refuses a typed profit: its profit comes from its Gewinnermittlung.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_betrieb_with_bookings_takes_no_typed_profit() {
+async fn slow_a_betrieb_with_bookings_takes_no_typed_profit() {
     let i = start("2026-03-02T09:00:00Z").await;
     let t = i.account("erika.buecher@example.com").await;
     let (m, p) = i.haushalt(&t, "Haushalt mit Büchern").await;
@@ -1284,7 +1284,7 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
 /// Erstattung 512,00) and the Rentnerin hers (Nachzahlung 1.022,00); with the clock after the
 /// Frist one line says so and nothing is blocked.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_seeded_households() {
+async fn slow_the_seeded_households() {
     let (i, vars) = seeded("2026-08-03T09:00:00Z", false, Some("muster-haushalt")).await;
     let r: Value = i
         .http
@@ -1394,7 +1394,7 @@ async fn the_seeded_households() {
 /// (input.set with herkunft beleg); a Hinweis the fake provider derives from a Beleg names
 /// that Beleg, and "Übernehmen" moves the estimate by exactly its stated effect.
 #[tokio::test(flavor = "multi_thread")]
-async fn readings_through_the_ports() {
+async fn slow_readings_through_the_ports() {
     let i = start_mit("2026-03-02T09:00:00Z", true).await;
     let t = i.account("max.lesung@example.com").await;
     let (m, p) = i.haushalt(&t, "Haushalt").await;

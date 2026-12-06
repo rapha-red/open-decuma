@@ -268,7 +268,7 @@ fn abrechnung(r: &Value, nr: u64) -> &Value {
 /// and agrees with the Journal; one run per month; the correction reverses by Storno and the new
 /// run is ordinary; a state change into a settled month is refused; 2027 is refused.
 #[tokio::test]
-async fn muster_januar_end_to_end() {
+async fn slow_muster_januar_end_to_end() {
     let i = start("2026-01-15T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (_gf, anna) = muster(&i, &t, &m).await;
@@ -546,7 +546,7 @@ async fn summe(i: &I, t: &str, m: &str, konto: &str, seite: &str) -> decuma_core
 /// posted to the Minijob Konten (kb lohn/lohnkonten-skr03-skr04.md), the Pauschsteuer under the
 /// personnel cost, absent from the Lohnsteuer-Anmeldung, the person counted in Kennzahl 86.
 #[tokio::test]
-async fn minijob_lauf() {
+async fn slow_minijob_lauf() {
     let i = start("2026-11-10T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     i.ok(
@@ -946,7 +946,7 @@ fn gesamt(x: f64) -> rust_decimal::Decimal {
 /// SGB IV but not under Satz 3 (contributions of the previous month). The Restbeitrag carried into
 /// the next month equals the value computed here, and the next month owes it.
 #[tokio::test]
-async fn beitragsschaetzung_restbeitrag() {
+async fn slow_beitragsschaetzung_restbeitrag() {
     let i = start("2026-04-10T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (_gf, anna) = muster(&i, &t, &m).await;
@@ -1551,7 +1551,7 @@ async fn anmeldung_als_meldung() {
 /// carries the Steuernummer of the lohnsteuerliche Betriebsstätte when one is set (the Mandant's
 /// otherwise) and appears in the list of Lohnsteuer-Anmeldungen with its state, amount and Frist.
 #[tokio::test]
-async fn quartal_mit_leerem_monat_und_liste() {
+async fn slow_quartal_mit_leerem_monat_und_liste() {
     let i = start("2026-04-02T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     i.ok(
@@ -1689,7 +1689,7 @@ async fn quartal_mit_leerem_monat_und_liste() {
 /// The stop action of the Lohnabrechnung: after the Austritt the Arbeitnehmer is settled up to his
 /// last month only; a state before the latest one is refused.
 #[tokio::test]
-async fn austritt_ends_the_settlement_after_the_last_month() {
+async fn slow_austritt_ends_the_settlement_after_the_last_month() {
     let i = start("2026-01-15T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (_gf, anna) = muster(&i, &t, &m).await;
@@ -1728,7 +1728,7 @@ async fn austritt_ends_the_settlement_after_the_last_month() {
 /// after a recorded one is refused, so the open stop Command cannot stand in for
 /// employee.update.
 #[tokio::test]
-async fn austritt_never_moves_a_recorded_end_later() {
+async fn slow_austritt_never_moves_a_recorded_end_later() {
     let i = start("2026-01-15T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (_gf, anna) = muster(&i, &t, &m).await;
@@ -1786,7 +1786,7 @@ async fn invariante(i: &I, t: &str, m: &str) {
 /// Lohnsteuer carry the open amounts (schema oracle with DECUMA_ORAKEL=1), the Einzugsstellen file
 /// is refused.
 #[tokio::test]
-async fn zahlungen_januar_und_sepa() {
+async fn slow_zahlungen_januar_und_sepa() {
     let i = start("2026-01-27T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     muster(&i, &t, &m).await;
@@ -2021,7 +2021,7 @@ async fn zahlungen_januar_und_sepa() {
 /// January by 25.01.2026, Jahresmeldung by 15.02.2027), none for the Geschäftsführer without
 /// Sozialversicherungspflicht; recording a report needs a person; no Command writes into the portal.
 #[tokio::test]
-async fn jahresende_und_sv_meldungen() {
+async fn slow_jahresende_und_sv_meldungen() {
     let i = start("2026-12-30T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (gf, anna) = muster(&i, &t, &m).await;
@@ -2206,7 +2206,7 @@ fn zeile<'a>(a: &'a Value, zweig: &str) -> (&'a str, &'a str) {
 /// above the limit in the Zeitjahr warns and holds the run (§ 8 Abs. 1b SGB IV); the salary of a
 /// Gesellschafter-Geschäftsführer is flagged when set or changed, never assessed.
 #[tokio::test]
-async fn midijob_minijob_limit_and_gf_salary() {
+async fn slow_midijob_minijob_limit_and_gf_salary() {
     let i = start("2026-11-10T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let kk = i
@@ -2367,7 +2367,7 @@ async fn midijob_minijob_limit_and_gf_salary() {
 /// payroll calendar: ELStAM per month, Beitragsnachweis with the due day (kb: January 2026 by
 /// 25.01., due 28.01.), the Lohnsteuer-Anmeldung, the Anmeldung of Anna by 12.02.2026.
 #[tokio::test]
-async fn elstam_and_payroll_fristen() {
+async fn slow_elstam_and_payroll_fristen() {
     let i = start("2026-03-15T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (gf, anna) = muster(&i, &t, &m).await;
@@ -2491,7 +2491,7 @@ async fn elstam_and_payroll_fristen() {
 /// The checklist records its steps and lands the numbers in the settings; the unsupported cases
 /// are one list.
 #[tokio::test]
-async fn sv_occasions_checklist_and_unsupported() {
+async fn slow_sv_occasions_checklist_and_unsupported() {
     let i = start("2026-05-20T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (_, anna) = muster(&i, &t, &m).await;
@@ -2706,7 +2706,7 @@ async fn sv_occasions_checklist_and_unsupported() {
 /// with their payments give the balances at the year end (Lohnsteuer of December open, 2,154.32;
 /// soziale Sicherheit and net wages 0.00) and Anna's Lohnsteuerbescheinigung the year sums.
 #[tokio::test]
-async fn payroll_seed_year_end() {
+async fn slow_payroll_seed_year_end() {
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -2747,7 +2747,7 @@ async fn payroll_seed_year_end() {
 /// owes the whole contribution to the Versorgungswerk as one payment item, the person's share is
 /// withheld from the net pay.
 #[tokio::test]
-async fn versorgungswerk_firmenzahler_payment() {
+async fn slow_versorgungswerk_firmenzahler_payment() {
     let i = start("2026-02-10T10:00:00Z").await;
     let (t, m) = i.mandant().await;
     let (_gf, anna) = muster(&i, &t, &m).await;
@@ -2951,7 +2951,7 @@ async fn file_route_follows_the_policy() {
 /// Command-Log: it is never given for a payroll line, whoever books, and read there (history.get)
 /// it names nothing of a line that became payroll afterwards.
 #[tokio::test]
-async fn payroll_bank_lines_in_search_and_logged_warnings() {
+async fn slow_payroll_bank_lines_in_search_and_logged_warnings() {
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -3193,7 +3193,7 @@ async fn payroll_bank_lines_in_search_and_logged_warnings() {
 /// stay complete, equal to the Inhaber's; the Inhaber reads the payroll rows. A DATEV or audit file of
 /// a period with payroll is refused (the ZIPs: `export_without_payroll_holds_no_payroll`).
 #[tokio::test]
-async fn payroll_rows_only_with_sieht_lohn() {
+async fn slow_payroll_rows_only_with_sieht_lohn() {
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -5375,9 +5375,22 @@ fn optionale(name: &str, feld: &Value) -> Vec<Value> {
 /// The registry guard of "Sieht Lohn" (ADR 0040): EVERY query of a Mandant, with payloads made from
 /// its schema, for a member without the right and a key of theirs: no payroll id, name, account,
 /// text or amount. A new query is called by itself; one whose payload cannot be made fails here
-/// until `werte` or `NOT_REACHED` names it.
+/// until `werte` or `NOT_REACHED` names it. The default run calls each query once (the first payload
+/// it answers) as the member and as the Inhaber's Agent without payroll; the on-demand sweep below
+/// calls every payload as all four callers.
 #[tokio::test]
 async fn every_query_hides_payroll_without_the_right() {
+    payroll_sweep(false).await;
+}
+
+/// The full sweep of the registry guard: every payload of every query as the member, the member's key,
+/// the member's Agent and the Inhaber's Agent without payroll (about 270 s alone).
+#[tokio::test]
+async fn slow_every_query_hides_payroll_for_every_payload_and_caller() {
+    payroll_sweep(true).await;
+}
+
+async fn payroll_sweep(voll: bool) {
     let (i, vars) = seeded("2026-12-31T18:00:00Z", Some("muster-gmbh-lohn")).await;
     let m = vars["mandant"].clone();
     let pw = "muster-passwort-2026"; // leakguard: allow (synthetic seed password)
@@ -5889,16 +5902,24 @@ async fn every_query_hides_payroll_without_the_right() {
         let path = format!("/v1/queries/{}", e.name);
         let mut erreicht = false;
         for (nr, p) in payloads.iter().enumerate() {
+            let mut jetzt = false;
             if !erreicht {
                 erreicht = i.post(&path, Some(&t), auf, p.clone()).await.0 == 200;
+                jetzt = erreicht;
+            }
+            if !voll && !jetzt && nr != 0 {
+                continue;
             }
             // The key reads within the member's rights: one call per query shows it. The Agent acting
             // for the member holds the member's rights (rev91a M3), and one acting for the Inhaber without
             // payroll reads as the member does: every call.
-            for wer in ["member", "key", "agent", "bot"]
-                .into_iter()
-                .filter(|w| nr == 0 || *w != "key")
-            {
+            for wer in ["member", "key", "agent", "bot"].into_iter().filter(|w| {
+                if voll {
+                    nr == 0 || *w != "key"
+                } else {
+                    *w == "member" || *w == "bot"
+                }
+            }) {
                 aufrufe += 1;
                 let (so, vo) = match wer {
                     "member" => i.post(&path, Some(&ohne), auf, p.clone()).await,
@@ -6034,7 +6055,7 @@ async fn pdf(i: &I, t: &str, m: &str, text: &str) -> String {
 /// same cases, questions, links and Buchungen; a payment of payroll is booked once, whether the line
 /// has that one candidate, a second one (a rate of a recurring expense, an open item), or a question.
 #[tokio::test]
-async fn an_import_stores_the_same_for_a_member_without_the_right() {
+async fn slow_an_import_stores_the_same_for_a_member_without_the_right() {
     let mut zustaende: Vec<Vec<String>> = vec![];
     let mut fehler: Vec<String> = vec![];
     for als_mitglied in [false, true] {
