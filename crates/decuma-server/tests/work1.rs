@@ -13772,3 +13772,50 @@ async fn review_the_mandants_narrowing_of_the_policy_stops_automatic_booking() {
     assert!(!gebucht(&v), "booked alone although Buchungen of the Agent ask: {v}");
     i.ende().await;
 }
+
+/// Review (Delta 1, amount source): a Beleg in another currency has no amount known in euro, so a
+/// delegated decision on its case counts as major. A bank line linked to that case (a partial
+/// payment, here 10.00 of an invoice over USD 50,000) does not make it a small decision.
+#[tokio::test]
+async fn review_a_foreign_currency_beleg_is_not_counted_at_its_partial_payment() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("rev-auto-fx@example.com").await;
+    let f = |w: &str| json!({ "wert": w, "zustand": "gelesen" });
+    let felder = json!({
+        "belegart": f("rechnung"), "aussteller": f("Energie Muster AG"), "belegdatum": f("2026-04-01"),
+        "leistungsdatum": f("2026-04-01"), "rechnungsnummer": f("FX-1"), "brutto": f("50000.00"),
+        "waehrung": f("USD"), "leistung": f("Bürobedarf und Papier"),
+        "zeilen": [{ "netto": f("50000.00"), "steuersatz": f("0"), "steuer": f("0.00"), "brutto": f("50000.00") }],
+    });
+    let b = i.beleg_gelesen(&t, &m, "FX-1", felder).await;
+    let v = i.vorgang(&t, &m, &b).await;
+    let bank = i
+        .ok(&t, &m, "bank_account.create", json!({ "name": "Geschäftskonto", "iban": format!("DE{}{:018}", "00", 7), "opening_balance": "10000.00", "opened_on": "2026-01-01" }))
+        .await["bank_account_id"]
+        .clone();
+    let u = i.umsatz(&t, &m, &bank, "-10.00", "9990.00").await;
+    let u: Uuid = u.as_str().unwrap().parse().unwrap();
+    let case: Uuid = v["case_id"].as_str().unwrap().parse().unwrap();
+    sqlx::query("insert into bankumsatz_vorgang (mandant_id, umsatz_id, vorgang_id) select mandant_id, $1, $2 from vorgang where id = $2")
+        .bind(u)
+        .bind(case)
+        .execute(&mut i.admin().await)
+        .await
+        .unwrap();
+    let g = i.q(&t, &m, "question.groups", json!({})).await;
+    let open: Vec<&Value> = g["open"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["case_id"] == v["case_id"])
+        .collect();
+    assert!(!open.is_empty(), "an open question on the case: {g}");
+    for o in open {
+        assert_eq!(
+            o["amount"],
+            Value::Null,
+            "not known in euro, not the partial payment: {o}"
+        );
+    }
+    i.ende().await;
+}

@@ -481,18 +481,19 @@ pub(crate) async fn case_item(ctx: &mut Ctx, case: Uuid) -> Result<(String, Opti
     .bind(case)
     .fetch_optional(ctx.db())
     .await?;
-    let f = data.and_then(|d| serde_json::from_value::<Felder>(d).ok());
-    // An amount in another currency is not known in euro.
-    let eur = f
-        .as_ref()
-        .filter(|f| f.waehrung.as_ref().is_none_or(|w| w.wert.eq_ignore_ascii_case("EUR")))
-        .and_then(Felder::brutto_gesamt);
-    if let (Some(f), Some(b)) = (&f, eur) {
-        return Ok((line(f, ctx.sprache), Some(b)));
+    // A case with Belegdaten counts their euro gross only; without one (another currency, none read)
+    // it is not known, the limit counts it as major.
+    if let Some(d) = data {
+        return Ok(match serde_json::from_value::<Felder>(d) {
+            Ok(f) => {
+                let eur = f.waehrung.as_ref().is_none_or(|w| w.wert.eq_ignore_ascii_case("EUR"));
+                (line(&f, ctx.sprache), f.brutto_gesamt().filter(|_| eur))
+            }
+            Err(_) => (case.to_string(), None),
+        });
     }
-    // Without a Beleg gross: its bank lines (linked, or the one its question is about), their
-    // absolute euro amounts summed (`bankumsatz.betrag` is in euro). Neither: not known, the limit
-    // counts it as major.
+    // Without Belegdaten: its bank lines (linked, or the one its question is about), their absolute
+    // euro amounts summed (`bankumsatz.betrag` is in euro). None: not known.
     let bank: Vec<(String, Betrag)> = sqlx::query_as(
         "select concat_ws(', ', u.name, u.buchungstag::text, u.verwendungszweck), abs(u.betrag) from bankumsatz u
           where u.id in (select umsatz_id from bankumsatz_vorgang where vorgang_id = $1
@@ -504,11 +505,7 @@ pub(crate) async fn case_item(ctx: &mut Ctx, case: Uuid) -> Result<(String, Opti
     .fetch_all(ctx.db())
     .await?;
     let amount = (!bank.is_empty()).then(|| bank.iter().map(|b| b.1).sum());
-    let text = match (&f, bank.first()) {
-        (Some(f), _) => line(f, ctx.sprache),
-        (None, Some((l, _))) => l.clone(),
-        (None, None) => case.to_string(),
-    };
+    let text = bank.first().map_or_else(|| case.to_string(), |b| b.0.clone());
     Ok((text, amount))
 }
 
