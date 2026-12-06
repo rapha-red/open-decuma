@@ -21662,6 +21662,11 @@ export interface components {
             question_id: string;
             /** @description Codes of what holds the case and what the proposal rests on. */
             reason_codes: string[];
+            /**
+             * @description Another Command that settles it instead of its answers: a bank line at the tax office is a
+             *     tax payment of the payment plan. Null otherwise.
+             */
+            settled_by?: components["schemas"]["SettledBy"] | null;
             /** @description The document of the knowledge base the question rests on, where one is named. */
             source?: string | null;
         };
@@ -23913,6 +23918,14 @@ export interface components {
         };
         SettledBooked: {
             questions: components["schemas"]["SettledQuestion"][];
+        };
+        /** @description A Command beside the answers, with the payload as far as the question knows it. */
+        SettledBy: {
+            command: string;
+            /** @description The query whose row completes the payload. */
+            find_with: string;
+            next_step: string;
+            payload: unknown;
         };
         SettledQuestion: {
             /** Format: uuid */

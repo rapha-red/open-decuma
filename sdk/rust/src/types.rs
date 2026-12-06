@@ -12136,6 +12136,10 @@ pub struct OpenDecision {
     pub question_id: uuid::Uuid,
     /// Codes of what holds the case and what the proposal rests on.
     pub reason_codes: Vec<String>,
+    /// Another Command that settles it instead of its answers: a bank line at the tax office is a
+    /// tax payment of the payment plan. Null otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_by: Option<SettledBy>,
     /// The document of the knowledge base the question rests on, where one is named.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
@@ -14598,6 +14602,16 @@ pub struct SettleBookedPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SettledBooked {
     pub questions: Vec<SettledQuestion>,
+}
+
+/// A Command beside the answers, with the payload as far as the question knows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SettledBy {
+    pub command: String,
+    /// The query whose row completes the payload.
+    pub find_with: String,
+    pub next_step: String,
+    pub payload: serde_json::Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

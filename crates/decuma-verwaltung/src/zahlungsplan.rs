@@ -520,9 +520,7 @@ async fn plan(ctx: &mut Ctx, jahr: i32) -> Result<Plan, Error> {
         if verborgen.contains_key(&u.umsatz_id) {
             continue;
         }
-        let amt = norm(u.name.as_deref().unwrap_or_default()).contains("finanz")
-            || norm(u.name.as_deref().unwrap_or_default()).contains("bundeskasse")
-            || (!norm(&stnr).is_empty() && norm(&u.verwendungszweck).contains(&norm(&stnr)));
+        let amt = decuma_buchhaltung::abgleich::tax_office_line(u.name.as_deref(), &u.verwendungszweck, &stnr);
         if u.buchungstag.year() != jahr || !amt {
             continue;
         }

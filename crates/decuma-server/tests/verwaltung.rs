@@ -4835,3 +4835,35 @@ async fn review_a_team_member_does_not_reopen_the_row_decision() {
     assert_ne!(s, 200, "a team member reopened delegated decisions: {r}");
     i.ende().await;
 }
+
+/// The open question of a bank line paying or refunding at the tax office names the Commands of the
+/// payment plan beside its own answers (kb verwaltung/steuerzahlungen-und-vorauszahlungen.md: a payment
+/// to the Finanzamt is matched to its row of the payment plan); a line to anyone else names none.
+#[tokio::test]
+async fn a_bank_line_to_the_tax_office_names_the_tax_payment_commands() {
+    let i = start("2026-06-12T09:00:00Z").await;
+    let (t, m) = i.gmbh("finanzamt-frage@example.com", "monat").await;
+    let (maerz, _, _db) = refunds_filed_elsewhere(&i, &t, &m).await;
+    let bk = i.q(&t, &m, "bank_account.list", json!({})).await["bank_accounts"][0]["bank_account_id"].clone();
+    i.ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": bk, "opening_balance": { "amount": "-150.00", "date": "2026-06-11" }, "closing_balance": { "amount": "-170.00", "date": "2026-06-11" }, "umsaetze": [
+        { "posting_date": "2026-06-11", "amount": "-20.00", "name": "Muster Büro KG", "remittance_info": "Papier" }] })).await;
+    let g = i.q(&t, &m, "question.groups", json!({})).await;
+    let open = g["open"].as_array().unwrap();
+    let r = open
+        .iter()
+        .find(|o| o["kind"] == "bankumsatz_ohne_beleg" && o["line"].as_str().is_some_and(|l| l.contains("03/2026")))
+        .unwrap_or_else(|| panic!("{g}"));
+    assert_eq!(r["settled_by"]["command"], "tax_payment.reconcile", "{r}");
+    assert_eq!(r["settled_by"]["find_with"], "tax_payment.plan", "{r}");
+    assert_eq!(
+        r["settled_by"]["payload"],
+        json!({ "year": 2026, "bank_transaction_id": maerz["candidate"] }),
+        "{r}"
+    );
+    let other = open
+        .iter()
+        .find(|o| o["line"].as_str().is_some_and(|l| l.contains("Muster Büro")))
+        .unwrap_or_else(|| panic!("{g}"));
+    assert!(other["settled_by"].is_null(), "{other}");
+    i.ende().await;
+}
