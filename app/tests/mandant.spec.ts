@@ -142,7 +142,7 @@ test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den frühe
   expect(mandant).toBeTruthy()
 })
 
-test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt danach die andere Id', async ({ page, isMobile }) => {
+test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt danach die andere Id @smoke', async ({ page, isMobile }) => {
   const { mandant: erster } = await konto(page, { mandant: 'Erste Muster GmbH' })
   await api(page.request, 'commands', 'mandant.create', { display_name: 'Zweite Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.goto('/#/konto/unternehmen')

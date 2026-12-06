@@ -9,7 +9,7 @@ async function muster(page: Page) {
   expect(r.status).toBe(200)
 }
 
-test('Startseite: das eine Feld sucht wie die Suche der Shell und öffnet Seiten; Büroklammer und Kamera führen zum Scannen', async ({ page }) => {
+test('Startseite: das eine Feld sucht wie die Suche der Shell und öffnet Seiten; Büroklammer und Kamera führen zum Scannen @smoke', async ({ page }) => {
   await muster(page)
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')

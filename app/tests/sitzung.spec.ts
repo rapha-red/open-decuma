@@ -5,7 +5,7 @@ import type { Route } from '@playwright/test'
 import { test, expect, api, konto, faktorAn, totp } from './hilfe'
 import { starte } from './instanz'
 
-test('a 5xx, a proxy page and a network error do not sign out @desktop', async ({ page }) => {
+test('a 5xx, a proxy page and a network error do not sign out @desktop @smoke', async ({ page }) => {
   const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
   expect(r.status).toBe(200)
   await page.goto('/#/startseite')

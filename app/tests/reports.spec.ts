@@ -15,7 +15,7 @@ async function muster(page: Page) {
   return m.body.rows.find((x: { display_name: string }) => x.display_name === 'Muster GmbH').mandant_id as string
 }
 
-test('Drill-down: Übersicht, Kennzahl Umsatz, GuV-Position, Konto, Buchung, Beleg und zurück zur Übersicht mit demselben Zeitraum', async ({ page, isMobile }) => {
+test('Drill-down: Übersicht, Kennzahl Umsatz, GuV-Position, Konto, Buchung, Beleg und zurück zur Übersicht mit demselben Zeitraum @smoke', async ({ page, isMobile }) => {
   await muster(page)
   await page.goto(`/#/auswertungen/uebersicht?zr=eigen&${JAHR}`)
   await expect(page.getByTestId('kz-umsatz')).toBeVisible()
