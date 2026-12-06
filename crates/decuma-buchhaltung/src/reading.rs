@@ -687,11 +687,14 @@ pub const HANDWRITTEN_ANSWERS: [(&str, &str, &str, &str, &str); 4] = [
 pub(crate) const RECORD_ONLY: &str = "record_only";
 
 /// Opens a question with choices that only a person answers; the answer is recorded, nothing is booked by it.
+/// A question on a payment names its bank line (`bank_line`): its amount is the case's amount
+/// (`batch::case_item`) while the case has no Beleg.
 pub async fn ask(
     ctx: &mut Ctx,
     vorgang: Uuid,
     (en, de): (&str, &str),
     answers: &[(&str, &str, &str)],
+    bank_line: Option<Uuid>,
 ) -> Result<(), Error> {
     let c: Vec<Choice> = answers
         .iter()
@@ -702,6 +705,9 @@ pub async fn ask(
     bezug["frage_en"] = json!(en);
     bezug["frage_de"] = json!(de);
     bezug[RECORD_ONLY] = json!(true);
+    if let Some(u) = bank_line {
+        bezug["bankumsatz_id"] = json!(u);
+    }
     crate::eingang::rueckfrage_anlegen(ctx, vorgang, QUESTION, &codes, bezug).await?;
     Ok(())
 }

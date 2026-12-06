@@ -3075,6 +3075,7 @@ pub(crate) async fn erfassen(
                     ("credit", "A credit with the supplier", "Ein Guthaben beim Lieferanten"),
                     ("other", "Something else", "Etwas anderes"),
                 ],
+                None,
             )
             .await?;
             sqlx::query("update rueckfrage set bezug = bezug || jsonb_build_object('over_payment_of', $2::text) where vorgang_id = $1")

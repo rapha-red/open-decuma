@@ -1178,6 +1178,8 @@ async fn buchen(
                         ("bookings_missing", "Bookings of this year are missing", "Vorgänge dieses Jahres fehlen"),
                         ("other", "Neither", "Weder noch"),
                     ],
+                    // A row of the bank is the payment of one bank line: `bank-<id>-<period>`.
+                    z.schluessel.get(5..41).and_then(|u| u.parse().ok()),
                 )
                 .await?;
             }

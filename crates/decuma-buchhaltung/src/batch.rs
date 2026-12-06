@@ -481,22 +481,35 @@ pub(crate) async fn case_item(ctx: &mut Ctx, case: Uuid) -> Result<(String, Opti
     .bind(case)
     .fetch_optional(ctx.db())
     .await?;
-    if let Some(f) = data.and_then(|d| serde_json::from_value::<Felder>(d).ok()) {
-        // An amount in another currency is not known in euro (the limit counts it as major).
-        let eur = f.waehrung.as_ref().is_none_or(|w| w.wert.eq_ignore_ascii_case("EUR"));
-        return Ok((line(&f, ctx.sprache), f.brutto_gesamt().filter(|_| eur)));
+    let f = data.and_then(|d| serde_json::from_value::<Felder>(d).ok());
+    // An amount in another currency is not known in euro.
+    let eur = f
+        .as_ref()
+        .filter(|f| f.waehrung.as_ref().is_none_or(|w| w.wert.eq_ignore_ascii_case("EUR")))
+        .and_then(Felder::brutto_gesamt);
+    if let (Some(f), Some(b)) = (&f, eur) {
+        return Ok((line(f, ctx.sprache), Some(b)));
     }
-    let bank: Option<(String, Betrag)> = sqlx::query_as(
-        "select concat_ws(', ', u.name, u.buchungstag::text, u.verwendungszweck), u.betrag
-           from bankumsatz_vorgang bv join bankumsatz u on u.id = bv.umsatz_id where bv.vorgang_id = $1 limit 1",
+    // Without a Beleg gross: its bank lines (linked, or the one its question is about), their
+    // absolute euro amounts summed (`bankumsatz.betrag` is in euro). Neither: not known, the limit
+    // counts it as major.
+    let bank: Vec<(String, Betrag)> = sqlx::query_as(
+        "select concat_ws(', ', u.name, u.buchungstag::text, u.verwendungszweck), abs(u.betrag) from bankumsatz u
+          where u.id in (select umsatz_id from bankumsatz_vorgang where vorgang_id = $1
+                         union select (bezug->>'bankumsatz_id')::uuid from rueckfrage
+                          where vorgang_id = $1 and bezug ? 'bankumsatz_id')
+          order by u.buchungstag, u.id",
     )
     .bind(case)
-    .fetch_optional(ctx.db())
+    .fetch_all(ctx.db())
     .await?;
-    Ok(match bank {
-        Some((l, b)) => (l, Some(b)),
-        None => (case.to_string(), None),
-    })
+    let amount = (!bank.is_empty()).then(|| bank.iter().map(|b| b.1).sum());
+    let text = match (&f, bank.first()) {
+        (Some(f), _) => line(f, ctx.sprache),
+        (None, Some((l, _))) => l.clone(),
+        (None, None) => case.to_string(),
+    };
+    Ok((text, amount))
 }
 
 /// The counterparty of a case: the issuer of its newest Belegdaten, else the payer or payee of its

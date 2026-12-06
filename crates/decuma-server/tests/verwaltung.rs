@@ -4723,20 +4723,22 @@ async fn a_key_decides_for_the_person_only_with_the_inhabers_grant() {
         cell("api_schluessel", "darf_allein"),
     )
     .await;
-    // Its case has no amount in euro: under a limit it is a major decision (fail closed), without one
-    // the key decides.
+    // Its case has no Beleg: the amount is its bank line's (50.00), shown before the answer; above
+    // the limit the refusal names it, below the default limit of 1,000.00 the key decides.
+    let g = i.q(&key, &m, "question.groups", json!({})).await;
+    let open = g["open"].as_array().unwrap();
+    let o = open.iter().find(|o| o["question_id"] == json!(q)).expect("listed");
+    assert_eq!(o["amount"], "50.00", "{o}");
+    let limit = |l: Value| json!({ "amount_limit": l, "correction_keeps_release": true });
+    i.ok(&t, &m, "delegation.set_major_decisions", limit(json!("10.00")))
+        .await;
     let (s, r) = i
         .decide(&key, &m, "question.answer", answer.clone(), "Die Inhaberin sagt es")
         .await;
     assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
-    assert!(r.to_string().contains("nicht bekannt"), "{r}");
-    i.ok(
-        &t,
-        &m,
-        "delegation.set_major_decisions",
-        json!({ "amount_limit": null, "correction_keeps_release": true }),
-    )
-    .await;
+    assert!(r.to_string().contains("50,00"), "names the amount: {r}");
+    i.ok(&t, &m, "delegation.set_major_decisions", limit(json!("1000.00")))
+        .await;
     let (s, r) = i
         .decide(&key, &m, "question.answer", answer, "Die Inhaberin sagt es")
         .await;
