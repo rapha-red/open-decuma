@@ -4600,6 +4600,17 @@ async fn offene_rueckfragen(ctx: &mut Ctx, vorgang: Uuid) -> Result<i64, Error> 
 }
 
 async fn ruhezustand(ctx: &mut Ctx, vorgang: Uuid) -> Result<&'static str, Error> {
+    // A case with a Buchung that stands is booked, whatever question it had.
+    let booked: bool = sqlx::query_scalar(
+        "select exists(select 1 from buchung b where b.vorgang_id = $1 and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id))",
+    )
+    .bind(vorgang)
+    .fetch_one(ctx.db())
+    .await?;
+    if booked {
+        return Ok("gebucht");
+    }
     let asset: bool = sqlx::query_scalar(
         "select exists(select 1 from rueckfrage where vorgang_id = $1 and art = $2 and zustand = 'offen')",
     )

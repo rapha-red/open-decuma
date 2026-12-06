@@ -8088,3 +8088,72 @@ async fn a_reverse_charge_invoice_paid_after_its_issue_keeps_the_period_of_the_i
     );
     i.ende().await;
 }
+
+/// A bank line linked to a Buchung is settled (kb banking/zahlungsabgleich-und-offene-posten.md,
+/// "Folgen für die Software": the Zuordnung links Bankumsatz and Buchung; open are only the lines not
+/// cleared): posted by hand into the line's own case and linked with zahlung_buchung_id, it no longer
+/// holds the Freigabe and its question ends with the link; a withdrawn question leaves a booked case booked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bank_line_linked_to_a_buchung_of_its_own_case_is_not_open() {
+    let i = start("2026-07-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("verknuepft@example.org", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[
+                ("2026-06-18", "-50.00", "Muster Versand", "Porto"),
+                ("2026-06-19", "-20.00", "Muster Post", "Porto"),
+            ],
+        )
+        .await;
+    let bank: String = {
+        let mut admin = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
+            .await
+            .unwrap();
+        sqlx::query_scalar("select konto from bankkonto where id = $1::uuid")
+            .bind(&k)
+            .fetch_one(&mut admin)
+            .await
+            .unwrap()
+    };
+    let mut cases = vec![];
+    for (u, day, amount) in [(&u[0], "2026-06-18", "50.00"), (&u[1], "2026-06-19", "20.00")] {
+        let case = i
+            .q(&t, &m, "bank_transaction.get", json!({ "bank_transaction_id": u }))
+            .await["case_id"]
+            .clone();
+        let b = i
+            .ok(&t, &m, "buchung.post", json!({ "date": day, "text": "Porto", "case_id": case,
+                "eigenbeleg": { "rationale": "Porto ohne Beleg", "empfaenger": "Muster", "zweck": "Porto" },
+                "rows": [{ "konto": "6800", "side": "debit", "amount": amount }, { "konto": bank, "side": "credit", "amount": amount }] }))
+            .await;
+        cases.push((u.clone(), case, b["buchung_id"].clone()));
+    }
+    let case = |c: &Value| i.q(&t, &m, "case.get", json!({ "case_id": c }));
+    // The first: its question withdrawn before the link; the case stays booked.
+    let q = case(&cases[0].1).await["questions"][0]["question_id"].clone();
+    i.ok(&t, &m, "question.withdraw", json!({ "question_id": q })).await;
+    assert_eq!(case(&cases[0].1).await["state"], "gebucht");
+    for (u, c, b) in &cases {
+        i.ok(
+            &t,
+            &m,
+            "bank_transaction.assign",
+            json!({ "bank_transaction_id": u, "zahlung_buchung_id": b }),
+        )
+        .await;
+        let c = case(c).await;
+        assert!(
+            c["questions"].as_array().unwrap().iter().all(|q| q["state"] != "offen"),
+            "{c}"
+        );
+    }
+    let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
+    assert_eq!(l["open_bank_transactions"], json!([]), "{l}");
+    i.ende().await;
+}
