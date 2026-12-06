@@ -30,6 +30,8 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- A § 13b Abs. 2 invoice (Kennzahlen 73/74, 84/85) paid after its issue but before the end of its section keeps its tax in the period of the invoice; only a payment before the invoice moves the paid part to the payment's period.
+- `question.groups`: the open question of a bank line at the tax office names the payment plan's Commands (`settled_by`: `tax_payment.reconcile` with year and bank line, the row found with `tax_payment.plan`).
 - A capture from a bank line (`bank_transaction.assign` with `erfassung`) and in the Kassenbuch (`cash_book.enter`) counts the capture's gross in euro against the delegation limit and a condition of the Freigaberichtlinie, as `buchung.record` does; another currency or a line without an amount stays unknown.
 - A capture from a bank line whose invoice date is not the bank line's books the invoice on its date against the Verbindlichkeit or Forderung and the payment on the bank line's day; on the same day it stays one Buchung against the Bank.
 - "Paid before the supply" on `bank_transaction.clarify` `beleg_folgt` names every way out by the fact that decides: the supply made by the payment day (`supply_to` that day), made later (`prepayment_for`), or not known (without `category`).

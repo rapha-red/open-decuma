@@ -8044,3 +8044,37 @@ async fn a_capture_from_the_bank_line_books_the_payment_on_the_bank_lines_day() 
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-11", "66").await["exakt"]), b("76.00"));
     i.ende().await;
 }
+
+/// A § 13b Abs. 2 invoice captured from its bank line, paid after the invoice but before the end of its
+/// section (kb umsatzsteuer/reverse-charge-eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten":
+/// for 84/85 the paid part counts on the earlier day of payment and issue of the invoice): the tax stays in
+/// the period of the invoice; the payment moves nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reverse_charge_invoice_paid_after_its_issue_keeps_the_period_of_the_invoice() {
+    let i = start("2026-12-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
+    let (t, m) = i
+        .mandant("rc-rechnung@example.org", "juristische_person", "soll", false)
+        .await;
+    let k = i.bankkonto(&t, &m).await;
+    let u = i
+        .liefern(
+            &t,
+            &m,
+            &k,
+            &[("2026-11-26", "-500.00", "Example Software Inc.", "INV-104")],
+        )
+        .await;
+    let bel = i.beleg(&t, &m, "INV-104").await;
+    i.ok(&t, &m, "bank_transaction.assign", json!({ "bank_transaction_id": u[0], "erfassung": { "beleg_id": bel["beleg_id"],
+        "belegdaten": { "belegart": "rechnung", "issuer": "Example Software Inc.", "issuer_country": "US",
+            "belegdatum": "2026-10-15", "rechnung_erhalten_am": "2026-10-15",
+            "leistungsdatum": "2026-11-30", "supply_from": "2026-11-01", "supply_to": "2026-11-30", "supply_precision": "month",
+            "rechnungsnummer": "INV-104", "rows": [{ "category": "software_drittland", "netto": "500.00", "steuersatz": "19" }] } } }))
+        .await;
+    assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-10", "84").await["exakt"]), b("500.00"));
+    assert!(
+        kz_leer(&i, &t, &m, "ustva-2026-11", "84").await,
+        "the payment moves nothing into November"
+    );
+    i.ende().await;
+}

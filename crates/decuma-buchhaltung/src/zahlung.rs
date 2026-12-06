@@ -1118,6 +1118,13 @@ pub fn zaehlt(
         leistung.or(meldedatum)
     };
     let vorher = performed.is_some_and(|m| datum < m || section && empfaenger && datum == m) && betrag > Betrag::ZERO;
+    // § 13b Abs. 2 UStG: the paid part counts on the earlier day of payment and issue of the invoice
+    // (kb reverse-charge-eingangsleistungen.md, "Abschnitt, Zahlung und offener Posten", 73/74 and
+    // 84/85): a payment after the invoice's day moves nothing.
+    let vorher = vorher
+        && !(empfaenger
+            && regel.meldezeitraum == "rechnung_spaetestens_folgemonat"
+            && meldedatum.is_some_and(|m| m <= datum));
     // Vorsteuer of an invoice paid before its deciding day: due on the day invoice and payment
     // both exist (an Anzahlungsrechnung included, catalog ustva-vst-007, op-anzahlung-007).
     if regel.vorsteuer_aus_rechnung()

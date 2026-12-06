@@ -34851,6 +34851,17 @@
             },
             "type": "array"
           },
+          "settled_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettledBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Another Command that settles it instead of its answers: a bank line at the tax office is a\ntax payment of the payment plan. Null otherwise."
+          },
           "source": {
             "description": "The document of the knowledge base the question rests on, where one is named.",
             "type": [
@@ -41877,6 +41888,29 @@
         },
         "required": [
           "questions"
+        ],
+        "type": "object"
+      },
+      "SettledBy": {
+        "description": "A Command beside the answers, with the payload as far as the question knows it.",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "find_with": {
+            "description": "The query whose row completes the payload.",
+            "type": "string"
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "payload": true
+        },
+        "required": [
+          "command",
+          "payload",
+          "find_with",
+          "next_step"
         ],
         "type": "object"
       },

@@ -6866,6 +6866,7 @@ class OpenDecision(TypedDict):
     question: str
     question_id: str
     reason_codes: list[str]
+    settled_by: NotRequired[SettledBy | None]
     source: NotRequired[str | None]
 
 
@@ -8258,6 +8259,14 @@ class SettleBookedPayload(TypedDict):
 
 class SettledBooked(TypedDict):
     questions: list[SettledQuestion]
+
+
+class SettledBy(TypedDict):
+    "A Command beside the answers, with the payload as far as the question knows it."
+    command: str
+    find_with: str
+    next_step: str
+    payload: Any
 
 
 class SettledQuestion(TypedDict):

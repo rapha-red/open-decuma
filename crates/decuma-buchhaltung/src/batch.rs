@@ -182,6 +182,7 @@ impl Open {
             line,
             amount,
             source: source(&self.kind),
+            settled_by: settled_by(ctx, &self.kind, self.case).await?,
         })
     }
 
@@ -350,6 +351,53 @@ pub struct OpenDecision {
     pub amount: Option<Betrag>,
     /// The document of the knowledge base the question rests on, where one is named.
     pub source: Option<&'static str>,
+    /// Another Command that settles it instead of its answers: a bank line at the tax office is a
+    /// tax payment of the payment plan. Null otherwise.
+    pub settled_by: Option<SettledBy>,
+}
+
+/// A Command beside the answers, with the payload as far as the question knows it.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct SettledBy {
+    pub command: &'static str,
+    pub payload: Value,
+    /// The query whose row completes the payload.
+    pub find_with: &'static str,
+    pub next_step: String,
+}
+
+/// The tax payment route of a bank line without Beleg at the tax office (kb verwaltung/
+/// steuerzahlungen-und-vorauszahlungen.md).
+async fn settled_by(ctx: &mut Ctx, kind: &str, case: Uuid) -> Result<Option<SettledBy>, Error> {
+    if kind != "bankumsatz_ohne_beleg" {
+        return Ok(None);
+    }
+    let line: Option<(Uuid, Option<String>, String, chrono::NaiveDate)> = sqlx::query_as(
+        "select u.id, u.name, u.verwendungszweck, u.buchungstag from bankumsatz_vorgang bv
+           join bankumsatz u on u.id = bv.umsatz_id where bv.vorgang_id = $1 order by u.buchungstag, u.id limit 1",
+    )
+    .bind(case)
+    .fetch_optional(ctx.db())
+    .await?;
+    let Some((u, name, text, day)) = line else {
+        return Ok(None);
+    };
+    let stnr: Option<String> = sqlx::query_scalar("select steuernummer from mandant")
+        .fetch_one(ctx.db())
+        .await?;
+    if !crate::abgleich::tax_office_line(name.as_deref(), &text, stnr.as_deref().unwrap_or_default()) {
+        return Ok(None);
+    }
+    use chrono::Datelike;
+    Ok(Some(SettledBy {
+        command: "tax_payment.reconcile",
+        payload: json!({ "year": day.year(), "bank_transaction_id": u }),
+        find_with: "tax_payment.plan",
+        next_step: ctx.sprache.pick(
+            "The row of tax_payment.plan for that year whose candidate is this bank line gives the schluessel; then tax_payment.reconcile (or tax_payment.record for a row not paid yet). A payment the plan does not list is answered here.",
+            "Die Zeile des Zahlungsplans (tax_payment.plan) dieses Jahres, deren Kandidat dieser Bankumsatz ist, nennt den Schlüssel; dann tax_payment.reconcile (oder tax_payment.record für eine noch nicht bezahlte Zeile). Eine Zahlung, die der Plan nicht führt, wird hier beantwortet.",
+        ).into(),
+    }))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

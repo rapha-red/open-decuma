@@ -2221,6 +2221,20 @@ async fn mit_erfassung(ctx: &mut Ctx, u: &Bankumsatz, e: Erfassung, konto: Strin
     Ok(id)
 }
 
+/// Whether a bank line goes to or comes from the tax office: its name says Finanzamt or
+/// Bundeskasse, or its text names the Mandant's Steuernummer (letters and digits compared).
+pub fn tax_office_line(name: Option<&str>, text: &str, steuernummer: &str) -> bool {
+    let norm = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let n = norm(name.unwrap_or_default());
+    let st = norm(steuernummer);
+    n.contains("finanz") || n.contains("bundeskasse") || (!st.is_empty() && norm(text).contains(&st))
+}
+
 pub struct Zuordnen;
 
 impl Command for Zuordnen {
