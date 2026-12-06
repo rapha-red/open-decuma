@@ -85,6 +85,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<reading::IssuerAnswerList>(),
         entry::<reading::IssuerAnswerRevoke>(),
         entry::<batch::Groups>(),
+        entry::<batch::PrecedentsQuery>(),
         entry::<eingang::RueckfrageZurueckziehen>(),
         entry::<eingang::SettleBooked>(),
         entry::<eingang::CountBookedOpen>(),

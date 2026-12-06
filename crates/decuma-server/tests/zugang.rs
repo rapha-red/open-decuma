@@ -2023,6 +2023,8 @@ async fn run_by_is_enforced_by_the_executor() {
         .registry
         .iter()
         .filter(|e| e.kind == decuma_commands::Kind::Command && e.run_by != decuma_commands::RunBy::Anyone)
+        // A decision of the person admits a key; its handler refuses one without the grant (verwaltung.rs).
+        .filter(|e| e.run_by != decuma_commands::RunBy::Decision)
         .filter(|e| e.scope == decuma_commands::Scope::Mandant)
         .map(|e| e.name)
         .collect();
@@ -3884,6 +3886,8 @@ fn second_factor_marks_match_the_list_and_planned_commands_will_carry_it() {
         "account.update_password",
         "api_key.create",
         "dauerfristverlaengerung.release",
+        "delegation.set_major_decisions",
+        "delegation.set_standing_approval",
         "ebilanz.release",
         "elster.certificate_remove",
         "elster.certificate_set",

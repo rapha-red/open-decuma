@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 pub mod account;
 pub mod auth;
 pub mod bereitschaft;
+pub mod delegation;
 pub mod einrichtung;
 pub mod elster_name;
 pub mod email;
@@ -81,6 +82,9 @@ pub fn commands() -> Vec<Entry> {
         entry::<schluessel::Anlegen>(),
         entry::<schluessel::Liste>(),
         entry::<schluessel::Widerrufen>(),
+        entry::<delegation::Get>(),
+        entry::<delegation::SetMajor>(),
+        entry::<delegation::SetStanding>(),
         entry::<team::TeamListe>(),
         entry::<team::ZugriffLesen>(),
         entry::<team::RechteSetzen>(),

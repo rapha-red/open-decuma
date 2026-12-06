@@ -279,10 +279,12 @@ async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_ever
             // reference queries.
             .filter(|e| {
                 (e.scope == Scope::Mandant || (e.scope == Scope::Installation && e.kind == Kind::Query))
-                    && !e.human_inhaber_only
-                    && !e.zweiter_faktor
+                    // A Freigabe a standing approval gives is offered; the policy decides per key.
+                    && (e.standing_approval
+                        || e.run_by == decuma_commands::RunBy::Decision
+                        || (!e.human_inhaber_only && !e.zweiter_faktor))
                     && !e.fuer_team
-                    && e.run_by == decuma_commands::RunBy::Anyone
+                    && matches!(e.run_by, decuma_commands::RunBy::Anyone | decuma_commands::RunBy::Decision)
             })
             .map(|e| e.name.to_string()),
     );
@@ -945,8 +947,14 @@ fn every_operation_of_the_app_is_open_to_an_api_schluessel_or_human_by_design() 
             !reason.is_empty() && covered.iter().any(|n| used.contains(*n)),
             "{h}: no reason, or the app does not use it"
         );
+        // Under a standing approval the policy, not the tool list, keeps the Freigabe a person's.
+        let standing = |n: &str| {
+            entries
+                .iter()
+                .any(|e| e.name == n && (e.standing_approval || e.run_by == decuma_commands::RunBy::Decision))
+        };
         assert!(
-            !covered.iter().any(|n| offered(n)),
+            !covered.iter().any(|n| offered(n) && !standing(n)),
             "{h} is on HUMAN_ONLY but offered to programs"
         );
     }
@@ -1064,7 +1072,8 @@ fn the_mcp_tool_list_stays_small() {
     // of nullable fields, constants, defaults and decimals and shorter texts. No shape repeats inside
     // buchung_record, so a `$defs` of its own would save next to nothing. 2026-12-02: 18,102 with the
     // tax an invoice shows on an asset line without a rate (the GWG limits on the Nettowert).
-    assert!(total <= 650_000, "{total}");
+    // 2026-12-05: 659,400 with the decisions a key the Inhaber lets decide for the person may take.
+    assert!(total <= 665_000, "{total}");
     assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();

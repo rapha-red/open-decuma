@@ -65,6 +65,59 @@ impl I {
         assert_eq!(s, 200, "{name}: {r}");
         r
     }
+    /// A Command with its rationale (the basis of a decision).
+    async fn decide(&self, t: &str, m: &str, name: &str, p: Value, rationale: &str) -> (u16, Value) {
+        let r = self
+            .http
+            .post(format!("{}/v1/commands/{name}", self.url))
+            .json(&json!({ "payload": p, "rationale": rationale }))
+            .header("accept-language", "de")
+            .bearer_auth(t)
+            .header("decuma-mandant", m)
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json().await.unwrap())
+    }
+    /// A team member invited with Verwalten, signed in.
+    async fn mitglied(&self, t: &str, m: &str, email: &str) -> String {
+        let e = self
+            .ok(
+                t,
+                m,
+                "access.invite",
+                json!({ "email": email, "permissions": { "verwalten": true } }),
+            )
+            .await;
+        let token = e["link"].as_str().unwrap().split("token=").nth(1).unwrap().to_string();
+        let (s, reg) = self
+            .post(
+                "/v1/commands/invitation.register",
+                None,
+                None,
+                json!({ "token": token, "password": PASSWORT }),
+            )
+            .await;
+        assert_eq!(s, 200, "{reg}");
+        let post = self.app.exec.services.get::<decuma_ports::Sammler>().unwrap().liste();
+        let link = post.iter().rev().find(|n| n.an == email).unwrap().link.clone().unwrap();
+        let confirm = json!({ "token": link.split("token=").nth(1).unwrap() });
+        self.post("/v1/commands/account.confirm_email", None, None, confirm)
+            .await;
+        let (_, r) = self
+            .post(
+                "/v1/commands/session.sign_in",
+                None,
+                None,
+                json!({ "email": email, "password": PASSWORT }),
+            )
+            .await;
+        let t = r["token"].as_str().unwrap().to_string();
+        decuma_server::zweiter_faktor_einschalten(&self.app, &t, PASSWORT)
+            .await
+            .unwrap();
+        t
+    }
     async fn q(&self, t: &str, m: &str, name: &str, p: Value) -> Value {
         let (s, r) = self.post(&format!("/v1/queries/{name}"), Some(t), Some(m), p).await;
         assert_eq!(s, 200, "{name}: {r}");
@@ -1291,24 +1344,21 @@ async fn zahlungsplan_natuerliche_person() {
     i.ende().await;
 }
 
-/// A refund for a Voranmeldung filed elsewhere, from its bank line (vw-zahl-023, -024): against the opening claim up
-/// to its balance, once, never against a Konto of Vorsteuer or Umsatzsteuer; the uncovered part is asked, a person
-/// answers and the case ends. A debit "LOHNSTEUER AUGUST 08/2026" is no Umsatzsteuer (wage tax is no row here).
-#[tokio::test]
-async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
-    let i = start("2026-06-12T09:00:00Z").await;
-    let (t, m) = i.gmbh("erstattung@example.com", "monat").await;
+/// Two refunds for Voranmeldungen filed elsewhere (03 and 04/2026) on the bank, the books taken
+/// over on 1 May with a claim of 100.00, and a wage tax debit that is no row: the two rows of the
+/// plan and an admin connection to the database.
+async fn refunds_filed_elsewhere(i: &I, t: &str, m: &str) -> (Value, Value, sqlx::PgConnection) {
     let bk = i
         .ok(
-            &t,
-            &m,
+            t,
+            m,
             "bank_account.create",
             json!({ "name": "Geschäftskonto", "iban": format!("DE00{:018}", 7), "opening_balance": "0.00", "opened_on": "2026-01-01" }),
         )
         .await["bank_account_id"]
         .clone();
     // The books were taken over on 1 May with a claim of 100.00 (Vorsteuer 250.00 less Umsatzsteuer 150.00).
-    let b = i.ok(&t, &m, "buchung.post", json!({ "date": "2026-05-01", "text": "Eröffnung", "eigenbeleg": { "rationale": "Übernahme", "empfaenger": "Muster GmbH", "zweck": "Eröffnung" },
+    let b = i.ok(t, m, "buchung.post", json!({ "date": "2026-05-01", "text": "Eröffnung", "eigenbeleg": { "rationale": "Übernahme", "empfaenger": "Muster GmbH", "zweck": "Eröffnung" },
         "rows": [{ "konto": "1406", "side": "debit", "amount": "250.00" }, { "konto": "3806", "side": "credit", "amount": "150.00" }, { "konto": "2900", "side": "credit", "amount": "100.00" }] })).await["buchung_id"].clone();
     let mut db = <sqlx::PgConnection as sqlx::Connection>::connect_with(&i.db.admin)
         .await
@@ -1322,11 +1372,11 @@ async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
         .execute(&mut db)
         .await
         .unwrap();
-    i.ok(&t, &m, "bank_transaction.deliver", json!({ "bank_account_id": bk, "opening_balance": { "amount": "0.00", "date": "2026-06-10" }, "closing_balance": { "amount": "-150.00", "date": "2026-06-10" }, "umsaetze": [
+    i.ok(t, m, "bank_transaction.deliver", json!({ "bank_account_id": bk, "opening_balance": { "amount": "0.00", "date": "2026-06-10" }, "closing_balance": { "amount": "-150.00", "date": "2026-06-10" }, "umsaetze": [
         { "posting_date": "2026-06-10", "amount": "100.00", "name": "Finanzamt", "remittance_info": "UMS.ST 03/2026 ERSTATT." },
         { "posting_date": "2026-06-10", "amount": "50.00", "name": "Finanzamt", "remittance_info": "UMS.ST 04/2026 ERSTATT." },
         { "posting_date": "2026-06-10", "amount": "-300.00", "name": "Finanzamt", "remittance_info": "LOHNSTEUER AUGUST 08/2026" }] })).await;
-    let plan = i.q(&t, &m, "tax_payment.plan", json!({ "year": 2026 })).await;
+    let plan = i.q(t, m, "tax_payment.plan", json!({ "year": 2026 })).await;
     let rows: Vec<Value> = plan["rows"]
         .as_array()
         .unwrap()
@@ -1342,6 +1392,17 @@ async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
             .clone()
     };
     let (maerz, april) = (row("2026-03"), row("2026-04"));
+    (maerz, april, db)
+}
+
+/// A refund for a Voranmeldung filed elsewhere, from its bank line (vw-zahl-023, -024): against the opening claim up
+/// to its balance, once, never against a Konto of Vorsteuer or Umsatzsteuer; the uncovered part is asked, a person
+/// answers and the case ends. A debit "LOHNSTEUER AUGUST 08/2026" is no Umsatzsteuer (wage tax is no row here).
+#[tokio::test]
+async fn a_refund_for_a_filing_made_elsewhere_is_booked_and_asked() {
+    let i = start("2026-06-12T09:00:00Z").await;
+    let (t, m) = i.gmbh("erstattung@example.com", "monat").await;
+    let (maerz, april, mut db) = refunds_filed_elsewhere(&i, &t, &m).await;
     let reconcile = |z: &Value, konto: Value| json!({ "year": 2026, "schluessel": z["schluessel"], "bank_transaction_id": z["candidate"], "konto": konto, "rationale": if konto.is_null() { Value::Null } else { json!("so") } });
     for konto in ["1406", "3806"] {
         let (s, r) = i
@@ -4564,5 +4625,211 @@ async fn mandate_je_mandantenart() {
             .await;
         assert_eq!((s, e["code"].as_str()), (422, Some("validation")), "{art}: {e}");
     }
+    i.ende().await;
+}
+
+/// D-414: a decision on the facts the person would take (reconciling a tax payment of a Voranmeldung
+/// filed elsewhere, the question that follows it) runs for an API-Schlüssel only with the class
+/// decision, which the Inhaber grants and a team member cannot; it states its basis and is recorded
+/// with the key and the person who granted it. The key column of the row decision set to "fragt nach"
+/// keeps it with the person; a Regel never gets the row.
+#[tokio::test]
+async fn a_key_decides_for_the_person_only_with_the_inhabers_grant() {
+    let i = start("2026-06-12T09:00:00Z").await;
+    let (t, m) = i.gmbh("delegiert@example.com", "monat").await;
+    let (maerz, april, mut db) = refunds_filed_elsewhere(&i, &t, &m).await;
+    let reconcile =
+        |z: &Value| json!({ "year": 2026, "schluessel": z["schluessel"], "bank_transaction_id": z["candidate"] });
+    let plain = i.schluessel(&t, &m, json!(["ledger_write"])).await;
+    let (s, r) = i
+        .decide(&plain, &m, "tax_payment.reconcile", reconcile(&maerz), "Kontoauszug")
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let member = i.mitglied(&t, &m, "team@example.com").await;
+    let (s, r) = i
+        .cmd(
+            &member,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["decision"] }),
+        )
+        .await;
+    assert_eq!(
+        (s, r["code"].as_str()),
+        (403, Some("not_allowed")),
+        "only the Inhaber grants it: {r}"
+    );
+    let key = i.schluessel(&t, &m, json!(["ledger_write", "decision"])).await;
+    let (s, r) = i.cmd(&key, &m, "tax_payment.reconcile", reconcile(&maerz)).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "a basis: {r}");
+    let (s, r) = i
+        .decide(
+            &key,
+            &m,
+            "tax_payment.reconcile",
+            reconcile(&maerz),
+            "Kontoauszug, Zeile 1",
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let (ev, inhaber): (Value, Uuid) = sqlx::query_as(
+        "select e.payload, (select inhaber_account_id from mandant where mandant_id = e.mandant_id)
+           from event e where e.type = 'decision.delegated'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(
+        (&ev["command"], &ev["key_id"], &ev["granted_by"], &ev["basis"]),
+        (
+            &json!("tax_payment.reconcile"),
+            &json!(key.split('.').nth(2).unwrap()),
+            &json!(inhaber),
+            &json!("Kontoauszug, Zeile 1")
+        ),
+        "{ev}"
+    );
+    let (s, r) = i
+        .decide(
+            &key,
+            &m,
+            "tax_payment.reconcile",
+            reconcile(&april),
+            "Kontoauszug, Zeile 2",
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let q: Uuid = sqlx::query_scalar("select id from rueckfrage where art = 'reading_question' and zustand = 'offen'")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let answer = json!({ "question_id": q, "answer": "opening_claim_missing" });
+    // A Regel never decides for the person; the key column says "fragt nach": the person's again.
+    let cell = |column: &str, e: &str| json!({ "approval_class": "decision", "column": column, "entscheidung": e });
+    let (s, _) = i
+        .cmd(&t, &m, "approval_policy.set_cell", cell("regel", "darf_allein"))
+        .await;
+    assert_eq!(s, 422);
+    i.ok(&t, &m, "approval_policy.set_cell", cell("api_schluessel", "fragt_nach"))
+        .await;
+    let (s, r) = i
+        .decide(&key, &m, "question.answer", answer.clone(), "Die Inhaberin sagt es")
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "approval_policy.set_cell",
+        cell("api_schluessel", "darf_allein"),
+    )
+    .await;
+    // Its case has no amount in euro: under a limit it is a major decision (fail closed), without one
+    // the key decides.
+    let (s, r) = i
+        .decide(&key, &m, "question.answer", answer.clone(), "Die Inhaberin sagt es")
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    assert!(r.to_string().contains("nicht bekannt"), "{r}");
+    i.ok(
+        &t,
+        &m,
+        "delegation.set_major_decisions",
+        json!({ "amount_limit": null, "correction_keeps_release": true }),
+    )
+    .await;
+    let (s, r) = i
+        .decide(&key, &m, "question.answer", answer, "Die Inhaberin sagt es")
+        .await;
+    assert_eq!(s, 200, "{r}");
+    let ev: Value = sqlx::query_scalar(
+        "select payload from event where type = 'decision.delegated' and payload->>'command' = 'question.answer'",
+    )
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert_eq!(
+        ev["target"]["question_id"],
+        json!([q]),
+        "the audit names its target: {ev}"
+    );
+    // A repair of the Inhaber is a decision of the person too: her key runs it, a team member not.
+    // Closing the questions of booked cases moves no money: under a limit again, it does not count.
+    i.ok(
+        &t,
+        &m,
+        "delegation.set_major_decisions",
+        json!({ "amount_limit": "0.00", "correction_keeps_release": true }),
+    )
+    .await;
+    let count = i.q(&key, &m, "question.count_booked_open", json!({})).await;
+    let settle = json!({ "digest": count["digest"] });
+    let member = i.mitglied(&t, &m, "team-reparatur@example.com").await;
+    let (s, r) = i.cmd(&member, &m, "question.settle_booked", settle.clone()).await;
+    assert_eq!(s, 403, "{r}");
+    let (s, r) = i
+        .decide(
+            &key,
+            &m,
+            "question.settle_booked",
+            settle,
+            "Die Inhaberin hat die Zählung gesehen",
+        )
+        .await;
+    assert_eq!(s, 200, "{r}");
+    i.ende().await;
+}
+
+/// D-414 (8): above the Mandant's amount limit a decision stays the person's, and the refusal names
+/// the item, its amount and the limit; question.groups lists every open question with who decides it
+/// and the Command that answers it.
+#[tokio::test]
+async fn a_major_decision_stays_with_the_person_and_open_decisions_say_who_decides() {
+    let i = start("2026-06-12T09:00:00Z").await;
+    let (t, m) = i.gmbh("gross@example.com", "monat").await;
+    let (maerz, april, _db) = refunds_filed_elsewhere(&i, &t, &m).await;
+    let reconcile =
+        |z: &Value| json!({ "year": 2026, "schluessel": z["schluessel"], "bank_transaction_id": z["candidate"] });
+    let key = i
+        .schluessel(&t, &m, json!(["ledger_write", "decision", "administration"]))
+        .await;
+    let limit = json!({ "amount_limit": "60.00", "correction_keeps_release": true });
+    let (s, _) = i.cmd(&key, &m, "delegation.set_major_decisions", limit.clone()).await;
+    assert_ne!(s, 200, "the Inhaber's own setting");
+    i.ok(&t, &m, "delegation.set_major_decisions", limit).await;
+    let (s, r) = i
+        .decide(&key, &m, "tax_payment.reconcile", reconcile(&maerz), "Kontoauszug")
+        .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let detail = r["detail"].as_str().unwrap();
+    assert!(detail.contains("100,00 €") && detail.contains("60,00 €"), "{detail}");
+    i.ok(&t, &m, "tax_payment.reconcile", reconcile(&maerz)).await;
+    let (s, r) = i
+        .decide(&key, &m, "tax_payment.reconcile", reconcile(&april), "Kontoauszug")
+        .await;
+    assert_eq!(s, 200, "below the limit: {r}");
+    let g = i.q(&key, &m, "question.groups", json!({})).await;
+    let open = g["open"].as_array().unwrap();
+    let q = open.iter().find(|o| o["kind"] == "reading_question").expect("listed");
+    assert_eq!(
+        (&q["decided_by"], &q["command"]),
+        (&json!("delegable"), &json!("question.answer")),
+        "{q}"
+    );
+    i.ende().await;
+}
+
+/// Review (D-414 (2), (3)): what a key decides for the person is the Inhaber's to set. A team member
+/// with Verwalten does not turn the row decision back to "runs" after the Inhaber set it to "asks".
+#[tokio::test]
+async fn review_a_team_member_does_not_reopen_the_row_decision() {
+    let i = start("2026-06-12T09:00:00Z").await;
+    let (t, m) = i.gmbh("zeile@example.com", "monat").await;
+    let cell = |e: &str| json!({ "approval_class": "decision", "column": "api_schluessel", "entscheidung": e });
+    i.ok(&t, &m, "approval_policy.set_cell", cell("fragt_nach")).await;
+    let member = i.mitglied(&t, &m, "team-zeile@example.com").await;
+    let (s, r) = i
+        .cmd(&member, &m, "approval_policy.set_cell", cell("darf_allein"))
+        .await;
+    assert_ne!(s, 200, "a team member reopened delegated decisions: {r}");
     i.ende().await;
 }

@@ -682,6 +682,9 @@ pub struct StammdatenSetzen;
 
 impl Command for StammdatenSetzen {
     const NAME: &'static str = "master_data.set";
+    // The kind of business decides the tax status: a major decision for a key unless the Inhaber
+    // takes it off the list.
+    const DECISION_AMOUNT: decuma_commands::DecisionAmount = decuma_commands::DecisionAmount::Major;
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.";
@@ -1257,7 +1260,7 @@ impl Command for StammdatenAbSetzen {
             .next_de(format!("Setze gueltig_ab auf den 1. Januar {}.", p.gueltig_ab.year())));
         }
         if let Some(k) = p.business_kind.as_deref().map(str::trim) {
-            if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
+            if !ctx.decides_as_person() {
                 return Err(Error::new(Code::NeedsHuman, "a person states the kind of the business")
                     .de("Die Art des Unternehmens gibt ein Mensch an.")
                     .next("Ask a person of the Mandant to enter it.")

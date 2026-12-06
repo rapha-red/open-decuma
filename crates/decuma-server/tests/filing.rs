@@ -465,6 +465,86 @@ fn call(actor: Actor, m: &str, name: &str, payload: Value) -> Call {
     }
 }
 
+/// D-415: with the Inhaber's standing approval an API-Schlüssel with the class filing releases a
+/// Voranmeldung without the person's Freigabe, and the values are kept for the Inhaber (Event); a
+/// Berichtigung of a transmitted Meldung keeps the person's Freigabe until the Inhaber sets otherwise.
+#[tokio::test]
+async fn a_standing_approval_releases_the_voranmeldung_but_not_a_berichtigung() {
+    let i = start("2026-03-31T09:00:00Z", None).await;
+    let (t, m) = i.gmbh("dauer@example.com").await;
+    i.rechnung(&t, &m, "AR-1", "2026-03-10", "erloes_inland_19", "1000.00")
+        .await;
+    i.rechnung(&t, &m, "AR-0", "2026-02-10", "erloes_inland_19", "1000.00")
+        .await;
+    i.ok(
+        &t,
+        &m,
+        "filing.record_external",
+        json!({ "meldung": "ustva-2026-02", "transmitted_on": "2026-03-09", "transferticket": "et-02",
+                "werte": { "81": "900", "83": "171.00" } }),
+    )
+    .await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["filing", "ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let release = |meldung: &'static str| {
+        let (i, key) = (&i, &key);
+        async move {
+            let (_, l) = i
+                .post("/v1/queries/filing.get", key, None, json!({ "meldung": meldung }))
+                .await;
+            let p =
+                json!({ "meldung": meldung, "hash": l["stand_hash"], "werte": l["stand"]["werte"], "checked": true });
+            i.post("/v1/commands/filing.release", key, None, p).await
+        }
+    };
+    let (st, r) = release("ustva-2026-03").await;
+    assert_eq!((st, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    let (st, r) = i
+        .cmd(&key, &m, "delegation.set_standing_approval", json!({ "granted": true }))
+        .await;
+    assert_ne!(st, 200, "the Inhaber's in person: {r}");
+    i.ok(&t, &m, "delegation.set_standing_approval", json!({ "granted": true }))
+        .await;
+    let (st, r) = release("ustva-2026-03").await;
+    assert_eq!(st, 200, "{r}");
+    let mut db = PgConnection::connect_with(&i.db.admin).await.unwrap();
+    let shown: Value =
+        sqlx::query_scalar("select payload from event where type = 'filing.released_under_standing_approval'")
+            .fetch_one(&mut db)
+            .await
+            .unwrap();
+    assert_eq!(
+        (&shown["meldung"], &shown["values"]["83"]),
+        (&json!("ustva-2026-03"), &json!("190.00")),
+        "{shown}"
+    );
+    let (st, r) = release("ustva-2026-02").await;
+    assert_eq!(
+        (st, r["code"].as_str()),
+        (403, Some("needs_human")),
+        "a Berichtigung: {r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "delegation.set_major_decisions",
+        json!({ "amount_limit": null, "correction_keeps_release": false }),
+    )
+    .await;
+    let (st, r) = release("ustva-2026-02").await;
+    assert_eq!(st, 200, "{r}");
+    i.ende().await;
+}
+
 /// The refusals of the Freigabe: needs_human for an API-Schlüssel (REST, CLI, MCP), a Regel and
 /// the Agent under a policy that allows everything; conflict for a hash that no longer matches
 /// (naming the Kennzahl) and a new Freigabe on the current state succeeds; conflict while a

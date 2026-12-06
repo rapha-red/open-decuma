@@ -684,7 +684,7 @@ pub const HANDWRITTEN_ANSWERS: [(&str, &str, &str, &str, &str); 4] = [
     ),
 ];
 /// The marker of a question whose answer is only recorded, in its `bezug`.
-const RECORD_ONLY: &str = "record_only";
+pub(crate) const RECORD_ONLY: &str = "record_only";
 
 /// Opens a question with choices that only a person answers; the answer is recorded, nothing is booked by it.
 pub async fn ask(
@@ -1971,8 +1971,10 @@ pub(crate) async fn mandant_context(ctx: &mut Ctx) -> Result<decuma_ports::Manda
 /// whatever the approval policy lets that Actor write alone; nor does its new reading of the Beleg
 /// (beleg.read_again, eingang::mit_port_lesen), nor its answer to the question on a handwritten
 /// amount. Answers to the other questions follow the policy.
+/// A decision on the facts of the Beleg stands as the person's: a person, or a key she let decide for
+/// her (D-414).
 pub(crate) fn by_person(ctx: &Ctx) -> bool {
-    matches!(ctx.actor, decuma_commands::Actor::Human { .. })
+    ctx.decides_as_person()
 }
 
 pub(crate) fn hold_needs_person(ctx: &mut Ctx) {

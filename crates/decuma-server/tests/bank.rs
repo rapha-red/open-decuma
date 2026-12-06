@@ -1667,14 +1667,40 @@ async fn mark_duplicates_marks_untouched_lines_read_twice() {
         )
         .await;
     assert_ne!(s, 200, "{r}");
-    let r = i
-        .ok(
+    // A key the Inhaber let decide for her runs it (ADR 0061): the sum of the lines it marks or
+    // holds back counts against the amount limit.
+    let (_, agent) = i
+        .cmd(
             &t,
             &m,
-            "bank_transaction.mark_duplicates",
-            json!({ "bank_account_id": k, "digest": probe["digest"] }),
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "decision"] }),
         )
         .await;
+    let agent = agent["token"].as_str().unwrap().to_string();
+    let decide = async || {
+        let r = i
+            .http
+            .post(format!("{}/v1/commands/bank_transaction.mark_duplicates", i.url))
+            .bearer_auth(&agent)
+            .header("decuma-mandant", &m)
+            .json(&json!({ "payload": { "bank_account_id": k, "digest": probe["digest"] }, "rationale": "Liste geprüft" }))
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json::<Value>().await.unwrap())
+    };
+    let limit = |l: Value| json!({ "amount_limit": l, "correction_keeps_release": true });
+    i.ok(&t, &m, "delegation.set_major_decisions", limit(json!("1.00")))
+        .await;
+    let (s, r) = decide().await;
+    assert!(
+        s == 403 && r.to_string().contains("4 Bankumsätze"),
+        "the sum of the lines counts: {r}"
+    );
+    i.ok(&t, &m, "delegation.set_major_decisions", limit(Value::Null)).await;
+    let (s, r) = decide().await;
+    assert_eq!(s, 200, "{r}");
     assert_eq!(
         (r["marked"].as_u64(), r["held"].as_u64(), r["applied"].as_bool()),
         (Some(3), Some(1), Some(true)),

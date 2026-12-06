@@ -1324,7 +1324,8 @@ async fn vermerken(ctx: &mut Ctx, p: VermerkenPayload) -> Result<Vermerkt, Error
         return Err(schon_bezahlt());
     }
     if z.art == "bank" {
-        if !matches!(ctx.actor, decuma_commands::Actor::Human { .. }) {
+        ctx.decision_item(z.bezeichnung.clone(), z.betrag);
+        if !ctx.decides_as_person() {
             return Err(Error::new(
                 Code::NeedsHuman,
                 "a person confirms the amount the bank shows for a Voranmeldung filed elsewhere",

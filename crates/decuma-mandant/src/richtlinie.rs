@@ -1224,6 +1224,24 @@ impl Policy for Richtlinie {
         })
     }
 
+    fn delegate<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<Option<decuma_commands::Delegate>, Error>> {
+        Box::pin(crate::delegation::delegate(db, actor, target))
+    }
+
+    fn standing_approval<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(crate::delegation::standing_approval(db, actor, target))
+    }
+
     /// As `event.poll` decides: without "Sieht Lohn" no Event naming a payroll row or telling what
     /// was read from a bank statement.
     fn event_visible<'a>(
@@ -1389,6 +1407,18 @@ fn nie() -> Error {
     .next_de("Lass diese Zelle weg; sie lässt sich nicht ändern.")
 }
 
+/// Deciding for the person has one settable cell: the column API-Schlüssel. A Regel never decides
+/// for the person, the Agent proposes a card, a team member is a person (D-381, D-414).
+fn decision_fest() -> Error {
+    Error::new(
+        Code::Validation,
+        "the row decision is set only in the column API-Schlüssel: a Regel never decides for the person, the Agent proposes",
+    )
+    .de("Die Zeile Entscheidungen wird nur in der Spalte API-Schlüssel gesetzt: eine Regel entscheidet nie für die Person, der Agent schlägt vor.")
+    .next("Set the cell of the column api_schluessel.")
+    .next_de("Setze die Zelle der Spalte API-Schlüssel.")
+}
+
 fn regel_pruefen(r: &Regel) -> Result<(), Error> {
     if !["api_schluessel", "regel", "agent", "teammitglied"].contains(&r.actor_kind.as_str()) {
         return Err(Error::new(
@@ -1404,6 +1434,9 @@ fn regel_pruefen(r: &Regel) -> Result<(), Error> {
         )
     {
         return Err(nie());
+    }
+    if r.freigabeklasse == Freigabeklasse::Decision && r.actor_kind != "api_schluessel" {
+        return Err(decision_fest());
     }
     if r.freigabeklasse == Freigabeklasse::Administration {
         return Err(Error::new(
@@ -1475,6 +1508,8 @@ impl Command for Setzen {
     const NAME: &'static str = "approval_policy.set";
     const DESCRIPTION: &'static str = "Replace the Freigaberichtlinie of the Mandant (Inhaber only); the Freigabe of a Meldung stays with a human of the Mandant. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.";
     const HUMAN_INHABER_ONLY: bool = true;
+    // Not Verwalten: what a program may do alone is the Inhaber's to set.
+    const NUR_INHABER: bool = true;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = SetzenPayload;
     type Output = Gesetzt;
@@ -1570,12 +1605,13 @@ pub struct Tabelle {
     pub zeilen: Vec<Tabellenzeile>,
 }
 
-const KLASSEN: [Freigabeklasse; 6] = [
+const KLASSEN: [Freigabeklasse; 7] = [
     Freigabeklasse::LedgerWrite,
     Freigabeklasse::Money,
     Freigabeklasse::ExternalCommunication,
     Freigabeklasse::Sammelkorrektur,
     Freigabeklasse::Einreichung,
+    Freigabeklasse::Decision,
     Freigabeklasse::Filing,
 ];
 
@@ -1611,6 +1647,23 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             text: Some(ctx.sprache.pick("only a human of the Mandant", "nur ein Mensch").into()),
                             own: false,
                         }
+                    } else if *k == Freigabeklasse::Decision && *s != Spalte::ApiSchluessel {
+                        let (en, de) = match s {
+                            Spalte::Regel => ("never", "nie"),
+                            Spalte::Agent => ("proposes", "schlägt vor"),
+                            _ => ("a person decides", "entscheidet selbst"),
+                        };
+                        Zelle {
+                            entscheidung: if *s == Spalte::Teammitglied {
+                                Entscheidung::DarfAllein
+                            } else {
+                                Entscheidung::FragtNach
+                            },
+                            bis_betrag: None,
+                            fest: true,
+                            text: Some(ctx.sprache.pick(en, de).into()),
+                            own: false,
+                        }
                     } else if matches!(k, Freigabeklasse::Sammelkorrektur | Freigabeklasse::Einreichung)
                         && *s == Spalte::Regel
                     {
@@ -1622,10 +1675,11 @@ async fn tabelle(ctx: &mut Ctx) -> Result<Tabelle, Error> {
                             own: false,
                         }
                     } else {
-                        // Without a row a team member works within the capabilities; the others ask.
+                        // Without a row a team member works within the capabilities; the others ask. A
+                        // key granted the class decision decides (the grant is the Inhaber's own act).
                         let allein = match row {
                             Some(r) => r.entscheidung == "allow",
-                            None => *s == Spalte::Teammitglied,
+                            None => *s == Spalte::Teammitglied || *k == Freigabeklasse::Decision,
                         };
                         Zelle {
                             entscheidung: if allein {
@@ -1686,6 +1740,8 @@ impl Command for ZelleSetzen {
     const NAME: &'static str = "approval_policy.set_cell";
     const DESCRIPTION: &'static str = "Set one cell of the Freigaberichtlinie (Inhaber only): darf allein (optionally up to an amount) or fragt nach. The row Übermittlung is fixed. Run by a person only: the Freigaberichtlinie sets what programs may do alone, and no program changes its own limits.";
     const HUMAN_INHABER_ONLY: bool = true;
+    // Not Verwalten: what a program may do alone is the Inhaber's to set.
+    const NUR_INHABER: bool = true;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(LIMITS);
     type Payload = ZellePayload;
     type Output = Tabelle;
@@ -1699,6 +1755,9 @@ impl Command for ZelleSetzen {
         ) && p.spalte == Spalte::Regel
         {
             return Err(nie());
+        }
+        if p.freigabeklasse == Freigabeklasse::Decision && p.spalte != Spalte::ApiSchluessel {
+            return Err(decision_fest());
         }
         let mut rows: Vec<Regel> = zeilen(ctx)
             .await?

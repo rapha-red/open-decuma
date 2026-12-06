@@ -523,13 +523,16 @@ pub struct SetAdvancePeriod;
 
 impl Command for SetAdvancePeriod {
     const NAME: &'static str = "kleinunternehmer.set_advance_period";
-    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    // It changes the tax status: a major decision unless the Inhaber takes it off the list.
+    const DECISION_AMOUNT: decuma_commands::DecisionAmount = decuma_commands::DecisionAmount::Major;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(REASON);
-    const DESCRIPTION: &'static str = "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only.";
+    const DESCRIPTION: &'static str = "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     type Payload = AdvancePeriodPayload;
     type Output = AdvancePeriod;
     async fn handle(x: AdvancePeriodPayload, ctx: &mut Ctx) -> Result<AdvancePeriod, Error> {
+        ctx.require_person_decision(Self::NAME)?;
         let items: Vec<Item> = items(ctx, Some(x.payment_id))
             .await?
             .into_iter()

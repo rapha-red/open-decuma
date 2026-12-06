@@ -110,12 +110,13 @@ pub struct BankTransactionMarkDuplicates;
 
 impl Command for BankTransactionMarkDuplicates {
     const NAME: &'static str = "bank_transaction.mark_duplicates";
-    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.";
+    const DESCRIPTION: &'static str = "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; the sum of the lines it marks or holds back counts against the amount limit): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const HUMAN_INHABER_ONLY: bool = true;
     // Not Verwalten: a bulk change of the recorded bank data stays with the Inhaber (ADR 0060);
     // Verwalten still runs the dry run.
     const NUR_INHABER: bool = true;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     type Payload = MarkDuplicates;
     type Output = DuplicatesMarked;
     async fn replayed(out: serde_json::Value, ctx: &mut Ctx) -> Result<serde_json::Value, Error> {
@@ -141,12 +142,20 @@ pub struct BankTransactionUnmarkDuplicate;
 
 impl Command for BankTransactionUnmarkDuplicate {
     const NAME: &'static str = "bank_transaction.unmark_duplicate";
-    const DESCRIPTION: &'static str = "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found.";
+    const DESCRIPTION: &'static str = "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const HUMAN_INHABER_ONLY: bool = true;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     type Payload = Unmark;
     type Output = Unmarked;
     async fn handle(p: Unmark, ctx: &mut Ctx) -> Result<Unmarked, Error> {
+        // Its amount counts for the limit; its text is named by id only (it may be a payroll line).
+        let amount: Option<decuma_core::Betrag> = sqlx::query_scalar("select betrag from bankumsatz where id = $1")
+            .bind(p.bank_transaction_id)
+            .fetch_optional(ctx.db())
+            .await?;
+        ctx.decision_item(format!("Bankumsatz {}", p.bank_transaction_id), amount);
+        ctx.require_person_decision(Self::NAME)?;
         let id = aufheben(ctx, p.bank_transaction_id).await?;
         crate::abgleich::nach_import(ctx, &[id]).await?;
         Ok(Unmarked {
@@ -332,6 +341,11 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: Option<&str>) ->
             "Sieh dir die neue Liste an und bestätige dann noch einmal.",
         ));
     }
+    // A decision of the person: the sum of the lines it marks or holds back counts against the
+    // amount limit (both leave balances, lists and matching).
+    let summe: decuma_core::Betrag = anwendbar.iter().map(|a| a.0.betrag.abs()).sum();
+    ctx.decision_item(format!("{} Bankumsätze", out.marked + out.held), Some(summe));
+    ctx.require_person_decision(BankTransactionMarkDuplicates::NAME)?;
     let mut zurueck: Vec<(Gehalten, Gehalten)> = vec![];
     for (spaet, frueh, faelle, halten) in anwendbar {
         markieren(ctx, &spaet, &frueh, &faelle, halten).await?;

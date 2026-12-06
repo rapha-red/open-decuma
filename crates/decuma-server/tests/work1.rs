@@ -2872,6 +2872,42 @@ async fn bookings_by_hand_of_wages_depreciation_and_a_persons_regel_run_alone() 
     i.ende().await;
 }
 
+/// The amount limit of decisions for the person counts per Beleg (D-414 (8)): a key with the class
+/// decision that splits one Beleg into Buchungen under the limit each decides the first part alone;
+/// the second one brings the Beleg above the limit and stays the person's, named with the limit.
+#[tokio::test]
+async fn a_key_splitting_one_beleg_stays_under_the_limit_only_once() {
+    let i = start().await;
+    let (t, m) = i.gmbh("geteilt@example.com").await;
+    i.ok(&t, &m, "master_data.set_from", json!({ "valid_from": "2026-01-01", "besteuerungsart": "soll", "voranmeldungszeitraum": "monat", "kleinunternehmer": false })).await;
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "decision"] }),
+        )
+        .await;
+    let key = Actor::ApiSchluessel {
+        id: key["id"].as_str().unwrap().parse().unwrap(),
+    };
+    let b = i
+        .beleg_gelesen(&t, &m, "BH-1", complete_invoice("BH-1", "Monatsbuchung", "10.00", None))
+        .await;
+    let post = |amount: &str| {
+        json!({ "date": "2026-04-30", "text": "Büro", "belege": [b["beleg_id"]], "rows": [
+            { "konto": "6815", "side": "debit", "amount": amount }, { "konto": "1800", "side": "credit", "amount": amount }] })
+    };
+    let r = i.exec_als(key.clone(), &m, "buchung.post", post("900.00")).await;
+    assert!(r.is_ok(), "the first part is under the limit: {r:?}");
+    let e = i.exec_als(key, &m, "buchung.post", post("900.00")).await.unwrap_err();
+    assert!(
+        e.code == decuma_commands::Code::NeedsHuman && e.message.contains("1,800.00") && e.message.contains("1,000.00"),
+        "{e:?}"
+    );
+    i.ende().await;
+}
+
 /// Whether a line is an asset only a person states: a program neither answers nor withdraws the question
 /// nor books past it on any way, also where no question is open yet (a Beleg read without Kategorie)
 /// and after the person answered that it is one; after her other answer it records the proposal
@@ -7938,8 +7974,8 @@ fn als(actor: Actor, target: Target, name: &str, p: Value) -> Call {
 
 /// R11: a team member or Berater with Verwalten manages the books and the
 /// administration like the Inhaber, but every Command of the team, deleting the Mandant and the
-/// rows of Meldungen in the Freigaberichtlinie stay with the Inhaber ("Das legt der Inhaber
-/// fest."); the row Buchung can be changed; no Freigabe without its own right.
+/// Freigaberichtlinie stay with the Inhaber ("Das legt der Inhaber fest."), every row of it; no
+/// Freigabe without its own right.
 #[tokio::test]
 async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_rows() {
     let i = start().await;
@@ -8020,13 +8056,20 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
         }
         i.ok(wer, &m, "master_data.set", json!({ "finanzamt": "Finanzamt Muster" }))
             .await;
-        i.ok(
-            wer,
-            &m,
-            "approval_policy.set_cell",
-            json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "fragt_nach" }),
-        )
-        .await;
+        // What a program may do alone is the Inhaber's to set, every row (review of delegated decisions, M1).
+        let (s, r) = i
+            .cmd(
+                wer,
+                &m,
+                "approval_policy.set_cell",
+                json!({ "approval_class": "ledger_write", "column": "regel", "entscheidung": "fragt_nach" }),
+            )
+            .await;
+        assert_eq!(
+            (s, r["next_step"].as_str()),
+            (403, Some("Das legt der Inhaber fest.")),
+            "{r}"
+        );
         let (s, r) = i
             .cmd(
                 wer,
@@ -11866,7 +11909,10 @@ async fn an_invoice_without_german_tax_is_offered_the_kategorien_of_the_issuers_
     }
     assert_eq!(i.entscheidung.gefragt().len(), before);
     let g = i.q(&t, &m, "question.groups", json!({})).await;
-    assert!(!g.to_string().contains("Ohne Sitz"), "the seat decides: no group: {g}");
+    assert!(
+        !g["groups"].to_string().contains("Ohne Sitz"),
+        "the seat decides: no group: {g}"
+    );
     // An insurance has no tax whatever the seat: proposed (Regel 8).
     let v = read("OS-9", "Versicherungsprämie", "70.00", &json!({}), "versicherung").await;
     assert_eq!(

@@ -289,6 +289,10 @@ test('Freigaberichtlinie: Bedingung bis Betrag, die Zeile Übermittlung ist fest
   await expect(sammel).toContainText('nie')
   await expect(sammel.getByRole('combobox')).toHaveCount(3)
   await expect(sammel.getByRole('combobox', { name: 'Sammelkorrektur, API-Schlüssel' })).toHaveValue('fragt_nach')
+  // the decision for the person is set for a key only; every row is named
+  const person = sheet.getByRole('row', { name: /Entscheidung für die Person/ })
+  await expect(person.getByRole('combobox')).toHaveCount(1)
+  for (const k of await sheet.locator('tbody th[scope=row]').allInnerTexts()) expect(k.trim()).not.toBe('')
   await a11y(page)
   await keinQuerscrollen(page)
 })

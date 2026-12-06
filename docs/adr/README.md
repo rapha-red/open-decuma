@@ -64,3 +64,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0058 | [Bankzugang lifecycle and the consent port](0058-bank-connection-lifecycle-and-consent-port.md) | accepted, partly built |
 | 0059 | [Enable Banking as an open provider of the consent port](0059-enable-banking-provider.md) | accepted, built |
 | 0060 | [Dedup hardening for fetched and imported Bankumsätze](0060-bank-dedup-hardening.md) | accepted |
+| 0061 | [Delegated decisions and the standing approval of the Voranmeldung](0061-delegated-decisions.md) | accepted, built |

@@ -4075,6 +4075,16 @@ pub enum CaptureProblem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CaseBankLine {
+    pub amount: rust_decimal::Decimal,
+    pub bank_transaction_id: uuid::Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub posting_date: chrono::NaiveDate,
+    pub remittance_info: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CertificateInfo {
     pub certificate_id: uuid::Uuid,
     /// The first 16 hex digits of the SHA-256 of the file, to recognise it.
@@ -4651,6 +4661,38 @@ pub struct DeadLetter {
     pub error: String,
     pub event_seq: i64,
     pub event_type: String,
+}
+
+/// Who decides an open question: `personal` stays a person's whatever is granted;
+/// `delegable` is the person's or an API-Schlüssel's the Inhaber granted the class decision; a
+/// `program` with the class of its Command answers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DecidedBy {
+    #[serde(rename = "personal")]
+    Personal,
+    #[serde(rename = "delegable")]
+    Delegable,
+    #[serde(rename = "program")]
+    Program,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DelegationSettings {
+    /// A decision for the person on an item above this gross amount (or with a Vorsteuer or
+    /// Umsatzsteuer effect above it) stays the person's; null: no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_limit: Option<rust_decimal::Decimal>,
+    /// A Berichtigung of a transmitted Meldung keeps the person's Freigabe, also under a standing
+    /// approval.
+    pub correction_keeps_release: bool,
+    /// The Commands whose decision stays the person's whatever the amount (the major decisions), as
+    /// in force: those declared major (the tax status, a payment provider's contract and facts),
+    /// without those the Inhaber took off, with those he added.
+    pub major_commands: Vec<String>,
+    /// The standing approval of the Voranmeldung: an API-Schlüssel with the class filing releases it
+    /// without a Freigabe per filing. Null: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standing_approval: Option<StandingApproval>,
 }
 
 /// Where delivered lines come from.
@@ -7536,6 +7578,8 @@ pub enum Freigabeklasse {
     BulkCorrection,
     #[serde(rename = "submission")]
     Submission,
+    #[serde(rename = "decision")]
+    Decision,
     #[serde(rename = "administration")]
     Administration,
 }
@@ -11009,6 +11053,20 @@ pub struct Mahnzeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MajorPayload {
+    /// Gross amount above which a decision stays the person's; null: no limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_limit: Option<rust_decimal::Decimal>,
+    /// A Berichtigung of a transmitted Meldung keeps the person's Freigabe.
+    pub correction_keeps_release: bool,
+    /// The Commands whose decision stays the person's whatever the amount, the whole list; absent:
+    /// it stays as it is (by default those declared major, see delegation.get). Stored as the change
+    /// to the declared list, so a Command declared major later is on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub major_commands: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MandantAnlegenPayload {
     /// juristische Person and Personengesellschaft: the name of the one Betrieb (default: the Mandant's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12008,6 +12066,35 @@ pub enum Op {
     EinesVon,
 }
 
+/// One open question with what an agent needs to decide it or hand it to the person.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpenDecision {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<rust_decimal::Decimal>,
+    pub answers: Vec<EingangSchritt>,
+    pub case_id: uuid::Uuid,
+    /// The Command that answers it.
+    pub command: String,
+    /// The calibrated confidence of the proposal where the instance records one; null otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f64>,
+    pub decided_by: DecidedBy,
+    pub kind: String,
+    /// Issuer, date and invoice number of its Beleg.
+    pub line: String,
+    /// The answer proposed beside the question (by the reading, the decision port or a program's
+    /// earlier answer), to preselect; null without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<String>,
+    pub question: String,
+    pub question_id: uuid::Uuid,
+    /// Codes of what holds the case and what the proposal rests on.
+    pub reason_codes: Vec<String>,
+    /// The document of the knowledge base the question rests on, where one is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
 /// A part of a run that a value not final yet would change: not computed, with the refusal that
 /// names the value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -12647,6 +12734,17 @@ pub struct Precedent {
     pub time: chrono::DateTime<chrono::Utc>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Precedents {
+    /// Answered questions of the same kind on the same counterparty, newest first (at most 20).
+    pub precedents: Vec<QuestionPrecedent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrecedentsPayload {
+    pub question_id: uuid::Uuid,
+}
+
 /// The period of the Vorsteuer of a Beleg paid before its supply in a later month.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PrepaidPeriod {
@@ -13050,6 +13148,8 @@ pub struct QuestionGroupItem {
 pub struct QuestionGroups {
     /// Two or more questions one answer fits, the largest first.
     pub groups: Vec<QuestionGroup>,
+    /// Every open question one by one, oldest first, with who decides it.
+    pub open: Vec<OpenDecision>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -13081,6 +13181,19 @@ pub struct QuestionOption {
     pub key: String,
     pub text_de: String,
     pub text_en: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QuestionPrecedent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<rust_decimal::Decimal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answered_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub case_id: uuid::Uuid,
+    pub line: String,
+    pub question_id: uuid::Uuid,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -14873,6 +14986,18 @@ pub struct StandPayload {
     /// The day; default today.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub am: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StandingApproval {
+    pub granted_at: chrono::DateTime<chrono::Utc>,
+    pub granted_by: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StandingPayload {
+    /// true gives the standing approval of the Voranmeldung, false takes it back.
+    pub granted: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -16680,6 +16805,9 @@ pub struct Vorgang {
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bank_transaction_id: Option<uuid::Uuid>,
+    /// The Bankumsätze of the case: the one it asks about and those linked to its Buchungen (its
+    /// payments), oldest first.
+    pub bank_transactions: Vec<CaseBankLine>,
     /// Its Belege, and further Belege of its Buchungen.
     pub belege: Vec<Beleg>,
     pub buchungen: Vec<BuchungVerweis>,
@@ -18281,6 +18409,10 @@ pub type DauerfristverlaengerungReleasePayload = DauerfristFreigebenPayload;
 pub type DauerfristverlaengerungReleaseOutput = DfvFreigegeben;
 pub type DauerfristverlaengerungTransmitPayload = NurJahr;
 pub type DauerfristverlaengerungTransmitOutput = DfvBegonnen;
+pub type DelegationSetMajorDecisionsPayload = MajorPayload;
+pub type DelegationSetMajorDecisionsOutput = DelegationSettings;
+pub type DelegationSetStandingApprovalPayload = StandingPayload;
+pub type DelegationSetStandingApprovalOutput = DelegationSettings;
 pub type DistributionIssueCertificatePayload = SteuerbescheinigungPayload;
 pub type DistributionIssueCertificateOutput = Steuerbescheinigung;
 pub type DistributionPostPayload = BuchenPayload;
@@ -18862,6 +18994,8 @@ pub type CostCenterListPayload = Listenabfrage;
 pub type CostCenterListOutput = ListeKostenstelleZeile;
 pub type DauerfristverlaengerungGetPayload = DauerfristJahrPayload;
 pub type DauerfristverlaengerungGetOutput = Dfv;
+pub type DelegationGetPayload = Leer;
+pub type DelegationGetOutput = DelegationSettings;
 pub type DisclosureProposalPayload = OffenlegungVorschlagPayload;
 pub type DisclosureProposalOutput = OffenlegungVorschlag;
 pub type DistributionAvailablePayload = RahmenPayload;
@@ -19083,6 +19217,8 @@ pub type QuestionCountBookedOpenPayload = Leer;
 pub type QuestionCountBookedOpenOutput = BookedOpen;
 pub type QuestionGroupsPayload = Leer;
 pub type QuestionGroupsOutput = QuestionGroups;
+pub type QuestionPrecedentsPayload = PrecedentsPayload;
+pub type QuestionPrecedentsOutput = Precedents;
 pub type QuoteGetPayload = AngebotId;
 pub type QuoteGetOutput = Angebot;
 pub type QuoteListPayload = Listenabfrage;
@@ -19612,7 +19748,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Import>, crate::Error> {
         self.command("bank_transaction.fetch", payload, opts).await
     }
-    /// One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.
+    /// One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; the sum of the lines it marks or holds back counts against the amount limit): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.
     pub async fn bank_transaction_mark_duplicates(
         &self,
         payload: &MarkDuplicates,
@@ -19636,7 +19772,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<KategorieVorschlagEntschieden>, crate::Error> {
         self.command("bank_transaction.propose_category", payload, opts).await
     }
-    /// State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only.
+    /// State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.
     pub async fn bank_transaction_set_not_paid_until(
         &self,
         payload: &NotPaidPayload,
@@ -19660,7 +19796,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Geloest>, crate::Error> {
         self.command("bank_transaction.unassign", payload, opts).await
     }
-    /// Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found.
+    /// Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.
     pub async fn bank_transaction_unmark_duplicate(
         &self,
         payload: &Unmark,
@@ -19668,7 +19804,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Unmarked>, crate::Error> {
         self.command("bank_transaction.unmark_duplicate", payload, opts).await
     }
-    /// Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only.
+    /// Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.
     pub async fn bank_transaction_unmark_payout(
         &self,
         payload: &UnmarkPayload,
@@ -20055,6 +20191,22 @@ impl crate::Client {
     ) -> Result<crate::Outcome<DfvBegonnen>, crate::Error> {
         self.command("dauerfristverlaengerung.transmit", payload, opts).await
     }
+    /// Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; a sum not known in euro counts as above it; a Command without a money amount never), the Commands on the list of major decisions whatever the amount (by default those that change the tax status), and a Berichtigung of a transmitted Meldung.
+    pub async fn delegation_set_major_decisions(
+        &self,
+        payload: &MajorPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<DelegationSettings>, crate::Error> {
+        self.command("delegation.set_major_decisions", payload, opts).await
+    }
+    /// Give or take back the standing approval of the Voranmeldung (Inhaber in person): with it an API-Schlüssel with the class filing releases a Voranmeldung without a Freigabe per filing, as the Inhaber's own act with his tool; a Berichtigung keeps its Freigabe unless the Inhaber set otherwise. The values go to the Inhaber with each release (Event filing.released_under_standing_approval).
+    pub async fn delegation_set_standing_approval(
+        &self,
+        payload: &StandingPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<DelegationSettings>, crate::Error> {
+        self.command("delegation.set_standing_approval", payload, opts).await
+    }
     /// Issues the Steuerbescheinigung (Muster II, Einzelsteuerbescheinigung) of one Gesellschafter for a posted distribution as a PDF, from the day the withheld tax is paid, with the amounts of the Buchungen. Locked once issued: called again it returns the issued one. When the posted amounts are higher than the issued ones, it issues the Ergänzende Steuerbescheinigung over the difference; any other correction is refused. Not for income received before 2026.
     pub async fn distribution_issue_certificate(
         &self,
@@ -20409,7 +20561,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Extern>, crate::Error> {
         self.command("filing.record_external", payload, opts).await
     }
-    /// Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.
+    /// Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung; under the Mandant's standing approval (delegation.set_standing_approval) also an API-Schlüssel with the class filing, except for a Berichtigung unless the Inhaber set otherwise. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.
     pub async fn filing_release(
         &self,
         payload: &MeldungFreigebenPayload,
@@ -20815,7 +20967,7 @@ impl crate::Client {
         self.command("kapitalertragsteuer_anmeldung.transmit", payload, opts)
             .await
     }
-    /// Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only.
+    /// Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.
     pub async fn kleinunternehmer_set_advance_period(
         &self,
         payload: &AdvancePeriodPayload,
@@ -21246,7 +21398,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ZahlungErfasst>, crate::Error> {
         self.command("payment.record", payload, opts).await
     }
-    /// State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. Run by a person only.
+    /// State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.
     pub async fn payment_provider_confirm_payments(
         &self,
         payload: &ConfirmPaymentsPayload,
@@ -21262,7 +21414,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
         self.command("payment_provider.create", payload, opts).await
     }
-    /// Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract.
+    /// Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. A decision of the person: it assesses a contract: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.
     pub async fn payment_provider_set_contract(
         &self,
         payload: &ContractPayload,
@@ -21270,7 +21422,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PaymentProvider>, crate::Error> {
         self.command("payment_provider.set_contract", payload, opts).await
     }
-    /// State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only.
+    /// State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.
     pub async fn payment_provider_set_facts(
         &self,
         payload: &FactsPayload,
@@ -21414,7 +21566,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PushId>, crate::Error> {
         self.command("push.unsubscribe", payload, opts).await
     }
-    /// Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.
+    /// Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold, or an API-Schlüssel the Inhaber granted the class decision, with a rationale. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.
     pub async fn question_answer(
         &self,
         payload: &EingangAntwortPayload,
@@ -21422,7 +21574,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Beantwortet>, crate::Error> {
         self.command("question.answer", payload, opts).await
     }
-    /// Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only.
+    /// Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; it books nothing, so it does not count against the amount limit).
     pub async fn question_settle_booked(
         &self,
         payload: &SettleBookedPayload,
@@ -22288,6 +22440,10 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Dfv>, crate::Error> {
         self.query("dauerfristverlaengerung.get", payload).await
     }
+    /// What an API-Schlüssel with the class decision decides for the person: the amount limit above which a decision stays the person's, whether a Berichtigung keeps its Freigabe, and the standing approval of the Voranmeldung.
+    pub async fn delegation_get(&self, payload: &Leer) -> Result<crate::Outcome<DelegationSettings>, crate::Error> {
+        self.query("delegation.get", payload).await
+    }
     /// What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure.
     pub async fn disclosure_proposal(
         &self,
@@ -22929,9 +23085,16 @@ impl crate::Client {
     pub async fn question_count_booked_open(&self, payload: &Leer) -> Result<crate::Outcome<BookedOpen>, crate::Error> {
         self.query("question.count_booked_open", payload).await
     }
-    /// The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.
+    /// The open decisions: the questions one answer fits (same kind, issuer, facts and answers) with count, total and their questions, for command.batch with question.answer (a question that needs a look at its Beleg is in no group); and every open question one by one (open) with who decides it (personal, delegable, program), the proposal, reason codes, the answering Command, its line, amount and source. Investigate with case.get, beleg.get, question.precedents, report.trial_balance and filing.get.
     pub async fn question_groups(&self, payload: &Leer) -> Result<crate::Outcome<QuestionGroups>, crate::Error> {
         self.query("question.groups", payload).await
+    }
+    /// The Mandant's earlier answers to the same kind of question for the same counterparty (issuer of the Beleg, else payer or payee of the Bankumsatz), newest first: to reason on a question before deciding it.
+    pub async fn question_precedents(
+        &self,
+        payload: &PrecedentsPayload,
+    ) -> Result<crate::Outcome<Precedents>, crate::Error> {
+        self.query("question.precedents", payload).await
     }
     /// One Angebot with its state and the Rechnung made from it.
     pub async fn quote_get(&self, payload: &AngebotId) -> Result<crate::Outcome<Angebot>, crate::Error> {

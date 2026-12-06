@@ -116,6 +116,16 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Nutzungsdauer geändert",
     ),
     ("api_key.create", "API-Schlüssel created", "API-Schlüssel erstellt"),
+    (
+        "delegation.set_major_decisions",
+        "Major decisions set",
+        "Große Entscheidungen festgelegt",
+    ),
+    (
+        "delegation.set_standing_approval",
+        "Standing approval of the Voranmeldung set",
+        "Daueranweisung zur Voranmeldung festgelegt",
+    ),
     ("api_key.revoke", "API-Schlüssel revoked", "API-Schlüssel widerrufen"),
     ("employee.update", "Employee changed", "Arbeitnehmer geändert"),
     (

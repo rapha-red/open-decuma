@@ -18,6 +18,7 @@ pub(crate) fn klasse_str(k: Freigabeklasse) -> &'static str {
         Freigabeklasse::Sammelkorrektur => "bulk_correction",
         Freigabeklasse::Einreichung => "submission",
         Freigabeklasse::Administration => "administration",
+        Freigabeklasse::Decision => "decision",
     }
 }
 
@@ -108,7 +109,8 @@ pub async fn anlegen(p: &AnlegenPayload, app: Option<&str>, ctx: &mut Ctx) -> Re
             let ok = match k {
                 Freigabeklasse::LedgerWrite | Freigabeklasse::Money => r.hat("bearbeiten"),
                 Freigabeklasse::ExternalCommunication | Freigabeklasse::Sammelkorrektur => r.hat("bearbeiten"),
-                Freigabeklasse::Filing => false,
+                // The Freigabe and deciding for the person are the Inhaber's to grant (D-414).
+                Freigabeklasse::Filing | Freigabeklasse::Decision => false,
                 Freigabeklasse::Einreichung => r.hat("freigabe"),
                 Freigabeklasse::Administration => true,
             };

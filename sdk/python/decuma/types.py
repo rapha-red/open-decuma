@@ -2251,6 +2251,14 @@ class CalendarPayload(TypedDict):
     year: int
 
 
+class CaseBankLine(TypedDict):
+    amount: Decimal | str
+    bank_transaction_id: str
+    name: NotRequired[str | None]
+    posting_date: str
+    remittance_info: str
+
+
 class CertificateInfo(TypedDict):
     certificate_id: str
     fingerprint: str
@@ -2582,6 +2590,13 @@ class DeadLetter(TypedDict):
     error: str
     event_seq: int
     event_type: str
+
+
+class DelegationSettings(TypedDict):
+    amount_limit: NotRequired[Decimal | str | None]
+    correction_keeps_release: bool
+    major_commands: list[str]
+    standing_approval: NotRequired[StandingApproval | None]
 
 
 class Dfv(TypedDict):
@@ -6233,6 +6248,12 @@ class Mahnzeile(TypedDict):
     zinsen: Decimal | str
 
 
+class MajorPayload(TypedDict):
+    amount_limit: NotRequired[Decimal | str | None]
+    correction_keeps_release: bool
+    major_commands: NotRequired[list[str] | None]
+
+
 class MandantAnlegenPayload(TypedDict):
     betrieb: NotRequired[str | None]
     display_name: str
@@ -6804,6 +6825,23 @@ class OhneBankumsatz(TypedDict):
     reason: str
 
 
+class OpenDecision(TypedDict):
+    "One open question with what an agent needs to decide it or hand it to the person."
+    amount: NotRequired[Decimal | str | None]
+    answers: list[EingangSchritt]
+    case_id: str
+    command: str
+    confidence: NotRequired[float | None]
+    decided_by: DecidedBy
+    kind: str
+    line: str
+    proposal: NotRequired[str | None]
+    question: str
+    question_id: str
+    reason_codes: list[str]
+    source: NotRequired[str | None]
+
+
 class OpenPart(TypedDict):
     "A part of a run that a value not final yet would change: not computed, with the refusal that\nnames the value."
     message: str
@@ -7194,6 +7232,14 @@ class Precedent(TypedDict):
     time: str
 
 
+class Precedents(TypedDict):
+    precedents: list[QuestionPrecedent]
+
+
+class PrecedentsPayload(TypedDict):
+    question_id: str
+
+
 class Prepayment(TypedDict):
     "A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer)."
     amount: Decimal | str
@@ -7404,6 +7450,7 @@ class QuestionGroupItem(TypedDict):
 
 class QuestionGroups(TypedDict):
     groups: list[QuestionGroup]
+    open: list[OpenDecision]
 
 
 class QuestionOption(TypedDict):
@@ -7411,6 +7458,15 @@ class QuestionOption(TypedDict):
     key: str
     text_de: str
     text_en: str
+
+
+class QuestionPrecedent(TypedDict):
+    amount: NotRequired[Decimal | str | None]
+    answer: NotRequired[str | None]
+    answered_at: NotRequired[str | None]
+    case_id: str
+    line: str
+    question_id: str
 
 
 class Rahmen(TypedDict):
@@ -8391,6 +8447,15 @@ class StandAb(TypedDict):
 
 class StandPayload(TypedDict):
     am: NotRequired[str | None]
+
+
+class StandingApproval(TypedDict):
+    granted_at: str
+    granted_by: str
+
+
+class StandingPayload(TypedDict):
+    granted: bool
 
 
 class Start(TypedDict):
@@ -9468,6 +9533,7 @@ class Vorbereitet(TypedDict):
 class Vorgang(TypedDict):
     amount: NotRequired[Decimal | str | None]
     bank_transaction_id: NotRequired[str | None]
+    bank_transactions: list[CaseBankLine]
     belege: list[Beleg]
     buchungen: list[BuchungVerweis]
     case_id: str
@@ -10333,6 +10399,7 @@ CreditNoteKind = Literal["correction", "self_billing", "unclear"]
 CutSide = Literal["employment", "business"]
 Datenart = Literal["KapG", "EUn"]
 Datumsformat = Literal["TT.MM.JJJJ", "JJJJ-MM-TT", "TT.MM.JJ", "TT-MM-JJJJ", "TT-MM-JJ", "TT/MM/JJJJ", "TT/MM/JJ", "JJJJ/MM/TT", "JJJJ.MM.TT", "MM/TT/JJJJ"]
+DecidedBy = Literal["personal", "delegable", "program"]
 DeliverySource = Literal["api", "fetch"]
 Dispatch = Literal["goods", "planned", "document", "installation", "delivery_note"]
 Dubletten = Literal["ablehnen", "zulassen"]
@@ -10353,7 +10420,7 @@ Form = Literal["gross", "klein", "kleinst"]
 FormWeg = Literal["objektiver_nachweis", "uebergangsregel_angenommen"]
 Format = Literal["json", "csv", "xlsx", "pdf"]
 FragebogenGewinnermittlung = Literal["einnahmenueberschussrechnung", "betriebsvermoegensvergleich"]
-Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission", "administration"]
+Freigabeklasse = Literal["ledger_write", "filing", "money", "external_communication", "bulk_correction", "submission", "decision", "administration"]
 Funktion = Literal["gehaelter", "geschaeftsfuehrergehalt", "gesetzliche_soziale_aufwendungen", "verbindlichkeiten_lohnsteuer", "verbindlichkeiten_soziale_sicherheit", "verbindlichkeiten_lohn_gehalt", "loehne_geringfuegig", "pauschsteuer_geringfuegig", "soziale_abgaben_geringfuegig", "bank"]
 Gewinnermittlung = Literal["bilanz", "einnahmenueberschuss"]
 GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
@@ -10656,6 +10723,10 @@ DauerfristverlaengerungReleasePayload = DauerfristFreigebenPayload
 DauerfristverlaengerungReleaseOutput = DfvFreigegeben
 DauerfristverlaengerungTransmitPayload = NurJahr
 DauerfristverlaengerungTransmitOutput = DfvBegonnen
+DelegationSetMajorDecisionsPayload = MajorPayload
+DelegationSetMajorDecisionsOutput = DelegationSettings
+DelegationSetStandingApprovalPayload = StandingPayload
+DelegationSetStandingApprovalOutput = DelegationSettings
 DistributionIssueCertificatePayload = SteuerbescheinigungPayload
 DistributionIssueCertificateOutput = Steuerbescheinigung
 DistributionPostPayload = BuchenPayload
@@ -11237,6 +11308,8 @@ CostCenterListPayload = Listenabfrage
 CostCenterListOutput = ListeKostenstelleZeile
 DauerfristverlaengerungGetPayload = DauerfristJahrPayload
 DauerfristverlaengerungGetOutput = Dfv
+DelegationGetPayload = Leer
+DelegationGetOutput = DelegationSettings
 DisclosureProposalPayload = OffenlegungVorschlagPayload
 DisclosureProposalOutput = OffenlegungVorschlag
 DistributionAvailablePayload = RahmenPayload
@@ -11458,6 +11531,8 @@ QuestionCountBookedOpenPayload = Leer
 QuestionCountBookedOpenOutput = BookedOpen
 QuestionGroupsPayload = Leer
 QuestionGroupsOutput = QuestionGroups
+QuestionPrecedentsPayload = PrecedentsPayload
+QuestionPrecedentsOutput = Precedents
 QuoteGetPayload = AngebotId
 QuoteGetOutput = Angebot
 QuoteListPayload = Listenabfrage
@@ -11777,7 +11852,7 @@ class Methods:
         return self.command("bank_transaction.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_duplicates(self, payload: MarkDuplicates, *, idempotency_key: str | None = None, rationale: str | None = None) -> DuplicatesMarked:
-        "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new."
+        "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; the sum of the lines it marks or holds back counts against the amount limit): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new."
         return self.command("bank_transaction.mark_duplicates", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_mark_payout(self, payload: MarkPayoutPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutMarked:
@@ -11789,7 +11864,7 @@ class Methods:
         return self.command("bank_transaction.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_set_not_paid_until(self, payload: NotPaidPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> NotPaid:
-        "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. Run by a person only."
+        "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision."
         return self.command("bank_transaction.set_not_paid_until", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_set_posting_date(self, payload: BuchungstagFestlegung, *, idempotency_key: str | None = None, rationale: str | None = None) -> VorgelegtEntschieden:
@@ -11801,11 +11876,11 @@ class Methods:
         return self.command("bank_transaction.unassign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_unmark_duplicate(self, payload: Unmark, *, idempotency_key: str | None = None, rationale: str | None = None) -> Unmarked:
-        "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found."
+        "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale."
         return self.command("bank_transaction.unmark_duplicate", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_unmark_payout(self, payload: UnmarkPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutUnmarked:
-        "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. Run by a person only."
+        "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision."
         return self.command("bank_transaction.unmark_payout", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def beleg_assign(self, payload: EingangZuordnenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZugeordnet:
@@ -11996,6 +12071,14 @@ class Methods:
         "Starts the Übermittlung of the released Antrag auf Dauerfristverlängerung by hand in Mein ELSTER: returns what to enter; it waits for the Transferticket."
         return self.command("dauerfristverlaengerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def delegation_set_major_decisions(self, payload: MajorPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DelegationSettings:
+        "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; a sum not known in euro counts as above it; a Command without a money amount never), the Commands on the list of major decisions whatever the amount (by default those that change the tax status), and a Berichtigung of a transmitted Meldung."
+        return self.command("delegation.set_major_decisions", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def delegation_set_standing_approval(self, payload: StandingPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DelegationSettings:
+        "Give or take back the standing approval of the Voranmeldung (Inhaber in person): with it an API-Schlüssel with the class filing releases a Voranmeldung without a Freigabe per filing, as the Inhaber's own act with his tool; a Berichtigung keeps its Freigabe unless the Inhaber set otherwise. The values go to the Inhaber with each release (Event filing.released_under_standing_approval)."
+        return self.command("delegation.set_standing_approval", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def distribution_issue_certificate(self, payload: SteuerbescheinigungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Steuerbescheinigung:
         "Issues the Steuerbescheinigung (Muster II, Einzelsteuerbescheinigung) of one Gesellschafter for a posted distribution as a PDF, from the day the withheld tax is paid, with the amounts of the Buchungen. Locked once issued: called again it returns the issued one. When the posted amounts are higher than the issued ones, it issues the Ergänzende Steuerbescheinigung over the difference; any other correction is refused. Not for income received before 2026."
         return self.command("distribution.issue_certificate", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -12173,7 +12256,7 @@ class Methods:
         return self.command("filing.record_external", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_release(self, payload: MeldungFreigebenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungFreigegeben:
-        "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check."
+        "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung; under the Mandant's standing approval (delegation.set_standing_approval) also an API-Schlüssel with the class filing, except for a Berichtigung unless the Inhaber set otherwise. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check."
         return self.command("filing.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def filing_resolve_attempt(self, payload: ResolvePayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Resolved:
@@ -12373,7 +12456,7 @@ class Methods:
         return self.command("kapitalertragsteuer_anmeldung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def kleinunternehmer_set_advance_period(self, payload: AdvancePeriodPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KuAdvancePeriod:
-        "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. Run by a person only."
+        "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision."
         return self.command("kleinunternehmer.set_advance_period", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def koerperschaftsteuererklaerung_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
@@ -12585,7 +12668,7 @@ class Methods:
         return self.command("payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_confirm_payments(self, payload: ConfirmPaymentsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentsConfirmed:
-        "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. Run by a person only."
+        "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision."
         return self.command("payment_provider.confirm_payments", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_create(self, payload: ProviderNew, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
@@ -12593,11 +12676,11 @@ class Methods:
         return self.command("payment_provider.create", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_set_contract(self, payload: ContractPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. Run by a person only: it assesses a contract."
+        "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. A decision of the person: it assesses a contract: run by a person, or by an API-Schlüssel the Inhaber granted the class decision."
         return self.command("payment_provider.set_contract", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payment_provider_set_facts(self, payload: FactsPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PaymentProvider:
-        "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. Run by a person only."
+        "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision."
         return self.command("payment_provider.set_facts", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def payroll_confirm_kirchensteuer_rate(self, payload: KirchensteuersatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> LohnOk:
@@ -12669,11 +12752,11 @@ class Methods:
         return self.command("push.unsubscribe", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_answer(self, payload: EingangAntwortPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Beantwortet:
-        "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify."
+        "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold, or an API-Schlüssel the Inhaber granted the class decision, with a rationale. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify."
         return self.command("question.answer", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_settle_booked(self, payload: SettleBookedPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> SettledBooked:
-        "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only."
+        "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; it books nothing, so it does not count against the amount limit)."
         return self.command("question.settle_booked", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def question_withdraw(self, payload: RueckfrageId, *, idempotency_key: str | None = None, rationale: str | None = None) -> EingangZurueckgezogen:
@@ -13168,6 +13251,10 @@ class Methods:
         "The Antrag auf Dauerfristverlängerung of a year as a Meldung: for a monthly filer with the Anmeldung der Sondervorauszahlung (Kennzahl 38, one eleventh of the previous year's Vorauszahlungen, or from the expected ones in a founding year), for a quarterly filer without; the last day, the state and the hash to release."
         return self.query("dauerfristverlaengerung.get", payload)
 
+    def delegation_get(self, payload: Leer | None = None) -> DelegationSettings:
+        "What an API-Schlüssel with the class decision decides for the person: the amount limit above which a decision stays the person's, whether a Berichtigung keeps its Freigabe, and the standing approval of the Voranmeldung."
+        return self.query("delegation.get", payload)
+
     def disclosure_proposal(self, payload: OffenlegungVorschlagPayload) -> OffenlegungVorschlag:
         "What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure."
         return self.query("disclosure.proposal", payload)
@@ -13609,8 +13696,12 @@ class Methods:
         return self.query("question.count_booked_open", payload)
 
     def question_groups(self, payload: Leer | None = None) -> QuestionGroups:
-        "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group."
+        "The open decisions: the questions one answer fits (same kind, issuer, facts and answers) with count, total and their questions, for command.batch with question.answer (a question that needs a look at its Beleg is in no group); and every open question one by one (open) with who decides it (personal, delegable, program), the proposal, reason codes, the answering Command, its line, amount and source. Investigate with case.get, beleg.get, question.precedents, report.trial_balance and filing.get."
         return self.query("question.groups", payload)
+
+    def question_precedents(self, payload: PrecedentsPayload) -> Precedents:
+        "The Mandant's earlier answers to the same kind of question for the same counterparty (issuer of the Beleg, else payer or payee of the Bankumsatz), newest first: to reason on a question before deciding it."
+        return self.query("question.precedents", payload)
 
     def quote_get(self, payload: AngebotId) -> Angebot:
         "One Angebot with its state and the Rechnung made from it."

@@ -4051,6 +4051,77 @@
   {
     "_meta": {
       "approval_class": "ledger_write",
+      "human_only": true
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "One-off repair, run per Mandant and Bankkonto by the Inhaber alone (not Verwalten) after seeing bank_transaction.list_duplicates: or by an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; the sum of the lines it marks or holds back counts against the amount limit): marks each row of that list with action mark (the line leaves balances, lists and matching, its Vorgang is closed; nothing is deleted) and holds back each row with action hold the same way, in one Rückfrage bankumsaetze_vorgelegt with the earlier line as hint (bank_transaction.decide_held_back). It takes the digest of that list and marks nothing when the list is no longer the same (conflict). A mark is taken back with bank_transaction.unmark_duplicate. A second run marks nothing new.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "bank_account_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "digest": {
+              "description": "The `digest` of the bank_transaction.list_duplicates the person saw.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bank_account_id",
+            "digest"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_transaction_mark_duplicates",
+    "title": "bank_transaction.mark_duplicates"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
       "human_only": false
     },
     "annotations": {
@@ -4136,6 +4207,80 @@
     },
     "name": "bank_transaction_mark_payout",
     "title": "bank_transaction.mark_payout"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "bank_transaction_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "until": {
+              "description": "The last day up to which the customers have not paid; null takes an earlier statement back.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "bank_transaction_id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_transaction_set_not_paid_until",
+    "title": "bank_transaction.set_not_paid_until"
   },
   {
     "_meta": {
@@ -4293,6 +4438,138 @@
     },
     "name": "bank_transaction_unassign",
     "title": "bank_transaction.unassign"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": true
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "bank_transaction_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bank_transaction_id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_transaction_unmark_duplicate",
+    "title": "bank_transaction.unmark_duplicate"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Take back the mark of a bank credit as a payment provider's payout (it is none), while it is not linked. It can be marked again. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "bank_transaction_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bank_transaction_id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_transaction_unmark_payout",
+    "title": "bank_transaction.unmark_payout"
   },
   {
     "_meta": {
@@ -11479,6 +11756,30 @@
     "annotations": {
       "readOnlyHint": true
     },
+    "description": "What an API-Schlüssel with the class decision decides for the person: the amount limit above which a decision stays the person's, whether a Berichtigung keeps its Freigabe, and the standing approval of the Voranmeldung.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "delegation_get",
+    "title": "delegation.get"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
     "description": "What a small or Kleinst GmbH files with the Unternehmensregister for a festgestellt Jahresabschluss: the parts and what stays out (no GuV, no Ergebnisverwendung), the proposed way (Hinterlegung for a Kleinst company whose class holds on both Stichtage, else Veröffentlichung) and the format to upload. Decuma never transmits: the person uploads and records the day with jahresabschluss.record_disclosure.",
     "inputSchema": {
       "properties": {
@@ -16734,6 +17035,119 @@
     },
     "name": "filing_record_external",
     "title": "filing.record_external"
+  },
+  {
+    "_meta": {
+      "approval_class": "filing",
+      "human_only": true
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Gives the Freigabe for exactly the Meldungsstand the person saw (its hash): human Inhaber only, for one Übermittlung; under the Mandant's standing approval (delegation.set_standing_approval) also an API-Schlüssel with the class filing, except for a Berichtigung unless the Inhaber set otherwise. Refused when the values changed, while open cases are not confirmed, without a Steuernummer or with a failed check.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "checked": {
+              "description": "\"Ich habe die Werte geprüft\".",
+              "type": "boolean"
+            },
+            "hash": {
+              "description": "`stand_hash` of the Meldung the person saw.",
+              "type": "string"
+            },
+            "meldung": {
+              "type": "string"
+            },
+            "werte": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "`stand.werte` of the Meldung the person saw.",
+              "type": "object"
+            },
+            "without_bank_transactions": {
+              "description": "Under Istversteuerung: every incoming Bankumsatz of the period without a link (`offene_bankumsaetze`) the person releases without, each with the reason.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "bank_transaction_id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "description": "Why it does not belong in this Meldung (for example: a loan, a transfer between own accounts).",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "bank_transaction_id",
+                  "reason"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "without_cases": {
+              "description": "Every open Vorgang of the period the person releases without.",
+              "items": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "meldung",
+            "hash",
+            "werte",
+            "checked"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "filing_release",
+    "title": "filing.release"
   },
   {
     "_meta": {
@@ -23054,6 +23468,103 @@
   },
   {
     "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Say in which period an advance counts that was received as a Kleinunternehmer (§ 19 UStG) before the limit was crossed, for a turnover taxed after it, where the sources name none (kleinunternehmer.status lists them with their answers, without a proposal; ask a tax adviser or the Finanzamt). A period under § 19 is declared by hand: the result names the amount, and the point stays open until declared is true. Can be changed. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "counts": {
+              "description": "One of its answers.",
+              "oneOf": [
+                {
+                  "const": "receipt",
+                  "description": "The period of its receipt."
+                },
+                {
+                  "const": "crossing",
+                  "description": "The period in which the limit was crossed."
+                },
+                {
+                  "const": "supply",
+                  "description": "The period of the supply."
+                },
+                {
+                  "const": "rest",
+                  "description": "The period of the rest payment."
+                },
+                {
+                  "const": "not_taxable",
+                  "description": "The turnover is not taxed (everything was received before the crossing)."
+                }
+              ]
+            },
+            "declared": {
+              "description": "The amount of a period under § 19 was declared by hand.",
+              "type": "boolean"
+            },
+            "payment_id": {
+              "description": "payment_id of kleinunternehmer.status, advances.",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "payment_id",
+            "counts"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "kleinunternehmer_set_advance_period",
+    "title": "kleinunternehmer.set_advance_period"
+  },
+  {
+    "_meta": {
       "approval_class": null,
       "human_only": false
     },
@@ -28160,6 +28671,90 @@
     "annotations": {
       "readOnlyHint": false
     },
+    "description": "State that every customer payment through a provider from one day to another is recorded, by the provider's report of the period (payments per day, not only payouts). Under Istversteuerung each Voranmeldung of a Mandant with a payment provider asks for it; with it a payout not assigned yet no longer holds the period. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "complete": {
+              "description": "false takes an earlier statement about these days back; default true.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "first_day": {
+              "description": "The first and the last day of the period (a Voranmeldungszeitraum or several).",
+              "format": "date",
+              "type": "string"
+            },
+            "last_day": {
+              "format": "date",
+              "type": "string"
+            },
+            "payment_provider_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "payment_provider_id",
+            "first_day",
+            "last_day"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "payment_provider_confirm_payments",
+    "title": "payment_provider.confirm_payments"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
     "description": "Create a payment provider (Zahlungsdienstleister) whose payouts reach a Bankkonto: name, seat (inland, eu, drittland) and optionally what the contract says (contract: collects, buys_claim, platform_is_customer), by a person only: a program leaves it out.",
     "inputSchema": {
       "properties": {
@@ -28276,6 +28871,198 @@
     },
     "name": "payment_provider_list",
     "title": "payment_provider.list"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. A decision of the person: it assesses a contract: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "contract": {
+              "description": "What the contract with a payment provider says.",
+              "oneOf": [
+                {
+                  "const": "collects",
+                  "description": "The provider collects the payments for the Unternehmer."
+                },
+                {
+                  "const": "buys_claim",
+                  "description": "The provider buys the claims (factoring)."
+                },
+                {
+                  "const": "platform_is_customer",
+                  "description": "The platform is the customer itself (buys in its own name)."
+                }
+              ]
+            },
+            "payment_provider_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "payment_provider_id",
+            "contract"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "payment_provider_set_contract",
+    "title": "payment_provider.set_contract"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "description": "What a person says about a provider; fields left out stay as they were.",
+          "properties": {
+            "buyer_bears_risk": {
+              "description": "buys_claim: the contract says that the buyer bears the risk of default.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "clear": {
+              "description": "Facts given by mistake, taken back.",
+              "items": {
+                "description": "A fact of [`FactsPayload`] that is taken back; a payment before the supply is taken back with false.",
+                "enum": [
+                  "connected_since",
+                  "buyer_bears_risk",
+                  "ist_supplies_recorded"
+                ]
+              },
+              "type": "array"
+            },
+            "connected_since": {
+              "description": "The first day of the connection: no customer paid through it before.",
+              "format": "date",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ist_supplies_recorded": {
+              "description": "true, after the change to Sollversteuerung: every supply performed under Istversteuerung is recorded.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "never_before_supply": {
+              "description": "true: customers never pay through it before the supply. false takes that back.",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "payment_provider_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "payment_provider_id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "payment_provider_set_facts",
+    "title": "payment_provider.set_facts"
   },
   {
     "_meta": {
@@ -30150,7 +30937,7 @@
     "annotations": {
       "readOnlyHint": false
     },
-    "description": "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.",
+    "description": "Answer a question (Rückfrage) of a case with one of its answer codes, such as whether a second file is the same Beleg (a duplicate); an answer that completes the proposal books it at once. An answer by a program to the question who changed an amount by hand, or whether a line is an asset (asset_or_consumption), is saved and logged; only a person releases that hold, or an API-Schlüssel the Inhaber granted the class decision, with a rationale. question_id and the answer codes: inbox.list rows (`question`) or case.get (`questions`); a case_id is no question_id. A question about a Bankumsatz is answered with bank_transaction.clarify.",
     "inputSchema": {
       "properties": {
         "dry_run": {
@@ -30267,7 +31054,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The open questions one answer fits (same kind, issuer, facts and answers): count, total and the questions of each group, for command.batch with question.answer. A question that needs a look at its Beleg is in no group.",
+    "description": "The open decisions: the questions one answer fits (same kind, issuer, facts and answers) with count, total and their questions, for command.batch with question.answer (a question that needs a look at its Beleg is in no group); and every open question one by one (open) with who decides it (personal, delegable, program), the proposal, reason codes, the answering Command, its line, amount and source. Investigate with case.get, beleg.get, question.precedents, report.trial_balance and filing.get.",
     "inputSchema": {
       "properties": {
         "payload": {
@@ -30282,6 +31069,105 @@
     },
     "name": "question_groups",
     "title": "question.groups"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "The Mandant's earlier answers to the same kind of question for the same counterparty (issuer of the Beleg, else payer or payee of the Bankumsatz), newest first: to reason on a question before deciding it.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "question_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "question_id"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "question_precedents",
+    "title": "question.precedents"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": true
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; it books nothing, so it does not count against the amount limit).",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "digest": {
+              "description": "The `digest` of the question.count_booked_open the person saw.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "digest"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "question_settle_booked",
+    "title": "question.settle_booked"
   },
   {
     "_meta": {
