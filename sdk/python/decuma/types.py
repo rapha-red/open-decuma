@@ -11928,7 +11928,7 @@ class Methods:
         return self.command("bank_transaction.unassign", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_unmark_duplicate(self, payload: Unmark, *, idempotency_key: str | None = None, rationale: str | None = None) -> Unmarked:
-        "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale."
+        "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber alone (not Verwalten), or by an API-Schlüssel the Inhaber granted the class decision, with a rationale."
         return self.command("bank_transaction.unmark_duplicate", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_unmark_payout(self, payload: UnmarkPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PayoutUnmarked:

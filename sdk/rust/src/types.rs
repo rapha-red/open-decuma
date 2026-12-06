@@ -19881,7 +19881,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Geloest>, crate::Error> {
         self.command("bank_transaction.unassign", payload, opts).await
     }
-    /// Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.
+    /// Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber alone (not Verwalten), or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.
     pub async fn bank_transaction_unmark_duplicate(
         &self,
         payload: &Unmark,

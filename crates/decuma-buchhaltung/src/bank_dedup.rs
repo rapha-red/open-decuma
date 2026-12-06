@@ -142,9 +142,11 @@ pub struct BankTransactionUnmarkDuplicate;
 
 impl Command for BankTransactionUnmarkDuplicate {
     const NAME: &'static str = "bank_transaction.unmark_duplicate";
-    const DESCRIPTION: &'static str = "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber, or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.";
+    const DESCRIPTION: &'static str = "Takes back the mark bank_transaction.mark_duplicates set on a Bankumsatz: the line is a payment of its own and counts again, with a Vorgang. The mark stays recorded with its revocation; nothing is deleted. A line no longer marked is not_found. A decision of the person: run by the Inhaber alone (not Verwalten), or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const HUMAN_INHABER_ONLY: bool = true;
+    // The same access as the mark it takes back (ADR 0060): not Verwalten.
+    const NUR_INHABER: bool = true;
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     type Payload = Unmark;
     type Output = Unmarked;
