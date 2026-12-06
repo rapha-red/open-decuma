@@ -81,8 +81,8 @@
   let ladefehler = $state<unknown>(null)
   const voruebergehend = (e: unknown) => istProblem(e) && (e.code === 'offline' || e.code === 'internal' || e.status >= 500)
   $effect(() => {
-    // exempt: the bare routes (sign-in, invitation, onboarding, agent connect, bank callback) and the Konto
-    if (bereit && onboardingOffen() && !BARE.includes(s[0]) && s[0] !== 'konto') go('/start')
+    // exempt: the bare routes (sign-in, invitation, onboarding, agent connect, bank callback), the public pages of an extension and the Konto
+    if (bereit && onboardingOffen() && !BARE.includes(s[0]) && !offen && s[0] !== 'konto') go('/start')
   })
   async function start() {
     clearTimeout(naechster)
