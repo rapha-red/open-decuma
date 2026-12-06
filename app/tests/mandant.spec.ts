@@ -290,6 +290,11 @@ test('Onboarding ist Pflicht: ohne Mandant oder ohne Namen führt jede Seite dor
   await expect(page.getByRole('heading', { name: 'Wofür nutzt du Decuma?' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Später' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Überspringen' })).toHaveCount(0)
+  // the invitation and the return from a bank are reached before the onboarding (no loop)
+  for (const offen of ['/#/einladung', '/#/bank/callback']) {
+    await page.goto(offen)
+    await expect(page).not.toHaveURL(/#\/start$/)
+  }
 
   // A Mandant but no name (an Account from before the name was asked): the name only, no new Mandant.
   await page.context().clearCookies()
