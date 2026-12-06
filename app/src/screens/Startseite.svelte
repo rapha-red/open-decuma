@@ -75,7 +75,7 @@
 <section class="page start">
   {#if app.mandant}
     <nav class="tabs" use:reiter aria-label={t('nav.startseite')}>
-      <a href="#/startseite" aria-current={!s[1] ? 'page' : undefined}><Icon name={privat() ? 'start' : 'suche'} size={16} />{t(privat() ? 'nav.startseite' : 'start.tab.suche')}</a>
+      <a href="#/startseite" aria-current={!s[1] ? 'page' : undefined}><Icon name={privat() ? 'start' : 'suche'} size={16} />{privat() ? t('nav.startseite') : (startseiteSeite()?.titel[lang()] ?? t('start.tab.suche'))}</a>
       <a href="#/startseite/scannen" aria-current={s[1] === 'scannen' ? 'page' : undefined} use:tip={t('start.tab.scannen.tip')}><Icon name="kamera" size={16} />{t('start.tab.scannen')}</a>
       {#if !privat()}
         <a href="#/startseite/erledigen" aria-current={s[1] === 'erledigen' ? 'page' : undefined} use:tip={t('start.tab.erledigen.tip')}><Icon name="erledigen" size={16} />{t('start.tab.erledigen')}{#if offen}<span class="count" class:attn={zaehler.rueckfrage}>{offen}</span>{/if}</a>

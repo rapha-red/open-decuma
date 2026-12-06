@@ -78,6 +78,8 @@ test('Erweiterung auf der Startseite und in der Navigation: eigenes Feld, eigene
   // the extension's field stands in place of the app's; the tabs stay
   await expect(page.getByTestId('ext')).toHaveText('/startseite')
   await expect(page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: 'Scannen' })).toBeVisible()
+  // the first tab carries the extension's title in place of "Suche und Befehle"
+  await expect(page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: 'Feld' })).toHaveAttribute('aria-current', 'page')
   await page.goto('/#/startseite/x/7')
   await expect(page.getByTestId('ext')).toHaveText('/startseite/x/7')
   // the entry: in the sidebar on a desktop, under Mehr on the phone, with its count
