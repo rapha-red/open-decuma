@@ -3194,7 +3194,9 @@ async fn an_invoice_that_follows_is_found_and_settles_only_its_payment() {
 /// A paid expense whose invoice follows is listed before the Voranmeldung but does not hold it (kb
 /// buchfuehrung/belegfunktion-und-aufbewahrung.md, "Ausgabe bezahlt, Rechnung folgt", Nummer 1: no
 /// amount in the Voranmeldung, "steht in der Liste vor jeder Voranmeldung"; Nummer 7: such a Posten
-/// "hält sie aber nicht auf"); a bank line nobody clarified still needs resolving or a reason.
+/// "hält sie aber nicht auf"); nor does a payment before the supply booked as a geleistete Anzahlung
+/// (Nummer 1: "Ist die Leistung noch nicht erbracht, wird eine geleistete Anzahlung gebucht"); a bank
+/// line nobody clarified still needs resolving or a reason.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
     let i = start("2026-07-02T10:00:00Z", decuma_regelwerk::eingebaut()).await;
@@ -3210,11 +3212,19 @@ async fn an_expense_whose_invoice_follows_does_not_hold_the_voranmeldung() {
             &[
                 ("2026-06-18", "-238.00", "Beratung Muster KG", "Beratung"),
                 ("2026-06-19", "-59.50", "Unbekannt Muster", "Lastschrift"),
+                ("2026-06-20", "-119.00", "Abo Muster GmbH", "Abo Juli"),
             ],
         )
         .await;
     i.ok(&t, &m, "bank_transaction.clarify", json!({ "bank_transaction_id": u[0], "answer": "beleg_folgt", "category": "beratung", "supplier_seat": "inland",
         "supply_to": "2026-06-18", "eigenbeleg": { "rationale": "Rechnung angefordert", "empfaenger": "Beratung Muster KG", "zweck": "Beratung" } })).await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.clarify",
+        json!({ "bank_transaction_id": u[2], "answer": "beleg_folgt", "prepayment_for": "service" }),
+    )
+    .await;
     let l = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2026-06" })).await;
     let offen: Vec<&Value> = l["open_bank_transactions"]
         .as_array()

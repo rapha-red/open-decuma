@@ -30,6 +30,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- A bank line answered `beleg_folgt` with `prepayment_for` (booked as a geleistete Anzahlung until the invoice comes) no longer holds the Freigabe of a Voranmeldung, as a payment booked gross with its invoice to follow does not.
 - A § 13b Abs. 2 invoice (Kennzahlen 73/74, 84/85) paid after its issue but before the end of its section keeps its tax in the period of the invoice; only a payment before the invoice moves the paid part to the payment's period.
 - `question.groups`: the open question of a bank line at the tax office names the payment plan's Commands (`settled_by`: `tax_payment.reconcile` with year and bank line, the row found with `tax_payment.plan`).
 - A capture from a bank line (`bank_transaction.assign` with `erfassung`) and in the Kassenbuch (`cash_book.enter`) counts the capture's gross in euro against the delegation limit and a condition of the Freigaberichtlinie, as `buchung.record` does; another currency or a line without an amount stays unknown.
