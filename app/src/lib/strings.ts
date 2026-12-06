@@ -253,7 +253,7 @@ export const S = {
   'ob.in_die_app': { de: 'In die App', en: 'Open the app' },
 
   // startseite
-  'start.gruss': { de: 'Hallo, {name}.', en: 'Hello, {name}.' },
+  'start.gruss': { de: 'Hallo {name}.', en: 'Hello, {name}.' },
   'start.gruss.ohne': { de: 'Hallo.', en: 'Hello.' },
   'start.ohne_mandant': { de: 'Leg {m_pos_akk} an.', en: 'Create {m_pos_akk}.' },
 

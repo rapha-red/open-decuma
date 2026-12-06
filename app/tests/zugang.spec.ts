@@ -47,7 +47,7 @@ async function ersterPfad(page: Page, en = false) {
   await page.getByRole('link', { name: L('In die App', 'Open the app') }).click()
 
   await expect(page).toHaveURL(/#\/startseite$/)
-  await expect(page.getByRole('heading', { name: L('Hallo, Erika.', 'Hello, Erika.') })).toBeVisible()
+  await expect(page.getByRole('heading', { name: L('Hallo Erika.', 'Hello, Erika.') })).toBeVisible()
   // The navigation of a GmbH: the books.
   if (!en) {
     const phone = (page.viewportSize()?.width ?? 1280) < 600

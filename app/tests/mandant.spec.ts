@@ -312,6 +312,6 @@ test('Onboarding ist Pflicht: ohne Mandant oder ohne Namen führt jede Seite dor
   await page.getByLabel('Vorname', { exact: true }).fill('Erika')
   await page.getByLabel('Nachname', { exact: true }).fill('Muster')
   await page.getByRole('button', { name: 'Weiter' }).click()
-  await expect(page.getByRole('heading', { name: 'Hallo, Erika.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hallo Erika.' })).toBeVisible()
   expect((await api(r, 'queries', 'mandant.list')).body.total).toBe(1)
 })
