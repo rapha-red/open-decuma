@@ -35,15 +35,26 @@ export const app = $state({
   installiert: false,
   /** Pages a build with more crates adds to the app (`installation.links.erweiterung`). */
   seiten: [] as Seite[],
+  /** The counts beside the extension's `navigation` entries, by `pfad`. */
+  seitenZaehler: {} as Record<string, number>,
 })
 
-/** A page of an extension: a Konto tab (`konto/<name>`, the Inhaber's) or a public page without
- * sign-in (`oeffentlich`, shown bare with a link under the sign-in screens). */
+/** A page of an extension: a Konto tab (`konto/<name>`, the Inhaber's), a public page without
+ * sign-in (`oeffentlich`, shown bare with a link under the sign-in screens), the Startseite's field
+ * (`startseite`: the module renders `/startseite` in place of the field of search and commands, and
+ * every route under `pfad`, e.g. `startseite/c`, in place of the tab; the tabs stay the app's) or an
+ * entry of the navigation (`navigation`: in the sidebar after Startseite, on the phone under Mehr). */
 export type Seite = {
   pfad: string
-  ort: 'konto' | 'oeffentlich'
+  ort: 'konto' | 'oeffentlich' | 'startseite' | 'navigation'
   titel: { de: string; en: string }
   tip?: { de: string; en: string }
+  /** `navigation`: the entry's icon, a name of the app's icon set or the path data of a 24 x 24
+   * stroked icon. */
+  icon?: string
+  /** `navigation`: the count beside the entry (0 shows none); asked on every route change, a throw
+   * or rejection shows none. */
+  zaehler?: (k: { call: ErweiterungKontext['call'] }) => number | Promise<number>
   /** Whether the app shows the page to this caller (e.g. only to whom its queries answer); asked
    * when the extension loads, after sign-in and after sign-out. Without it the page is shown; a
    * throw or rejection hides it. The server still decides what the page's calls may do. */
@@ -164,6 +175,15 @@ async function seitenPruefen() {
   // the last check wins: a sign-in and the loading of the extension may overlap
   if (n === pruefung) app.seiten = alle.filter((_, i) => ok[i])
 }
+
+/** The counts of the extension's `navigation` entries (`Seite.zaehler`). */
+export async function seitenZaehlen() {
+  const mit = app.seiten.filter((p) => p.ort === 'navigation' && p.zaehler)
+  const n = await Promise.all(mit.map((p) => Promise.resolve().then(() => p.zaehler!({ call: aufruf })).then(Number, () => 0)))
+  app.seitenZaehler = Object.fromEntries(mit.map((p, i) => [p.pfad, n[i] || 0]))
+}
+/** The extension page in place of the Startseite's field, if any. */
+export const startseiteSeite = () => app.seiten.find((p) => p.ort === 'startseite')
 
 /** Loads the Account and its Mandanten; throws the refusal when there is no session. */
 export async function laden() {

@@ -259,3 +259,31 @@ impl Build for MyBuild {
 ```
 
 Dieses Beispiel wird von `crates/decuma-server/tests/startup.rs` kompiliert und ausgeführt.
+
+## Eine eigene Oberfläche: die Erweiterung der App
+
+Ein Build mit mehr Crates kann der App Screens hinzufügen, ohne sie zu ändern (ADR 0023, ADR 0063). Der Server nennt in `installation.links.erweiterung` ein ES-Modul; die App importiert es nach dem Start. Sein Default-Export:
+
+```js
+export default {
+  seiten: [
+    // ein Konto-Tab des Inhabers, eine öffentliche Seite ohne Anmeldung
+    { pfad: 'konto/beispiel', ort: 'konto', titel: { de: 'Beispiel', en: 'Example' } },
+    // anstelle des Felds für Suche und Befehle auf der Startseite; dazu /startseite/mein/...
+    { pfad: 'startseite/mein', ort: 'startseite', titel: { de: 'Feld', en: 'Field' } },
+    // ein Eintrag in der Sidebar (auf dem Phone unter Mehr) mit Icon und Zähler
+    { pfad: 'werkstatt', ort: 'navigation', titel: { de: 'Werkstatt', en: 'Workshop' }, icon: 'M4 4h16v16H4z',
+      zaehler: (k) => k.call('queries', 'example.count', {}).then((r) => r.open),
+      visible: (k) => k.angemeldet },
+  ],
+  // zeichnet die Seite von k.pfad in el; gibt ihr Aufräumen zurück
+  zeigen(el, k) { el.textContent = k.pfad },
+  // optional: ein Block an einer benannten Stelle eines offenen Screens
+  einschub(el, k) {},
+}
+```
+
+- `k` enthält die Route (`pfad`, `query`), `lang`, den aktiven Mandanten, ob der Aufrufer sein Inhaber ist, `call(kind, name, payload)` für jeden Command und jede Query mit Sitzung und Mandanten-Header, und `go(path)`.
+- `zeigen` wird erneut aufgerufen, wenn Route, Sprache oder Mandant wechseln. In `el` lässt sich jedes Framework mounten (ein Svelte-, React- oder reines DOM-Bundle); die Design-Tokens der App (CSS Custom Properties) gelten darin.
+- `visible(k)` entscheidet je Aufrufer, ob es eine Seite gibt, etwa nach Feature-Flag oder Recht; ein Fehler blendet sie aus. Was jeder Aufruf darf, entscheidet weiter der Server.
+- Auf der Startseite bleiben die Tabs (Scannen, Zu erledigen), der Nächste Schritt und die Fristen die der App. Eine Route der App wird nie übernommen.

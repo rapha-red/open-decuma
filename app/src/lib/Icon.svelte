@@ -31,10 +31,12 @@
     steuern: 'M3 16h14M5 16V8M10 16V8M15 16V8M3 8l7-4 7 4z',
   }
   export type IconName = keyof typeof P
+  export const isIconName = (x: string): x is IconName => x in P
 </script>
 
 <script lang="ts">
-  let { name, size = 20 }: { name: IconName; size?: number } = $props()
+  // `d`: the path data of an icon from elsewhere (an extension's entry), in place of `name`.
+  let { name, d, size = 20 }: { name?: IconName; d?: string; size?: number } = $props()
 </script>
 
-<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d={P[name]} /></svg>
+<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d={d ?? (name ? P[name] : '')} /></svg>

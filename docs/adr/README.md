@@ -66,3 +66,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0060 | [Dedup hardening for fetched and imported Bankumsätze](0060-bank-dedup-hardening.md) | accepted |
 | 0061 | [Delegated decisions and the standing approval of the Voranmeldung](0061-delegated-decisions.md) | accepted, built |
 | 0062 | [Automatic booking from a confidence](0062-automatic-booking-from-a-confidence.md) | accepted, built |
+| 0063 | [Two more places for an extension: the Startseite's field and the navigation](0063-extension-places-startseite-and-navigation.md) | accepted, built |

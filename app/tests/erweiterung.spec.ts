@@ -59,3 +59,40 @@ test('gehostet: die Zeile unter dem Feld der Startseite kommt aus der Erweiterun
   await page.goto('/#/startseite')
   await expect(page.getByTestId('start-tarif')).toHaveText('Zeile der Erweiterung.')
 })
+
+test('Erweiterung auf der Startseite und in der Navigation: eigenes Feld, eigene Routen, Eintrag mit Zähler', async ({ page }) => {
+  const modul = `export default {
+    seiten: [
+      { pfad: 'startseite/x', ort: 'startseite', titel: { de: 'Feld', en: 'Field' } },
+      { pfad: 'beispiele', ort: 'navigation', titel: { de: 'Beispiele', en: 'Examples' }, icon: 'M4 4h16v16H4z', zaehler: () => 3 },
+    ],
+    zeigen(el, k) { el.innerHTML = '<p data-testid="ext">' + k.pfad + '</p>' },
+  }`
+  await page.route('**/test-erweiterung.js', (r) => r.fulfill({ contentType: 'text/javascript', body: modul }))
+  await page.route('**/v1/queries/installation.links', async (r) => {
+    const echt = await r.fetch()
+    await r.fulfill({ response: echt, json: { ...(await echt.json()), erweiterung: '/test-erweiterung.js' } })
+  })
+  await konto(page, { mandant: 'Feld Muster GmbH' })
+  await page.goto('/#/startseite')
+  // the extension's field stands in place of the app's; the tabs stay
+  await expect(page.getByTestId('ext')).toHaveText('/startseite')
+  await expect(page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: 'Scannen' })).toBeVisible()
+  await page.goto('/#/startseite/x/7')
+  await expect(page.getByTestId('ext')).toHaveText('/startseite/x/7')
+  // the entry: in the sidebar on a desktop, under Mehr on the phone, with its count
+  if (page.viewportSize()!.width < 700) await page.goto('/#/mehr')
+  const eintrag = page.getByRole('link', { name: /Beispiele/ }).first()
+  await expect(eintrag).toContainText('3')
+  await eintrag.click()
+  await expect(page.getByTestId('ext')).toHaveText('/beispiele')
+  await a11y(page)
+})
+
+test('ohne Erweiterung bleibt das Feld der Startseite das der App', async ({ page }) => {
+  await konto(page, { mandant: 'Ohne Feld Muster GmbH' })
+  await page.goto('/#/startseite')
+  await expect(page.getByTestId('ext')).toHaveCount(0)
+  await page.goto('/#/startseite/x/7')
+  await expect(page.getByRole('heading', { name: 'Diese Seite gibt es nicht' })).toBeVisible()
+})

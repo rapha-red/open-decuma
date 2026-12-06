@@ -1,11 +1,14 @@
 <script lang="ts">
   // Startseite with its tabs: Suche und Befehle (greeting, "Nächster Schritt" and the one field),
   // Scannen (the one way in for documents) and Zu erledigen (the queue with one-tap answers), Verlauf as a
-  // quiet link at the right. No chat area and no placeholder for it. A household (Mandant "Privat") sees
-  // its Einkommensteuererklärung (PrivatStart).
+  // quiet link at the right. No chat area and no placeholder for it; an extension may put its own
+  // field in place of the field and own the routes under its page (`Seite.ort` `startseite`). A
+  // household (Mandant "Privat") sees its Einkommensteuererklärung (PrivatStart).
   import { reiter } from '../lib/reiter'
   import { query } from '../lib/api'
-  import { app, privat, zaehler } from '../lib/app.svelte'
+  import { app, privat, zaehler, seiteVon, startseiteSeite } from '../lib/app.svelte'
+  import { route } from '../lib/router.svelte'
+  import ErweiterungSeite from '../lib/ErweiterungSeite.svelte'
   import { t, lang } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
   import { bereitschaft, gruppe, heute, themaVon, type Bereitschaft, type MandantInfo } from '../lib/mandant'
@@ -86,6 +89,8 @@
   {:else if s[1] === 'erledigen' && app.mandant}
     <Erledigen />
     {#if s[2]}{#key s[2]}<Vorgang vorgangId={s[2]} close="#/startseite/erledigen" trail={[[t('start.tab.erledigen'), '#/startseite/erledigen']]} />{/key}{/if}
+  {:else if s[1] && app.mandant && seiteVon(route.path)?.ort === 'startseite'}
+    <ErweiterungSeite />
   {:else}
     <div class="page-head"><h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1></div>
     <Refusal {error} />
@@ -103,7 +108,7 @@
     {:else if meldungSchritt}<Naechster text={meldungSchritt.text} action={aktion(meldungSchritt) || undefined} href={ziel(meldungSchritt.href)} attn={meldungSchritt.code !== 'freigeben'} />
     {/if}
     {#if app.mandant && !privat()}
-      <Befehlsfeld />
+      {#if startseiteSeite()}<ErweiterungSeite />{:else}<Befehlsfeld />{/if}
       <a class="chip" href="#/startseite/erledigen">
         <Icon name="erledigen" />
         <span><strong>{t('start.tab.erledigen')}</strong><span class="quiet">{offen ? t('start.erledigen.zeile', { n: offen }) : t('start.erledigen.leer')}</span></span>

@@ -3,12 +3,13 @@
   // "Auf einen Blick" (Zu erledigen, Benachrichtigungen, Verlauf), Ansicht and Konto.
   import { app, privat, setProfi, verwaltet, inhaber, zaehler, kanzleiDa } from '../lib/app.svelte'
   import { t, lang } from '../lib/i18n.svelte'
-  import Icon, { type IconName } from '../lib/Icon.svelte'
+  import Icon, { isIconName, type IconName } from '../lib/Icon.svelte'
   import Mandantwahl from './Mandantwahl.svelte'
   import { siehtLohn } from '../lib/lohn'
   import { offenGesamt } from '../lib/startseite.svelte'
 
-  type Zeile = [href: string, label: string, icon: IconName | 'uhr' | null, n?: number]
+  // icon: a name of the app's set, 'uhr', or the path data an extension's entry brings
+  type Zeile = [href: string, label: string, icon: IconName | 'uhr' | string | null, n?: number]
   const buecher = $derived<Zeile[]>([
     ...(privat() ? [] : ([
       ['#/einnahmen', t('nav.einnahmen'), 'einnahmen'],
@@ -21,6 +22,8 @@
   const blick = $derived<Zeile[]>([
     ...(privat() ? [] : ([['#/startseite/erledigen', t('start.tab.erledigen'), 'erledigen', offenGesamt()]] as Zeile[])),
     ['#/benachrichtigungen', t('nt.titel'), 'glocke', zaehler.glocke],
+    // the entries of an extension (`Seite.ort` `navigation`)
+    ...(privat() ? [] : app.seiten.filter((p) => p.ort === 'navigation').map((p) => ['#/' + p.pfad, p.titel[lang()], p.icon ?? 'right', app.seitenZaehler[p.pfad]] as Zeile)),
     ...(privat() ? [] : ([['#/verlauf', t('start.verlauf'), 'uhr']] as Zeile[])),
   ])
   const konto = $derived<Zeile[]>([
@@ -57,7 +60,7 @@
         {#each zeilen as [href, label, icon, n] (href)}
           <li>
             <a class="row" {href}>
-              <span class="row-label">{#if icon === 'uhr'}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2" /></svg>{:else if icon}<Icon name={icon} size={20} />{/if}{label}</span>
+              <span class="row-label">{#if icon === 'uhr'}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2" /></svg>{:else if icon && isIconName(icon)}<Icon name={icon} size={20} />{:else if icon}<Icon d={icon} size={20} />{/if}{label}</span>
               {#if n}<span class="count attn">{n}</span>{/if}
               <Icon name="right" size={16} />
             </a>

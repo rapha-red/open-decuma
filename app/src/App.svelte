@@ -2,14 +2,14 @@
   import { onMount } from 'svelte'
   import { MediaQuery } from 'svelte/reactivity'
   import { route, go, seg } from './lib/router.svelte'
-  import { t } from './lib/i18n.svelte'
+  import { t, lang } from './lib/i18n.svelte'
   import { tip } from './lib/tip'
   import { onSessionEnded } from './lib/api'
   import ErweiterungSeite from './lib/ErweiterungSeite.svelte'
-  import { seiteVon } from './lib/app.svelte'
+  import { seiteVon, seitenZaehlen } from './lib/app.svelte'
   import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
-  import Icon, { type IconName } from './lib/Icon.svelte'
+  import Icon, { isIconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
   import Refusal from './lib/Refusal.svelte'
   import StepUp from './lib/StepUp.svelte'
@@ -114,7 +114,7 @@
   const BUCHSEITE = { eingang: 'nav.eingang', einnahmen: 'nav.einnahmen', ausgaben: 'nav.ausgaben', belege: 'nav.belege', auswertungen: 'nav.auswertungen', steuern: 'nav.steuern', lohn: 'nav.lohn' } as const
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
   const nav = $derived([
-    ...((kanzleiDa() ? [['/kanzlei', 'erledigen', t('nav.kanzlei'), t('nav.kanzlei.tip')]] : []) as [string, IconName, string, string][]),
+    ...((kanzleiDa() ? [['/kanzlei', 'erledigen', t('nav.kanzlei'), t('nav.kanzlei.tip')]] : []) as [string, string, string, string][]),
     ...((privat()
       ? [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
@@ -123,6 +123,8 @@
         ]
       : [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
+          // the entries of an extension (`Seite.ort` `navigation`); their icon may be path data
+          ...app.seiten.filter((p) => p.ort === 'navigation').map((p) => ['/' + p.pfad, p.icon ?? 'right', p.titel[lang()], (p.tip ?? p.titel)[lang()]]),
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
           ['/einnahmen', 'einnahmen', t('nav.einnahmen'), t('nav.einnahmen.tip')],
           ['/ausgaben', 'ausgaben', t('nav.ausgaben'), t('nav.ausgaben.tip')],
@@ -130,13 +132,14 @@
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
           ['/auswertungen', 'auswertungen', t('nav.auswertungen'), t('nav.auswertungen.tip')],
           ...(siehtLohn() ? [['/lohn', 'lohn', t('nav.lohn'), t('nav.lohn.tip')]] : []),
-        ]) as [string, IconName, string, string][]),
+        ]) as [string, string, string, string][]),
   ])
   // The count of open Vorgänge, renewed on every route change (a Command may have changed it).
   $effect(() => {
     void route.path
     if (bereit && app.mandant && app.info && !privat()) zaehlen()
     if (bereit && app.mandant) glocke()
+    if (bereit && app.mandant) seitenZaehlen()
   })
   const medium = new MediaQuery('max-width: 1100px')
   let railPref = $state(localStorage.getItem('decuma.rail') === '1')
@@ -222,8 +225,9 @@
         {#each nav as [h, icon, label, hint] (h)}
           <li>
             <a href={'#' + h} aria-current={isActive(h) ? 'page' : undefined} aria-label={rail ? label : undefined} use:tip={rail ? label : hint}>
-              <Icon name={icon} /><span class="lbl">{label}</span>
+              {#if isIconName(icon)}<Icon name={icon} />{:else}<Icon d={icon} />{/if}<span class="lbl">{label}</span>
               {#if h === '/eingang' && zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.eingang}<span class="sr"> {t('nav.offen')}</span></span>{/if}
+              {#if app.seitenZaehler[h.slice(1)]}<span class="count">{app.seitenZaehler[h.slice(1)]}<span class="sr"> {t('nav.offen')}</span></span>{/if}
             </a>
           </li>
         {/each}
@@ -288,6 +292,7 @@
         {:else if s[0] === 'verlauf'}<Verlauf />
         {:else if s[0] === 'benachrichtigungen'}<Benachrichtigungen />
         {:else if s[0] === 'kanzlei'}<Kanzlei />
+        {:else if seiteVon(route.path)?.ort === 'navigation'}<ErweiterungSeite />
         {/if}
       {/key}
     </main>

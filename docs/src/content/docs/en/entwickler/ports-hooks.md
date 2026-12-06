@@ -1,6 +1,6 @@
 ---
 title: Ports and hooks
-description: "Plug in your own provider: the reading, decision, Hinweis, bank and agent-runtime ports, outbox consumers and services of your own build."
+description: "Plug in your own provider: the reading, decision, Hinweis, bank and agent-runtime ports, outbox consumers and services of your own build, and your own UI."
 ---
 
 OpenDecuma ships no AI feature: no model provider, no prompts, no agent, no chat (ADR 0049). It ships the toolbox to build them: ports with typed request and result schemas, the Events of the outbox and webhooks, the tool catalogue with dry run and Freigaberichtlinie ([SDKs](/en/docs/developers/sdks)), deterministic fakes for tests and `decuma dev`, and the SDKs. Without a provider every core workflow works by hand: a Beleg is stored unread and captured by typing its lines, a Kategorie is chosen by the person or a Kontierungsregel.
@@ -260,3 +260,31 @@ impl Build for MyBuild {
 ```
 
 This example is compiled and run by `crates/decuma-server/tests/startup.rs`.
+
+## Your own UI: the app extension
+
+A build with more crates can add screens to the app without changing it (ADR 0023, ADR 0063). The server names one ES module in `installation.links.erweiterung`; the app imports it after start-up. Its default export:
+
+```js
+export default {
+  seiten: [
+    // a Konto tab of the Inhaber, a public page without sign-in
+    { pfad: 'konto/beispiel', ort: 'konto', titel: { de: 'Beispiel', en: 'Example' } },
+    // in place of the Startseite's field of search and commands; owns /startseite/mein/...
+    { pfad: 'startseite/mein', ort: 'startseite', titel: { de: 'Feld', en: 'Field' } },
+    // an entry in the sidebar (on the phone under Mehr) with an icon and a count
+    { pfad: 'werkstatt', ort: 'navigation', titel: { de: 'Werkstatt', en: 'Workshop' }, icon: 'M4 4h16v16H4z',
+      zaehler: (k) => k.call('queries', 'example.count', {}).then((r) => r.open),
+      visible: (k) => k.angemeldet },
+  ],
+  // renders the page of k.pfad into el; returns its clean-up
+  zeigen(el, k) { el.textContent = k.pfad },
+  // optional: a block inside an open screen at a named place
+  einschub(el, k) {},
+}
+```
+
+- `k` carries the route (`pfad`, `query`), `lang`, the active Mandant, whether the caller is its Inhaber, `call(kind, name, payload)` for any Command or query with the session and the Mandant header, and `go(path)`.
+- `zeigen` is called again when the route, the language or the Mandant changes. Mount any framework into `el` (a Svelte, React or plain DOM bundle); the app's design tokens (CSS custom properties) apply inside it.
+- `visible(k)` decides per caller whether a page exists, for example from a feature flag or a right; a throw hides it. The server still decides what each call may do.
+- On the Startseite the tabs (Scannen, Zu erledigen), the Nächster Schritt and the Fristen stay the app's. An open route is never taken over.
