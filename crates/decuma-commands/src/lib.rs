@@ -1537,6 +1537,10 @@ impl Ctx {
             next_command: named_command(en).map(Into::into),
         });
     }
+    /// The codes of the warnings so far in this run.
+    pub fn warning_codes(&self) -> Vec<String> {
+        self.warnungen.iter().map(|w| w.code.clone()).collect()
+    }
     /// Emits an Event, written to the outbox with the log entry.
     pub fn emit(&mut self, event_type: &str, payload: impl Serialize) {
         let v = serde_json::to_value(payload).expect("event payload serialises");

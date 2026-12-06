@@ -1424,6 +1424,30 @@
     "annotations": {
       "readOnlyHint": true
     },
+    "description": "\"Automatisch buchen ab Konfidenz\" of the Mandant: whether it is on, the thresholds per question kind with the calibration the decision port's provider measured (precision, Wilson lower bound, number of cases), the amount limit per Beleg, and who set it when.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "auto_booking_get",
+    "title": "auto_booking.get"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
     "description": "What is paused by a reason, with what would have run since (listed, not caught up).",
     "inputSchema": {
       "properties": {

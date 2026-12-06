@@ -560,6 +560,26 @@ pub trait Entscheiden: Send + Sync {
     fn version(&self) -> Option<serde_json::Value> {
         Some(serde_json::Value::Null)
     }
+    /// The provider's calibration per question kind (`category`: the Kategorie of a line of a Beleg),
+    /// measured on its own evaluations and production: what an Inhaber sees beside the threshold of
+    /// automatic booking, and the threshold where he set none. None: nothing books alone unless the
+    /// Inhaber sets a threshold.
+    fn calibration(&self) -> Vec<Calibration> {
+        vec![]
+    }
+}
+
+/// The calibration of one question kind: at the score `threshold` the answers were right with
+/// `precision` over `cases` cases, the Wilson lower bound (95 %) of that precision `wilson_lower`.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct Calibration {
+    pub kind: String,
+    pub threshold: f64,
+    pub precision: f64,
+    pub wilson_lower: f64,
+    pub cases: u64,
+    /// The provider's name for this calibration run.
+    pub version: String,
 }
 
 /// What a question came to.
@@ -636,6 +656,7 @@ pub struct EntscheidungFake {
     je_frage: Mutex<std::collections::HashMap<String, Antwort>>,
     danach: Mutex<std::collections::VecDeque<Antwort>>,
     gefragt: Mutex<Vec<Frage>>,
+    calibration: Mutex<Vec<Calibration>>,
 }
 
 impl EntscheidungFake {
@@ -648,6 +669,9 @@ impl EntscheidungFake {
     }
     pub fn gefragt(&self) -> Vec<Frage> {
         self.gefragt.lock().expect("fake lock").clone()
+    }
+    pub fn kalibrieren(&self, c: Vec<Calibration>) {
+        *self.calibration.lock().expect("fake lock") = c;
     }
 }
 
@@ -663,6 +687,9 @@ impl Entscheiden for EntscheidungFake {
                 .unwrap_or_default()
         });
         Box::pin(async move { Ok(a) })
+    }
+    fn calibration(&self) -> Vec<Calibration> {
+        self.calibration.lock().expect("fake lock").clone()
     }
 }
 

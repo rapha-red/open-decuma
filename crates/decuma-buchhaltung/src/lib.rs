@@ -11,6 +11,7 @@ pub mod anlage;
 pub mod anzahlung;
 pub mod ausfall;
 pub mod ausgaben;
+pub mod auto_booking;
 pub mod automatik;
 pub mod bank;
 pub mod bank_connection;
@@ -91,6 +92,9 @@ pub fn commands() -> Vec<Entry> {
         entry::<eingang::CountBookedOpen>(),
         entry::<kategorie_vorschlag::KategorieVorschlagen>(),
         entry::<kategorie_vorschlag::BankumsatzKategorieVorschlagen>(),
+        entry::<auto_booking::BookAutomatically>(),
+        entry::<auto_booking::Get>(),
+        entry::<auto_booking::Set>(),
         entry::<erfassung::Erfassen>(),
         entry::<erfassung::BelegdatenKorrigieren>(),
         entry::<waehrung::KursErfassen>(),

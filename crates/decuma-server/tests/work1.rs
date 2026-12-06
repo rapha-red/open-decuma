@@ -13423,3 +13423,306 @@ async fn the_repair_marks_a_booking_without_case_not_its_payment() {
     );
     i.ende().await;
 }
+
+// ---------- automatic booking from a confidence (D-413, ADR 0062) ----------
+
+impl I {
+    /// The provider's calibration of the Kategorie question: precision measured at `threshold`.
+    fn kalibrieren(&self, threshold: f64) {
+        self.entscheidung.kalibrieren(vec![decuma_ports::Calibration {
+            kind: "category".into(),
+            threshold,
+            precision: 0.995,
+            wilson_lower: 0.991,
+            cases: 2400,
+            version: "cal-1".into(),
+        }]);
+    }
+    /// A complete invoice of `netto` at 19 percent whose Kategorie the port answers with `p`; its case.
+    async fn sicher(&self, t: &str, m: &str, n: &str, netto: &str, p: f64) -> Value {
+        self.sicher_mit(t, m, n, complete_invoice(n, "Bürobedarf und Papier", netto, None), p)
+            .await
+    }
+    async fn sicher_mit(&self, t: &str, m: &str, n: &str, felder: Value, p: f64) -> Value {
+        self.entscheidung
+            .danach(antwort(&[("buerobedarf", p), ("telefon_internet", 1.0 - p)]));
+        let b = self.beleg_gelesen(t, m, n, felder).await;
+        self.vorgang(t, m, &b).await
+    }
+    async fn auto_gebucht(&self) -> Vec<Value> {
+        sqlx::query_scalar("select payload from event where type = 'case.booked_automatically' order by seq")
+            .fetch_all(&mut self.admin().await)
+            .await
+            .unwrap()
+    }
+}
+
+fn gebucht(v: &Value) -> bool {
+    !v["buchungen"].as_array().unwrap().is_empty()
+}
+
+/// D-413 (2), (5): a read case with a Beleg whose every line the decision port answered at or above the
+/// threshold calibrated for the question kind, the invoice check ok, is booked alone as proposed,
+/// with its evidence (basis autopilot_confidence; per question the options, probabilities, threshold,
+/// check, calibration and versions); a Storno reverses it and the case is not booked alone again.
+#[tokio::test]
+async fn a_confident_case_books_alone_with_its_evidence_and_a_storno_reverses_it() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("auto-1@example.com").await;
+    i.kalibrieren(0.9);
+    let v = i.sicher(&t, &m, "A-1", "100.00", 0.97).await;
+    assert!(gebucht(&v), "{v}");
+    assert_eq!(v["posted_by"]["kind"], "system", "{v}");
+    let e = i.auto_gebucht().await;
+    assert_eq!(e.len(), 1, "{e:?}");
+    let e = &e[0];
+    assert_eq!(
+        (e["basis"].as_str(), &e["case_id"]),
+        (Some("autopilot_confidence"), &v["case_id"])
+    );
+    assert_eq!(e["amount"], "119.00");
+    let q = &e["questions"][0];
+    assert_eq!(
+        (
+            q["kind"].as_str(),
+            q["answer"].as_str(),
+            q["confidence"].as_f64(),
+            q["threshold"].as_f64()
+        ),
+        (Some("category"), Some("buerobedarf"), Some(0.97), Some(0.9)),
+        "{e}"
+    );
+    assert_eq!(q["check"], "in_closed_set", "{e}");
+    assert_eq!(q["probabilities"]["buerobedarf"], 0.97);
+    assert!(
+        q["options"].as_array().unwrap().iter().any(|o| o == "buerobedarf"),
+        "{e}"
+    );
+    assert_eq!(q["calibration"]["version"], "cal-1");
+    assert!(q["port_answer_id"].is_string() && q["port_version"].is_string(), "{e}");
+    let buchung = v["buchungen"][0]["buchung_id"].clone();
+    i.ok(&t, &m, "buchung.storno", json!({ "buchung_id": buchung })).await;
+    i.zustellen().await;
+    let v = i.vorgang(&t, &m, &json!({ "case_id": v["case_id"] })).await;
+    assert_eq!(v["state"], "vorgeschlagen", "{v}");
+    assert_eq!(i.auto_gebucht().await.len(), 1, "booked alone once");
+    i.ende().await;
+}
+
+/// D-413 (2), (8): the threshold is the calibrated one of the question kind unless the Inhaber set his
+/// own (per kind, or a default); below it, or switched off, the case waits as a proposal. Without a
+/// calibration and a threshold of the Inhaber nothing books alone (the decision port test above).
+#[tokio::test]
+async fn the_threshold_is_calibrated_per_kind_and_the_inhaber_may_set_his_own() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("auto-2@example.com").await;
+    i.kalibrieren(0.95);
+    let v = i.sicher(&t, &m, "A-1", "100.00", 0.93).await;
+    assert!(!gebucht(&v) && v["state"] == "vorgeschlagen", "{v}");
+    let g = i.q(&t, &m, "auto_booking.get", json!({})).await;
+    assert_eq!(g["enabled"], true, "on for a new Mandant: {g}");
+    let k = &g["kinds"][0];
+    assert_eq!(
+        (k["kind"].as_str(), k["threshold"].as_f64()),
+        (Some("category"), Some(0.95)),
+        "{g}"
+    );
+    assert_eq!(
+        (
+            k["calibration"]["precision"].as_f64(),
+            k["calibration"]["wilson_lower"].as_f64(),
+            k["calibration"]["cases"].as_u64()
+        ),
+        (Some(0.995), Some(0.991), Some(2400)),
+        "{g}"
+    );
+    let g = i
+        .ok(
+            &t,
+            &m,
+            "auto_booking.set",
+            json!({ "enabled": true, "thresholds": { "category": 0.9 } }),
+        )
+        .await;
+    assert_eq!(g["kinds"][0]["threshold"], 0.9, "{g}");
+    assert!(
+        g["changed_by"].is_string() && g["changed_at"].is_string(),
+        "logged with person and time: {g}"
+    );
+    assert!(gebucht(&i.sicher(&t, &m, "A-2", "100.00", 0.93).await));
+    i.ok(
+        &t,
+        &m,
+        "auto_booking.set",
+        json!({ "enabled": true, "default_threshold": 0.99 }),
+    )
+    .await;
+    assert!(
+        !gebucht(&i.sicher(&t, &m, "A-3", "100.00", 0.97).await),
+        "the default over the calibration"
+    );
+    i.ok(&t, &m, "auto_booking.set", json!({ "enabled": false })).await;
+    assert!(!gebucht(&i.sicher(&t, &m, "A-4", "100.00", 0.999).await), "off");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "auto_booking.set",
+            json!({ "enabled": true, "thresholds": { "category": 1.5 } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "auto_booking.set",
+            json!({ "enabled": true, "thresholds": { "unknown": 0.9 } }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ende().await;
+}
+
+/// D-413 (3), (4): above the amount limit of the Mandant (the delegation's, null: none), without the
+/// invoice data a Vorsteuer needs, with a field to check or a mark of the reading, the case waits.
+#[tokio::test]
+async fn above_the_limit_without_invoice_data_or_with_a_doubt_the_case_waits() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("auto-3@example.com").await;
+    i.kalibrieren(0.9);
+    let limit = |l: Value| json!({ "amount_limit": l, "correction_keeps_release": true });
+    i.ok(&t, &m, "delegation.set_major_decisions", limit(json!("100.00")))
+        .await;
+    let v = i.sicher(&t, &m, "A-1", "100.00", 0.97).await;
+    assert!(
+        !gebucht(&v) && v["state"] == "vorgeschlagen",
+        "119.00 above 100.00: {v}"
+    );
+    i.ok(&t, &m, "delegation.set_major_decisions", limit(Value::Null)).await;
+    assert!(gebucht(&i.sicher(&t, &m, "A-2", "100.00", 0.97).await), "no limit");
+    // Without the issuer's address (§ 33 Satz 1 Nr. 1 UStDV).
+    i.entscheidung.danach(antwort(&[("buerobedarf", 0.97)]));
+    let b = i.beleg_ohne_kategorie(&t, &m, "A-3").await;
+    let v = i.vorgang(&t, &m, &b).await;
+    assert!(!gebucht(&v) && v["state"] == "vorgeschlagen", "{v}");
+    let mut f = complete_invoice("A-4", "Bürobedarf und Papier", "100.00", None);
+    f["rechnungsnummer"]["zustand"] = json!("bitte_pruefen");
+    let v = i.sicher_mit(&t, &m, "A-4", f, 0.97).await;
+    assert!(!gebucht(&v), "a field to check: {v}");
+    let hash = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(pdf("A-5")));
+    i.fake
+        .outcome(&hash, serde_json::from_value(flags(&["already_paid"])).unwrap());
+    let v = i
+        .sicher_mit(
+            &t,
+            &m,
+            "A-5",
+            complete_invoice("A-5", "Bürobedarf und Papier", "100.00", None),
+            0.97,
+        )
+        .await;
+    assert!(!gebucht(&v), "a mark of the reading: {v}");
+    assert_eq!(i.auto_gebucht().await.len(), 1);
+    i.ende().await;
+}
+
+/// D-413 (1), (8): only the Inhaber in person sets it (a team member with Verwalten and a key are
+/// refused); a setting holds only while its author is Inhaber; nobody but the installation books
+/// a case alone, so no caller can claim a confidence.
+#[tokio::test]
+async fn only_the_inhaber_sets_it_and_it_holds_only_while_he_is_inhaber() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("auto-4@example.com").await;
+    i.kalibrieren(0.9);
+    let (tm, z) = i
+        .mitglied(&t, &m, "auto-4-team@example.com", json!({ "verwalten": true }))
+        .await;
+    let an = json!({ "enabled": true, "thresholds": { "category": 0.9 } });
+    let (s, r) = i.cmd(&tm, &m, "auto_booking.set", an.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let key = i
+        .ok(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Skript", "approval_classes": ["ledger_write", "decision"] }),
+        )
+        .await;
+    let key = key["token"].as_str().unwrap().to_string();
+    let (s, r) = i.cmd(&key, &m, "auto_booking.set", an.clone()).await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    let v = i.sicher(&t, &m, "A-1", "100.00", 0.5).await;
+    let (s, r) = i
+        .cmd(&key, &m, "case.book_automatically", json!({ "case_id": v["case_id"] }))
+        .await;
+    assert_eq!(s, 403, "{r}");
+    let (s, r) = i
+        .cmd(&t, &m, "case.book_automatically", json!({ "case_id": v["case_id"] }))
+        .await;
+    assert_eq!(s, 403, "{r}");
+    i.ok(&t, &m, "auto_booking.set", an).await;
+    let mut db = i.admin().await;
+    sqlx::query("update mandant set inhaber_account_id = (select mitglied from zugriff where id = $1::uuid) where mandant_id = $2::uuid")
+        .bind(&z)
+        .bind(&m)
+        .execute(&mut db)
+        .await
+        .unwrap();
+    let v = i.sicher(&tm, &m, "A-2", "100.00", 0.97).await;
+    assert!(!gebucht(&v), "set by somebody who is no longer Inhaber: {v}");
+    assert_eq!(i.q(&tm, &m, "auto_booking.get", json!({})).await["enabled"], false);
+    i.ende().await;
+}
+
+/// D-413 (1): on for new Mandanten, off for those there before (the migration switches none on).
+#[tokio::test]
+async fn the_migration_leaves_the_mandanten_there_before_off() {
+    let i = start().await;
+    let (t, m) = i.gmbh("auto-5@example.com").await;
+    assert_eq!(i.q(&t, &m, "auto_booking.get", json!({})).await["enabled"], true);
+    let sql = include_str!("../../decuma-store/migrations/0176_auto_booking.sql");
+    let backfill = sql
+        .split(';')
+        .find(|s| {
+            s.trim_start()
+                .lines()
+                .find(|l| !l.starts_with("--"))
+                .is_some_and(|l| l.starts_with("insert into auto_booking_setting"))
+        })
+        .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(backfill.to_string()))
+        .execute(&mut i.admin().await)
+        .await
+        .unwrap();
+    let g = i.q(&t, &m, "auto_booking.get", json!({})).await;
+    assert_eq!(
+        (g["enabled"].as_bool(), g["changed_by"].is_null()),
+        (Some(false), true),
+        "{g}"
+    );
+    i.ende().await;
+}
+
+/// D-413 (6): question.groups gives the confidence of a proposal from the decision port's stored answer.
+#[tokio::test]
+async fn question_groups_gives_the_confidence_of_the_ports_stored_answer() {
+    let i = start_entscheidung().await;
+    let (t, m) = i.gmbh("auto-6@example.com").await;
+    i.entscheidung
+        .danach(antwort(&[("buerobedarf", 0.6), ("telefon_internet", 0.3)]));
+    let b = i.beleg_ohne_kategorie(&t, &m, "A-1").await;
+    let g = i.q(&t, &m, "question.groups", json!({})).await;
+    let o = g["open"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["case_id"] == b["case_id"])
+        .unwrap();
+    assert_eq!(
+        (o["proposal"].as_str(), o["confidence"].as_f64()),
+        (Some("buerobedarf"), Some(0.6)),
+        "{o}"
+    );
+    i.ende().await;
+}

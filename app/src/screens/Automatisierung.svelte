@@ -16,6 +16,7 @@
   import Regel from './Regel.svelte'
   import Freigaberichtlinie from './Freigaberichtlinie.svelte'
   import AntwortenAussteller from './AntwortenAussteller.svelte'
+  import AutoBuchen from './AutoBuchen.svelte'
   import Schnittstellen from './Schnittstellen.svelte'
 
   type R = Schemas['Automatisierungsregel']
@@ -90,6 +91,8 @@
       {/each}
     </ul>
   {/if}
+
+  <AutoBuchen />
 
   <AntwortenAussteller />
 

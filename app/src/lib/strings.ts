@@ -39,6 +39,7 @@ import { PRIVATNUTZUNG } from './strings/privatnutzung.ts'
 import { SAMMELN } from './strings/sammeln.ts'
 import { FRAGEN } from './strings/fragen.ts'
 import { BANKZUGANG } from './strings/bankzugang.ts'
+import { AUTOBUCHEN } from './strings/autobuchen.ts'
 
 type Entry = { de: string; en: string; quelle?: string }
 
@@ -2103,6 +2104,7 @@ export const S = {
   ...FRAGEN,
   ...SAMMELN,
   ...BANKZUGANG,
+  ...AUTOBUCHEN,
   ...BEREINIGEN,
 } satisfies Record<string, Entry>
 

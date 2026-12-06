@@ -735,6 +735,14 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "the Freigaberichtlinie decides what a program may do alone",
     ),
     (
+        "auto_booking.set",
+        "whether Decuma books alone is the Inhaber's, with the second factor",
+    ),
+    (
+        "delegation.set_major_decisions",
+        "what a key decides for the person is the Inhaber's, with the second factor",
+    ),
+    (
         "access.invite",
         "who may see and change the books is the Inhaber's decision",
     ),

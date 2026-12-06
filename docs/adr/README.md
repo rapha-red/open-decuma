@@ -65,3 +65,4 @@ One decision per file, `NNNN-slug.md`, numbered in order. Format: a title, a sta
 | 0059 | [Enable Banking as an open provider of the consent port](0059-enable-banking-provider.md) | accepted, built |
 | 0060 | [Dedup hardening for fetched and imported Bankumsätze](0060-bank-dedup-hardening.md) | accepted |
 | 0061 | [Delegated decisions and the standing approval of the Voranmeldung](0061-delegated-decisions.md) | accepted, built |
+| 0062 | [Automatic booking from a confidence](0062-automatic-booking-from-a-confidence.md) | accepted, built |

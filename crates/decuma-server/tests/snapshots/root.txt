@@ -123,6 +123,10 @@ Commands:
           Change the useful life of an Anlage with origin and a reason, while no Abschreibung of it is posted; the proposal of the workbook follows.
   attention.list
           What needs attention on this Mandant, most urgent first: Meldungen of ended periods (overdue first, those ready for the person's Freigabe), other open Fristen, the year-end of an ended Wirtschaftsjahr, open questions, Belege not booked, Bankumsätze not resolved, and Hinweise from the Meldungen and the year-end.
+  auto_booking.get
+          "Automatisch buchen ab Konfidenz" of the Mandant: whether it is on, the thresholds per question kind with the calibration the decision port's provider measured (precision, Wilson lower bound, number of cases), the amount limit per Beleg, and who set it when.
+  auto_booking.set
+          Switch "Automatisch buchen ab Konfidenz" on or off and set its thresholds (Inhaber in person, logged with person and time): a read case with a Beleg is booked as proposed when every Kategorie rests on an answer of the decision port at or above the threshold of its kind, within the amount limit, and nothing holds it.
   automation.list
           What is paused by a reason, with what would have run since (listed, not caught up).
   automation.pause
@@ -273,6 +277,8 @@ Commands:
           Change a Geschäftspartner (geschaeftspartner_id and only the fields sent).
   car.post_private_use
           Books the private use of the car under the 1 percent rule for every month of the year that ended up to until (default today): one Buchung per month on its last day, Privatkonto against the Konto of the vehicle use at 19 percent with its Umsatzsteuer (80 percent of the value) and the Konto without Umsatzsteuer (20 percent), with the calculation as Eigenbeleg.
+  case.book_automatically
+          Book a read case alone as proposed (the installation only, after the decision port's proposal) when "Automatisch buchen ab Konfidenz" is on and all hold: a Beleg with pages; every Kategorie from the decision port's stored answer at or above the threshold of its kind and in the closed set the engine asked with, or as persons booked it for the issuer; no open question, hold, mark of the reading or field to check; the invoice check ok; the gross amount within the limit; the capture warns of nothing.
   case.get
           Read a case: its title and amount, its Belege with Belegdaten, the proposal, why it waits for a person (held) and its questions with the Command that answers each, its Buchungen and the next step.
   case.propose_category

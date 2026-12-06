@@ -147,6 +147,11 @@ impl Open {
             .as_str()
             .or(self.about["proposed"].as_str())
             .map(String::from);
+        // The decision port's stored answer for the line the question asks about (ADR 0062).
+        let confidence = match (self.about["zeile"].as_u64(), &proposal) {
+            (Some(line), Some(p)) => crate::auto_booking::confidence(ctx, self.case, line as usize, p).await?,
+            _ => None,
+        };
         let mut reason_codes = self.held.clone();
         reason_codes.extend(serde_json::from_value::<Vec<String>>(v["gruende"].clone()).unwrap_or_default());
         Ok(OpenDecision {
@@ -171,7 +176,7 @@ impl Open {
                 })
                 .collect(),
             proposal,
-            confidence: v["confidence"].as_f64(),
+            confidence,
             reason_codes,
             command: crate::eingang::answered_by(&self.kind).into(),
             line,
@@ -334,7 +339,7 @@ pub struct OpenDecision {
     /// The answer proposed beside the question (by the reading, the decision port or a program's
     /// earlier answer), to preselect; null without one.
     pub proposal: Option<String>,
-    /// The calibrated confidence of the proposal where the instance records one; null otherwise.
+    /// The confidence the decision port gave the proposal, from its stored answer; null otherwise.
     pub confidence: Option<f64>,
     /// Codes of what holds the case and what the proposal rests on.
     pub reason_codes: Vec<String>,

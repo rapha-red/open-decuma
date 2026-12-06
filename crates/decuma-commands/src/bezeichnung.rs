@@ -117,6 +117,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("api_key.create", "API-Schlüssel created", "API-Schlüssel erstellt"),
     (
+        "auto_booking.set",
+        "Automatic booking set",
+        "Automatisch buchen festgelegt",
+    ),
+    (
         "delegation.set_major_decisions",
         "Major decisions set",
         "Große Entscheidungen festgelegt",
@@ -1027,6 +1032,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Voranmeldungszeitraum geprüft",
     ),
     ("case.propose_category", "Kategorie proposed", "Kategorie vorgeschlagen"),
+    ("case.book_automatically", "Booked automatically", "Automatisch gebucht"),
     (
         "case.resolve_without_buchung",
         "Vorgang closed without Buchung",

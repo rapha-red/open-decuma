@@ -82,8 +82,15 @@ impl Entscheider {
         if regel_handelte {
             return Ok(());
         }
-        self.fragen(event, "case.propose_category", json!({ "case_id": vorgang }))
-            .await
+        let proposed = self
+            .fragen(event, "case.propose_category", json!({ "case_id": vorgang }))
+            .await?;
+        // Under "Automatisch buchen ab Konfidenz" the proposal may book alone (ADR 0062).
+        if proposed.is_some_and(|o| o["result"] == "vorgeschlagen") {
+            self.fragen(event, "case.book_automatically", json!({ "case_id": vorgang }))
+                .await?;
+        }
+        Ok(())
     }
 
     async fn bankumsaetze(&self, event: &Event) -> Result<(), Error> {
@@ -108,7 +115,12 @@ impl Entscheider {
         Ok(())
     }
 
-    async fn fragen(&self, event: &Event, name: &str, payload: serde_json::Value) -> Result<(), Error> {
+    async fn fragen(
+        &self,
+        event: &Event,
+        name: &str,
+        payload: serde_json::Value,
+    ) -> Result<Option<serde_json::Value>, Error> {
         let res = self
             .exec
             .execute(Call {
@@ -130,7 +142,8 @@ impl Entscheider {
             // A refusal means the case is none for the question; only a fault or a busy Mandant (or too
             // many questions at once) is retried.
             Err(e) if e.code.transient() => Err(e),
-            _ => Ok(()),
+            Err(_) => Ok(None),
+            Ok(v) => Ok(Some(v)),
         }
     }
 }

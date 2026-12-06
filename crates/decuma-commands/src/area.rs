@@ -224,6 +224,7 @@ const TABLE: &[(Area, &str, &[&str])] = &[
             "advisor_firm",
             "api_key",
             "approval_policy",
+            "auto_booking",
             "automation",
             "delegation",
             "email",
