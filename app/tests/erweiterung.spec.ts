@@ -1,7 +1,7 @@
 // The generic hook for a build with more crates (`installation.links.erweiterung`): the app loads
 // the ES module it names, shows its Konto tab to the Inhaber and its public page without sign-in.
 // The open build has no extension; here a stand-in module is routed in.
-import { test, expect, a11y, konto } from './hilfe'
+import { test, expect, a11y, api, konto } from './hilfe'
 import type { Page } from '@playwright/test'
 
 const MODUL = `export default {
@@ -95,4 +95,27 @@ test('ohne Erweiterung bleibt das Feld der Startseite das der App', async ({ pag
   await expect(page.getByTestId('ext')).toHaveCount(0)
   await page.goto('/#/startseite/x/7')
   await expect(page.getByRole('heading', { name: 'Diese Seite gibt es nicht' })).toBeVisible()
+})
+
+test('Sichtbarkeit je Mandant: nach dem Wechsel fragt die App die Seiten der Erweiterung neu @desktop', async ({ page }) => {
+  // the entry exists only for the Mandant named Eins: its query needs the Mandant header
+  const modul = `export default {
+    seiten: [{ pfad: 'beispiele', ort: 'navigation', titel: { de: 'Beispiele', en: 'Examples' },
+      visible: (k) => k.call('queries', 'mandant.get', {}).then((m) => m.display_name === 'Eins Muster GmbH') }],
+    zeigen() {},
+  }`
+  await page.route('**/test-erweiterung.js', (r) => r.fulfill({ contentType: 'text/javascript', body: modul }))
+  await page.route('**/v1/queries/installation.links', async (r) => {
+    const echt = await r.fetch()
+    await r.fulfill({ response: echt, json: { ...(await echt.json()), erweiterung: '/test-erweiterung.js' } })
+  })
+  const { mandant: eins } = await konto(page, { mandant: 'Eins Muster GmbH' })
+  await api(page.request, 'commands', 'mandant.create', { display_name: 'Zwei Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
+  await page.goto('/#/startseite')
+  await page.evaluate((id) => localStorage.setItem('decuma.mandant', id!), eins)
+  await page.reload()
+  const eintrag = page.getByRole('navigation', { name: 'Navigation' }).first().getByRole('link', { name: 'Beispiele' })
+  await expect(eintrag).toBeVisible()
+  await page.getByRole('combobox', { name: 'Mandant' }).selectOption({ label: 'Zwei Muster UG' })
+  await expect(eintrag).toHaveCount(0)
 })

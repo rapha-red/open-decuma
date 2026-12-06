@@ -57,7 +57,8 @@ export type Seite = {
   zaehler?: (k: { call: ErweiterungKontext['call'] }) => number | Promise<number>
   /** Whether the app shows the page to this caller (e.g. only to whom its queries answer); asked
    * when the extension loads, after sign-in and after sign-out. Without it the page is shown; a
-   * throw or rejection hides it. The server still decides what the page's calls may do. */
+   * throw or rejection hides it. Asked again on every switch of the Mandant, with its header set.
+   * The server still decides what the page's calls may do. */
   visible?: (k: { angemeldet: boolean; call: ErweiterungKontext['call'] }) => boolean | Promise<boolean>
 }
 /** The ES module of an extension. `zeigen` renders the page of `pfad` into `el` and returns its
@@ -203,7 +204,6 @@ export async function laden() {
   // The flags as they apply to this person (a hosted build switches some on for admins only).
   query('access.flags', {}).then((f) => (app.flags = Object.fromEntries(f.map((x) => [x.name, x.on]))), () => {})
   kanzleiLaden()
-  seitenPruefen()
   const keep = mandanten.find((m) => m.mandant_id === (app.mandant?.mandant_id ?? remembered()))
   waehlen(keep ?? mandanten[0] ?? null)
 }
@@ -218,6 +218,8 @@ export function waehlen(m: MandantKurz | null) {
   if (m) infoLaden().catch(() => {})
   if (m) query('access.mine', {}).then((z) => app.mandant?.mandant_id === m.mandant_id && (app.meiner = z), () => {})
   if (m) query('access.commands', { areas: ['bank'] }).then((l) => app.mandant?.mandant_id === m.mandant_id && (app.bankStart = l.includes('bank_connection.start')), () => {})
+  // which extension pages this caller sees may depend on the Mandant (its plan, a right)
+  seitenPruefen()
   try {
     if (m) localStorage.setItem('decuma.mandant', m.mandant_id)
   } catch {
@@ -240,7 +242,6 @@ export function abgemeldet() {
   app.account = null
   app.mandanten = []
   waehlen(null)
-  seitenPruefen()
   // The counts were the last person's; the next one starts from nothing.
   Object.assign(zaehler, { eingang: 0, erledigen: 0, rueckfrage: false, glocke: 0 })
 }
