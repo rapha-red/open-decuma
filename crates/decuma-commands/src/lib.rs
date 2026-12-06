@@ -99,6 +99,21 @@ pub enum Kind {
     Query,
 }
 
+/// What a decision for the person a Command takes counts against the Mandant's amount limit
+/// (`Command::DECISION_AMOUNT`, ADR 0061): the one declaration [`Ctx::decides_as_person`] reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecisionAmount {
+    /// A sum of money: the payload's amount, or the one the handler names (`Ctx::decision_item`).
+    /// Not known in euro, it counts as above the limit.
+    Sum,
+    /// No money moves or changes its period (closing questions of booked cases, a contract's
+    /// terms): never above the limit.
+    NoAmount,
+    /// Major whatever the amount (the tax status): on the Mandant's list of major decisions by
+    /// default; the Inhaber can take it off.
+    Major,
+}
+
 /// Who executes a Command apart from what the policy decides, fixed in code (`Command::RUN_BY`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunBy {
@@ -745,6 +760,8 @@ pub trait Command: Send + Sync + 'static {
     /// A Freigabe a standing approval of the Mandant gives in place of the person's
     /// ([`Policy::standing_approval`]): the Voranmeldung's.
     const STANDING_APPROVAL: bool = false;
+    /// What a decision for the person this Command takes counts against the amount limit.
+    const DECISION_AMOUNT: DecisionAmount = DecisionAmount::Sum;
 
     type Payload: DeserializeOwned + schemars::JsonSchema;
     type Output: Serialize + schemars::JsonSchema;
@@ -816,6 +833,8 @@ pub struct Entry {
     pub person_only_reason: Option<(&'static str, &'static str)>,
     /// `Command::STANDING_APPROVAL`.
     pub standing_approval: bool,
+    /// `Command::DECISION_AMOUNT`.
+    pub decision_amount: DecisionAmount,
     /// `Command::batch_check` of a Command marked `BATCH`.
     pub batch: Option<BatchCheck>,
     pub payload_schema: fn(&mut schemars::SchemaGenerator) -> schemars::Schema,
@@ -1006,6 +1025,7 @@ pub fn entry<C: Command>() -> Entry {
         books_belege: C::BOOKS_BELEGE,
         person_only_reason: C::PERSON_ONLY_REASON,
         standing_approval: C::STANDING_APPROVAL,
+        decision_amount: C::DECISION_AMOUNT,
         batch: if C::BATCH { Some(batch_check::<C>) } else { None },
         payload_schema: |g| g.subschema_for::<C::Payload>(),
         output_schema: |g| g.subschema_for::<C::Output>(),
@@ -1325,35 +1345,62 @@ impl Ctx {
         .next("Ask the person to decide it, or the Inhaber to grant your API-Schlüssel the class decision.")
         .next_de("Bitte die Person, das zu entscheiden, oder den Inhaber, deinem API-Schlüssel die Klasse „Für die Person entscheiden“ zu geben."))
     }
-    /// The amount counted and the limit, when the item of this decision is a major one: above the
-    /// Mandant's limit, or of an amount not known in euro (fail closed: a foreign currency, an
-    /// amount not computed, a Command without one). The part of an item a call names (the rows of a
-    /// Buchung) counts with what earlier delegated calls decided on the same Beleg or case.
-    fn over_limit(&self) -> Option<(Option<Betrag>, Betrag)> {
-        let limit = self.delegate.as_ref()?.amount_limit?;
-        let Some(item) = self.decision_item.as_ref() else {
-            return Some((None, limit));
+    /// Why the item of this decision is a major one, if it is: its Command is on the Mandant's list
+    /// of major decisions, or its sum is above the limit or not known in euro (fail closed). The part
+    /// of an item a call names (the rows of a Buchung) counts with what earlier delegated calls
+    /// decided on the same Beleg or case. Read from the Command's one declaration
+    /// (`Command::DECISION_AMOUNT`).
+    fn over_limit(&self) -> Option<Major> {
+        let d = self.delegate.as_ref()?;
+        let item = self.decision_item.as_ref();
+        let (command, kind) = item.map_or(("", DecisionAmount::Sum), |i| (i.command, i.kind));
+        let listed = match &d.major_commands {
+            Some(l) => l.iter().any(|c| c == command),
+            None => kind == DecisionAmount::Major,
         };
-        let counted = item.amount.map(|a| match item.whole {
-            true => a.abs(),
-            false => a.abs() + item.before,
+        if listed {
+            return Some(Major::Listed);
+        }
+        if kind != DecisionAmount::Sum {
+            return None;
+        }
+        let limit = d.amount_limit?;
+        let counted = item.and_then(|i| {
+            i.amount.map(|a| match i.whole {
+                true => a.abs(),
+                false => a.abs() + i.before,
+            })
         });
         match counted {
             Some(a) if a <= limit => None,
-            _ => Some((counted, limit)),
+            Some(a) => Some(Major::Above(a, limit)),
+            None => Some(Major::Unknown(limit)),
         }
+    }
+    /// The Commands declared major (`DecisionAmount::Major`): the Mandant's list of major decisions
+    /// where the Inhaber set none.
+    pub fn declared_major(&self) -> Vec<String> {
+        self.registry
+            .iter()
+            .filter(|e| e.decision_amount == DecisionAmount::Major)
+            .map(|e| e.name.to_string())
+            .collect()
+    }
+    /// Whether a name is a Command of the registry (not a query).
+    pub fn is_command(&self, name: &str) -> bool {
+        self.registry.get(name).is_some_and(|e| e.kind == Kind::Command)
     }
     /// What a decision of this handler concerns (a Beleg's or case's line and its whole gross amount
     /// in euro, None when not known): named in the audit of a delegated decision and compared with
     /// the Mandant's amount limit.
     pub fn decision_item(&mut self, line: impl Into<String>, amount: Option<Betrag>) {
-        let target = self.decision_item.take().map(|i| i.target).unwrap_or_default();
+        let i = self.decision_item.take().unwrap_or_default();
         self.decision_item = Some(DecisionItem {
             line: line.into(),
             amount,
             whole: true,
             before: Betrag::ZERO,
-            target,
+            ..i
         });
     }
     /// Names one more id the decision concerns (a case, a question): the audit carries it, so its
@@ -1369,13 +1416,17 @@ impl Ctx {
         if e.code != Code::NeedsHuman || !self.major.load(std::sync::atomic::Ordering::Relaxed) {
             return e;
         }
-        let Some((a, limit)) = self.over_limit() else {
+        let Some(major) = self.over_limit() else {
             return e;
         };
         let line = self.decision_item.as_ref().map_or("", |i| i.line.as_str());
         let (en, de) = (e.detail(Sprache::En).to_string(), e.detail(Sprache::De).to_string());
-        let (why, why_de) = match a {
-            Some(a) => (
+        let (why, why_de) = match major {
+            Major::Listed => (
+                format!("{line} is on the Mandant's list of major decisions (delegation.set_major_decisions)"),
+                format!("{line} steht auf der Liste der großen Entscheidungen"),
+            ),
+            Major::Above(a, limit) => (
                 format!(
                     "{line} ({}) is above the limit of {}",
                     Sprache::En.eur(a),
@@ -1387,7 +1438,7 @@ impl Ctx {
                     Sprache::De.eur(limit)
                 ),
             ),
-            None => (
+            Major::Unknown(limit) => (
                 format!(
                     "the amount of {line} in euro is not known, so it counts as above the limit of {}",
                     Sprache::En.eur(limit)
@@ -1704,9 +1755,18 @@ pub enum Decision {
 
 /// An API-Schlüssel that decides for the person ([`Policy::delegate`]): who granted it the class
 /// `decision` and when, and the amount above which a decision stays the person's (none: no limit).
+/// Why a decision for the person stays the person's: see [`Ctx::over_limit`].
+enum Major {
+    Listed,
+    Above(Betrag, Betrag),
+    Unknown(Betrag),
+}
+
 /// What a decision for the person concerns: see [`Ctx::decision_item`].
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 struct DecisionItem {
+    command: &'static str,
+    kind: DecisionAmount,
     line: String,
     amount: Option<Betrag>,
     /// The whole item (a Beleg's gross), not the part one call names.
@@ -1715,6 +1775,20 @@ struct DecisionItem {
     before: Betrag,
     /// The ids of the call that name its item (`beleg_id`, `case_id`, ...).
     target: serde_json::Map<String, Value>,
+}
+
+impl Default for DecisionItem {
+    fn default() -> Self {
+        DecisionItem {
+            command: "",
+            kind: DecisionAmount::Sum,
+            line: String::new(),
+            amount: None,
+            whole: false,
+            before: Betrag::ZERO,
+            target: Default::default(),
+        }
+    }
 }
 
 /// The ids of a payload that name what a decision concerns: every top-level `*_id` and the list
@@ -1746,6 +1820,9 @@ pub struct Delegate {
     pub granted_by: AccountId,
     pub granted_at: DateTime<Utc>,
     pub amount_limit: Option<Betrag>,
+    /// The Commands whose decision stays the person's whatever the amount; None: those declared
+    /// `DecisionAmount::Major`.
+    pub major_commands: Option<Vec<String>>,
 }
 
 /// Step 1 (who may act on the target) and step 4 (the Freigaberichtlinie) of execution.
@@ -2334,6 +2411,8 @@ impl Executor {
             _ => Betrag::ZERO,
         };
         Ok(DecisionItem {
+            command: entry.name,
+            kind: entry.decision_amount,
             line: entry.name.to_string(),
             amount: (entry.betrag)(payload),
             whole: false,

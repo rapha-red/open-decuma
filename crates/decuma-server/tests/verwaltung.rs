@@ -4753,6 +4753,14 @@ async fn a_key_decides_for_the_person_only_with_the_inhabers_grant() {
         "the audit names its target: {ev}"
     );
     // A repair of the Inhaber is a decision of the person too: her key runs it, a team member not.
+    // Closing the questions of booked cases moves no money: under a limit again, it does not count.
+    i.ok(
+        &t,
+        &m,
+        "delegation.set_major_decisions",
+        json!({ "amount_limit": "0.00", "correction_keeps_release": true }),
+    )
+    .await;
     let count = i.q(&key, &m, "question.count_booked_open", json!({})).await;
     let settle = json!({ "digest": count["digest"] });
     let member = i.mitglied(&t, &m, "team-reparatur@example.com").await;

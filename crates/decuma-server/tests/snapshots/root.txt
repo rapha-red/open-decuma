@@ -348,7 +348,7 @@ Commands:
   delegation.get
           What an API-Schlüssel with the class decision decides for the person: the amount limit above which a decision stays the person's, whether a Berichtigung keeps its Freigabe, and the standing approval of the Voranmeldung.
   delegation.set_major_decisions
-          Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; an amount not known in euro counts as above it), and a Berichtigung of a transmitted Meldung.
+          Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; a sum not known in euro counts as above it; a Command without a money amount never), the Commands on the list of major decisions whatever the amount (by default those that change the tax status), and a Berichtigung of a transmitted Meldung.
   delegation.set_standing_approval
           Give or take back the standing approval of the Voranmeldung (Inhaber in person): with it an API-Schlüssel with the class filing releases a Voranmeldung without a Freigabe per filing, as the Inhaber's own act with his tool; a Berichtigung keeps its Freigabe unless the Inhaber set otherwise.
   disclosure.proposal

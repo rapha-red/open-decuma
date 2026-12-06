@@ -395,6 +395,16 @@ pub(crate) async fn der_auszahlung(ctx: &mut Ctx, umsatz: Uuid) -> Result<Option
     }
 }
 
+/// The item of a decision about a payout: its amount, named by id (it may be a payroll line).
+async fn payout_item(ctx: &mut Ctx, umsatz: Uuid) -> Result<(), Error> {
+    let amount: Option<Betrag> = sqlx::query_scalar("select betrag from bankumsatz where id = $1")
+        .bind(umsatz)
+        .fetch_optional(ctx.db())
+        .await?;
+    ctx.decision_item(format!("Bankumsatz {umsatz}"), amount);
+    Ok(())
+}
+
 /// A payout whose payments may count in another period than they do.
 pub struct Unsettled {
     pub umsatz_id: Uuid,
@@ -1745,6 +1755,8 @@ pub struct SetContract;
 
 impl Command for SetContract {
     const NAME: &'static str = "payment_provider.set_contract";
+    // The terms of a contract, facts about it: no sum of money.
+    const DECISION_AMOUNT: decuma_commands::DecisionAmount = decuma_commands::DecisionAmount::NoAmount;
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(ASSESSMENT);
     const DESCRIPTION: &'static str = "Answer what the contract with a payment provider says; it decides the day a payment through it is received (Istversteuerung, and payments before the supply). collects (the usual case): the day the customer's payment arrived at the provider by its report, for a direct debit or transfer the arrival, not the order. buys_claim: the day is asked per payout. platform_is_customer: its payment to you. Can be changed; every answer is kept. Nothing is recomputed: the result names the payouts to review and the transmitted Voranmeldungen they concern. A decision of the person: it assesses a contract: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
@@ -1869,6 +1881,7 @@ impl Command for UnmarkPayout {
     type Payload = UnmarkPayload;
     type Output = PayoutUnmarked;
     async fn handle(p: UnmarkPayload, ctx: &mut Ctx) -> Result<PayoutUnmarked, Error> {
+        payout_item(ctx, p.bank_transaction_id).await?;
         ctx.require_person_decision(Self::NAME)?;
         let Some(pr) = der_auszahlung(ctx, p.bank_transaction_id).await? else {
             return Err(not_found("payout", "Diese Auszahlung"));
@@ -1916,6 +1929,8 @@ pub struct SetFacts;
 
 impl Command for SetFacts {
     const NAME: &'static str = "payment_provider.set_facts";
+    // The terms of a contract, facts about it: no sum of money.
+    const DECISION_AMOUNT: decuma_commands::DecisionAmount = decuma_commands::DecisionAmount::NoAmount;
     const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
     const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some(FACTS);
     const DESCRIPTION: &'static str = "State facts about a payment provider that bound the day of a payment: never_before_supply (customers never pay through it before the supply: under Sollversteuerung nothing is asked, except a payout credited before its supply or one that may pay a supply under Istversteuerung), connected_since, buyer_bears_risk (buys_claim: the customer's payment to the buyer counts), ist_supplies_recorded (after Istversteuerung: every supply of that time is recorded; until then a payout not linked holds). clear takes facts back. Can be changed; every statement is kept, and the result names the payouts to review. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.";
@@ -1953,6 +1968,7 @@ impl Command for SetNotPaidUntil {
     type Payload = NotPaidPayload;
     type Output = NotPaid;
     async fn handle(p: NotPaidPayload, ctx: &mut Ctx) -> Result<NotPaid, Error> {
+        payout_item(ctx, p.bank_transaction_id).await?;
         ctx.require_person_decision(Self::NAME)?;
         let Some(pr) = der_auszahlung(ctx, p.bank_transaction_id).await? else {
             return Err(not_found("payout", "Diese Auszahlung"));
@@ -2001,6 +2017,22 @@ impl Command for ConfirmPayments {
     type Payload = ConfirmPaymentsPayload;
     type Output = PaymentsConfirmed;
     async fn handle(p: ConfirmPaymentsPayload, ctx: &mut Ctx) -> Result<PaymentsConfirmed, Error> {
+        // The payments of the period: the provider's payouts credited in it.
+        let sum: Option<Betrag> = sqlx::query_scalar(
+            "select sum(abs(u.betrag)) from auszahlung a join bankumsatz u on u.id = a.umsatz_id
+               left join lateral (select * from payout_mark x where x.umsatz_id = a.umsatz_id order by x.nr desc limit 1) m on true
+              where coalesce(m.zahlungsdienstleister_id, a.zahlungsdienstleister_id) = $1 and coalesce(m.marked, true)
+                and u.buchungstag between $2 and $3",
+        )
+        .bind(p.payment_provider_id)
+        .bind(p.first_day)
+        .bind(p.last_day)
+        .fetch_one(ctx.db())
+        .await?;
+        ctx.decision_item(
+            format!("payments {} to {}", p.first_day, p.last_day),
+            Some(sum.unwrap_or_default()),
+        );
         ctx.require_person_decision(Self::NAME)?;
         lesen(ctx, p.payment_provider_id).await?;
         if p.last_day < p.first_day || p.last_day >= ctx.heute() {

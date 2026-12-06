@@ -123,7 +123,6 @@ impl Command for BankTransactionMarkDuplicates {
         decuma_mandant::richtlinie::ohne_lohnzeilen(ctx, out).await
     }
     async fn handle(p: MarkDuplicates, ctx: &mut Ctx) -> Result<DuplicatesMarked, Error> {
-        ctx.require_person_decision(Self::NAME)?;
         reparatur(ctx, p.bank_account_id, Some(&p.digest)).await
     }
 }
@@ -342,6 +341,11 @@ async fn reparatur(ctx: &mut Ctx, bankkonto_id: Uuid, anwenden: Option<&str>) ->
             "Sieh dir die neue Liste an und bestätige dann noch einmal.",
         ));
     }
+    // A decision of the person: the sum of the lines it marks counts against the amount limit (a
+    // line held back moves no money).
+    let summe: decuma_core::Betrag = anwendbar.iter().filter(|a| !a.3).map(|a| a.0.betrag.abs()).sum();
+    ctx.decision_item(format!("{} Bankumsätze", out.marked), Some(summe));
+    ctx.require_person_decision(BankTransactionMarkDuplicates::NAME)?;
     let mut zurueck: Vec<(Gehalten, Gehalten)> = vec![];
     for (spaet, frueh, faelle, halten) in anwendbar {
         markieren(ctx, &spaet, &frueh, &faelle, halten).await?;

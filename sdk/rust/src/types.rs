@@ -4685,6 +4685,11 @@ pub struct DelegationSettings {
     /// A Berichtigung of a transmitted Meldung keeps the person's Freigabe, also under a standing
     /// approval.
     pub correction_keeps_release: bool,
+    /// The Commands whose decision stays the person's whatever the amount (the major decisions), as
+    /// in force: those declared major (the tax status: kleinunternehmer.set_advance_period, the
+    /// master data) until the Inhaber sets the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub major_commands: Option<Vec<String>>,
     /// The standing approval of the Voranmeldung: an API-Schlüssel with the class filing releases it
     /// without a Freigabe per filing. Null: none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -11055,6 +11060,10 @@ pub struct MajorPayload {
     pub amount_limit: Option<rust_decimal::Decimal>,
     /// A Berichtigung of a transmitted Meldung keeps the person's Freigabe.
     pub correction_keeps_release: bool,
+    /// The Commands whose decision stays the person's whatever the amount; absent: the list stays as
+    /// it is (by default those declared major, see delegation.get).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub major_commands: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -20171,7 +20180,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<DfvBegonnen>, crate::Error> {
         self.command("dauerfristverlaengerung.transmit", payload, opts).await
     }
-    /// Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; an amount not known in euro counts as above it), and a Berichtigung of a transmitted Meldung.
+    /// Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; a sum not known in euro counts as above it; a Command without a money amount never), the Commands on the list of major decisions whatever the amount (by default those that change the tax status), and a Berichtigung of a transmitted Meldung.
     pub async fn delegation_set_major_decisions(
         &self,
         payload: &MajorPayload,

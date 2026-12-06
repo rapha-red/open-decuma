@@ -1,7 +1,7 @@
 -- Delegated decisions (ADR 0061): the class `decision` gets its row of the Freigaberichtlinie (the
 -- column API-Schlüssel: runs or asks), and the Mandant's settings of what an API-Schlüssel decides
 -- for the person: the amount above which a decision stays the person's, whether a Berichtigung of a
--- transmitted Meldung keeps its Freigabe, and the standing approval of the Voranmeldung with who gave
+-- transmitted Meldung keeps its Freigabe, the list of major decisions, and the standing approval of the Voranmeldung with who gave
 -- it and when. No row: the defaults (a limit of 1000.00 EUR gross, Berichtigung kept, no standing
 -- approval). Every change is a Command of the Inhaber in the Command-Log.
 alter table freigaberichtlinie drop constraint freigaberichtlinie_freigabeklasse_check;
@@ -14,6 +14,8 @@ create table delegation_setting (
   correction_keeps_release boolean not null,
   standing_approval_by uuid,
   standing_approval_at timestamptz,
+  -- The Commands whose decision stays the person's whatever the amount; null: those declared major.
+  major_commands text[],
   changed_by uuid not null,
   changed_at timestamptz not null,
   check ((standing_approval_by is null) = (standing_approval_at is null))

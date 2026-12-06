@@ -682,6 +682,9 @@ pub struct StammdatenSetzen;
 
 impl Command for StammdatenSetzen {
     const NAME: &'static str = "master_data.set";
+    // The kind of business decides the tax status: a major decision for a key unless the Inhaber
+    // takes it off the list.
+    const DECISION_AMOUNT: decuma_commands::DecisionAmount = decuma_commands::DecisionAmount::Major;
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
     const DESCRIPTION: &'static str = "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung.";

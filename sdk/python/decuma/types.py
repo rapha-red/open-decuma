@@ -2595,6 +2595,7 @@ class DeadLetter(TypedDict):
 class DelegationSettings(TypedDict):
     amount_limit: NotRequired[Decimal | str | None]
     correction_keeps_release: bool
+    major_commands: NotRequired[list[str] | None]
     standing_approval: NotRequired[StandingApproval | None]
 
 
@@ -6250,6 +6251,7 @@ class Mahnzeile(TypedDict):
 class MajorPayload(TypedDict):
     amount_limit: NotRequired[Decimal | str | None]
     correction_keeps_release: bool
+    major_commands: NotRequired[list[str] | None]
 
 
 class MandantAnlegenPayload(TypedDict):
@@ -12063,7 +12065,7 @@ class Methods:
         return self.command("dauerfristverlaengerung.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def delegation_set_major_decisions(self, payload: MajorPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DelegationSettings:
-        "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; an amount not known in euro counts as above it), and a Berichtigung of a transmitted Meldung."
+        "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; a sum not known in euro counts as above it; a Command without a money amount never), the Commands on the list of major decisions whatever the amount (by default those that change the tax status), and a Berichtigung of a transmitted Meldung."
         return self.command("delegation.set_major_decisions", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def delegation_set_standing_approval(self, payload: StandingPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> DelegationSettings:

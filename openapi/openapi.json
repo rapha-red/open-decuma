@@ -13240,6 +13240,16 @@
             "description": "A Berichtigung of a transmitted Meldung keeps the person's Freigabe, also under a standing\napproval.",
             "type": "boolean"
           },
+          "major_commands": {
+            "description": "The Commands whose decision stays the person's whatever the amount (the major decisions), as\nin force: those declared major (the tax status: kleinunternehmer.set_advance_period, the\nmaster data) until the Inhaber sets the list.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "standing_approval": {
             "anyOf": [
               {
@@ -31773,6 +31783,17 @@
           "correction_keeps_release": {
             "description": "A Berichtigung of a transmitted Meldung keeps the person's Freigabe.",
             "type": "boolean"
+          },
+          "major_commands": {
+            "default": null,
+            "description": "The Commands whose decision stays the person's whatever the amount; absent: the list stays as\nit is (by default those declared major, see delegation.get).",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -62714,7 +62735,7 @@
             "cookie": []
           }
         ],
-        "summary": "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; an amount not known in euro counts as above it), and a Berichtigung of a transmitted Meldung.",
+        "summary": "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; a sum not known in euro counts as above it; a Command without a money amount never), the Commands on the list of major decisions whatever the amount (by default those that change the tax status), and a Berichtigung of a transmitted Meldung.",
         "tags": [
           "delegation"
         ],

@@ -4809,6 +4809,39 @@ async fn payout_of_a_payment_provider() {
     for va in ["ustva-2026-06", "ustva-2026-07"] {
         assert!(offen(&i, &t, &m, va, "payout_receipt_day").await.is_empty(), "{va}");
     }
+    // A key deciding for the person (ADR 0061): the payments of a period count against the amount
+    // limit (July's two payouts, 1,271.30, are above 1,000.00), a contract's terms carry no sum.
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "decision"] }),
+        )
+        .await;
+    let key = k["token"].as_str().unwrap().to_string();
+    let decide = async |name: &str, p: Value| {
+        let r = i
+            .http
+            .post(format!("{}/v1/commands/{name}", i.url))
+            .bearer_auth(&key)
+            .header("decuma-mandant", &m)
+            .json(&json!({ "payload": p, "rationale": "Bericht des Anbieters" }))
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json::<Value>().await.unwrap())
+    };
+    let (s, r) = decide(
+        "payment_provider.confirm_payments",
+        json!({ "payment_provider_id": provider, "first_day": "2026-07-01", "last_day": "2026-07-31" }),
+    )
+    .await;
+    assert_eq!((s, r["code"].as_str()), (403, Some("needs_human")), "{r}");
+    assert!(
+        r.to_string().contains("1,271.30") || r.to_string().contains("1.271,30"),
+        "{r}"
+    );
     // Before each Voranmeldung a person confirms the provider's payments of the period (Regel 9).
     let open = "provider_payments_unconfirmed";
     assert_eq!(offen(&i, &t, &m, "ustva-2026-06", open).await.len(), 1);
@@ -4874,15 +4907,14 @@ async fn payout_of_a_payment_provider() {
     )
     .await;
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
-    // Back to a provider that collects: the payout is named for review, nothing is recomputed.
-    let p = i
-        .ok(
-            &t,
-            &m,
-            "payment_provider.set_contract",
-            json!({ "payment_provider_id": provider, "contract": "collects" }),
-        )
-        .await;
+    // Back to a provider that collects: the payout is named for review, nothing is recomputed. The
+    // key decides it for the person under the limit: no sum.
+    let (s, p) = decide(
+        "payment_provider.set_contract",
+        json!({ "payment_provider_id": provider, "contract": "collects" }),
+    )
+    .await;
+    assert_eq!(s, 200, "{p}");
     assert_eq!(p["payouts_to_review"][0]["counted_on"], "2026-07-02", "{p}");
     assert_eq!(dec(&i.kz(&t, &m, "ustva-2026-07", "81").await["exakt"]), b("1000.00"));
     assert_eq!(offen(&i, &t, &m, "ustva-2026-07", "payout_receipt_day").await.len(), 1);
@@ -7363,6 +7395,50 @@ async fn an_advance_received_as_a_kleinunternehmer() {
     let set = "kleinunternehmer.set_advance_period";
     let (_, e) = i.cmd(&key, &k.m, set, answer("receipt", false)).await;
     check(e["code"] == "needs_human", format!("8: a key answers: {e}"));
+    // A key deciding for the person (ADR 0061): the tax status is a major decision whatever the
+    // amount, until the Inhaber takes it off the list of major decisions.
+    let agent = i
+        .ok(
+            &k.t,
+            &k.m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write", "decision"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let decide = async |p: Value| {
+        let r = i
+            .http
+            .post(format!("{}/v1/commands/{set}", i.url))
+            .bearer_auth(&agent)
+            .header("decuma-mandant", &k.m)
+            .json(&json!({ "payload": p, "rationale": "Die Inhaberin sagt es" }))
+            .send()
+            .await
+            .unwrap();
+        (r.status().as_u16(), r.json::<Value>().await.unwrap())
+    };
+    let (_, e) = decide(answer("crossing", false)).await;
+    check(
+        e["code"] == "needs_human"
+            && (e.to_string().contains("major decisions") || e.to_string().contains("großen Entscheidungen")),
+        format!("8: the tax status is major: {e}"),
+    );
+    i.ok(
+        &k.t,
+        &k.m,
+        "delegation.set_major_decisions",
+        json!({ "amount_limit": "1000.00", "correction_keeps_release": true, "major_commands": [] }),
+    )
+    .await;
+    let (_, e) = decide(answer("crossing", false)).await;
+    // Past the check of who decides, an answer not offered is refused as for anyone.
+    check(
+        e["code"] != "needs_human",
+        format!("8: off the list the key decides: {e}"),
+    );
     let (s, _) = k.cmd(set, answer("crossing", false)).await;
     check(s != 200, "8: an answer that was not offered".into());
     let (s, r) = k.cmd(set, answer("receipt", false)).await;

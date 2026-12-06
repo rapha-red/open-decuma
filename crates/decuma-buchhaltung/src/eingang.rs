@@ -999,6 +999,8 @@ pub struct SettleBooked;
 
 impl Command for SettleBooked {
     const NAME: &'static str = "question.settle_booked";
+    // It closes questions of cases already booked: no money moves or changes its period.
+    const DECISION_AMOUNT: decuma_commands::DecisionAmount = decuma_commands::DecisionAmount::NoAmount;
     const DESCRIPTION: &'static str = "Withdraw the open questions of booked cases that their booking answered (the Kategorie, a value of the reading the booking states), as a booking does now; lists every open question of a booked case with whether it was withdrawn. A question on the recipient, a date read two ways and the asset question stay open: a person answers them. Takes the digest of question.count_booked_open and withdraws nothing when that is no longer the same (conflict). A Storno of the Buchung opens the questions again. Inhaber only, or an API-Schlüssel the Inhaber granted the class decision (a decision of the person, with a rationale; with an amount limit set it stays the Inhaber's).";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const HUMAN_INHABER_ONLY: bool = true;

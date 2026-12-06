@@ -37,14 +37,24 @@ pub struct DelegationSettings {
     /// The standing approval of the Voranmeldung: an API-Schlüssel with the class filing releases it
     /// without a Freigabe per filing. Null: none.
     pub standing_approval: Option<StandingApproval>,
+    /// The Commands whose decision stays the person's whatever the amount (the major decisions), as
+    /// in force: those declared major (the tax status: kleinunternehmer.set_advance_period, the
+    /// master data) until the Inhaber sets the list.
+    pub major_commands: Option<Vec<String>>,
 }
 
-type Row = (Option<Betrag>, bool, Option<Uuid>, Option<DateTime<Utc>>);
+type Row = (
+    Option<Betrag>,
+    bool,
+    Option<Uuid>,
+    Option<DateTime<Utc>>,
+    Option<Vec<String>>,
+);
 
 /// The settings of the Mandant of the transaction, the defaults without a row.
 pub async fn settings(db: &mut PgConnection) -> Result<DelegationSettings, Error> {
     let row: Option<Row> = sqlx::query_as(
-        "select amount_limit, correction_keeps_release, standing_approval_by, standing_approval_at from delegation_setting",
+        "select amount_limit, correction_keeps_release, standing_approval_by, standing_approval_at, major_commands from delegation_setting",
     )
     .fetch_optional(db)
     .await?;
@@ -53,13 +63,15 @@ pub async fn settings(db: &mut PgConnection) -> Result<DelegationSettings, Error
             amount_limit: Some(DEFAULT_AMOUNT_LIMIT),
             correction_keeps_release: true,
             standing_approval: None,
+            major_commands: None,
         },
-        Some((amount_limit, correction_keeps_release, by, at)) => DelegationSettings {
+        Some((amount_limit, correction_keeps_release, by, at, major_commands)) => DelegationSettings {
             amount_limit,
             correction_keeps_release,
             standing_approval: by
                 .zip(at)
                 .map(|(granted_by, granted_at)| StandingApproval { granted_by, granted_at }),
+            major_commands,
         },
     })
 }
@@ -106,11 +118,13 @@ pub(crate) async fn delegate(db: &mut PgConnection, actor: &Actor, target: Targe
     if asks {
         return Ok(None);
     }
+    let s = settings(db).await?;
     Ok(Some(Delegate {
         key_id: *id,
         granted_by: AccountId(by),
         granted_at: at,
-        amount_limit: settings(db).await?.amount_limit,
+        amount_limit: s.amount_limit,
+        major_commands: s.major_commands,
     }))
 }
 
@@ -129,20 +143,30 @@ pub(crate) async fn standing_approval(db: &mut PgConnection, actor: &Actor, targ
     Ok(klassen.iter().any(|k| k == "filing") && inhaber(db).await? == Some(given.granted_by))
 }
 
+/// The settings as in force: the declared major Commands where the Inhaber set no list.
+async fn in_force(ctx: &mut Ctx) -> Result<DelegationSettings, Error> {
+    let mut s = settings(ctx.db()).await?;
+    if s.major_commands.is_none() {
+        s.major_commands = Some(ctx.declared_major());
+    }
+    Ok(s)
+}
+
 async fn write(
     ctx: &mut Ctx,
     amount_limit: Option<Betrag>,
     keeps: bool,
     standing: Option<(Uuid, DateTime<Utc>)>,
+    major: Option<Vec<String>>,
 ) -> Result<DelegationSettings, Error> {
     let Actor::Human { account_id } = ctx.actor else {
         return Err(Error::new(Code::NotAllowed, "only the Inhaber sets this").de("Das legt nur der Inhaber fest."));
     };
     sqlx::query(
-        "insert into delegation_setting (mandant_id, amount_limit, correction_keeps_release, standing_approval_by, standing_approval_at, changed_by, changed_at)
-         values ($1, $2, $3, $4, $5, $6, $7)
+        "insert into delegation_setting (mandant_id, amount_limit, correction_keeps_release, standing_approval_by, standing_approval_at, changed_by, changed_at, major_commands)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
          on conflict (mandant_id) do update set amount_limit = $2, correction_keeps_release = $3,
-           standing_approval_by = $4, standing_approval_at = $5, changed_by = $6, changed_at = $7",
+           standing_approval_by = $4, standing_approval_at = $5, changed_by = $6, changed_at = $7, major_commands = $8",
     )
     .bind(ctx.target.id())
     .bind(amount_limit)
@@ -151,9 +175,10 @@ async fn write(
     .bind(standing.map(|s| s.1))
     .bind(account_id.0)
     .bind(ctx.now)
+    .bind(major)
     .execute(ctx.db())
     .await?;
-    settings(ctx.db()).await
+    in_force(ctx).await
 }
 
 pub struct Get;
@@ -165,7 +190,7 @@ impl Command for Get {
     type Payload = crate::mandant::Leer;
     type Output = DelegationSettings;
     async fn handle(_: crate::mandant::Leer, ctx: &mut Ctx) -> Result<DelegationSettings, Error> {
-        settings(ctx.db()).await
+        in_force(ctx).await
     }
 }
 
@@ -176,13 +201,17 @@ pub struct MajorPayload {
     pub amount_limit: Option<Betrag>,
     /// A Berichtigung of a transmitted Meldung keeps the person's Freigabe.
     pub correction_keeps_release: bool,
+    /// The Commands whose decision stays the person's whatever the amount; absent: the list stays as
+    /// it is (by default those declared major, see delegation.get).
+    #[serde(default)]
+    pub major_commands: Option<Vec<String>>,
 }
 
 pub struct SetMajor;
 
 impl Command for SetMajor {
     const NAME: &'static str = "delegation.set_major_decisions";
-    const DESCRIPTION: &'static str = "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; an amount not known in euro counts as above it), and a Berichtigung of a transmitted Meldung.";
+    const DESCRIPTION: &'static str = "Set which decisions stay the person's although an API-Schlüssel decides for her (Inhaber only): above a gross amount (null: no limit; a sum not known in euro counts as above it; a Command without a money amount never), the Commands on the list of major decisions whatever the amount (by default those that change the tax status), and a Berichtigung of a transmitted Meldung.";
     const HUMAN_INHABER_ONLY: bool = true;
     const NUR_INHABER: bool = true;
     const ZWEITER_FAKTOR: bool = true;
@@ -193,9 +222,16 @@ impl Command for SetMajor {
         if p.amount_limit.is_some_and(|b| b.is_sign_negative()) {
             return Err(Error::new(Code::Validation, "amount_limit is 0 or more").de("Die Grenze ist 0 oder mehr."));
         }
+        if let Some(c) = p.major_commands.iter().flatten().find(|c| !ctx.is_command(c)) {
+            return Err(
+                Error::new(Code::Validation, format!("major_commands: {c} is no Command"))
+                    .de(format!("„{c}“ ist kein Befehl.")),
+            );
+        }
         let s = settings(ctx.db()).await?;
         let standing = s.standing_approval.map(|g| (g.granted_by, g.granted_at));
-        write(ctx, p.amount_limit, p.correction_keeps_release, standing).await
+        let major = p.major_commands.or(s.major_commands);
+        write(ctx, p.amount_limit, p.correction_keeps_release, standing, major).await
     }
 }
 
@@ -223,6 +259,13 @@ impl Command for SetStanding {
         };
         let s = settings(ctx.db()).await?;
         let standing = p.granted.then_some((account_id.0, ctx.now));
-        write(ctx, s.amount_limit, s.correction_keeps_release, standing).await
+        write(
+            ctx,
+            s.amount_limit,
+            s.correction_keeps_release,
+            standing,
+            s.major_commands,
+        )
+        .await
     }
 }
