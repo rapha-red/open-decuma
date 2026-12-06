@@ -1545,7 +1545,7 @@ impl Consumer for Schreiber {
 /// A Mandant that stays busy costs the consumers of one pass two seconds together, however long a
 /// Command waits for its turn; the Events of the others arrive in that pass.
 #[tokio::test]
-async fn a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds() {
+async fn slow_a_busy_mandant_holds_the_events_of_the_others_up_for_two_seconds() {
     let mut h = setup(Arc::new(HumansOnly)).await;
     h.exec.services = Arc::new(
         (*h.exec.services)

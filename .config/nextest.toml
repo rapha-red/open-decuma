@@ -1,14 +1,14 @@
 # cargo nextest. Two tiers, one mechanism.
 #
 # Default profile (every change, `cargo nextest run`): every test of the workspace except the on-demand
-# tier. The on-demand tier is the server tests whose name starts with `slow_` (a full sweep, a catalog
+# tier. The on-demand tier is the tests (server and wall-clock timing tests) whose name starts with `slow_` (a full sweep, a catalog
 # replay over HTTP, a sibling of a flow another test proves, a concurrency probe): valuable, slow, and
 # rarely affected. Rename a test `slow_...` to move it there; nothing else changes.
 # `--profile full` (scripts/gate.sh, the full gate on demand) runs everything, `slow_` tests included.
 # The two harness = false targets (decuma-meldung `cases`, decuma-einkommensteuer `katalog`) print
 # their own summary lines and cannot be listed by nextest; scripts/test.sh runs them with cargo test.
 [profile.default]
-default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog)) & not (binary_id(decuma-server::server) & test(/(^|::)slow_/))"
+default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einkommensteuer::katalog)) & not test(/(^|::)slow_/)"
 fail-fast = false
 slow-timeout = { period = "60s", terminate-after = 5 }
 
