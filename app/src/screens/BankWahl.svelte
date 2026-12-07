@@ -74,18 +74,46 @@
     return { destroy: () => o.disconnect() }
   }
 
+  /** The Bankzugang whose bank is open in another tab; this tab waits for it to turn active. */
+  let offen = $state<string | null>(null)
+  let verbunden = $state(false)
+  $effect(() => {
+    const id = offen
+    if (!id) return
+    // ponytail: polls every 3 s while the sheet is open; an event stream if many people wait at once.
+    const t = setInterval(() => {
+      query('bank_connection.list', {}).then((l) => {
+        if (offen === id && l.some((z) => z.bank_connection_id === id && z.state === 'active')) verbunden = true
+      }, () => {})
+    }, 3000)
+    return () => clearInterval(t)
+  })
+
   async function weiter() {
     if (!gewaehlt) return
     busy = true
     error = null
+    // The bank in a new tab (owner 2026-12-07): a provider page that does not send the holder back
+    // leaves Decuma open here. Opened at the click (a tab opened after the answer is blocked), sent
+    // to the bank once the start answers. An installed app keeps its one window: its new tab is
+    // another browser, without the session.
+    const tab = matchMedia('(display-mode: standalone)').matches ? null : window.open('', '_blank')
+    if (tab) tab.opener = null
     try {
       const r = await command('bank_connection.start', { aspsp_name: gewaehlt.name, aspsp_country: gewaehlt.country, psu_type: art, renews })
       // The bank's page; it sends the account holder back to /bank/callback. Only over https (or
       // this instance itself: the fake of `decuma dev` answers its own callback).
       const u = new URL(r.url)
       if (u.protocol !== 'https:' && u.origin !== location.origin) throw new Error('the bank address is not https')
-      location.href = r.url
+      if (!tab) {
+        location.href = r.url
+        return
+      }
+      tab.location.href = r.url
+      offen = r.bank_connection_id
+      busy = false
     } catch (e) {
+      tab?.close()
       error = e
       busy = false
     }
@@ -102,7 +130,13 @@
 <Sheet title={t(renews ? 'bzg.w.renew' : 'bzg.w.titel')} sub={t('bzg.w.zeile')} close={schliessen} trail={[[t('bank.titel'), schliessen]]}>
   {#if gewaehlt}
     <div class="kopf">{@render logo(gewaehlt)}<strong>{gewaehlt.name}</strong></div>
-    <p>{t('bzg.w.weg', { bank: gewaehlt.name })}</p>
+    {#if verbunden}
+      <p role="status">{t('bzg.w.tab.ok', { bank: gewaehlt.name })} <a href="#/konto/unternehmen/bank">{t('bzg.w.tab.konten')}</a></p>
+    {:else if offen}
+      <p role="status">{t('bzg.w.tab', { bank: gewaehlt.name })}</p>
+    {:else}
+      <p>{t('bzg.w.weg', { bank: gewaehlt.name })}</p>
+    {/if}
     <ErweiterungEinschub ort="bank_connection.start" daten={{ aspsp_name: gewaehlt.name, aspsp_country: gewaehlt.country, psu_type: art, renews: renews ?? null }} bind:frei />
   {:else}
     <div class="filter">
@@ -127,7 +161,7 @@
   {#snippet foot()}
     {#if gewaehlt}
       {#if !renews}<button type="button" class="btn" onclick={() => (gewaehlt = null)}>{t('aktion.zurueck')}</button>{/if}
-      <button type="button" class="btn primary" disabled={busy || !frei} onclick={weiter}>{t('bzg.w.weiter', { bank: gewaehlt.name })}</button>
+      {#if !verbunden}<button type="button" class="btn primary" disabled={busy || !frei} onclick={weiter}>{t(offen ? 'bzg.w.nochmal' : 'bzg.w.weiter', { bank: gewaehlt.name })}</button>{/if}
     {:else}
       <a class="btn" href={schliessen}>{t('aktion.abbrechen')}</a>
     {/if}

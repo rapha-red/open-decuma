@@ -50,6 +50,10 @@ export const BANKZUGANG = {
   'bzg.w.art': { de: 'Art des Kontos', en: 'Kind of account' },
   'bzg.w.keine': { de: 'Keine Bank gefunden. Prüf das Land und die Art des Kontos.', en: 'No bank found. Check the country and the kind of account.' },
   'bzg.w.weg': { de: 'Decuma schickt dich jetzt zu {bank}. Dort meldest du dich an und erlaubst das Lesen deiner Umsätze, danach kommst du hierher zurück. Die Zustimmung gilt so lange, wie deine Bank es erlaubt, meist 180 Tage.', en: 'Decuma now sends you to {bank}. There you sign in and allow reading your transactions, then you come back here. The consent lasts as long as your bank allows, usually 180 days.' },
+  'bzg.w.tab': { de: '{bank} ist in einem neuen Tab geöffnet. Bringt dich die Bank danach zu Decuma zurück, ist der Bankzugang verbunden. Endest du auf einer Seite ohne Weg zurück, schließe sie und klicke hier noch einmal.', en: '{bank} is open in a new tab. If the bank brings you back to Decuma afterwards, the bank access is connected. If you end on a page without a way back, close it and click here once more.' },
+  'bzg.w.tab.ok': { de: '{bank} ist verbunden.', en: '{bank} is connected.' },
+  'bzg.w.tab.konten': { de: 'Zu den Bankkonten', en: 'To the bank accounts' },
+  'bzg.w.nochmal': { de: 'Noch einmal zu {bank}', en: 'Go to {bank} again' },
   'bzg.w.weiter': { de: 'Weiter zu {bank}', en: 'Continue to {bank}' },
 
   // the page the bank sends the account holder back to
