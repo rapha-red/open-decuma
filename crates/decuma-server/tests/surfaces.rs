@@ -1081,7 +1081,8 @@ fn the_mcp_tool_list_stays_small() {
     // buchung_record, so a `$defs` of its own would save next to nothing. 2026-12-02: 18,102 with the
     // tax an invoice shows on an asset line without a rate (the GWG limits on the Nettowert).
     // 2026-12-05: 659,400 with the decisions a key the Inhaber lets decide for the person may take.
-    assert!(total <= 665_000, "{total}");
+    // 2026-12-07: 665,329 with the Einkommensteuererklärung on the way eric (est.release_document, weg).
+    assert!(total <= 666_000, "{total}");
     assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();

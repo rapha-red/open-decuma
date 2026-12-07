@@ -15583,13 +15583,45 @@
   },
   {
     "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Preview of the Freizeichnungsdokument (way eric); nothing is sent.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "meldung": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "meldung"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "est_release_document",
+    "title": "est.release_document"
+  },
+  {
+    "_meta": {
       "approval_class": "filing",
       "human_only": false
     },
     "annotations": {
       "readOnlyHint": false
     },
-    "description": "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.",
+    "description": "Starts the Übermittlung of the released Erklärung: von_hand returns the input sheet; eric sends it with the own certificate.",
     "inputSchema": {
       "properties": {
         "dry_run": {
@@ -15623,6 +15655,15 @@
           "additionalProperties": false,
           "properties": {
             "meldung": {
+              "type": "string"
+            },
+            "not_filed_by_hand": {
+              "description": "Not filed by hand although its input sheet was opened.",
+              "type": "boolean"
+            },
+            "weg": {
+              "default": "von_hand",
+              "description": "von_hand or eric.",
               "type": "string"
             }
           },

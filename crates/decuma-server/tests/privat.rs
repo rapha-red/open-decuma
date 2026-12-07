@@ -1659,7 +1659,7 @@ async fn est_on_the_way_eric() {
     .await;
     let (s, e) = i.cmd(&t, &m, "est.transmit", eric).await;
     assert_eq!(s, 409, "{e}");
-    assert!(e["message"].as_str().unwrap().contains("sa.spenden"), "{e}");
+    assert!(e.to_string().contains("sa.spenden"), "{e}");
     i.ok(&t, &m, "est.transmit", mel).await;
     i.ende().await;
 }

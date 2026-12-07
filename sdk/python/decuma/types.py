@@ -3586,6 +3586,13 @@ class EstFreigegeben(TypedDict):
     release_id: str
 
 
+class EstFreizeichnungsdokument(TypedDict):
+    findings: list[str]
+    hash: str
+    meldung: str
+    pdf: NotRequired[str | None]
+
+
 class EstFrist(TypedDict):
     date: NotRequired[str | None]
     fall: str
@@ -3715,6 +3722,12 @@ class EstSchritt(TypedDict):
 class EstTeil(TypedDict):
     amount: Decimal | str
     label: str
+
+
+class EstUebermittelnPayload(TypedDict):
+    meldung: str
+    not_filed_by_hand: NotRequired[bool]
+    weg: NotRequired[str]
 
 
 class EstVermerkenPayload(TypedDict):
@@ -6407,6 +6420,9 @@ class Meldung(TypedDict):
 
 class MeldungBegonnen(TypedDict):
     eingabeblatt: EstEingabeblatt
+    reason: NotRequired[str | None]
+    state: NotRequired[str | None]
+    transferticket: NotRequired[str | None]
     uebermittlung_id: str
 
 
@@ -7149,9 +7165,11 @@ class PersonStamm(TypedDict):
     geburtsdatum: NotRequired[str | None]
     geschlecht: NotRequired[str | None]
     haushaltsgemeinschaft: NotRequired[bool]
+    iban: NotRequired[str | None]
     identifikationsnummer: NotRequired[str | None]
     kirchensteuerpflichtig: NotRequired[bool]
     land: NotRequired[str | None]
+    religion: NotRequired[str | None]
 
 
 class Pflicht(TypedDict):
@@ -10849,7 +10867,7 @@ EstRecordBescheidPayload = EstBescheidErfassen
 EstRecordBescheidOutput = Bescheid
 EstReleasePayload = EstFreigebenPayload
 EstReleaseOutput = EstFreigegeben
-EstTransmitPayload = EstMeldungPayload
+EstTransmitPayload = EstUebermittelnPayload
 EstTransmitOutput = MeldungBegonnen
 EuerMarkAsTransmittedPayload = JahrMeldungVermerkenPayload
 EuerMarkAsTransmittedOutput = JahrMeldungVermerkt
@@ -11414,6 +11432,8 @@ EstGetFilingPayload = EstMeldungPayload
 EstGetFilingOutput = EstMeldung
 EstInputSheetPayload = EstMeldungPayload
 EstInputSheetOutput = EstEingabeblatt
+EstReleaseDocumentPayload = EstMeldungPayload
+EstReleaseDocumentOutput = EstFreizeichnungsdokument
 EuerGetPayload = JahrMeldungJahrPayload
 EuerGetOutput = Jahresmeldung
 EventListPayload = Listenabfrage
@@ -12275,8 +12295,8 @@ class Methods:
         "Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only. For a Zusammenveranlagung one Freigabe confirmed for both Personen."
         return self.command("est.release", payload, idempotency_key=idempotency_key, rationale=rationale)
 
-    def est_transmit(self, payload: EstMeldungPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungBegonnen:
-        "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket."
+    def est_transmit(self, payload: EstUebermittelnPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> MeldungBegonnen:
+        "Starts the Übermittlung of the released Erklärung: von_hand returns the input sheet; eric sends it with the own certificate."
         return self.command("est.transmit", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def euer_mark_as_transmitted(self, payload: JahrMeldungVermerkenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> JahrMeldungVermerkt:
@@ -13414,6 +13434,10 @@ class Methods:
     def est_input_sheet(self, payload: EstMeldungPayload) -> EstEingabeblatt:
         "The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER."
         return self.query("est.input_sheet", payload)
+
+    def est_release_document(self, payload: EstMeldungPayload) -> EstFreizeichnungsdokument:
+        "Preview of the Freizeichnungsdokument (way eric); nothing is sent."
+        return self.query("est.release_document", payload)
 
     def euer_get(self, payload: JahrMeldungJahrPayload) -> Jahresmeldung:
         "The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet."

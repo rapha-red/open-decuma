@@ -141,11 +141,10 @@ pub struct PersonStamm {
     pub kirchensteuerpflichtig: bool,
     #[serde(default)]
     pub haushaltsgemeinschaft: bool,
-    /// Religion on 31 December, by the key of ELSTER (02 evangelisch, 03 römisch-katholisch, ...), when
-    /// kirchensteuerpflichtig; for the transmission through ERiC.
+    /// ELSTER key (02, 03, ...) when kirchensteuerpflichtig.
     #[serde(default)]
     pub religion: Option<String>,
-    /// The person's account for a refund (IBAN); for the transmission through ERiC.
+    /// Account for a refund.
     #[serde(default)]
     pub iban: Option<String>,
 }
@@ -266,7 +265,7 @@ pub struct Arbeit {
     /// Answer: wages from more than one employer at the same time (asked without dates).
     #[serde(default)]
     pub zeitgleich_mehrere_arbeitgeber: Option<bool>,
-    /// Postcode, place and street of the erste Tätigkeitsstätte; for the transmission through ERiC.
+    /// PLZ, Ort, Straße of the erste Tätigkeitsstätte.
     #[serde(default)]
     pub workplace: Option<String>,
 }

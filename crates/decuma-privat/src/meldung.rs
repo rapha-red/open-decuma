@@ -715,7 +715,7 @@ impl Command for Eingabeblatt {
 pub struct Begonnen {
     pub uebermittlung_id: Uuid,
     pub eingabeblatt: EstEingabeblatt,
-    /// On the way eric: begonnen, angenommen, test_accepted, abgelehnt or unknown.
+    /// Way eric: the outcome.
     #[serde(rename = "state", skip_serializing_if = "Option::is_none")]
     pub zustand: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -733,10 +733,10 @@ fn weg_von_hand() -> String {
 #[schemars(rename = "EstUebermittelnPayload")]
 pub struct UebermittelnPayload {
     pub meldung: String,
-    /// von_hand (default) or eric: directly to ELSTER with the person's own certificate.
+    /// von_hand or eric.
     #[serde(default = "weg_von_hand")]
     pub weg: String,
-    /// A person confirms that the Erklärung whose input sheet was opened was not filed by hand.
+    /// Not filed by hand although its input sheet was opened.
     #[serde(default)]
     pub not_filed_by_hand: bool,
 }
@@ -761,7 +761,7 @@ pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
     const NAME: &'static str = "est.transmit";
-    const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Erklärung: by hand in Mein ELSTER (von_hand, default) it returns the input sheet and waits for the Transferticket; on the way eric the official library sends it with the person's own certificate and returns the Transferticket.";
+    const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Erklärung: von_hand returns the input sheet; eric sends it with the own certificate.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
     type Payload = UebermittelnPayload;
     type Output = Begonnen;
@@ -879,11 +879,9 @@ impl Command for Uebermitteln {
 #[schemars(rename = "EstFreizeichnungsdokument")]
 pub struct Freizeichnung {
     pub meldung: String,
-    /// The `stand_hash` it was made from.
     pub hash: String,
-    /// The PDF of the official library, marked as preview, base64; none when the check finds errors.
+    /// PDF, base64.
     pub pdf: Option<String>,
-    /// What the official check found: "code: text".
     pub findings: Vec<String>,
 }
 
@@ -892,7 +890,7 @@ pub struct FreizeichnungLesen;
 
 impl Command for FreizeichnungLesen {
     const NAME: &'static str = "est.release_document";
-    const DESCRIPTION: &'static str = "The Freizeichnungsdokument of the official library for the Erklärung as it stands now, marked as preview: what the way eric will send, to read before the Freigabe. Nothing is sent.";
+    const DESCRIPTION: &'static str = "Preview of the Freizeichnungsdokument (way eric); nothing is sent.";
     const KIND: Kind = Kind::Query;
     const FLAG: Option<&'static str> = Some("eric");
     type Payload = MeldungPayload;

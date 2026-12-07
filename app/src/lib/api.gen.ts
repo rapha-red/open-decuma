@@ -2461,7 +2461,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket. */
+        /** Starts the Übermittlung of the released Erklärung: von_hand returns the input sheet; eric sends it with the own certificate. */
         post: operations["est.transmit"];
         delete?: never;
         options?: never;
@@ -7325,6 +7325,23 @@ export interface paths {
         put?: never;
         /** The input sheet of the newest Freigabe in the order of the forms, to enter the values by hand in Mein ELSTER. */
         post: operations["est.input_sheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/est.release_document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview of the Freizeichnungsdokument (way eric); nothing is sent. */
+        post: operations["est.release_document"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16106,6 +16123,13 @@ export interface components {
             /** Format: uuid */
             release_id: string;
         };
+        EstFreizeichnungsdokument: {
+            findings: string[];
+            hash: string;
+            meldung: string;
+            /** @description PDF, base64. */
+            pdf?: string | null;
+        };
         EstFrist: {
             /**
              * Format: date
@@ -16253,6 +16277,19 @@ export interface components {
         EstTeil: {
             amount: string | number;
             label: string;
+        };
+        EstUebermittelnPayload: {
+            meldung: string;
+            /**
+             * @description Not filed by hand although its input sheet was opened.
+             * @default false
+             */
+            not_filed_by_hand?: boolean;
+            /**
+             * @description von_hand or eric.
+             * @default von_hand
+             */
+            weg?: string;
         };
         EstVermerkenPayload: {
             meldung: string;
@@ -20906,6 +20943,10 @@ export interface components {
         };
         MeldungBegonnen: {
             eingabeblatt: components["schemas"]["EstEingabeblatt"];
+            reason?: string | null;
+            /** @description Way eric: the outcome. */
+            state?: string | null;
+            transferticket?: string | null;
             /** Format: uuid */
             uebermittlung_id: string;
         };
@@ -22133,6 +22174,11 @@ export interface components {
             geschlecht?: string | null;
             /** @default false */
             haushaltsgemeinschaft?: boolean;
+            /**
+             * @description Account for a refund.
+             * @default null
+             */
+            iban?: string | null;
             /** @default null */
             identifikationsnummer?: string | null;
             /** @default false */
@@ -22142,6 +22188,11 @@ export interface components {
              * @default null
              */
             land?: string | null;
+            /**
+             * @description ELSTER key (02, 03, ...) when kirchensteuerpflichtig.
+             * @default null
+             */
+            religion?: string | null;
         };
         Pflicht: {
             art: components["schemas"]["PflichtArt"];
@@ -34553,7 +34604,7 @@ export interface operations {
                      */
                     dry_run?: boolean;
                     origin?: components["schemas"]["Origin"];
-                    payload?: components["schemas"]["EstMeldungPayload"];
+                    payload?: components["schemas"]["EstUebermittelnPayload"];
                     /** @description Why the Actor issues this; stored in the Command-Log. */
                     rationale?: string;
                 };
@@ -47720,6 +47771,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EstEingabeblatt"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "est.release_document": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["EstMeldungPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstFreizeichnungsdokument"];
                 };
             };
             /** @description Problem */
