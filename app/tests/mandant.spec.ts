@@ -64,7 +64,7 @@ test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unt
 const BUECHER = ['Startseite', 'Eingang', 'Einnahmen', 'Ausgaben', 'Steuern', 'Belege', 'Auswertungen', 'Lohn']
 for (const [pfad, art, form, desktop, phone] of [
   ['Freiberufler', /^Selbstständig/, 'Freiberuflich', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
-  ['Haushalt', null, null, ['Startseite', 'Steuererklärung', 'Belege'], ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr']],
+  ['Haushalt', null, null, ['Startseite', 'Belege', 'Erklärung'], ['Startseite', 'Belege', '', 'Erklärung', 'Mehr']],
 ] as const) {
   test(`Onboarding ${pfad}: die Navigation zeigt, was zu dieser Art gehört`, async ({ page, isMobile }) => {
     await konto(page)
@@ -108,7 +108,7 @@ test('Haushalt mit Betrieb: bleibt bei der privaten Navigation und nennt den Bet
   await page.goto('/#/startseite')
   await expect(page.getByTestId('hh-betriebe')).toContainText('Muster Fotografie')
   const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
-  expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr'] : ['Startseite', 'Steuererklärung', 'Belege'])
+  expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? ['Startseite', 'Belege', '', 'Erklärung', 'Mehr'] : ['Startseite', 'Belege', 'Erklärung'])
 })
 
 test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {

@@ -287,3 +287,4 @@ export default {
 - `zeigen` wird erneut aufgerufen, wenn Route, Sprache oder Mandant wechseln. In `el` lässt sich jedes Framework mounten (ein Svelte-, React- oder reines DOM-Bundle); die Design-Tokens der App (CSS Custom Properties) gelten darin.
 - `visible(k)` entscheidet je Aufrufer, ob es eine Seite gibt, etwa nach Feature-Flag oder Recht; ein Fehler blendet sie aus. Was jeder Aufruf darf, entscheidet weiter der Server.
 - Auf der Startseite bleiben die Tabs (Scannen, Zu erledigen), der Nächste Schritt und die Fristen die der App. Eine Route der App wird nie übernommen.
+- Für einen Haushalt (Mandant „Privat“) ist die `startseite`-Seite die ganze Startseite: Das Modul zeichnet seine Liste der Gespräche selbst (eine Spalte auf breiten Bildschirmen, unter 1100 px hinter einem Knopf), die App behält das Panel der Einkommensteuererklärung daneben und benennt den Eintrag der Navigation nach dem `titel` der Seite.

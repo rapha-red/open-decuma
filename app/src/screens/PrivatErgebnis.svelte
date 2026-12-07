@@ -10,7 +10,7 @@
   import type { Key } from '../lib/strings'
   import { est, laden, eur, ohneNorm, naechster, meldungenLesen, imDetail, setDetail, zwei, vorname, KB, type KbDok, type Rechnung, type EstMeldung } from '../lib/est.svelte'
   import Naechster from '../lib/Naechster.svelte'
-  import Crumbs from '../lib/Crumbs.svelte'
+  import EstTabs from '../lib/EstTabs.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import EstHinweise from '../lib/EstHinweise.svelte'
@@ -111,7 +111,7 @@
 {/snippet}
 
 <section class="page ergebnis">
-  <Crumbs trail={[[t('nav.startseite'), '#/startseite']]} current={t('es.ergebnis.crumb')} />
+  <EstTabs />
   <header class="page-head">
     <div>
       <h1>{t('pv.title')}</h1>

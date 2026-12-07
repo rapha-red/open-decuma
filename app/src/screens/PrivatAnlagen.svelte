@@ -12,6 +12,7 @@
   import { tip } from '../lib/tip'
   import Quelle from '../lib/Quelle.svelte'
   import Crumbs from '../lib/Crumbs.svelte'
+  import EstTabs from '../lib/EstTabs.svelte'
   import PrivatAnlageEingabe from './PrivatAnlageEingabe.svelte'
 
   let ms = $state<EstMeldung[]>([])
@@ -38,7 +39,7 @@
 </script>
 
 <section class="page">
-  {#if anlage}<Crumbs trail={[[t('anl.titel'), '#/privat/est/anlagen']]} current={t(`anl.${anlage}` as Key)} />{/if}
+  {#if anlage}<Crumbs trail={[[t('anl.titel'), '#/privat/est/anlagen']]} current={t(`anl.${anlage}` as Key)} />{:else}<EstTabs />{/if}
   <header class="page-head">
     <h1>{anlage ? t(`anl.${anlage}` as Key) : t('anl.titel')}</h1>
     {#if anlage}

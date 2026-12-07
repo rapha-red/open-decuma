@@ -3,8 +3,16 @@
 type Entry = { de: string; en: string; quelle?: string }
 
 export const EST = {
-  'nav.est': { de: 'Steuererklärung', en: 'Tax return' },
-  'nav.est.tip': { de: 'Die Einkommensteuererklärung, Ergebnis und Anlagen', en: 'The Einkommensteuererklärung (income tax return), result and Anlagen' },
+  'nav.est': { de: 'Erklärung', en: 'Tax return' },
+  'nav.est.tip': { de: 'Die Einkommensteuererklärung: Ergebnis, Angaben prüfen, Anlagen', en: 'The Einkommensteuererklärung (income tax return): result, check entries, Anlagen' },
+  'et.ergebnis': { de: 'Ergebnis', en: 'Result' },
+  'et.pruefen': { de: 'Angaben prüfen', en: 'Check entries' },
+  'pp.titel': { de: 'Deine Erklärung {jahr}', en: 'Your tax return {jahr}' },
+  'pp.erstattung': { de: 'Erstattung, geschätzt', en: 'Refund, estimated' },
+  'pp.nachzahlung': { de: 'Nachzahlung, geschätzt', en: 'Additional payment, estimated' },
+  'pp.frist': { de: 'Frist', en: 'Deadline' },
+  'pp.fehlt': { de: 'Was noch fehlt', en: 'Still missing' },
+  'pp.ergebnis': { de: 'Ergebnis im Detail', en: 'Result in detail' },
   'frist.titel.est': { de: 'Einkommensteuererklärung {jahr}', en: 'Einkommensteuererklärung {jahr}' },
   'es.zurueck.fragen': { de: 'Dafür fehlt noch eine Antwort:', en: 'An answer is still missing for:' },
   'es.zurueck.antworten': { de: 'Beantworten', en: 'Answer' },
@@ -34,7 +42,6 @@ export const EST = {
   'es.dieser': { de: 'Dieser Abschnitt:', en: 'This section:' },
   'es.dieser.tip': { de: 'So viel ändert sich das Ergebnis durch die Angaben dieses Abschnitts.', en: 'How much the entries of this section change the result.' },
   'es.ergebnis.open': { de: 'Ergebnis ansehen', en: 'View the result' },
-  'es.ergebnis.crumb': { de: 'Ergebnis', en: 'Result' },
   'es.weiter': { de: 'Weiter', en: 'Next' },
   'es.zurueck': { de: 'Zurück', en: 'Back' },
   'es.weiter.machen': { de: 'Weitermachen', en: 'Continue' },

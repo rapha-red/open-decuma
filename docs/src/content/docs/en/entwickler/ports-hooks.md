@@ -288,3 +288,4 @@ export default {
 - `zeigen` is called again when the route, the language or the Mandant changes. Mount any framework into `el` (a Svelte, React or plain DOM bundle); the app's design tokens (CSS custom properties) apply inside it.
 - `visible(k)` decides per caller whether a page exists, for example from a feature flag or a right; a throw hides it. The server still decides what each call may do.
 - On the Startseite the tabs (Scannen, Zu erledigen), the Nächster Schritt and the Fristen stay the app's. An open route is never taken over.
+- For a household (Mandant "Privat") the `startseite` page is the whole home: the module draws its own list of conversations (a column on wide screens, behind a button below 1100 px), the app keeps the panel of the Einkommensteuererklärung beside it and names the navigation entry by the page's `titel`.

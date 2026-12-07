@@ -7,7 +7,7 @@
   import { onSessionEnded } from './lib/api'
   import ErweiterungSeite from './lib/ErweiterungSeite.svelte'
   import { seiteVon, seitenZaehlen, onboardingOffen } from './lib/app.svelte'
-  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa } from './lib/app.svelte'
+  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa, startseiteSeite } from './lib/app.svelte'
   import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
   import Icon, { isIconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
@@ -33,6 +33,7 @@
   import Einladung from './screens/Einladung.svelte'
   import Benachrichtigungen from './screens/Benachrichtigungen.svelte'
   import PrivatEst from './screens/PrivatEst.svelte'
+  import PrivatHome from './screens/PrivatHome.svelte'
   import PrivatErgebnis from './screens/PrivatErgebnis.svelte'
   import PrivatBescheid from './screens/PrivatBescheid.svelte'
   import PrivatAnlagen from './screens/PrivatAnlagen.svelte'
@@ -116,13 +117,15 @@
   /** Screens of a Mandant's books: without a Mandant they show one next step, not a refusal per query. */
   const BUCHSEITE = { eingang: 'nav.eingang', einnahmen: 'nav.einnahmen', ausgaben: 'nav.ausgaben', belege: 'nav.belege', auswertungen: 'nav.auswertungen', steuern: 'nav.steuern', lohn: 'nav.lohn' } as const
   const isActive = (h: string) => route.path === h || route.path.startsWith(h + '/')
+  // A household's home is the conversation where the installation provides one: Chat, Belege, Erklärung.
+  const home = $derived(privat() && startseiteSeite() ? { icon: 'chat' as const, label: startseiteSeite()!.titel[lang()] } : { icon: 'start' as const, label: t('nav.startseite') })
   const nav = $derived([
     ...((kanzleiDa() ? [['/kanzlei', 'erledigen', t('nav.kanzlei'), t('nav.kanzlei.tip')]] : []) as [string, string, string, string][]),
     ...((privat()
       ? [
-          ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
-          ['/privat/est/ergebnis', 'steuern', t('nav.est'), t('nav.est.tip')],
+          ['/startseite', home.icon, home.label, home.label],
           ['/belege', 'belege', t('nav.belege'), t('nav.belege.tip')],
+          ['/privat/est/ergebnis', 'steuern', t('nav.est'), t('nav.est.tip')],
         ]
       : [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
@@ -227,7 +230,7 @@
       <ul>
         {#each nav as [h, icon, label, hint] (h)}
           <li>
-            <a href={'#' + h} aria-current={isActive(h) ? 'page' : undefined} aria-label={rail ? label : undefined} use:tip={rail ? label : hint}>
+            <a href={'#' + h} aria-current={isActive(h) || (h.startsWith('/privat/') && isActive('/privat')) ? 'page' : undefined} aria-label={rail ? label : undefined} use:tip={rail ? label : hint}>
               {#if isIconName(icon)}<Icon name={icon} />{:else}<Icon d={icon} />{/if}<span class="lbl">{label}</span>
               {#if h === '/eingang' && zaehler.eingang}<span class="count" class:attn={zaehler.rueckfrage}>{zaehler.eingang}<span class="sr"> {t('nav.offen')}</span></span>{/if}
               {#if app.seitenZaehler[h.slice(1)]}<span class="count">{app.seitenZaehler[h.slice(1)]}<span class="sr"> {t('nav.offen')}</span></span>{/if}
@@ -277,6 +280,7 @@
             <div class="page-head"><h1>{t(BUCHSEITE[s[0] as keyof typeof BUCHSEITE])}</h1></div>
             <KeinMandant />
           </section>
+        {:else if s[0] === 'startseite' && privat() && s[1] !== 'scannen'}<PrivatHome />
         {:else if s[0] === 'startseite'}<Startseite />
         {:else if s[0] === 'eingang'}<Eingang />
         {:else if s[0] === 'einnahmen'}<Einnahmen />
@@ -301,7 +305,7 @@
     </main>
 
     <nav class="mbar" aria-label={t('nav.label')}>
-      <a href="#/startseite" aria-current={isActive('/startseite') && !isActive('/startseite/scannen') ? 'page' : undefined}><Icon name="start" /><span>{t('nav.startseite')}</span></a>
+      <a href="#/startseite" aria-current={isActive('/startseite') && !isActive('/startseite/scannen') ? 'page' : undefined}><Icon name={home.icon} /><span>{home.label}</span></a>
       {#if privat()}
         <a href="#/belege" aria-current={isActive('/belege') ? 'page' : undefined}><Icon name="belege" /><span>{t('nav.belege')}</span></a>
       {:else}
