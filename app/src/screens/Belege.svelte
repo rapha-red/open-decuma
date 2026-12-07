@@ -1,15 +1,15 @@
 <script lang="ts">
   import Glosse from '../lib/Glosse.svelte'
   // Belege: every Beleg in the shared table with "Originaldateien (ZIP)" in the export menu; the
-  // tab "Ohne Buchung" says why these are open and offers per row "Buchen", "Zu einer Buchung
-  // hinzufügen" and "Nicht relevant". A Beleg opens as a sheet below its tab. A Mandant "Privat"
+  // filter "Ohne Buchung" (a pressed toggle with its count, route /belege/ohne-buchung) says why these are open and offers per row "Buchen", "Zu einer Buchung
+  // hinzufügen" and "Nicht relevant". A Beleg opens as a sheet below the list. A Mandant "Privat"
   // has the list and the Beleg with its original only.
-  import { reiter } from '../lib/reiter'
+  import { tip } from '../lib/tip'
   import { untrack } from 'svelte'
   import { command, datei, type Schemas, type Warnung } from '../lib/api'
   import { privat, zaehlen } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
-  import { seg, route, href, setQuery } from '../lib/router.svelte'
+  import { seg, route, href, go, setQuery } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { speichern, liste as alle } from '../lib/liste'
   import { heute } from '../lib/mandant'
@@ -43,7 +43,7 @@
   ])
   let anzahl = $state<number | null>(null)
   let reload = $state(0)
-  // Open Belege, for the count on the tab (also while the other tab is shown).
+  // Open Belege, for the count on the filter (also while it is off).
   let ohne = $state<number | null>(null)
   const zaehle = () => alle('beleg.list', { filter: { status: 'ohne_buchung' }, seite: 1, pro: 1 }).then((p) => (ohne = p.gefiltert), () => {})
   // Newest first, as a person looks for the latest Beleg; the header sorts the other way.
@@ -85,10 +85,12 @@
     <a class="btn primary" href="#/startseite/scannen"><Icon name="hochladen" size={18} />{t('eingang.hochladen')}</a>
   </div>
   {#if !privat()}
-    <nav class="tabs" use:reiter aria-label={t('nav.belege')}>
-      <a href="#/belege/alle" aria-current={tab === 'alle' ? 'page' : undefined}>{t('belege.tab.alle')}</a>
-      <a href="#/belege/ohne-buchung" aria-current={tab === 'ohne-buchung' ? 'page' : undefined}>{t('belege.tab.ohne')}{ohne ? ` · ${ohne}` : ''}</a>
-    </nav>
+    <p class="filter-zeile">
+      <button type="button" class="btn" aria-pressed={tab === 'ohne-buchung'} use:tip={t('belege.ohne.tip')} onclick={() => go(tab === 'ohne-buchung' ? '/belege/alle' : '/belege/ohne-buchung')}>
+        <Icon name={tab === 'ohne-buchung' ? 'check' : 'belege'} size={16} />{t('belege.tab.ohne')}{#if ohne}<span class="zahl">{ohne}</span>{/if}
+      </button>
+      {#if tab === 'ohne-buchung'}<a class="quiet" href="#/belege/alle">{t('belege.alle_zeigen')}</a>{/if}
+    </p>
   {/if}
   {#if tab === 'ohne-buchung'}<p class="lead"><Glosse text={t('belege.ohne.zeile')} /></p>{/if}
   {#key tab}
@@ -133,3 +135,22 @@
 {#if s[2]}
   {#key s[2]}<Vorgang belegId={s[2]} close={schliessen} trail={[[tab === 'alle' ? t('nav.belege') : t('belege.tab.ohne'), schliessen]]} />{/key}
 {/if}
+
+<style>
+  .filter-zeile {
+    display: flex;
+    align-items: center;
+    gap: var(--s4);
+    margin-bottom: var(--s4);
+  }
+  .zahl {
+    min-width: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--attn);
+    color: #fff;
+    font-size: var(--fs-xs);
+    line-height: 20px;
+    text-align: center;
+  }
+</style>

@@ -93,6 +93,15 @@ export async function original(seite: { hash: string; media_type: string }, name
   const ext = seite.media_type.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin'
   speichern(await datei(`/v1/files/${seite.hash}`), `${name}.${ext}`)
 }
+/** Opens a page in a new tab: the file route needs the app's headers, so the tab gets the fetched file. */
+export async function ansehen(seite: { hash: string }) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(await datei(`/v1/files/${seite.hash}`))
+  a.target = '_blank'
+  a.rel = 'noopener'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+}
 /** A page as a data URL for an <img>, since the instance allows no blob: images; null for a PDF. */
 export async function bild(seite: { hash: string; media_type: string }): Promise<string | null> {
   if (!seite.media_type.startsWith('image/') || seite.media_type === 'image/heic') return null
