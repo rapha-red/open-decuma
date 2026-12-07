@@ -5283,6 +5283,10 @@ const NOT_REACHED: &[(&str, &str)] = &[
     ),
     ("bank_connection.accounts", "the accounts of the bank port, no lines"),
     (
+        "bank_connection.preparation",
+        "a state of the consent port for a pending Bankzugang, none in this instance",
+    ),
+    (
         "bank_connection.banks",
         "the banks a provider of the consent port offers, none in this instance",
     ),

@@ -2084,7 +2084,8 @@ mod bankzugang {
     use decuma_commands::{Actor, Call, Code, Target};
     use decuma_core::{AccountId, MandantId};
     use decuma_ports::bank::{
-        BankBalance, BankConsent, BankTransaction, ConsentAccount, FakeAccount, SessionStatus, StatementRange,
+        BankBalance, BankConsent, BankTransaction, ConsentAccount, FakeAccount, Preparation, SessionStatus,
+        StatementRange,
     };
     use sqlx::{Connection, PgConnection};
 
@@ -3108,6 +3109,46 @@ mod bankzugang {
                 v
             })
         }
+    }
+
+    /// ADR 0058 (preparing step): a provider whose start first needs a step at its own site answers
+    /// `step: prepare` with that step's address; `bank_connection.preparation` tells when it is done,
+    /// to the person who started it on its Mandant only (another Mandant: not found; a program: a
+    /// person's step); the next start with the same choice answers the consent.
+    #[tokio::test]
+    async fn a_start_says_when_it_prepares_and_the_preparation_is_read_per_mandant() {
+        let i = start().await;
+        let (t, m) = i.gmbh("vorbereitung@example.com").await;
+        let (t2, m2) = i.gmbh("andere@example.com").await;
+        i.consent.prepare_next(1);
+        let p = json!({ "aspsp_name": "Musterbank", "aspsp_country": "DE", "psu_type": "business" });
+        let r = i.ok(&t, &m, "bank_connection.start", p.clone()).await;
+        assert_eq!(r["step"], "prepare", "{r}");
+        assert!(r["url"].as_str().unwrap().contains("/dev/bank_consent/page"), "{r}");
+        let id = json!({ "id": r["bank_connection_id"] });
+        let asked = async |t: &str, m: &str| {
+            i.post(
+                "/v1/queries/bank_connection.preparation",
+                Some(t),
+                Some(m),
+                id.clone(),
+                None,
+            )
+            .await
+        };
+        assert_eq!(asked(&t, &m).await.1["state"], "unknown");
+        i.consent.set_prepared(Preparation::Ready);
+        assert_eq!(asked(&t, &m).await.1["state"], "ready");
+        assert_eq!(asked(&t2, &m2).await.0, 404, "another Mandant's Bankzugang");
+        let e = i
+            .agent(&m, "bank_connection.preparation", id.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(e.code, Code::NeedsHuman);
+        let r = i.ok(&t, &m, "bank_connection.start", p).await;
+        assert_eq!(r["step"], "consent", "{r}");
+        assert!(r["url"].as_str().unwrap().contains("/bank/callback"), "{r}");
+        i.ende().await;
     }
 
     /// The app offers "Bank verbinden" only where `access.commands` (area bank) names

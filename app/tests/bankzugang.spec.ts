@@ -224,3 +224,31 @@ test('Bankzugang: kommt die Bank nach 15 Minuten zurück und wird der Code abgeb
   await page.getByRole('button', { name: 'Mit Code fortsetzen' }).click()
   await expect(prompt).toBeVisible()
 })
+
+test('Bankzugang: ein vorbereitender Schritt des Anbieters läuft im neuen Tab, danach geht derselbe Tab von selbst zur Bank @desktop', async ({ page }) => {
+  await page.request.put('/dev/clock', { data: { time: START } })
+  await konto(page, { mandant: 'Vorbereitung GmbH' })
+  await faktorAn(page.request)
+  const konto2 = {
+    account: { identification_hash: 'hash-2', uid: 'uid-2', iban: iban(2), currency: 'EUR', name: 'Geschäftskonto', cash_account_type: 'CACC' },
+    opening_balance: { date: '2025-12-01', amount: '10.00' },
+  }
+  expect((await page.request.put('/dev/bank_consent', { data: konto2 })).status()).toBe(200)
+  // The next start answers a preparing step (a page without a way back); the provider cannot tell yet.
+  expect((await page.request.put('/dev/bank_consent/prepare', { data: { starts: 1, prepared: 'pending' } })).status()).toBe(200)
+  await page.goto('/#/konto/unternehmen/bank/verbinden')
+  const wahl = page.getByRole('dialog', { name: 'Bank verbinden' })
+  await wahl.getByRole('button', { name: 'Musterbank', exact: true }).click()
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), wahl.getByRole('button', { name: 'Weiter zu Musterbank' }).click()])
+  await expect(tab.getByRole('heading', { name: 'Vorbereitender Schritt des Fake-Anbieters' })).toBeVisible()
+  await expect(wahl.getByRole('status')).toHaveText(/zuerst bei Musterbank den Zugang für den Bankdienst/)
+  // Pending is never "done": the tab stays where it is.
+  await page.waitForTimeout(3500)
+  await expect(tab.getByRole('heading', { name: 'Vorbereitender Schritt des Fake-Anbieters' })).toBeVisible()
+  // Done: this tab starts again and sends the same tab on to the bank, which comes back to Decuma.
+  expect((await page.request.put('/dev/bank_consent/prepare', { data: { prepared: 'ready' } })).status()).toBe(200)
+  await expect(tab.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible({ timeout: 15_000 })
+  expect(page.context().pages()).toHaveLength(2)
+  await expect(wahl.getByRole('status')).toHaveText(/Musterbank ist verbunden\./, { timeout: 15_000 })
+  expect((await page.request.put('/dev/bank_consent/prepare', { data: { prepared: 'unknown' } })).status()).toBe(200)
+})

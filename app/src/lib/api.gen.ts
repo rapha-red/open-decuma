@@ -6481,6 +6481,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/bank_connection.preparation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell). Only the person who started it, on its Mandant. */
+        post: operations["bank_connection.preparation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bank_profile.list": {
         parameters: {
             query?: never;
@@ -22307,6 +22324,22 @@ export interface components {
         };
         /** @description The period of the Vorsteuer of a Beleg paid before its supply in a later month. */
         PrepaidPeriod: "payment" | "supply";
+        /** @description Whether the preparing step of a start is done, as the provider tells. */
+        Preparation: "ready" | "pending" | "unknown";
+        PreparationOf: {
+            /**
+             * Format: uuid
+             * @description The pending Bankzugang whose start answered `step: prepare`.
+             */
+            id: string;
+        };
+        PreparationState: {
+            /**
+             * @description `ready`: the preparing step is done, start again with the same choice for the consent;
+             *     `pending`: not yet; `unknown`: the provider cannot tell, the account holder says when.
+             */
+            state: components["schemas"]["Preparation"];
+        };
         /** @description A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer). */
         Prepayment: {
             amount: string | number;
@@ -24457,11 +24490,20 @@ export interface components {
         };
         /** @description How the activity of a new company began. */
         StartKind: "new" | "vorratsgesellschaft" | "firmenmantel" | "takeover" | "relocation";
+        /** @description What the URL of `start` opens. */
+        StartStep: "consent" | "prepare";
         Started: {
             /** Format: uuid */
             bank_connection_id: string;
             /** Format: date-time */
             state_expires_at: string;
+            /**
+             * @description `consent`: `url` is the consent at the bank, which sends the account holder back. `prepare`:
+             *     `url` is a step at the provider's own site that prepares it and does not come back; once
+             *     bank_connection.preparation reads ready, start again with the same choice (this Bankzugang is
+             *     left to expire).
+             */
+            step: components["schemas"]["StartStep"];
             /**
              * @description Open it to confirm at the bank; the bank sends you back to complete it. Not written to the
              *     Command-Log (it carries the state). Empty in a dry run (no provider is asked).
@@ -45634,6 +45676,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankConnection"][];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_connection.preparation": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["PreparationOf"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparationState"];
                 };
             };
             /** @description Problem */

@@ -149,6 +149,8 @@ Commands:
           Complete a Bankzugang with what the bank sent back (state and code, or error): binds the accounts to Bankkonten and reads them the first time.
   bank_connection.list
           Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten.
+  bank_connection.preparation
+          Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell).
   bank_connection.revoke
           End a Bankzugang: nothing is read any more, then the consent is withdrawn at the provider.
   bank_connection.start

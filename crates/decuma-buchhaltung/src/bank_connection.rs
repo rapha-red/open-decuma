@@ -11,7 +11,7 @@ use decuma_commands::{Actor, Code, Command, Ctx, Error, Freigabeklasse, Kind, ko
 use decuma_core::{Betrag, Uuid};
 use decuma_ports::bank::{
     Aspsp, BankConsent, BankInfo, BankTransaction, Consent, ConsentAccount, ConsentError, ConsentSession,
-    ConsentStatement, PsuHeaders, PsuType, SessionStatus, StatementRange,
+    ConsentStatement, Preparation, PsuHeaders, PsuType, SessionStatus, StartStep, StatementRange,
 };
 use serde::{Deserialize, Serialize};
 
@@ -773,6 +773,11 @@ pub struct Started {
     /// Command-Log (it carries the state). Empty in a dry run (no provider is asked).
     pub url: String,
     pub state_expires_at: DateTime<Utc>,
+    /// `consent`: `url` is the consent at the bank, which sends the account holder back. `prepare`:
+    /// `url` is a step at the provider's own site that prepares it and does not come back; once
+    /// bank_connection.preparation reads ready, start again with the same choice (this Bankzugang is
+    /// left to expire).
+    pub step: StartStep,
 }
 
 pub struct BankConnectionStart;
@@ -813,6 +818,7 @@ impl Command for BankConnectionStart {
                 bank_connection_id: id,
                 url: String::new(),
                 state_expires_at: expires,
+                step: StartStep::Consent,
             });
         }
         let basis = ctx
@@ -824,7 +830,7 @@ impl Command for BankConnectionStart {
             name: p.aspsp_name.trim().into(),
             country,
         };
-        let url = consent
+        let started = consent
             .start(
                 &aspsp,
                 p.psu_type,
@@ -854,8 +860,9 @@ impl Command for BankConnectionStart {
         .await?;
         Ok(Started {
             bank_connection_id: id,
-            url,
+            url: started.url,
             state_expires_at: expires,
+            step: started.step,
         })
     }
 }
@@ -1253,6 +1260,59 @@ impl Command for BankConnectionRevoke {
         Ok(Revoked {
             bank_connection_id: row.id,
             state: "revoked".into(),
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PreparationOf {
+    /// The pending Bankzugang whose start answered `step: prepare`.
+    pub id: Uuid,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct PreparationState {
+    /// `ready`: the preparing step is done, start again with the same choice for the consent;
+    /// `pending`: not yet; `unknown`: the provider cannot tell, the account holder says when.
+    pub state: Preparation,
+}
+
+pub struct BankConnectionPreparation;
+
+impl Command for BankConnectionPreparation {
+    const NAME: &'static str = "bank_connection.preparation";
+    const DESCRIPTION: &'static str = "Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell). Only the person who started it, on its Mandant.";
+    const KIND: Kind = Kind::Query;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Person;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
+        "it follows a step the account holder does in a browser; a program starts again once the account holder says the step is done",
+        "Es verfolgt einen Schritt, den der Kontoinhaber im Browser erledigt; ein Programm startet noch einmal, sobald der Kontoinhaber sagt, dass er erledigt ist.",
+    ));
+    type Payload = PreparationOf;
+    type Output = PreparationState;
+    async fn handle(p: PreparationOf, ctx: &mut Ctx) -> Result<PreparationState, Error> {
+        let consent = port(ctx)?;
+        // The person who started it, on this Mandant, while it is pending; anything else: not found.
+        let bank: Option<(String, String, String)> = sqlx::query_as(
+            "select aspsp_name, aspsp_country, psu_type from bank_connection
+              where id = $1 and mandant_id = $2 and actor = $3 and state = 'pending'",
+        )
+        .bind(p.id)
+        .bind(ctx.target.id())
+        .bind(crate::actor_json(ctx)?)
+        .fetch_optional(ctx.db())
+        .await?;
+        let Some((name, country, psu)) = bank else {
+            return Err(not_found("pending Bankzugang", "Den wartenden Bankzugang"));
+        };
+        let psu = if psu == PsuType::Personal.as_str() {
+            PsuType::Personal
+        } else {
+            PsuType::Business
+        };
+        Ok(PreparationState {
+            state: consent.prepared(&Aspsp { name, country }, psu).await,
         })
     }
 }

@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use crate::BoxFuture;
 use crate::bank::{
     Aspsp, BankBalance, BankConsent, BankInfo, BankTransaction, ConsentAccount, ConsentError, ConsentSession,
-    ConsentStatement, PsuHeaders, PsuType, SessionStatus, StatementRange,
+    ConsentStart, ConsentStatement, PsuHeaders, PsuType, SessionStatus, StatementRange,
 };
 
 const API: &str = "https://api.enablebanking.com";
@@ -391,7 +391,7 @@ impl BankConsent for EnableBanking {
         redirect_url: &'a str,
         valid_until: DateTime<Utc>,
         state: &'a str,
-    ) -> BoxFuture<'a, Result<String, ConsentError>> {
+    ) -> BoxFuture<'a, Result<ConsentStart, ConsentError>> {
         Box::pin(async move {
             let bank = self.aspsp(&aspsp.name, &aspsp.country).await?;
             let seconds = bank
@@ -416,7 +416,7 @@ impl BankConsent for EnableBanking {
             let url = parse::<Started>(self.call(Call::StartAuth, &[], Some(body), &[]).await?)?.url;
             // The browser opens it: only a bank page over https.
             match reqwest::Url::parse(&url) {
-                Ok(u) if u.scheme() == "https" && u.host().is_some() => Ok(url),
+                Ok(u) if u.scheme() == "https" && u.host().is_some() => Ok(url.into()),
                 _ => Err(fail("INVALID_AUTH_URL")),
             }
         })
@@ -1380,7 +1380,7 @@ mod tests {
             .start(&musterbank(), PsuType::Business, cb, at("2027-12-02T10:00:00Z"), "st-1")
             .await
             .unwrap();
-        assert_eq!(u, "https://bank.example.com/consent");
+        assert_eq!(u, ConsentStart::from("https://bank.example.com/consent".to_string()));
         p.start(&musterbank(), PsuType::Business, cb, at("2027-01-01T00:00:00Z"), "st-2")
             .await
             .unwrap();
