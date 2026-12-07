@@ -105,11 +105,33 @@ test('Eingang: Vorschläge auswählen und gemeinsam wie vorgeschlagen buchen; di
   await expect.poll(zustaende, { timeout: 20_000 }).toEqual(['vorgeschlagen', 'vorgeschlagen'])
   await page.goto('/#/eingang')
   await expect(page.getByRole('table').getByText(k.satz).first()).toBeVisible()
-  await page.getByLabel('Alle 2 Vorschläge der Liste auswählen').check()
+  await page.getByLabel('Alle 2 Vorschläge dieser Seite auswählen').check()
   await expect(page.getByText('2 werden gebucht wie vorgeschlagen, zusammen 178,50')).toBeVisible()
   await a11y(page)
   await page.getByRole('button', { name: 'Wie vorgeschlagen buchen' }).click()
   await expect(page.getByText('2 von 2 erledigt.')).toBeVisible()
+})
+
+test('Eingang: „alle auswählen“ wählt nur Vorschläge, die auf der Seite stehen; Vorschläge auf Seite 2 werden erst gezeigt (#49) @desktop', async ({ page }) => {
+  await muster(page)
+  const zeile = (i: number, state: string) => ({ case_id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, zeile: `Muster Lieferant ${i}`, state, amount: '10.00', beleg_ids: [], created_at: '2026-11-02T10:00:00Z', created_by: null, next_step: { code: state === 'vorgeschlagen' ? 'buchen' : 'beantworten', text: '' }, question_open: state === 'rueckfrage', seen: state === 'vorgeschlagen' ? `s${i}` : null })
+  const alle = Array.from({ length: 30 }, (_, i) => zeile(i + 1, i < 27 ? 'rueckfrage' : 'vorgeschlagen'))
+  await page.route('**/v1/queries/inbox.list', async (route) => {
+    const b = route.request().postDataJSON()?.payload ?? {}
+    const rows = b.filter?.state?.includes('vorgeschlagen') ? alle.filter((z) => z.state === 'vorgeschlagen') : alle
+    const n = b.per_page ?? 25, s = b.page ?? 1
+    await route.fulfill({ json: { all: 30, total: rows.length, page: s, per_page: n, rows: rows.slice((s - 1) * n, s * n) } })
+  })
+  await page.goto('/#/eingang')
+  await expect(page.getByRole('link', { name: 'Muster Lieferant 1', exact: true })).toBeVisible()
+  // page one shows no Vorschlag: nothing to select there, the way to see them is offered
+  await expect(page.getByLabel(/Vorschläge dieser Seite auswählen/)).toHaveCount(0)
+  await expect(page.getByText(/werden gebucht/)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Nur die 3 Vorschläge zeigen' }).click()
+  await expect(page).toHaveURL(/f\.state=vorgeschlagen/)
+  await page.getByLabel('Alle 3 Vorschläge dieser Seite auswählen').check()
+  await expect(page.locator('input.wahl:checked')).toHaveCount(3)
+  await expect(page.getByText('3 werden gebucht wie vorgeschlagen, zusammen 30,00')).toBeVisible()
 })
 
 test('Belege, Meldungen, Auswertungen, Rechnung, Konto: bezahlt-Spalte, Filter nach Art, Schalter der Abschlussbuchungen, Stand und Betrag im Kopf, was dem Jahresabschluss fehlt', async ({ page }) => {

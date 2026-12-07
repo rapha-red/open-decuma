@@ -3,13 +3,13 @@
   // "Beleg hochladen" leads to the scanning view. A Vorgang opens as a sheet below the queue and
   // closes back to it with its filters; `neu` is the capture form, `import` the bank file import,
   // `einstellungen` the duplicates and the mapping profiles. The tab "Zahlungen" is Zahlungen.svelte.
-  // Vorschläge can be selected (one by one or all of the filtered list) and booked together, each as
+  // Vorschläge can be selected (one by one or all of the page shown) and booked together, each as
   // proposed; questions one answer fits stand above the queue.
   import Glosse from '../lib/Glosse.svelte'
   import { command, query, type Schemas } from '../lib/api'
   import { untrack } from 'svelte'
   import { t, datum } from '../lib/i18n.svelte'
-  import { seg, route, href } from '../lib/router.svelte'
+  import { seg, route, href, setQuery } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
   import { liste } from '../lib/liste'
   import { sammeln, type Ergebnis, type Nicht, type Posten } from '../lib/sammeln'
@@ -46,14 +46,19 @@
     { key: 'state', label: t('eingang.stand'), sort: true, options: ZUSTAENDE.map((x) => [x, t(`zustand.${x}` as Key)]), value: (z) => t(`zustand.${z.state}` as Key) },
     { key: 'created_at', label: t('eingang.eingegangen'), sort: true, date: true, value: (z) => datum(z.created_at) },
   ])
-  // Several at once: the Vorschläge of the filtered list over all its pages; each is booked as it is
-  // proposed, on its own (command.batch), and what did not run is listed.
+  // Several at once: the Vorschläge of the filtered list over all its pages are known (to keep a choice
+  // across pages and drop one that changed), but "select all" takes only those of the page shown: a
+  // person never books a row they have not seen (#49). Each is booked as it is proposed, on its own
+  // (command.batch), and what did not run is listed.
   let vorschlaege = $state<Z[]>([])
   let wahl = $state<string[]>([])
+  let aufSeite = $state<string[]>([])
   const gewaehlt = $derived(vorschlaege.filter((z) => wahl.includes(z.case_id)))
   const euro = $derived(gewaehlt.filter((z) => z.amount != null && (!z.currency || z.currency === 'EUR')))
   const summe = $derived(euro.reduce((c, z) => c + Math.round(Number(z.amount) * 100), 0) / 100)
-  const alleGewaehlt = $derived(vorschlaege.length > 0 && gewaehlt.length === vorschlaege.length)
+  const seiteGewaehlt = $derived(aufSeite.length > 0 && aufSeite.every((id) => wahl.includes(id)))
+  const anderswo = $derived(gewaehlt.filter((z) => !aufSeite.includes(z.case_id)).length)
+  const nurVorschlaege = $derived(route.query['f.state'] === 'vorgeschlagen')
   let bucht = $state(false)
   let ergebnis = $state<Ergebnis | null>(null)
   let bulkFehler = $state<unknown>(null)
@@ -183,16 +188,21 @@
   <Fragengruppen {reload} {fertig} />
   {#if vorschlaege.length}
     <div class="auswahl" role="group" aria-label={t('eingang.bulk.label')}>
-      <label class="check"><input type="checkbox" disabled={bucht} checked={alleGewaehlt} onchange={() => (wahl = alleGewaehlt ? [] : vorschlaege.map((z) => z.case_id))} /> {t('sammel.alle', { n: vorschlaege.length })}</label>
+      {#if aufSeite.length}
+        <label class="check"><input type="checkbox" disabled={bucht} checked={seiteGewaehlt} onchange={() => (wahl = seiteGewaehlt ? wahl.filter((id) => !aufSeite.includes(id)) : [...new Set([...wahl, ...aufSeite])])} /> {t('sammel.alle', { n: aufSeite.length })}</label>
+      {/if}
+      {#if !nurVorschlaege && vorschlaege.length > aufSeite.length}
+        <button type="button" class="link-btn" onclick={() => setQuery({ 'f.state': 'vorgeschlagen', seite: undefined })}>{t('sammel.zeigen', { n: vorschlaege.length })}</button>
+      {/if}
       {#if gewaehlt.length}
-        <strong role="status">{t('sammel.was', { n: gewaehlt.length, summe: geld(summe.toFixed(2)) })}{#if euro.length < gewaehlt.length} {t('sammel.ohne', { n: gewaehlt.length - euro.length })}{/if}</strong>
+        <strong role="status">{t('sammel.was', { n: gewaehlt.length, summe: geld(summe.toFixed(2)) })}{#if euro.length < gewaehlt.length} {t('sammel.ohne', { n: gewaehlt.length - euro.length })}{/if}{#if anderswo} {t('sammel.anderswo', { n: anderswo })}{/if}</strong>
         <button type="button" class="btn primary" disabled={bucht} onclick={buchenGewaehlt}>{bucht ? t('sammel.laeuft') : t('eingang.bulk.buchen')}</button>
         <button type="button" class="link-btn" disabled={bucht} onclick={() => (wahl = [])}>{t('eingang.bulk.leeren')}</button>
       {/if}
     </div>
   {/if}
   <Refusal error={bulkFehler} />
-  <Table label={t('nav.eingang')} columns={cols} liste="inbox.list" csv="eingang.csv" {reload} onpage={(p, params) => ((anzahl = p.gesamt), vorschlaegeLaden(params).catch((e) => (bulkFehler = e)))}>
+  <Table label={t('nav.eingang')} columns={cols} liste="inbox.list" csv="eingang.csv" {reload} onpage={(p, params) => ((anzahl = p.gesamt), (aufSeite = p.rows.filter((z) => z.state === 'vorgeschlagen').map((z) => z.case_id)), vorschlaegeLaden(params).catch((e) => (bulkFehler = e)))}>
     {#snippet cell(z, c)}
       {#if c.key === 'zeile'}{#if z.state === 'vorgeschlagen'}<input class="wahl" type="checkbox" disabled={bucht} aria-label={t('eingang.bulk.eine', { was: z.zeile })} bind:group={wahl} value={z.case_id} />{/if}<a href={offen(z.case_id)}>{z.zeile}</a>
       {:else if c.key === 'amount'}<span class="betrag">{c.value(z)}</span>

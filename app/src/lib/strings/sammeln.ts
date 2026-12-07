@@ -2,7 +2,9 @@
 type Entry = { de: string; en: string; quelle?: string }
 
 export const SAMMELN = {
-  'sammel.alle': { de: 'Alle {n} Vorschläge der Liste auswählen', en: 'Select all {n} Vorschläge of the list' },
+  'sammel.alle': { de: 'Alle {n} Vorschläge dieser Seite auswählen', en: 'Select all {n} Vorschläge on this page' },
+  'sammel.zeigen': { de: 'Nur die {n} Vorschläge zeigen', en: 'Show only the {n} Vorschläge' },
+  'sammel.anderswo': { de: '(davon {n} auf anderen Seiten)', en: '({n} of them on other pages)' },
   'sammel.was': { de: '{n} werden gebucht wie vorgeschlagen, zusammen {summe}.', en: '{n} are booked as proposed, {summe} in total.' },
   'sammel.ohne': { de: '(ohne {n} ohne Betrag in Euro)', en: '(without {n} that have no amount in euro)' },
   'sammel.laeuft': { de: 'Wird gebucht …', en: 'Booking …' },
