@@ -270,7 +270,7 @@ GESAET = {
     "KapG": (rb"<FragebogenTyp>[^<]*</FragebogenTyp>", b"", "180000001"),
     "EUn": (rb"<FragebogenTyp>[^<]*</FragebogenTyp>", b"", "180000001"),
     "Bilanz": (rb"(<ebilanz:stichtag>)\d{8}", rb"\g<1>20250101", "170205022"),
-    "ESt": (rb"<E0102102>[^<]*</E0102102>", b"", "1016"),
+    "ESt": (rb"<E0102102>[^<]*</E0102102>", b"", "1037"),
 }
 
 
