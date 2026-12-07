@@ -76,9 +76,9 @@
     <dl class="kv">
       <div><dt>{t(erneuert ? 'bzg.r.renew' : 'bzg.r.erster')}</dt><dd data-testid="bank-ergebnis">{ergebnis(gelesen)}</dd></div>
     </dl>
-    <p class="small quiet">{t('bzg.erg.tip')}</p>
     {#each nicht as k (k.iban ?? k.name)}<p class="note attn">{t('bzg.r.nicht_gelesen', { konto: k.name ?? k.iban ?? '', grund: grund(k) })}</p>{/each}
-    <Warnungen warnungen={r.warnings} />
+    <!-- The counts say "bekannt" already; the open balance check waits on the Bank sheet. -->
+    <Warnungen warnungen={r.warnings?.filter((w) => w.code !== 'zeilen_bekannt' && w.code !== 'saldo_nicht_geprueft')} />
     <p>{t('bzg.r.weiter')}</p>
     <p class="actions left"><a class="btn primary" href="#/eingang">{t('bzg.r.eingang')}</a><a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
   {:else}

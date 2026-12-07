@@ -83,5 +83,6 @@ export function zeile(z: Zugang): string {
  * before the start are part of `rows_new`); never a list. */
 export function ergebnis(konten: Gelesen[]) {
   const sum = (k: keyof Gelesen) => konten.reduce((n, a) => n + a[k], 0)
-  return t('bzg.erg', { neu: sum('rows_new') - sum('rows_before_start'), bekannt: sum('rows_known'), vor: sum('rows_before_start') })
+  const vor = sum('rows_before_start')
+  return t(vor ? 'bzg.erg' : 'bzg.erg.kurz', { neu: sum('rows_new') - vor, bekannt: sum('rows_known'), vor })
 }

@@ -23,6 +23,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Changed
 
+- The page back from the bank (`/bank/callback`) is shorter: the counts (`vor Buchhaltungsbeginn` only when there are such lines) and one line on the daily fetch; the warnings "already there" (the counts say it) and "no balance in the file" (the open check stays on the Bank sheet) are not repeated there.
 - `bank_transaction.unmark_duplicate` has exactly the access of `bank_transaction.mark_duplicates`: the Inhaber alone (a person with Verwalten gets `not_allowed`), human only, or an API-Schlüssel the Inhaber granted the class `decision` (ADR 0060, 0061).
 - Sessions slide: each use extends a session to 30 days from that use (written at most once an hour), and a session ends at the latest 90 days after the sign-in (was: 14 days after the sign-in, used or not). `session.sign_in` returns `ends_at_latest`; `expires_at` is the end if the session is not used before. The browser cookie lives up to that latest end and is `SameSite=Lax` (was `Strict`); as before it counts only on requests with `X-Decuma-Client: web`.
 - Switching the second factor off ends the Account's other sessions, as changing the password and switching it on do.
