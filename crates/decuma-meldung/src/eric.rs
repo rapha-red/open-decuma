@@ -1693,7 +1693,8 @@ impl Command for Attempts {
     }
 }
 
-const ARTEN: [&str; 2] = [crate::MELDUNGSART, crate::zm::MELDUNGSART];
+/// The Meldungsarten of the way, also the Einkommensteuererklärung of decuma-privat.
+const ARTEN: [&str; 3] = [crate::MELDUNGSART, crate::zm::MELDUNGSART, "einkommensteuer"];
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]

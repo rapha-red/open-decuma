@@ -4,7 +4,7 @@
 //! `uebermittlung_ergebnis`, `uebermittelt`) with `meldungsart = 'einkommensteuer'`.
 
 use chrono::NaiveDate;
-use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Sprache};
+use decuma_commands::{Command, Ctx, Error, Freigabeklasse, Kind, Sprache};
 use decuma_core::Uuid;
 use decuma_einkommensteuer::formular::{self, Formularwert};
 use decuma_einkommensteuer::veranlagung::{Ergebnis, Veranlagungsart};
@@ -74,7 +74,7 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         None if g.personen.len() == 2 && e.gewaehlt == Veranlagungsart::Zusammenveranlagung => vec!["a", "b"],
         None => vec!["a"],
     };
-    let stand = json!({
+    let mut stand = json!({
         "v": 1,
         "meldungsart": MELDUNGSART,
         "formular": { "kennung": "est", "gueltig_ab": format!("{jahr}-01-01") },
@@ -84,6 +84,9 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         "version": 1,
         "werte": w,
     });
+    if let Some(d) = declarant(ctx, &g, &personen).await? {
+        stand["declarant"] = d;
+    }
     let hash = decuma_meldung::hash(&stand);
     Ok(Stand {
         meldung: meldung.into(),
@@ -433,6 +436,58 @@ impl Command for MeldungLesen {
     }
 }
 
+/// Who declares, for the transmission through ERiC (decuma_meldung::elster_est): the part of the
+/// Meldungsstand only that way transmits, so shown and hashed with the values; none where this
+/// installation has no such way. What the records do not hold is null; the writer refuses it.
+async fn declarant(ctx: &mut Ctx, g: &Geladen, personen: &[&str]) -> Result<Option<Value>, Error> {
+    let heute = ctx.heute();
+    let Some(mut d) = decuma_meldung::elster::declarant(ctx, g.steuernummer.as_deref(), heute, false).await? else {
+        return Ok(None);
+    };
+    let mut persons = vec![];
+    let mut konto = None;
+    for k in personen {
+        let p = &g.personen[usize::from(*k == "b")];
+        let (vorname, nachname): (String, String) =
+            sqlx::query_as("select vorname, nachname from person where id = $1")
+                .bind(p.id)
+                .fetch_one(ctx.db())
+                .await?;
+        let von = |art: &'static str| g.angaben.iter().filter(move |a| a.art == art && a.bezug == Some(p.id));
+        let lohn: Vec<Value> = von("lohnsteuerbescheinigung")
+            .filter_map(|a| serde_json::from_value::<v::Lohnsteuerbescheinigung>(a.werte.clone()).ok())
+            .map(|l| {
+                json!({ "gross": l.bruttoarbeitslohn, "wage_tax": l.lohnsteuer, "soli": l.solidaritaetszuschlag,
+                    "church_tax": l.kirchensteuer, "tax_class": l.steuerklasse, "factor": l.faktor })
+            })
+            .collect();
+        let workplace = von("arbeit")
+            .filter_map(|a| serde_json::from_value::<Arbeit>(a.werte.clone()).ok())
+            .filter(|w| w.arbeitstage > 0)
+            .find_map(|w| w.workplace);
+        // Not kirchensteuerpflichtig: 11 of the key list.
+        let religion = match p.stamm.kirchensteuerpflichtig {
+            true => p.stamm.religion.clone(),
+            false => Some("11".into()),
+        };
+        if konto.is_none()
+            && let Some(i) = &p.stamm.iban
+        {
+            konto = Some((i.clone(), *k));
+        }
+        persons.push(
+            json!({ "key": k, "id_number": p.stamm.identifikationsnummer, "first_name": vorname,
+            "last_name": nachname, "birth_date": p.stamm.geburtsdatum, "religion": religion,
+            "workplace": workplace, "wage_statements": lohn }),
+        );
+    }
+    d["persons"] = json!(persons);
+    d["married_since"] = json!(g.haushalt.ehe.as_ref().map(|e| e.verheiratet_am));
+    d["iban"] = json!(konto.as_ref().map(|k| &k.0));
+    d["account_holder"] = json!(konto.map(|k| k.1));
+    Ok(Some(d))
+}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(rename = "EstFreigebenPayload")]
@@ -567,7 +622,7 @@ pub struct Blattzeile {
     pub wert: String,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Default, Serialize, schemars::JsonSchema)]
 pub struct EstEingabeblatt {
     pub meldung: String,
     pub hash: String,
@@ -660,38 +715,146 @@ impl Command for Eingabeblatt {
 pub struct Begonnen {
     pub uebermittlung_id: Uuid,
     pub eingabeblatt: EstEingabeblatt,
+    /// On the way eric: begonnen, angenommen, test_accepted, abgelehnt or unknown.
+    #[serde(rename = "state", skip_serializing_if = "Option::is_none")]
+    pub zustand: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
+    #[serde(rename = "reason", skip_serializing_if = "Option::is_none")]
+    pub grund: Option<String>,
+}
+
+fn weg_von_hand() -> String {
+    "von_hand".into()
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "EstUebermittelnPayload")]
+pub struct UebermittelnPayload {
+    pub meldung: String,
+    /// von_hand (default) or eric: directly to ELSTER with the person's own certificate.
+    #[serde(default = "weg_von_hand")]
+    pub weg: String,
+    /// A person confirms that the Erklärung whose input sheet was opened was not filed by hand.
+    #[serde(default)]
+    pub not_filed_by_hand: bool,
+}
+
+fn bereits_abgegeben() -> Error {
+    conflict(
+        "already filed",
+        "Schon abgegeben.",
+        "A corrected Erklärung is filed in Mein ELSTER.",
+        "Eine berichtigte Erklärung in Mein ELSTER abgeben",
+    )
+}
+
+fn jahresgrenzen(jahr: i32) -> Result<(NaiveDate, NaiveDate), Error> {
+    Ok((
+        NaiveDate::from_ymd_opt(jahr, 1, 1).ok_or_else(|| internal("year"))?,
+        NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?,
+    ))
 }
 
 pub struct Uebermitteln;
 
 impl Command for Uebermitteln {
     const NAME: &'static str = "est.transmit";
-    const DESCRIPTION: &'static str = "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.";
+    const DESCRIPTION: &'static str = "Starts the Übermittlung of the released Erklärung: by hand in Mein ELSTER (von_hand, default) it returns the input sheet and waits for the Transferticket; on the way eric the official library sends it with the person's own certificate and returns the Transferticket.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Filing);
-    type Payload = MeldungPayload;
+    type Payload = UebermittelnPayload;
     type Output = Begonnen;
-    async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
+    async fn handle(p: UebermittelnPayload, ctx: &mut Ctx) -> Result<Begonnen, Error> {
+        let eric = match p.weg.as_str() {
+            "von_hand" => None,
+            "eric" => Some(
+                decuma_meldung::befehle::wege(ctx)
+                    .into_iter()
+                    .find(|w| w.name() == "eric" && w.meldungsarten().contains(&MELDUNGSART))
+                    .ok_or_else(|| {
+                        validation(
+                            "this installation transmits no Erklärung directly; the way is von_hand",
+                            "Diese Installation übermittelt keine Erklärung direkt; der Weg ist von Hand.",
+                        )
+                    })?,
+            ),
+            w => {
+                return Err(validation(
+                    format!("no way {w} for the Erklärung (von_hand, eric)"),
+                    format!("Den Weg {w} gibt es für die Erklärung nicht (von_hand, eric)."),
+                ));
+            }
+        };
+        // First, from the stored Freigabe: an accepted attempt not yet recorded is recorded, not sent again.
+        if eric.is_some()
+            && let Some(done) = decuma_meldung::eric::settle(ctx, MELDUNGSART, &p.meldung).await?
+        {
+            return Ok(Begonnen {
+                uebermittlung_id: done.id,
+                eingabeblatt: EstEingabeblatt {
+                    meldung: p.meldung.clone(),
+                    ..Default::default()
+                },
+                zustand: Some(done.state.into()),
+                transferticket: done.transferticket,
+                grund: done.reason,
+            });
+        }
         let s = stand(ctx, &p.meldung).await?;
         let f = fakten(ctx, &p.meldung, &s.hash).await?;
         if f.uebermittelt.is_some() {
-            return Err(conflict(
-                "already filed",
-                "Schon abgegeben.",
-                "A corrected Erklärung is filed in Mein ELSTER.",
-                "Eine berichtigte Erklärung in Mein ELSTER abgeben",
-            ));
+            return Err(bereits_abgegeben());
         }
         let Some(x) = f.freigabe.filter(|x| x.hash == s.hash) else {
             return Err(angaben::keine_gueltige());
         };
         let b = blatt(&s, x.id, &x.hash, ctx.sprache);
+        let (von, bis) = jahresgrenzen(s.jahr)?;
+        if let Some(weg) = eric {
+            decuma_meldung::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, von, bis, None).await?;
+            let mode = weg.electronic().ok_or_else(|| internal("eric is electronic"))?;
+            let datensatz =
+                decuma_meldung::elster_est::est(&x.stand, mode).map_err(decuma_meldung::eric::no_data_set)?;
+            let released_by: Value = sqlx::query_scalar("select actor from meldung_freigabe where id = $1")
+                .bind(x.id)
+                .fetch_one(ctx.db())
+                .await?;
+            let done = decuma_meldung::eric::transmit(
+                ctx,
+                weg,
+                decuma_meldung::eric::Job {
+                    meldung: s.meldung.clone(),
+                    meldungsart: MELDUNGSART,
+                    von,
+                    bis,
+                    version: 1,
+                    freigabe_id: x.id,
+                    released_by,
+                    hash: x.hash.clone(),
+                    stand: x.stand.clone(),
+                    stammdaten: x.stammdaten.clone(),
+                    eingabeblatt: serde_json::to_value(&b).map_err(internal)?,
+                    datensatz,
+                    not_filed_by_hand: p.not_filed_by_hand,
+                },
+            )
+            .await?;
+            return Ok(Begonnen {
+                uebermittlung_id: done.id,
+                eingabeblatt: b,
+                zustand: Some(done.state.into()),
+                transferticket: done.transferticket,
+                grund: done.reason,
+            });
+        }
         let id = angaben::uebermittlung_beginnen(
             ctx,
             angaben::Beginn {
                 meldung: &s.meldung,
                 meldungsart: MELDUNGSART,
-                von: NaiveDate::from_ymd_opt(s.jahr, 1, 1).ok_or_else(|| internal("year"))?,
-                bis: NaiveDate::from_ymd_opt(s.jahr, 12, 31).ok_or_else(|| internal("year"))?,
+                von,
+                bis,
                 version: 1,
                 freigabe_id: Some(x.id),
                 weg: "von_hand",
@@ -705,6 +868,60 @@ impl Command for Uebermitteln {
         Ok(Begonnen {
             uebermittlung_id: id,
             eingabeblatt: b,
+            zustand: None,
+            transferticket: None,
+            grund: None,
+        })
+    }
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstFreizeichnungsdokument")]
+pub struct Freizeichnung {
+    pub meldung: String,
+    /// The `stand_hash` it was made from.
+    pub hash: String,
+    /// The PDF of the official library, marked as preview, base64; none when the check finds errors.
+    pub pdf: Option<String>,
+    /// What the official check found: "code: text".
+    pub findings: Vec<String>,
+}
+
+/// The Freizeichnungsdokument before sending (ERiC Entwicklerhandbuch 5.1.4.3, preview EBV-9).
+pub struct FreizeichnungLesen;
+
+impl Command for FreizeichnungLesen {
+    const NAME: &'static str = "est.release_document";
+    const DESCRIPTION: &'static str = "The Freizeichnungsdokument of the official library for the Erklärung as it stands now, marked as preview: what the way eric will send, to read before the Freigabe. Nothing is sent.";
+    const KIND: Kind = Kind::Query;
+    const FLAG: Option<&'static str> = Some("eric");
+    type Payload = MeldungPayload;
+    type Output = Freizeichnung;
+    async fn handle(p: MeldungPayload, ctx: &mut Ctx) -> Result<Freizeichnung, Error> {
+        let s = stand(ctx, &p.meldung).await?;
+        let installed = ctx.services.get::<decuma_ports::eric::Installed>()?;
+        let d = decuma_meldung::elster_est::est(&s.stand, installed.worker.mode())
+            .map_err(decuma_meldung::eric::no_data_set)?;
+        let a = installed
+            .worker
+            .call(decuma_ports::eric::Request::Preview {
+                datenart: d.datenart,
+                xml: d.xml,
+            })
+            .await;
+        if a.outcome == decuma_ports::eric::Outcome::Setup {
+            return Err(conflict(
+                "the official library does not answer",
+                "Die amtliche Bibliothek antwortet nicht.",
+                "Try again later.",
+                "Später erneut versuchen",
+            ));
+        }
+        Ok(Freizeichnung {
+            meldung: s.meldung,
+            hash: hex::encode(&s.hash),
+            pdf: a.protocol_pdfs.into_iter().next(),
+            findings: a.findings.iter().map(|f| format!("{}: {}", f.code, f.text)).collect(),
         })
     }
 }

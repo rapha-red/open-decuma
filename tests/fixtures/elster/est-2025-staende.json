@@ -1,0 +1,344 @@
+{
+ "est-2025-zusammen": {
+  "quelle": "est-bsp-001",
+  "stand": {
+   "zeitraum": "2025",
+   "personen": [
+    "a",
+    "b"
+   ],
+   "werte": {
+    "est1a.z19": "Zusammenveranlagung",
+    "n.a.z5": "60000",
+    "n.a.wege.tage": "150",
+    "n.a.wege.km": "30",
+    "n.a.z58": "70",
+    "n.a.arbeitsmittel": "200",
+    "n.a.kontofuehrung": "16",
+    "n.a.z60": "500",
+    "n.b.z5": "36000",
+    "n.b.wege.tage": "200",
+    "n.b.wege.km": "8",
+    "n.b.kontofuehrung": "16",
+    "agb.krankheitskosten": "1500",
+    "haushaltsnahe.handwerker": "1000",
+    "haushaltsnahe.dienstleistungen": "500"
+   },
+   "declarant": {
+    "steuernummer": "STNR-VERHEIRATET",
+    "recipient": {
+     "number": "9198"
+    },
+    "street": "Musterweg 1",
+    "postal_code": "12345",
+    "city": "Musterstadt",
+    "iban": "IBAN-MUSTER",
+    "account_holder": "a",
+    "persons": [
+     {
+      "key": "a",
+      "id_number": "IDNR-A",
+      "first_name": "Max",
+      "last_name": "Muster",
+      "birth_date": "1985-03-01",
+      "religion": "11",
+      "wage_statements": [
+       {
+        "gross": "60000.00",
+        "wage_tax": "9800.00",
+        "soli": "0.00",
+        "church_tax": "0.00",
+        "tax_class": "IV",
+        "factor": false
+       }
+      ],
+      "workplace": "12345 Musterstadt, Werkstraße 1"
+     },
+     {
+      "key": "b",
+      "id_number": "IDNR-B",
+      "first_name": "Erika",
+      "last_name": "Muster",
+      "birth_date": "1987-05-02",
+      "religion": "11",
+      "wage_statements": [
+       {
+        "gross": "36000.00",
+        "wage_tax": "4200.00",
+        "soli": "0.00",
+        "church_tax": "0.00",
+        "tax_class": "IV",
+        "factor": false
+       }
+      ],
+      "workplace": "12345 Musterstadt, Amtsweg 2"
+     }
+    ],
+    "married_since": "2010-06-01"
+   }
+  }
+ },
+ "est-2025-einzeln-ehegatten-a": {
+  "quelle": "est-bsp-002, Meldung of Person A",
+  "stand": {
+   "zeitraum": "2025",
+   "personen": [
+    "a"
+   ],
+   "werte": {
+    "est1a.z19": "Einzelveranlagung von Ehegatten",
+    "n.a.z5": "60000",
+    "n.a.wege.tage": "150",
+    "n.a.wege.km": "30",
+    "n.a.z58": "70",
+    "n.a.arbeitsmittel": "200",
+    "n.a.kontofuehrung": "16",
+    "n.a.z60": "500",
+    "agb.krankheitskosten": "750",
+    "haushaltsnahe.handwerker": "500",
+    "haushaltsnahe.dienstleistungen": "250",
+    "sonstiges.z21": "1"
+   },
+   "declarant": {
+    "steuernummer": "STNR-VERHEIRATET",
+    "recipient": {
+     "number": "9198"
+    },
+    "street": "Musterweg 1",
+    "postal_code": "12345",
+    "city": "Musterstadt",
+    "iban": "IBAN-MUSTER",
+    "account_holder": "a",
+    "persons": [
+     {
+      "key": "a",
+      "id_number": "IDNR-A",
+      "first_name": "Max",
+      "last_name": "Muster",
+      "birth_date": "1985-03-01",
+      "religion": "11",
+      "wage_statements": [
+       {
+        "gross": "60000.00",
+        "wage_tax": "9800.00",
+        "soli": "0.00",
+        "church_tax": "0.00",
+        "tax_class": "IV",
+        "factor": false
+       }
+      ],
+      "workplace": "12345 Musterstadt, Werkstraße 1"
+     }
+    ],
+    "married_since": "2010-06-01"
+   }
+  }
+ },
+ "est-2025-freiberuf": {
+  "quelle": "est-bsp-003 without Anlage V",
+  "stand": {
+   "zeitraum": "2025",
+   "personen": [
+    "a",
+    "b"
+   ],
+   "werte": {
+    "est1a.z19": "Zusammenveranlagung",
+    "n.a.z5": "60000",
+    "n.a.wege.tage": "150",
+    "n.a.wege.km": "30",
+    "n.a.z58": "70",
+    "n.a.arbeitsmittel": "200",
+    "n.a.kontofuehrung": "16",
+    "n.a.z60": "500",
+    "s.a.z4": "Gutachten",
+    "s.a.z6": "6000",
+    "n.b.z5": "36000",
+    "n.b.wege.tage": "200",
+    "n.b.wege.km": "8",
+    "n.b.kontofuehrung": "16",
+    "agb.krankheitskosten": "1500",
+    "haushaltsnahe.handwerker": "1000",
+    "haushaltsnahe.dienstleistungen": "500"
+   },
+   "declarant": {
+    "steuernummer": "STNR-VERHEIRATET",
+    "recipient": {
+     "number": "9198"
+    },
+    "street": "Musterweg 1",
+    "postal_code": "12345",
+    "city": "Musterstadt",
+    "iban": "IBAN-MUSTER",
+    "account_holder": "a",
+    "persons": [
+     {
+      "key": "a",
+      "id_number": "IDNR-A",
+      "first_name": "Max",
+      "last_name": "Muster",
+      "birth_date": "1985-03-01",
+      "religion": "11",
+      "wage_statements": [
+       {
+        "gross": "60000.00",
+        "wage_tax": "9800.00",
+        "soli": "0.00",
+        "church_tax": "0.00",
+        "tax_class": "IV",
+        "factor": false
+       }
+      ],
+      "workplace": "12345 Musterstadt, Werkstraße 1"
+     },
+     {
+      "key": "b",
+      "id_number": "IDNR-B",
+      "first_name": "Erika",
+      "last_name": "Muster",
+      "birth_date": "1987-05-02",
+      "religion": "11",
+      "wage_statements": [
+       {
+        "gross": "36000.00",
+        "wage_tax": "4200.00",
+        "soli": "0.00",
+        "church_tax": "0.00",
+        "tax_class": "IV",
+        "factor": false
+       }
+      ],
+      "workplace": "12345 Musterstadt, Amtsweg 2"
+     }
+    ],
+    "married_since": "2010-06-01"
+   }
+  }
+ },
+ "est-2025-gewerbe": {
+  "quelle": "est-bsp-005 without Anlage V",
+  "stand": {
+   "zeitraum": "2025",
+   "personen": [
+    "a",
+    "b"
+   ],
+   "werte": {
+    "est1a.z19": "Zusammenveranlagung",
+    "n.a.z5": "60000",
+    "n.a.wege.tage": "150",
+    "n.a.wege.km": "30",
+    "n.a.z58": "70",
+    "n.a.arbeitsmittel": "200",
+    "n.a.kontofuehrung": "16",
+    "n.a.z60": "500",
+    "g.a.z4": "Onlinehandel",
+    "g.a.z6": "40000",
+    "g.a.z51.gewerbeertrag": "40000",
+    "g.a.z51.freibetrag": "24500",
+    "g.a.z51.messbetrag": "542",
+    "g.a.z52.hebesatz": "450",
+    "g.a.z52.gewerbesteuer": "2439",
+    "n.b.z5": "36000",
+    "n.b.wege.tage": "200",
+    "n.b.wege.km": "8",
+    "n.b.kontofuehrung": "16",
+    "agb.krankheitskosten": "1500",
+    "haushaltsnahe.handwerker": "1000",
+    "haushaltsnahe.dienstleistungen": "500"
+   },
+   "declarant": {
+    "steuernummer": "STNR-VERHEIRATET",
+    "recipient": {
+     "number": "9198"
+    },
+    "street": "Musterweg 1",
+    "postal_code": "12345",
+    "city": "Musterstadt",
+    "iban": "IBAN-MUSTER",
+    "account_holder": "a",
+    "persons": [
+     {
+      "key": "a",
+      "id_number": "IDNR-A",
+      "first_name": "Max",
+      "last_name": "Muster",
+      "birth_date": "1985-03-01",
+      "religion": "11",
+      "wage_statements": [
+       {
+        "gross": "60000.00",
+        "wage_tax": "9800.00",
+        "soli": "0.00",
+        "church_tax": "0.00",
+        "tax_class": "IV",
+        "factor": false
+       }
+      ],
+      "workplace": "12345 Musterstadt, Werkstraße 1"
+     },
+     {
+      "key": "b",
+      "id_number": "IDNR-B",
+      "first_name": "Erika",
+      "last_name": "Muster",
+      "birth_date": "1987-05-02",
+      "religion": "11",
+      "wage_statements": [
+       {
+        "gross": "36000.00",
+        "wage_tax": "4200.00",
+        "soli": "0.00",
+        "church_tax": "0.00",
+        "tax_class": "IV",
+        "factor": false
+       }
+      ],
+      "workplace": "12345 Musterstadt, Amtsweg 2"
+     }
+    ],
+    "married_since": "2010-06-01"
+   }
+  }
+ },
+ "est-2025-rente": {
+  "quelle": "est-bsp-006",
+  "stand": {
+   "zeitraum": "2025",
+   "personen": [
+    "a"
+   ],
+   "werte": {
+    "est1a.z19": "Einzelveranlagung",
+    "vorsorge.a.z16": "2040",
+    "vorsorge.a.z18": "864",
+    "r.a.1.z4": "24000",
+    "r.a.1.z5": "1000",
+    "r.a.1.z6": "2023-03-01",
+    "r.a.2.z13": "3000",
+    "r.a.2.z14": "2022-04-01"
+   },
+   "declarant": {
+    "steuernummer": "STNR-LEDIG",
+    "recipient": {
+     "number": "9198"
+    },
+    "street": "Musterweg 1",
+    "postal_code": "12345",
+    "city": "Musterstadt",
+    "iban": "IBAN-MUSTER",
+    "account_holder": "a",
+    "persons": [
+     {
+      "key": "a",
+      "id_number": "IDNR-A",
+      "first_name": "Max",
+      "last_name": "Muster",
+      "birth_date": "1985-03-01",
+      "religion": "11"
+     }
+    ]
+   }
+  }
+ }
+}

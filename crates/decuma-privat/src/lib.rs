@@ -42,6 +42,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<meldung::Freigeben>(),
         entry::<meldung::Uebermitteln>(),
         entry::<meldung::Vermerken>(),
+        entry::<meldung::FreizeichnungLesen>(),
         entry::<bescheid::Erfassen>(),
         entry::<bescheid::Vergleich>(),
         entry::<bescheid::Bestaetigen>(),
@@ -140,7 +141,21 @@ pub struct PersonStamm {
     pub kirchensteuerpflichtig: bool,
     #[serde(default)]
     pub haushaltsgemeinschaft: bool,
+    /// Religion on 31 December, by the key of ELSTER (02 evangelisch, 03 römisch-katholisch, ...), when
+    /// kirchensteuerpflichtig; for the transmission through ERiC.
+    #[serde(default)]
+    pub religion: Option<String>,
+    /// The person's account for a refund (IBAN); for the transmission through ERiC.
+    #[serde(default)]
+    pub iban: Option<String>,
 }
+
+/// Religionsschlüssel ab VZ 2014 of ELSTER (Jahresdokumentation E10, E0100402), without 11 (not
+/// kirchensteuerpflichtig).
+const RELIGIONEN: &[&str] = &[
+    "02", "03", "04", "05", "07", "10", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "24", "25", "26",
+    "27", "28", "29",
+];
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -251,6 +266,9 @@ pub struct Arbeit {
     /// Answer: wages from more than one employer at the same time (asked without dates).
     #[serde(default)]
     pub zeitgleich_mehrere_arbeitgeber: Option<bool>,
+    /// Postcode, place and street of the erste Tätigkeitsstätte; for the transmission through ERiC.
+    #[serde(default)]
+    pub workplace: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -361,7 +379,22 @@ fn feld(name: &str, en: &str, de: &str) -> Error {
 /// Checks a master record of `art` (the schema and what the rule cannot hold).
 pub(crate) fn stamm_pruefen(art: &str, w: &Value) -> Result<(), Error> {
     match art {
-        "person" => parse::<PersonStamm>(art, w).map(|_| ()),
+        "person" => {
+            let p: PersonStamm = parse(art, w)?;
+            if let Some(r) = p.religion.as_deref()
+                && !RELIGIONEN.contains(&r)
+            {
+                return Err(feld(
+                    "religion",
+                    "the key of ELSTER, two digits (02 evangelisch, 03 römisch-katholisch, ...)",
+                    "der Schlüssel von ELSTER, zwei Ziffern (02 evangelisch, 03 römisch-katholisch, ...)",
+                ));
+            }
+            if let Some(i) = p.iban.as_deref() {
+                decuma_buchhaltung::bank::iban_gueltig(i, "iban")?;
+            }
+            Ok(())
+        }
         "ehe" => parse::<v::Ehe>(art, w).map(|_| ()),
         "kind" => {
             let k: KindStamm = parse(art, w)?;

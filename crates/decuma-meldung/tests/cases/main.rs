@@ -564,6 +564,17 @@ fn main() {
         je_domaene.push(format!("{d}: {}", k.n));
     }
     durchgefallen += elster_fixtures(&mut fehler);
+    // The Einkommensteuererklärungen of the kb examples, for the level-3 gate.
+    let est = std::fs::read_to_string(wurzel().join("tests/fixtures/elster/est-2025-staende.json")).unwrap();
+    for (name, stand) in decuma_meldung::elster_est::beispiele(&est) {
+        match decuma_meldung::elster_est::est(&stand, decuma_ports::eric::Mode::Test) {
+            Ok(d) => eric_satz("ESt-2025", &name, &d.xml),
+            Err(e) => {
+                durchgefallen += 1;
+                fehler.push(format!("{name}: {e}"));
+            }
+        }
+    }
     for e in &fehler {
         println!("FAILED {e}");
     }

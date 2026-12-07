@@ -1529,3 +1529,137 @@ async fn slow_readings_through_the_ports() {
     assert_eq!(d(&e5) - d(&e4), h["wirkung"].as_str().unwrap().parse().unwrap(), "{h}");
     i.ende().await;
 }
+
+/// The Einkommensteuererklärung on the way eric (D-424): the Freizeichnungsdokument before the
+/// Freigabe from the official library (preview), then the released Erklärung with the person's own
+/// certificate; without a certificate nothing is sent, and what the data set cannot hold refuses the
+/// way while by hand stays open. The data set itself: decuma-meldung elster_est (golden files).
+#[tokio::test(flavor = "multi_thread")]
+async fn est_on_the_way_eric() {
+    let o = common::open("2026-03-02T09:00:00Z", None).await;
+    let mut app = o.app;
+    app.exec.registry = Arc::new(decuma_server::registry("eric").unwrap());
+    let (app, fake) = app.mit_eric_fake();
+    let i = I {
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app,
+        _clock: o.clock,
+        http: reqwest::Client::new(),
+        lesung: Default::default(),
+        quelle: Default::default(),
+    };
+    let t = i.account("max.mustermann@example.com").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            &t,
+            None,
+            json!({ "display_name": "Max", "mandantenart": "natuerliche_person",
+                    "persons": [{ "first_name": "Max", "last_name": "Mustermann" }] }),
+            None,
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let p = i.q(&t, &m, "mandant.get", json!({})).await["persons"][0]["id"].clone();
+    i.ok(&t, &m, "master_data.set", json!({ "steuernummer": format!("9198{}", "011310010"), "street": "Musterweg 1", "postal_code": "12345", "city": "Musterstadt" })).await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    // Official test numbers (ERiC Entwicklerhandbuch 6.5.1 and 6.5.2), built so no such number stands here.
+    let idnr = format!("0{}", "1234567888");
+    let person = json!({ "kind": "person", "bezug": p, "werte": { "identifikationsnummer": idnr,
+        "geburtsdatum": "1985-03-01", "iban": format!("DE02{}", "120300000000202051") } });
+    i.ok(&t, &m, "private.set_master_record", person.clone()).await;
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        json!({ "year": 2025, "kind": "lohnsteuerbescheinigung", "bezug": p,
+        "werte": { "bruttoarbeitslohn": "48000.00", "lohnsteuer": "7000.00", "steuerklasse": "I" } }),
+    )
+    .await;
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        json!({ "year": 2025, "kind": "arbeit", "bezug": p,
+        "werte": { "entfernung_km": 12, "arbeitstage": 180, "workplace": "12345 Musterstadt, Werkstraße 1" } }),
+    )
+    .await;
+    let mel = json!({ "meldung": "est-2025" });
+    let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
+    // Who declares is part of the Meldungsstand: shown and hashed.
+    assert_eq!(l["stand"]["declarant"]["persons"][0]["id_number"], idnr.as_str(), "{l}");
+    assert_eq!(l["stand"]["declarant"]["persons"][0]["religion"], "11");
+
+    let d = i.q(&t, &m, "est.release_document", mel.clone()).await;
+    assert_eq!(
+        (d["hash"].as_str(), d["pdf"].is_string()),
+        (l["stand_hash"].as_str(), true),
+        "{d}"
+    );
+    assert!(
+        fake.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| matches!(s, decuma_ports::eric::Seen::Preview(x) if x.datenart == "ESt_2025"))
+    );
+
+    let frei = json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true });
+    i.ok(&t, &m, "est.release", frei).await;
+    let eric = json!({ "meldung": "est-2025", "weg": "eric" });
+    let (s, e) = i.cmd(&t, &m, "est.transmit", eric.clone()).await;
+    assert_eq!(s, 409, "without a certificate: {e}");
+    use base64::Engine;
+    let mut p12 = vec![0x30, 0x82, 0x01, 0x00];
+    p12.extend(b"geheimes-zertifikat".iter().cycle().take(256));
+    i.ok(
+        &t,
+        &m,
+        "elster.certificate_set",
+        json!({ "content": base64::engine::general_purpose::STANDARD.encode(p12),
+        "pin": "pin-48151623", "password": PASSWORT, "notice_acknowledged": true }),
+    )
+    .await;
+    let u = i.ok(&t, &m, "est.transmit", eric.clone()).await;
+    assert_eq!(u["state"], "test_accepted", "{u}");
+    let gesendet: Vec<_> = fake
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|s| match s {
+            decuma_ports::eric::Seen::Send(_, x) => Some(x.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(gesendet.len(), 1);
+    assert_eq!(gesendet[0].datenart, "ESt_2025");
+    assert!(
+        gesendet[0].xml.contains("<E0200201>48000</E0200201>")
+            && gesendet[0].xml.contains(&format!("<StNr>9198{}</StNr>", "011310010"))
+    );
+
+    // A value the data set cannot hold: the way refuses, by hand stays open.
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "betrag": "100.00" } }),
+    )
+    .await;
+    let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
+    i.ok(
+        &t,
+        &m,
+        "est.release",
+        json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true }),
+    )
+    .await;
+    let (s, e) = i.cmd(&t, &m, "est.transmit", eric).await;
+    assert_eq!(s, 409, "{e}");
+    assert!(e["message"].as_str().unwrap().contains("sa.spenden"), "{e}");
+    i.ok(&t, &m, "est.transmit", mel).await;
+    i.ende().await;
+}

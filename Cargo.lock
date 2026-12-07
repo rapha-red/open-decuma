@@ -964,6 +964,7 @@ version = "1.0.2"
 dependencies = [
  "chrono",
  "decuma-belege",
+ "decuma-buchhaltung",
  "decuma-commands",
  "decuma-core",
  "decuma-einkommensteuer",

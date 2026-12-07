@@ -373,7 +373,7 @@ fn abweichungen(d: &Definition, alt: &BTreeMap<String, String>, neu: &BTreeMap<S
         .collect()
 }
 
-pub(crate) fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
+pub fn wege(ctx: &Ctx) -> Vec<Arc<dyn Uebermittlungsweg>> {
     ctx.services
         .get::<Uebermittlungswege>()
         .map(|w| w.0.clone())

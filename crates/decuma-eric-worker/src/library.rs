@@ -312,6 +312,43 @@ impl Library {
         })
     }
 
+    /// The print preview (EBV-9, `vorschau` = 1): the PDF only when the check finds no error; one that
+    /// shows our Hersteller-ID more often than the data set holds it is withheld.
+    fn preview(&self, xml: &CStr, datenart: &CStr, allowed: usize) -> Result<Answer, String> {
+        let mut pdfs: Vec<Vec<u8>> = Vec::new();
+        let print = Print {
+            version: 4,
+            preview: 1,
+            duplex: 0,
+            file: std::ptr::null(),
+            footer: std::ptr::null(),
+            callback: Some(take_pdf),
+            data: (&raw mut pdfs).cast(),
+        };
+        let (rc, x, _) = self.process(xml, datenart, VALIDIERE | DRUCKE, &print, std::ptr::null())?;
+        if rc != RC_OK {
+            let found = findings(&x);
+            return Ok(if found.is_empty() {
+                Answer::with(Outcome::Invalid, rc.to_string(), self.error_text(rc))
+            } else {
+                Answer {
+                    findings: found,
+                    ..Answer::of(Outcome::Invalid)
+                }
+            });
+        }
+        let (kept, withheld) = kept_protocols(pdfs, &self.id, allowed);
+        let mut a = Answer::of(Outcome::Valid);
+        a.protocol_pdfs = kept;
+        if withheld > 0 {
+            a.findings.push(Finding {
+                code: "protocol_withheld".into(),
+                text: "Die Vorschau wird nicht gezeigt, weil sie eine Kennung der Software enthält.".into(),
+            });
+        }
+        Ok(a)
+    }
+
     /// A handle to the certificate, or the library's code.
     fn open_certificate(&self, certificate: &[u8], pin: &CStr) -> Result<Result<u32, c_int>, String> {
         let mut handle = 0u32;
@@ -461,7 +498,7 @@ extern "C" fn take_pdf(_: *const c_char, data: *const u8, n: u32, to: *mut c_voi
     if data.is_null() || to.is_null() {
         return 1;
     }
-    // SAFETY: `to` is the Vec of `send`, alive during the call; `data` holds `n` bytes.
+    // SAFETY: `to` is the Vec of `send` or `preview`, alive during the call; `data` holds `n` bytes.
     unsafe { (*to.cast::<Vec<Vec<u8>>>()).push(std::slice::from_raw_parts(data, n as usize).to_vec()) };
     0
 }
@@ -478,7 +515,7 @@ fn setup(text: impl Into<String>) -> Answer {
 pub fn run(c: Call, log: &LogDirectory) -> Answer {
     let checked = match &c.request {
         Request::Version | Request::Certificate { .. } => Ok(()),
-        Request::Validate { datenart, xml } => {
+        Request::Validate { datenart, xml } | Request::Preview { datenart, xml } => {
             plain(xml).and(datenart_ok(datenart).then_some(()).ok_or("the Datenart is no name"))
         }
         Request::Send {
@@ -513,6 +550,11 @@ fn execute(l: &Library, r: Request) -> Result<Answer, String> {
             ..Answer::of(Outcome::Version)
         }),
         Request::Validate { datenart, xml } => l.validate(&cstring(with_id(&xml, &l.id))?, &cstring(datenart)?),
+        Request::Preview { datenart, xml } => l.preview(
+            &cstring(with_id(&xml, &l.id))?,
+            &cstring(datenart)?,
+            allowed_count(&xml, &l.id),
+        ),
         Request::Certificate { certificate, pin } => l.certificate(&opened(&certificate)?, &cstring(pin)?),
         Request::Send {
             datenart,

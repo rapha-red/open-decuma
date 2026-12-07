@@ -12,6 +12,7 @@ decuma-core = { version = "1.0.0", path = "../decuma-core" }
 decuma-einkommensteuer = { version = "1.0.0", path = "../decuma-einkommensteuer" }
 decuma-meldung = { version = "1.0.0", path = "../decuma-meldung" }
 decuma-belege = { version = "1.0.0", path = "../decuma-belege" }
+decuma-buchhaltung = { version = "1.0.0", path = "../decuma-buchhaltung" }
 decuma-mandant = { version = "1.0.0", path = "../decuma-mandant" }
 decuma-ports = { version = "1.0.0", path = "../decuma-ports" }
 decuma-regelwerk = { version = "1.0.0", path = "../decuma-regelwerk" }
