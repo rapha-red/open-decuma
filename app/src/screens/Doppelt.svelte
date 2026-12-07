@@ -11,7 +11,7 @@
   import { inhaber } from '../lib/app.svelte'
 
   let { id }: { id: string } = $props()
-  const zurueck = '#/konto/unternehmen/bank'
+  const zurueck = '#/konto/automatisierung/schnittstellen/bankkonto'
   let liste = $state<Schemas['DuplicatesMarked'] | null>(null)
   let error = $state<unknown>(null)
   let frage = $state(false)

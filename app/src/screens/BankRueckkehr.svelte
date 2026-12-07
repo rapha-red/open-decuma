@@ -51,7 +51,7 @@
   const nicht = $derived(konten.filter((k) => k.outcome !== 'loaded' && k.outcome !== 'not_eligible'))
   const grund = (k: (typeof konten)[number]) =>
     k.outcome === 'bound_elsewhere' ? t('bzg.r.grund.bound_elsewhere') : k.outcome === 'iban_mismatch' ? t('bzg.r.grund.iban_mismatch') : (k.message ?? '')
-  const nochmal = href('/konto/unternehmen/bank/verbinden', { von: '/konto/unternehmen/bank' })
+  const nochmal = href('/konto/automatisierung/schnittstellen/bankkonto/verbinden', { von: '/konto/automatisierung/schnittstellen/bankkonto' })
 </script>
 
 <header class="bare-top"><span class="wordmark"><img src="/icon.svg" alt="" width="20" height="20" />Decuma</span></header>
@@ -59,15 +59,15 @@
   {#if !antwort}
     <h1>{t('bzg.titel')}</h1>
     <p>{t('bzg.r.ohne')}</p>
-    <p class="actions left"><a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
+    <p class="actions left"><a class="btn" href="#/konto/automatisierung/schnittstellen/bankkonto">{t('bzg.r.konten')}</a></p>
   {:else if fremd}
     <h1>{t('bzg.r.nicht')}</h1>
     <p class="note attn" role="alert">{t('bzg.r.fremd')}</p>
-    <p class="actions left">{#if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
+    <p class="actions left">{#if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/automatisierung/schnittstellen/bankkonto">{t('bzg.r.konten')}</a></p>
   {:else if error}
     <h1>{t('bzg.r.nicht')}</h1>
     <Refusal {error} />
-    <p class="actions left">{#if ohneCode}<button class="btn primary" onclick={fortsetzen}>{t('bzg.r.fortsetzen')}</button>{:else if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
+    <p class="actions left">{#if ohneCode}<button class="btn primary" onclick={fortsetzen}>{t('bzg.r.fortsetzen')}</button>{:else if startbar()}<a class="btn primary" href={nochmal}>{t('bzg.r.nochmal')}</a>{/if}<a class="btn" href="#/konto/automatisierung/schnittstellen/bankkonto">{t('bzg.r.konten')}</a></p>
   {:else if !r}
     <h1>{t('bzg.r.laeuft')}</h1>
     <p class="quiet" role="status">{t('bzg.r.laeuft.zeile')}</p>
@@ -80,7 +80,7 @@
     <!-- The counts say "bekannt" already; the open balance check waits on the Bank sheet. -->
     <Warnungen warnungen={r.warnings?.filter((w) => w.code !== 'zeilen_bekannt' && w.code !== 'saldo_nicht_geprueft')} />
     <p>{t('bzg.r.weiter')}</p>
-    <p class="actions left"><a class="btn primary" href="#/eingang">{t('bzg.r.eingang')}</a><a class="btn" href="#/konto/unternehmen/bank">{t('bzg.r.konten')}</a></p>
+    <p class="actions left"><a class="btn primary" href="#/eingang">{t('bzg.r.eingang')}</a><a class="btn" href="#/konto/automatisierung/schnittstellen/bankkonto">{t('bzg.r.konten')}</a></p>
   {:else}
     <h1>{r.end_reason?.startsWith('cancelled_at_bank') ? t('bzg.r.abbruch') : t('bzg.r.nicht')}</h1>
     <p>{r.end_reason === 'already_connected' ? t('bzg.r.schon') : t('bzg.r.nicht.zeile')}</p>

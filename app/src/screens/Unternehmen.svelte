@@ -3,7 +3,7 @@
   // topics, Daten and the Mandanten of the Account. Every fact and topic opens its sheet.
   import Glosse from '../lib/Glosse.svelte'
   import { query } from '../lib/api'
-  import { app, flag, verwaltet } from '../lib/app.svelte'
+  import { app, flag, inhaber } from '../lib/app.svelte'
   import { t, monat } from '../lib/i18n.svelte'
   import { bereitschaft, gruppe, heute, themaVon, themen, THEMEN, type Bereitschaft, type MandantInfo, type Stand, type Thema } from '../lib/mandant'
   import { seg } from '../lib/router.svelte'
@@ -18,10 +18,6 @@
   import Daten from './Daten.svelte'
   import Umstieg from './Umstieg.svelte'
   import Haushalt from './Haushalt.svelte'
-  import Bank from './Bank.svelte'
-  import BankWahl from './BankWahl.svelte'
-  import Doppelt from './Doppelt.svelte'
-  import { startbar } from '../lib/bankzugang'
   import ElsterZertifikat from './ElsterZertifikat.svelte'
   import Email from './Email.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -140,6 +136,8 @@
             </ul>
           {/if}
           {#if adresse}<p class="actions left"><span class="quiet">{t('email.karte')}</span> <code>{adresse}</code><button type="button" class="link-btn" onclick={kopieren}>{t('aktion.kopieren')}</button></p>{/if}
+          <!-- D-428 (4): Team und Zugriffe is a section below (#/konto/team), the Inhaber's (R11) -->
+          {#if inhaber()}<p class="quiet small">{t('konto.team.zeile')} <a href="#/konto/team">{t('konto.tab.team')}</a></p>{/if}
           {#if g !== 'privat'}<Klein />{/if}
         </article>
         {#if erstes}
@@ -176,7 +174,7 @@
         {#if g !== 'privat'}
           <h2 class="list-head">{t('konto.verbindungen')}</h2>
           <ul class="rows">
-            <li><a class="row" href="#/konto/unternehmen/bank"><span class="row-label">{t('bank.titel')}</span><span class="row-value">{t('bank.wert')}</span><Icon name="right" size={16} /></a></li>
+            <li><a class="row" href="#/konto/automatisierung/schnittstellen/bankkonto"><span class="row-label">{t('bank.titel')}</span><span class="row-value">{t('bank.wert')}</span><Icon name="right" size={16} /></a></li>
             <li><a class="row" href="#/konto/unternehmen/email"><span class="row-label">{t('email.titel')}</span><span class="row-value">{adresse ?? t('email.wert.ohne')}</span><Icon name="right" size={16} /></a></li>
           </ul>
         {/if}
@@ -190,15 +188,11 @@
   {/if}
 {/if}
 
-<!-- the sheets of a Mandant's data open only with one; without, the next step above is the one line -->
-{#if s[2] === 'mandanten'}
+<!-- the sheets of a Mandant's data open only with one; without, the next step above is the one line;
+     under #/konto/team the sheets are the team's -->
+{#if s[1] !== 'unternehmen'}
+{:else if s[2] === 'mandanten'}
   <Mandanten neu={s[3] === 'neu'} />
-{:else if s[2] === 'bank' && s[3] === 'verbinden' && app.mandant && startbar()}
-  <BankWahl />
-{:else if s[2] === 'bank' && s[3] === 'doppelt' && app.mandant && verwaltet()}
-  <Doppelt id={s[4]} />
-{:else if s[2] === 'bank' && app.mandant}
-  <Bank />
 {:else if s[2] === 'elster' && app.mandant && flag('eric')}
   <ElsterZertifikat />
 {:else if s[2] === 'email' && app.mandant}

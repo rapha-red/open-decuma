@@ -88,7 +88,7 @@
       </span>
     </div>
   {:else if !konten.length && !startbar()}
-    <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" />
+    <Naechster text={t('zahlungen.ohne_konto')} action={t('bank.anlegen')} href="#/konto/automatisierung/schnittstellen/bankkonto" />
   {/if}
   <!-- #42: the Bankzugang with its status, or "Bank verbinden" while none is connected -->
   <Bankzugaenge kompakt leer={kontenDa && !konten.length} geaendert={() => (reload++, zaehleOffene(), zaehlePassende())} />
@@ -107,7 +107,7 @@
       <tr class="summe"><td colspan="3">{t('zahlungen.summe.offen')}</td><td class="betrag" data-testid="summe-offen">{geld(r.total_open)}</td></tr>
     {/snippet}
   </Table>
-  <p class="quiet small">{t(startbar() ? 'bzg.wege' : 'zahlungen.wege')} <a href={dorthin('/eingang/import')}>{t('import.titel')}</a> · <a href="#/konto/unternehmen/bank">{t('bank.titel')}</a></p>
+  <p class="quiet small">{t(startbar() ? 'bzg.wege' : 'zahlungen.wege')} <a href={dorthin('/eingang/import')}>{t('import.titel')}</a> · <a href="#/konto/automatisierung/schnittstellen/bankkonto">{t('bank.titel')}</a></p>
 </div>
 
 {#if s[2]}

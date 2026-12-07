@@ -1,12 +1,13 @@
 <script lang="ts">
-  // Konto with its groups as tabs (routes): Unternehmen (or Privat), Team, Automatisierung,
-  // API & Agenten (its route stays below Automatisierung), Du.
-  // A team member without "Verwalten" sees Du only; with it, Team stays the Inhaber's.
+  // Konto with its groups as tabs (routes, D-426 (10)): Unternehmen (or Privat) with the section
+  // Team und Zugriffe (#/konto/team scrolls to it), Automatisierung with the Schnittstellen, the tabs of
+  // an extension, Du. A team member without "Verwalten" sees Du only; with it, Team stays the Inhaber's.
   import { reiter } from '../lib/reiter'
   import { app, verwaltet, inhaber, infoLaden } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import { gruppe, type MandantInfo } from '../lib/mandant'
   import { seg } from '../lib/router.svelte'
+  import { tick } from 'svelte'
   import { tip } from '../lib/tip'
   import Unternehmen from './Unternehmen.svelte'
   import Team from './Team.svelte'
@@ -22,17 +23,13 @@
   const neu = () => app.mandant && infoLaden().then((i) => (info = i), (e) => (error = e))
   neu()
   const privat = $derived(info ? gruppe(info) === 'privat' : false)
-  const API = 'automatisierung/schnittstellen'
-  const aktiv = $derived(s[1] === 'automatisierung' && s[2] === 'schnittstellen' ? API : s[1])
+  const aktiv = $derived(s[1] === 'team' ? 'unternehmen' : s[1])
   const extra = $derived(app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')))
   const tabs = $derived([
     ...(verwaltet()
       ? [
           ['unternehmen', privat ? t('konto.tab.privat') : t('konto.tab.unternehmen'), privat ? t('konto.tab.privat.tip') : t('konto.tab.unternehmen.tip')],
-          // The team stays with the Inhaber (R11).
-          ...(inhaber() ? [['team', t('konto.tab.team'), t('konto.tab.team.tip')]] : []),
           ['automatisierung', t('konto.tab.automatisierung'), t('konto.tab.automatisierung.tip')],
-          [API, t('konto.tab.api'), t('konto.tab.api.tip')],
           // Tabs of an extension (a hosted build's Tarif): the Inhaber's, like Team.
           ...(inhaber() ? extra.map((p) => [p.pfad.split('/')[1], p.titel[lang()], p.tip?.[lang()] ?? '']) : []),
         ]
@@ -40,7 +37,11 @@
     ['du', t('konto.tab.du'), t('konto.tab.du.tip')],
   ])
   const istExtra = $derived(extra.some((p) => p.pfad === 'konto/' + s[1]))
-  const gesperrt = $derived((!verwaltet() && s[1] !== 'du') || (!inhaber() && (s[1] === 'team' || istExtra)))
+  const gesperrt = $derived((!verwaltet() && s[1] !== 'du') || (!inhaber() && istExtra))
+  // #/konto/team: the section, once the card above it has its height
+  $effect(() => {
+    if (s[1] === 'team' && !s[2] && info) tick().then(() => document.getElementById('konto-team')?.scrollIntoView({ block: 'start' }))
+  })
 </script>
 
 <section class="page">
@@ -55,10 +56,15 @@
   </nav>
   {#if gesperrt}
     <p class="note">{t(verwaltet() ? 'team.nur_inhaber' : 'team.kein_verwalten')}</p>
-  {:else if s[1] === 'unternehmen'}
+  {:else if s[1] === 'unternehmen' || s[1] === 'team'}
     <Unternehmen {info} {error} {neu} />
-  {:else if s[1] === 'team'}
-    <Team />
+    <!-- The team stays with the Inhaber (R11); a deep link of someone else says so. -->
+    {#if app.mandant && (inhaber() || s[1] === 'team')}
+      <section id="konto-team" class="team" aria-labelledby="konto-team-h">
+        <h2 id="konto-team-h" class="section-title" use:tip={t('konto.tab.team.tip')}>{t('konto.tab.team')}</h2>
+        {#if inhaber()}<Team />{:else}<p class="note">{t('team.nur_inhaber')}</p>{/if}
+      </section>
+    {/if}
   {:else if s[1] === 'automatisierung'}
     <Automatisierung />
   {:else if s[1] === 'du'}
@@ -69,6 +75,12 @@
 </section>
 
 <style>
+  .team {
+    margin-top: var(--s6);
+    padding-top: var(--s5);
+    border-top: var(--hairline);
+    scroll-margin-top: var(--s4);
+  }
   /* the groups fit a phone without scrolling: tighter gaps, the smaller size (prototype Konto) */
   @media (max-width: 760px) {
     .gruppen {

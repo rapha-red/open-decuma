@@ -1,6 +1,6 @@
 <script lang="ts">
   // The bank picker (#42, ADR 0058/0059), a sheet over the screen it was opened from
-  // (`#/konto/unternehmen/bank/verbinden`, `?renews=<id>` for a new consent of an earlier
+  // (`#/konto/automatisierung/schnittstellen/bankkonto/verbinden`, `?renews=<id>` for a new consent of an earlier
   // Bankzugang): search by name, country (Germany preselected), business or personal, the logos the
   // provider gives (copied by this server, initials where there is none). The chosen bank leads to one step with what happens next and the place where an
   // extension of the installation may add a block before the bank (`bank_connection.start`, may hold
@@ -23,7 +23,7 @@
   const namen = $derived(new Intl.DisplayNames([lang()], { type: 'region' }))
   const laender = $derived([LAENDER[0], ...LAENDER.slice(1).sort((a, b) => (namen.of(a) ?? a).localeCompare(namen.of(b) ?? b, lang()))])
 
-  const schliessen = $derived(zurueck('/konto/unternehmen/bank'))
+  const schliessen = $derived(zurueck('/konto/automatisierung/schnittstellen/bankkonto'))
   const renews = route.query.renews || undefined
   let land = $state('DE')
   let art = $state<Art>('business')
@@ -186,7 +186,7 @@
   {#if gewaehlt}
     <div class="kopf">{@render logo(gewaehlt)}<strong>{gewaehlt.name}</strong></div>
     {#if verbunden}
-      <p role="status">{t('bzg.w.tab.ok', { bank: gewaehlt.name })} <a href="#/konto/unternehmen/bank">{t('bzg.w.tab.konten')}</a></p>
+      <p role="status">{t('bzg.w.tab.ok', { bank: gewaehlt.name })} <a href="#/konto/automatisierung/schnittstellen/bankkonto">{t('bzg.w.tab.konten')}</a></p>
     {:else if offen}
       <p role="status">{t('bzg.w.tab', { bank: gewaehlt.name })}</p>
     {:else if vorbereitung && extern}

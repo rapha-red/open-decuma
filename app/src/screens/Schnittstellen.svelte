@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Konto > API & Agenten (Automatisierung > Schnittstellen): tabs for the API-Schlüssel, the guided
+  // Konto > Automatisierung > Schnittstellen: tabs for the API-Schlüssel, the guided
   // page that connects an agent, the webhooks (outbound and
-  // the inbound address), the Ereignisse with their deliveries, and how to connect CLI and MCP.
+  // the inbound address), the Ereignisse with their deliveries, how to connect CLI and MCP, and
+  // Bankkonto (D-426): the ways bank data arrives, the Bankzugänge, the Bankkonten and the CSV Zuordnungsprofile.
   // Technical lists: no export menu.
   import { reiter } from '../lib/reiter'
   import { t, datum } from '../lib/i18n.svelte'
@@ -15,10 +16,17 @@
   import Schluessel from './Schluessel.svelte'
   import Agent from './Agent.svelte'
   import Webhooks from './Webhooks.svelte'
+  import Bank from './Bank.svelte'
+  import BankWahl from './BankWahl.svelte'
+  import Doppelt from './Doppelt.svelte'
+  import Profile from './Profile.svelte'
+  import KeinMandant from '../lib/KeinMandant.svelte'
+  import { startbar } from '../lib/bankzugang'
+  import { verwaltet } from '../lib/app.svelte'
   import { query, type Schemas } from '../lib/api'
 
   const s = $derived(seg())
-  const TABS = ['schluessel', 'agent', 'webhooks', 'ereignisse', 'cli']
+  const TABS = ['schluessel', 'agent', 'webhooks', 'ereignisse', 'cli', 'bankkonto']
   const tab = $derived(TABS.includes(s[3]) ? s[3] : 'schluessel')
   const STATUS = ['zugestellt', 'fehlgeschlagen', 'offen', 'ohne_webhook']
   const cols: Col<Schemas['Ereigniszeile']>[] = [
@@ -48,7 +56,15 @@
 <nav class="tabs sub" use:reiter aria-label={t('schnittstellen.titel')}>
   {#each TABS as k (k)}<a href={`#/konto/automatisierung/schnittstellen/${k}`} aria-current={tab === k ? 'page' : undefined} use:tip={t(`schnittstellen.tab.${k}.tip` as Key)}>{t(`schnittstellen.tab.${k}` as Key)}</a>{/each}
 </nav>
-{#if tab === 'agent'}
+{#if tab === 'bankkonto'}
+  {#if app.mandant}
+    <Bank />
+    <Profile />
+    {#if s[4] === 'verbinden' && startbar()}<BankWahl />{:else if s[4] === 'doppelt' && verwaltet()}<Doppelt id={s[5]} />{/if}
+  {:else}
+    <KeinMandant />
+  {/if}
+{:else if tab === 'agent'}
   <Agent />
 {:else if tab === 'webhooks'}
   <Webhooks />

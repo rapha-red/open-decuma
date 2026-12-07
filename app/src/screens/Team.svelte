@@ -22,6 +22,8 @@
   const basis = '#/konto/team'
   const trail: [string, string][] = [[t('konto.titel'), '#/konto'], [t('konto.tab.team'), basis]]
   const s = $derived(seg())
+  // the sheet of this route; under Unternehmen (the section shown there) none
+  const sheet = $derived(s[1] === 'team' ? s[2] : undefined)
   const ich = (z: Z) => z.email.trim().toLowerCase() === app.account?.email.trim().toLowerCase()
   /** The Inhaber's row and a member's own row stay with the Inhaber. */
   const person_ = (z: Z) => z.kind === 'teammitglied' || z.kind === 'berater'
@@ -101,7 +103,7 @@
   let busy = $state(false)
   let erteilt = $state<{ wer: string; link: string } | null>(null)
   $effect(() => {
-    if (s[2] !== 'neu') {
+    if (sheet !== 'neu') {
       email = ''
       art = 'teammitglied'
       neuR = start()
@@ -134,7 +136,7 @@
   let an = $state('')
   let ihFehler = $state<unknown>(null)
   $effect(() => {
-    if (s[2] !== 'inhaber') return
+    if (sheet !== 'inhaber') return
     an = ''
     ihFehler = null
     query('team.list', {}).then((l) => (kandidaten = l.rows.filter((z) => z.kind === 'teammitglied' && z.state === 'erteilt' && !z.nur_lesen)), (e) => (ihFehler = e))
@@ -161,7 +163,7 @@
   let warnungen = $state<Warnung[]>([])
   let detailFehler = $state<unknown>(null)
   $effect(() => {
-    const id = s[2]
+    const id = sheet
     person = null
     warnungen = []
     detailFehler = null
@@ -229,7 +231,7 @@
 <p class="actions left"><a class="btn primary" href={`${basis}/neu`}>{t('team.erteilen')}</a><span class="quiet">{t('team.erteilen.zeile')}</span></p>
 {#if app.meiner?.kind === 'inhaber'}<p><a class="quiet" href={`${basis}/inhaber`}>{t('ih.title')}</a></p>{/if}
 
-{#if s[2] === 'neu'}
+{#if sheet === 'neu'}
   <Sheet title={erteilt ? t('team.link.titel') : t('team.erteilen')} close={basis} {trail}>
     {#if erteilt}
       <p role="status">{t('team.link.zeile', { wer: erteilt.wer })}</p>
@@ -261,7 +263,7 @@
       {:else}<a class="btn" href={basis}>{t('aktion.abbrechen')}</a><button class="btn primary" form="team-neu" disabled={busy}>{t('team.einladen')}</button>{/if}
     {/snippet}
   </Sheet>
-{:else if s[2] === 'inhaber'}
+{:else if sheet === 'inhaber'}
   <Sheet title={t('ih.title')} close={basis} {trail}>
     {#if kandidaten.length}
       <div class="field">
@@ -278,7 +280,7 @@
       <button type="button" class="btn primary" disabled={!anName || busy} onclick={uebertragen}>{t('ih.title')}</button>
     {/snippet}
   </Sheet>
-{:else if s[2]}
+{:else if sheet}
   <Sheet title={person?.name || person?.email || t('konto.tab.team')} sub={person ? t(`team.art.${person.kind}`) : undefined} close={basis} {trail}>
     <Refusal error={detailFehler} />
     {#if person}

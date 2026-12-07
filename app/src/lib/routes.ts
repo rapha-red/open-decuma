@@ -110,8 +110,6 @@ export const ROUTES = [
   '/konto/unternehmen',
   '/konto/unternehmen/:thema',
   '/konto/unternehmen/mandanten/neu',
-  '/konto/unternehmen/bank/verbinden',
-  '/konto/unternehmen/bank/doppelt/:id',
   '/konto/unternehmen/umstieg',
   '/konto/unternehmen/umstieg/:schritt',
   '/konto/team',
@@ -124,6 +122,8 @@ export const ROUTES = [
   '/konto/automatisierung/schnittstellen/schluessel/neu',
   '/konto/automatisierung/schnittstellen/agent/neu',
   '/konto/automatisierung/schnittstellen/webhooks/neu',
+  '/konto/automatisierung/schnittstellen/bankkonto/verbinden',
+  '/konto/automatisierung/schnittstellen/bankkonto/doppelt/:id',
   '/lohn/:tab',
   '/lohn/:tab/:id',
   '/konto/du',
@@ -143,6 +143,16 @@ export const REDIRECTS: Record<string, string> = {
   '/konto': '/konto/unternehmen',
   '/lohn': '/lohn/beschaeftigte',
   '/konto/automatisierung/schnittstellen': '/konto/automatisierung/schnittstellen/schluessel',
+}
+
+/** Old route trees and where they live now; what follows the old prefix is kept (D-426: Bank moved to Schnittstellen > Bankkonto). */
+const UMZUEGE: [string, string][] = [['/konto/automatisierung/schnittstellen/bankkonto', '/konto/automatisierung/schnittstellen/bankkonto']]
+
+/** Where a route redirects to, or undefined. */
+export function umleitung(path: string): string | undefined {
+  if (REDIRECTS[path]) return REDIRECTS[path]
+  const u = UMZUEGE.find(([alt]) => path === alt || path.startsWith(alt + '/'))
+  return u && u[1] + path.slice(u[0].length)
 }
 
 /** Routes without the shell: sign-in, registration and the onboarding. */
