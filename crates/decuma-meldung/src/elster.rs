@@ -319,7 +319,7 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
         .iter()
         .map(|(_, n, w)| format!("<Kz{n}>{}</Kz{n}>", esc(w)))
         .collect();
-    let widnr = w_idnr(d, &jahr)
+    let widnr = w_idnr(d, jahr)
         .map(|w| format!("<WIdNr>{w}</WIdNr>"))
         .unwrap_or_default();
     let body = format!(
