@@ -30,7 +30,7 @@
     { key: 'name', label: t('pr.name'), sort: true, value: (p) => p.name },
     { key: 'einheit', label: t('pr.einheit'), value: (p) => p.unit },
     { key: 'category', label: t('pr.kategorie'), options: kats.map((k) => [k.schluessel, k.satz] as [string, string]), value: (p) => satzVon(p.category) },
-    { key: 'preis_netto', label: t('pr.preis'), sort: true, value: (p) => geld(p.net_price) },
+    { key: 'preis_netto', label: t('pr.preis'), sort: true, num: true, value: (p) => geld(p.net_price) },
   ])
   let reload = $state(0)
   $effect(() => {

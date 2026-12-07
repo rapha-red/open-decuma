@@ -7,9 +7,11 @@
   import { app } from './app.svelte'
   import { t } from './i18n.svelte'
   import Refusal from './Refusal.svelte'
+  import CodeFeld from './CodeFeld.svelte'
   import Sicherheit from '../screens/Sicherheit.svelte'
 
   let code = $state('')
+  let wiederherstellung = $state(false)
   let fehler = $state<unknown>(null)
   let busy = $state(false)
   async function bestaetigen(e: SubmitEvent) {
@@ -38,6 +40,7 @@
   function ende(ok: boolean) {
     if (ok && app.account) app.account.zweiter_faktor_aktiv = true
     code = ''
+    wiederherstellung = false
     fehler = null
     dialog?.close()
     fertig?.(ok)
@@ -55,12 +58,20 @@
       <p class="quiet">{t('stepup.code.text')}</p>
       <form onsubmit={bestaetigen} novalidate>
         <Refusal error={fehler} id="stepup-error" />
-        <div class="field row">
-          <label for="stepup-code">{t('code.label')}</label>
-          <input id="stepup-code" autocomplete="one-time-code" inputmode="numeric" bind:value={code} required aria-invalid={!!fehler || undefined} aria-describedby={fehler ? 'stepup-error' : undefined} />
-        </div>
+        {#if wiederherstellung}
+          <div class="field">
+            <label for="stepup-code">{t('code.wiederherstellung')}</label>
+            <input id="stepup-code" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={code} required aria-invalid={!!fehler || undefined} aria-describedby={fehler ? 'stepup-error' : undefined} />
+          </div>
+        {:else}
+          <div class="field">
+            <label for="stepup-code-0" id="stepup-code-label">{t('code.label')}</label>
+            <CodeFeld id="stepup-code" bind:value={code} invalid={!!fehler} describedby={fehler ? 'stepup-error' : undefined} />
+          </div>
+        {/if}
         <button class="btn primary wide" disabled={busy}>{t('code.aktion')}</button>
       </form>
+      <p><button type="button" class="link-btn" onclick={() => ((wiederherstellung = !wiederherstellung), (code = ''))}>{t(wiederherstellung ? 'code.zurueck_zum_code' : 'code.statt')}</button></p>
       <p><button type="button" class="btn" onclick={() => ende(false)}>{t('aktion.abbrechen')}</button></p>
     </div>
   {:else if fertig}

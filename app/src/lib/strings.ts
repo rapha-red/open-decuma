@@ -137,6 +137,7 @@ export const S = {
   'code.intro': { de: 'Gib den 6-stelligen Code aus deiner Authenticator-App ein.', en: 'Enter the 6-digit code from your authenticator app.' },
   'code.intro.wiederherstellung': { de: 'Gib einen deiner Wiederherstellungscodes ein. Jeder gilt einmal.', en: 'Enter one of your recovery codes. Each works once.' },
   'code.label': { de: 'Code', en: 'Code' },
+  'code.ziffer': { de: 'Ziffer {n} von 6', en: 'Digit {n} of 6' },
   'code.wiederherstellung': { de: 'Wiederherstellungscode', en: 'Recovery code' },
   'code.aktion': { de: 'Bestätigen', en: 'Confirm' },
   'code.statt': { de: 'Stattdessen einen Wiederherstellungscode verwenden', en: 'Use a recovery code instead' },

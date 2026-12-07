@@ -16,6 +16,7 @@
   import AgbCheck from '../lib/AgbCheck.svelte'
   import Sicherheit from './Sicherheit.svelte'
   import Icon from '../lib/Icon.svelte'
+  import CodeFeld from '../lib/CodeFeld.svelte'
   import { PUBLIC } from '../lib/routes'
   import { toast } from '../lib/toast.svelte'
 
@@ -263,10 +264,17 @@
     <p class="quiet">{t(wiederherstellung ? 'code.intro.wiederherstellung' : 'code.intro')}</p>
     <form bind:this={form} onsubmit={mitCode} novalidate>
       <Refusal {error} id="auth-error" />
-      <div class="field row">
-        <label for="code">{t(wiederherstellung ? 'code.wiederherstellung' : 'code.label')}</label>
-        <input id="code" autocomplete="one-time-code" inputmode={wiederherstellung ? 'text' : 'numeric'} bind:value={code} required aria-invalid={!!error || undefined} aria-describedby={error ? 'auth-error' : undefined} />
-      </div>
+      {#if wiederherstellung}
+        <div class="field row">
+          <label for="code">{t('code.wiederherstellung')}</label>
+          <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" bind:value={code} required aria-invalid={!!error || undefined} aria-describedby={error ? 'auth-error' : undefined} />
+        </div>
+      {:else}
+        <div class="field">
+          <label for="code-0" id="code-label">{t('code.label')}</label>
+          <CodeFeld id="code" bind:value={code} invalid={!!error} describedby={error ? 'auth-error' : undefined} />
+        </div>
+      {/if}
       <button class="btn primary wide" disabled={busy}>{t('code.aktion')}</button>
     </form>
     <p><button type="button" class="link-btn" onclick={() => ((wiederherstellung = !wiederherstellung), (code = ''))}>{t(wiederherstellung ? 'code.zurueck_zum_code' : 'code.statt')}</button></p>
@@ -376,7 +384,8 @@
   {/if}
 </main>
 
-{#if app.links.impressum || oeffentliche.length}
+<!-- the code step has no links but its two ways out ("Stattdessen einen Wiederherstellungscode verwenden", "Zurück zur Anmeldung") -->
+{#if schritt !== 'anmelden/code' && (app.links.impressum || oeffentliche.length)}
   <!-- the public pages of an extension (a hosted build's prices) beside the legal notice -->
   <footer class="bare-foot">{#each oeffentliche as p (p.pfad)}<a href={'#/' + p.pfad}>{p.titel[lang()]}</a>{/each}{#if app.links.impressum}<a href={app.links.impressum} target="_blank" rel="noopener">{t('impressum')}</a>{/if}</footer>
 {/if}

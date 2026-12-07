@@ -29,7 +29,7 @@
     { key: 'intervall', label: t('se.intervall'), options: INTERVALLE.map((i) => [i, t(`se.i.${i}` as Key)]), value: (s) => t(`se.i.${s.intervall}` as Key) },
     { key: 'naechster_lauf', label: t('se.naechster'), sort: true, date: true, value: (s) => (s.naechster_lauf ? datum(s.naechster_lauf.date) : '–') },
     { key: 'state', label: t('re.stand'), options: ZUST.map((z) => [z, t(`se.z.${z}` as Key)]), value: (s) => t(`se.z.${s.state}` as Key) },
-    { key: 'betrag', label: t('re.betrag'), value: (s) => (s.naechster_lauf?.brutto != null ? geld(s.naechster_lauf.brutto) : '') },
+    { key: 'betrag', label: t('re.betrag'), num: true, value: (s) => (s.naechster_lauf?.brutto != null ? geld(s.naechster_lauf.brutto) : '') },
   ])
   let reload = $state(0)
   $effect(() => {

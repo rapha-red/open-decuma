@@ -10,6 +10,7 @@
   import { toast } from '../lib/toast.svelte'
   import { cent, dezimal, geld, original } from '../lib/buch'
   import { liste } from '../lib/liste'
+  import { tip } from '../lib/tip'
   import { heute } from '../lib/mandant'
   import { punkt, type Angebot, type Partner } from '../lib/einnahmen.svelte'
   import type { Key } from '../lib/strings'
@@ -28,7 +29,7 @@
     { key: 'date', label: t('re.datum'), sort: true, date: true, value: (a) => datum(a.date) },
     { key: 'valid_until', label: t('an.gueltig'), sort: true, value: (a) => datum(a.valid_until) },
     { key: 'state', label: t('re.stand'), options: STATUS.map((s) => [s, t(`an.s.${s}` as Key)]), value: (a) => (a.invoice_id ? t('an.s.abgerechnet') : t(`an.s.${a.state}` as Key)) },
-    { key: 'netto', label: t('re.netto'), sort: true, value: (a) => geld(a.netto) },
+    { key: 'netto', label: t('re.netto'), sort: true, num: true, value: (a) => geld(a.netto) },
   ])
   let reload = $state(0)
   $effect(() => {
@@ -120,8 +121,8 @@
   {/snippet}
 </Table>
 <p class="actions left unter">
-  <a class="btn primary" href={`#${basis}/hochladen`}><Icon name="hochladen" size={18} />{t('an.hochladen')}</a>
-  <a class="btn" href={`#${basis}/neu`}>{t('an.neu')}</a>
+  <a class="btn primary" href={`#${basis}/hochladen`} use:tip={t('an.hochladen.tip')}><Icon name="hochladen" size={18} />{t('an.hochladen')}</a>
+  <a class="btn" href={`#${basis}/neu`} use:tip={t('an.neu.tip')}>{t('an.neu')}</a>
 </p>
 
 {#if form}
