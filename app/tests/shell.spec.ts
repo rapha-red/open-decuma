@@ -146,3 +146,15 @@ test('Seitenleiste eingeklappt (bis 1100 px und per Knopf): jeder Link zeigt sei
   await page.getByRole('button', { name: 'Seitenleiste einklappen' }).click()
   await nur_symbole()
 })
+
+test('Hinweise: zwei Hinweise mit derselben Referenz stehen beide in der Liste, nicht „Wird geladen“ (#48) @desktop', async ({ page }) => {
+  await muster(page)
+  const n = (text: string) => ({ kind: 'notice', text, reference: 'verprobung-2026', source: 'Jahresabschluss 2026', amount: '1.00', href: '#/steuern/jahresabschluss/2026/vorbereiten', overdue: false, next_command: 'closing.workbook', needs_person: false })
+  await page.route('**/v1/queries/attention.list', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { items: [n('Umsatzsteuer 19 %: Differenz 1,00 Euro.'), n('Umsatzsteuer 7 %: Differenz 1,00 Euro.')] } })
+  })
+  await page.goto('/#/steuern/hinweise')
+  await expect(page.getByTestId('hinweise').locator('li')).toHaveCount(2)
+  await expect(page.getByText('Wird geladen')).toHaveCount(0)
+})

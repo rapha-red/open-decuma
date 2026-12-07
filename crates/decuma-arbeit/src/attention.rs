@@ -406,7 +406,11 @@ async fn jahresende(ctx: &mut Ctx, items: &mut Vec<Item>) -> Result<(), Error> {
         let hinweise = |pr: &[decuma_abschluss::befehle::Pruefung], items: &mut Vec<Item>| {
             for pr in pr.iter().filter(|p| p.stand == "hinweis") {
                 let mut i = item(AttentionKind::Notice, pr.text.clone(), "closing.workbook", jp.clone());
-                i.reference = Some(format!("{}-{jahr}", pr.schluessel));
+                // The Verprobung gives one Hinweis per Steuerschlüssel: the key makes the reference unique.
+                i.reference = Some(match &pr.steuerschluessel {
+                    Some(k) => format!("{}-{k}-{jahr}", pr.schluessel),
+                    None => format!("{}-{jahr}", pr.schluessel),
+                });
                 i.source = Some(format!("Jahresabschluss {jahr}"));
                 i.amount = pr.betrag;
                 i.href = Some(format!("#/steuern/jahresabschluss/{jahr}/vorbereiten"));

@@ -22,26 +22,30 @@
 </script>
 
 <Refusal {error} />
-{#if liste === null}
-  <p class="quiet" aria-live="polite">{t('steuern.laedt')}</p>
-{:else if !liste.length}
-  <p class="quiet" data-testid="hinweise-leer">{t('hw.leer')}</p>
-{:else}
-  <h2 class="list-head"><span>{t('steuern.hinweise')}</span></h2>
-  <ul class="rows hinweise" data-testid="hinweise">
-    {#each liste as h (h.code)}
-      <li data-hinweis={h.code}>
-        <span>
-          <a class="strong" href={h.href}>{h.text}</a>
-          <br /><span class="small quiet">{t('hw.quelle')}: {h.von}{#if h.anzahl > 1}{' · '}{t('hw.mehrere', { n: h.anzahl })}{/if}</span>
-        </span>
-        <span class="num">{h.betrag === null ? '' : geld(h.betrag)}</span>
-        <a class="btn" href={h.href}>{t('frist.oeffnen')}</a>
-      </li>
-    {/each}
-  </ul>
-  <p class="small quiet">{t('hw.foot')}</p>
-{/if}
+<!-- a fault while drawing the list shows a plain error, never an endless "Wird geladen" (#48) -->
+<svelte:boundary>
+  {#if liste === null}
+    <p class="quiet" aria-live="polite">{t('steuern.laedt')}</p>
+  {:else if !liste.length}
+    <p class="quiet" data-testid="hinweise-leer">{t('hw.leer')}</p>
+  {:else}
+    <h2 class="list-head"><span>{t('steuern.hinweise')}</span></h2>
+    <ul class="rows hinweise" data-testid="hinweise">
+      {#each liste as h}
+        <li data-hinweis={h.code}>
+          <span>
+            <a class="strong" href={h.href}>{h.text}</a>
+            <br /><span class="small quiet">{t('hw.quelle')}: {h.von}{#if h.anzahl > 1}{' · '}{t('hw.mehrere', { n: h.anzahl })}{/if}</span>
+          </span>
+          <span class="num">{h.betrag === null ? '' : geld(h.betrag)}</span>
+          <a class="btn" href={h.href}>{t('frist.oeffnen')}</a>
+        </li>
+      {/each}
+    </ul>
+    <p class="small quiet">{t('hw.foot')}</p>
+  {/if}
+  {#snippet failed(e)}<Refusal error={e} />{/snippet}
+</svelte:boundary>
 
 <style>
   .hinweise > li {
