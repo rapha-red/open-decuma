@@ -83,6 +83,8 @@
   let vorbereitung = $state<string | null>(null)
   /** The preparing step is done, but the tab is out of reach: the holder clicks on (a new tab needs a click). */
   let bereit = $state(false)
+  /** An installed app's preparing step: a link the holder opens in the browser (never this, the only window). */
+  let extern = $state<string | null>(null)
   /** The tab this one opened: navigating a window you opened is allowed across origins. */
   let tab: Window | null = null
   $effect(() => {
@@ -117,12 +119,19 @@
     // Only over https (or this instance itself: the fake of `decuma dev` answers its own callback).
     const u = new URL(r.url)
     if (u.protocol !== 'https:' && u.origin !== location.origin) throw new Error('the bank address is not https')
+    const prepare = r.step === 'prepare'
+    if (!tab && prepare) {
+      // An installed app keeps its one window: a provider page without a way back would strand it.
+      extern = r.url
+      vorbereitung = r.bank_connection_id
+      return
+    }
+    extern = null
     if (!tab) {
       location.href = r.url
       return
     }
     tab.location.href = r.url
-    const prepare = r.step === 'prepare'
     vorbereitung = prepare ? r.bank_connection_id : null
     offen = prepare ? null : r.bank_connection_id
   }
@@ -180,6 +189,8 @@
       <p role="status">{t('bzg.w.tab.ok', { bank: gewaehlt.name })} <a href="#/konto/unternehmen/bank">{t('bzg.w.tab.konten')}</a></p>
     {:else if offen}
       <p role="status">{t('bzg.w.tab', { bank: gewaehlt.name })}</p>
+    {:else if vorbereitung && extern}
+      <p role="status">{t('bzg.w.prep.app', { bank: gewaehlt.name })} <a href={extern} target="_blank" rel="noopener noreferrer">{t('bzg.w.prep.oeffnen')}</a></p>
     {:else if vorbereitung}
       <p role="status">{t('bzg.w.prep', { bank: gewaehlt.name })}</p>
     {:else if bereit}
