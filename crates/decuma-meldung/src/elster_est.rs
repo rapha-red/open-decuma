@@ -302,6 +302,8 @@ fn stelle(prefix: &str) -> Result<usize, String> {
 }
 
 type Seg = (String, Option<String>);
+/// Per level: place in the schema, number and name of the instance.
+type Stelle = Vec<(usize, u32, String)>;
 
 fn segmente(path: &str) -> Vec<Seg> {
     path.split('/')
@@ -314,7 +316,7 @@ fn segmente(path: &str) -> Vec<Seg> {
 
 /// The elements in schema order, nested; a Person context starts with its `Person`.
 fn xml(leaves: &BTreeMap<String, String>) -> Result<String, String> {
-    let mut l: Vec<(Vec<(usize, u32, String)>, Vec<Seg>, &String)> = vec![];
+    let mut l: Vec<(Stelle, Vec<Seg>, &String)> = vec![];
     for (p, v) in leaves {
         let s = segmente(p);
         let mut key = vec![];
@@ -419,7 +421,7 @@ fn lohn(s: &mut Satz, p: &Value, pp: &str, z5: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn idnr<'a>(p: &'a Value) -> Result<&'a str, String> {
+fn idnr(p: &Value) -> Result<&str, String> {
     let i = text(p, "id_number");
     if i.len() != 11 || !i.bytes().all(|b| b.is_ascii_digit()) {
         return Err("the Identifikationsnummer is missing or has not eleven digits".into());
