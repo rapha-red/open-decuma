@@ -8,7 +8,10 @@ fn main() {
     let dist = manifest.join("../../app/dist");
     println!("cargo:rerun-if-env-changed=DECUMA_REQUIRE_APP");
     // Watches the build output only (not node_modules or test results), so a new build of the
-    // app is picked up and nothing else reruns this script.
+    // app is picked up and nothing else reruns this script. A watched path that does not exist
+    // counts as changed on every cargo call (decuma-server and all its dependents rebuilt each
+    // time), so a clone without an app build gets the empty, ignored directory.
+    let _ = std::fs::create_dir_all(&dist);
     println!("cargo:rerun-if-changed={}", dist.display());
     let dir = if dist.join("index.html").is_file() {
         dist

@@ -12,16 +12,6 @@ default-filter = "not (binary_id(decuma-meldung::cases) | binary_id(decuma-einko
 fail-fast = false
 slow-timeout = { period = "60s", terminate-after = 5 }
 
-# The two timing assertions (capture under 2 s, search p95) run one at a time with every test slot,
-# so no other test of the run shares the CPU with them; their limits stay as they are.
-[test-groups]
-timing = { max-threads = 1 }
-
-[[profile.default.overrides]]
-filter = "(binary_id(decuma-belege::capture) & test(=twelve_megapixels_under_two_seconds)) | (binary_id(decuma-server::server) & test(=reports::search_cases))"
-test-group = "timing"
-threads-required = "num-test-threads"
-
 # The full sweep of the payroll guard calls every query with every payload as four callers (member, the
 # member's key, the member's Agent, the Inhaber's Agent without payroll): alone about 270 s, more under a
 # loaded run (on-demand tier). The default run keeps a reduced form of the guard.
