@@ -19,9 +19,10 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
   await page.getByRole('button', { name: 'Haushalt anlegen' }).click()
   await page.getByRole('link', { name: 'In die App' }).click()
 
-  // The household's Startseite: its Einkommensteuererklärung with the next step (Privat 1).
-  await expect(page.getByRole('heading', { name: 'Einkommensteuererklärung 2025' })).toBeVisible()
-  await expect(page.locator('.naechster')).toContainText('Personen')
+  // The household's Startseite without an extension: the panel of its Einkommensteuererklärung with what is missing.
+  await expect(page.getByRole('heading', { name: 'Deine Erklärung 2025' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Personen' })).toHaveAttribute('href', '#/privat/est/personen')
+  await expect(page.getByRole('link', { name: 'Angaben prüfen' })).toBeVisible()
   await expect(page.getByText(/chat/i)).toHaveCount(0)
   await a11y(page)
   // No route and no Command for the chat.

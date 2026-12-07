@@ -34,9 +34,9 @@
   const name = $derived(app.account?.display_name?.split(' ')[0])
 </script>
 
-{#snippet erklaerung()}
+{#snippet erklaerung(kopf: boolean)}
   {#if e && n}
-    <h2>{t('pp.titel', { jahr: JAHR })}</h2>
+    {#if kopf}<h2>{t('pp.titel', { jahr: JAHR })}</h2>{/if}
     <p class="small quiet">{e.persons.map((p) => vorname(p.name)).join(' & ')} · {t(`es.art.${e.selected}` as Key)}</p>
     {#if app.info?.betriebe.length}
       <p class="small" data-testid="hh-betriebe"><span class="term" use:tip={t('bt.tip')}>{t('bt.zeile', { namen: app.info.betriebe.map((b) => b.name).join(', ') })}</span> · <a href="#/konto/unternehmen/betriebe">{t('bt.alle')}</a></p>
@@ -81,21 +81,21 @@
       {#if schmal.current}
         <div class="bar">
           <button type="button" class="kurz" onclick={() => (auf = !auf)} aria-expanded={auf} aria-controls="pp-panel">
-            <span><strong>{t('pp.titel', { jahr: JAHR })}</strong><br /><span class="small" data-testid="bar-schaetzung">{#if e && betrag !== null}{t(e.einfach.direction === 'nachzahlung' ? 'pp.nachzahlung' : 'pp.erstattung')}: <strong>{betrag}</strong> · {/if}{fertig}/{e?.abschnitte.length ?? 0}</span></span>
+            <span><strong>{t('pp.titel', { jahr: JAHR })}</strong><br /><span class="small" data-testid="bar-schaetzung">{#if e && betrag !== null}{t(e.einfach.direction === 'nachzahlung' ? 'pp.nachzahlung' : 'pp.erstattung')}: <strong>{betrag}</strong>{' · '}{/if}{fertig}/{e?.abschnitte.length ?? 0}</span></span>
             <Icon name={auf ? 'up' : 'down'} size={16} />
           </button>
-          {#if auf}<div class="panel" id="pp-panel">{@render erklaerung()}</div>{/if}
+          {#if auf}<div class="panel" id="pp-panel">{@render erklaerung(false)}</div>{/if}
         </div>
       {/if}
       <ErweiterungSeite />
     </section>
-    {#if !schmal.current}<aside class="panel" aria-label={t('pp.titel', { jahr: JAHR })}>{@render erklaerung()}</aside>{/if}
+    {#if !schmal.current}<aside class="panel" aria-label={t('pp.titel', { jahr: JAHR })}>{@render erklaerung(true)}</aside>{/if}
   </div>
 {:else}
   <section class="page start">
     <div class="page-head"><h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1></div>
     <Refusal error={est.error} />
-    <div class="panel einzeln">{@render erklaerung()}</div>
+    <div class="panel einzeln">{@render erklaerung(true)}</div>
   </section>
 {/if}
 
