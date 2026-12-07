@@ -1231,6 +1231,8 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
         "/dev/bank",
         "/dev/bank_consent",
         "/dev/bank_consent/logo",
+        "/dev/bank_consent/page",
+        "/dev/bank_consent/prepare",
         "/dev/clock",
         "/dev/einrichtungslink",
         "/dev/email",

@@ -12808,6 +12808,30 @@ pub enum PrepaidPeriod {
     Supply,
 }
 
+/// Whether the preparing step of a start is done, as the provider tells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Preparation {
+    #[serde(rename = "ready")]
+    Ready,
+    #[serde(rename = "pending")]
+    Pending,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PreparationOf {
+    /// The pending Bankzugang whose start answered `step: prepare`.
+    pub id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PreparationState {
+    /// `ready`: the preparing step is done, start again with the same choice for the consent;
+    /// `pending`: not yet; `unknown`: the provider cannot tell, the account holder says when.
+    pub state: Preparation,
+}
+
 /// A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Prepayment {
@@ -15112,10 +15136,24 @@ pub enum StartKind {
     Relocation,
 }
 
+/// What the URL of `start` opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum StartStep {
+    #[serde(rename = "consent")]
+    Consent,
+    #[serde(rename = "prepare")]
+    Prepare,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Started {
     pub bank_connection_id: uuid::Uuid,
     pub state_expires_at: chrono::DateTime<chrono::Utc>,
+    /// `consent`: `url` is the consent at the bank, which sends the account holder back. `prepare`:
+    /// `url` is a step at the provider's own site that prepares it and does not come back; once
+    /// bank_connection.preparation reads ready, start again with the same choice (this Bankzugang is
+    /// left to expire).
+    pub step: StartStep,
     /// Open it to confirm at the bank; the bank sends you back to complete it. Not written to the
     /// Command-Log (it carries the state). Empty in a dry run (no provider is asked).
     pub url: String,
@@ -19029,6 +19067,8 @@ pub type BankConnectionBanksPayload = Banks;
 pub type BankConnectionBanksOutput = Vec<BankInfo>;
 pub type BankConnectionListPayload = Leer;
 pub type BankConnectionListOutput = Vec<BankConnection>;
+pub type BankConnectionPreparationPayload = PreparationOf;
+pub type BankConnectionPreparationOutput = PreparationState;
 pub type BankProfileListPayload = Leer;
 pub type BankProfileListOutput = Vec<Bankprofil>;
 pub type BankTransactionGetPayload = UmsatzId;
@@ -22390,6 +22430,13 @@ impl crate::Client {
         payload: &Leer,
     ) -> Result<crate::Outcome<Vec<BankConnection>>, crate::Error> {
         self.query("bank_connection.list", payload).await
+    }
+    /// Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell). Only the person who started it, on its Mandant.
+    pub async fn bank_connection_preparation(
+        &self,
+        payload: &PreparationOf,
+    ) -> Result<crate::Outcome<PreparationState>, crate::Error> {
+        self.query("bank_connection.preparation", payload).await
     }
     /// The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
     pub async fn bank_profile_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bankprofil>>, crate::Error> {

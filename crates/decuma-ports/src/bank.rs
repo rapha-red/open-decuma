@@ -283,6 +283,49 @@ pub struct ConsentStatement {
     pub rows_refused: usize,
 }
 
+/// What the URL of `start` opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum StartStep {
+    /// The consent at the bank; the bank sends the account holder back to the redirect URL.
+    #[default]
+    Consent,
+    /// A step at the provider's own site that prepares the consent and does not come back to the
+    /// installation; once it is done (as the provider tells), a start with the same choice answers
+    /// the consent.
+    Prepare,
+}
+
+/// Whether the preparing step of a start is done, as the provider tells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Preparation {
+    /// Done: a start with the same choice answers the consent.
+    Ready,
+    /// Not yet, or the provider cannot tell right now. Never "done" by itself.
+    Pending,
+    /// The provider cannot tell (the default): the account holder says when it is done.
+    #[default]
+    Unknown,
+}
+
+/// The answer of `start`: the URL the account holder opens and what it opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConsentStart {
+    pub url: String,
+    pub step: StartStep,
+}
+
+impl From<String> for ConsentStart {
+    /// The consent at the bank.
+    fn from(url: String) -> Self {
+        Self {
+            url,
+            step: StartStep::Consent,
+        }
+    }
+}
+
 /// The days a statement covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatementRange {
@@ -352,7 +395,8 @@ pub trait BankConsent: Send + Sync {
     ) -> BoxFuture<'a, Result<Vec<BankInfo>, ConsentError>>;
     /// Opens a consent at the bank; the URL the account holder opens. The bank sends them back to
     /// `redirect_url` with `state` and a `code` (or an `error`). `valid_until` is the longest
-    /// validity asked for; the provider grants at most what the bank allows.
+    /// validity asked for; the provider grants at most what the bank allows. A provider that needs a
+    /// step at its own site before the consent answers that step with [`StartStep::Prepare`].
     fn start<'a>(
         &'a self,
         aspsp: &'a Aspsp,
@@ -360,7 +404,14 @@ pub trait BankConsent: Send + Sync {
         redirect_url: &'a str,
         valid_until: DateTime<Utc>,
         state: &'a str,
-    ) -> BoxFuture<'a, Result<String, ConsentError>>;
+    ) -> BoxFuture<'a, Result<ConsentStart, ConsentError>>;
+    /// Whether the preparing step a start for this bank answered ([`StartStep::Prepare`]) is done;
+    /// [`Preparation::Unknown`] by default. A wrapper that knows more (who started it) answers in
+    /// its own Command instead.
+    fn prepared<'a>(&'a self, aspsp: &'a Aspsp, psu_type: PsuType) -> BoxFuture<'a, Preparation> {
+        let _ = (aspsp, psu_type);
+        Box::pin(async { Preparation::Unknown })
+    }
     /// Exchanges the callback code for a session.
     fn complete<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<ConsentSession, ConsentError>>;
     fn accounts<'a>(&'a self, session_id: &'a str) -> BoxFuture<'a, Result<Vec<ConsentAccount>, ConsentError>>;
@@ -407,6 +458,10 @@ struct FakeState {
     reads: Vec<StatementRange>,
     /// Logo addresses by bank name.
     logos: HashMap<String, String>,
+    /// How many of the next starts answer a preparing step.
+    prepare: u32,
+    /// What `prepared` answers.
+    prepared: Preparation,
 }
 
 /// The fake of `decuma dev` and the tests (`PUT /dev/bank_consent`): `start` answers the redirect
@@ -450,6 +505,15 @@ impl ConsentFake {
     /// The bank `name` lists this logo address from now on.
     pub fn set_logo(&self, name: &str, url: &str) {
         self.0.lock().expect("fake lock").logos.insert(name.into(), url.into());
+    }
+    /// The next `n` starts answer a preparing step (a page of the installation itself,
+    /// `/dev/bank_consent/page`) instead of the consent.
+    pub fn prepare_next(&self, n: u32) {
+        self.0.lock().expect("fake lock").prepare = n;
+    }
+    /// What `prepared` answers from now on (at first `Unknown`).
+    pub fn set_prepared(&self, p: Preparation) {
+        self.0.lock().expect("fake lock").prepared = p;
     }
     /// The ranges read so far.
     pub fn reads(&self) -> Vec<StatementRange> {
@@ -515,13 +579,30 @@ impl BankConsent for ConsentFake {
         redirect_url: &'a str,
         _: DateTime<Utc>,
         state: &'a str,
-    ) -> BoxFuture<'a, Result<String, ConsentError>> {
-        let n = {
+    ) -> BoxFuture<'a, Result<ConsentStart, ConsentError>> {
+        let (n, prepare) = {
             let mut s = self.0.lock().expect("fake lock");
             s.issued += 1;
-            s.issued
+            let prepare = s.prepare > 0;
+            s.prepare = s.prepare.saturating_sub(1);
+            (s.issued, prepare)
         };
-        Box::pin(async move { Ok(format!("{redirect_url}?state={state}&code=fake-code-{n}")) })
+        Box::pin(async move {
+            Ok(if prepare {
+                // A page of the installation itself, so the flow runs without a provider.
+                let base = redirect_url.trim_end_matches("/bank/callback");
+                ConsentStart {
+                    url: format!("{base}/dev/bank_consent/page#prepare-{n}"),
+                    step: StartStep::Prepare,
+                }
+            } else {
+                format!("{redirect_url}?state={state}&code=fake-code-{n}").into()
+            })
+        })
+    }
+    fn prepared<'a>(&'a self, _: &'a Aspsp, _: PsuType) -> BoxFuture<'a, Preparation> {
+        let p = self.0.lock().expect("fake lock").prepared;
+        Box::pin(async move { p })
     }
     fn complete<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<ConsentSession, ConsentError>> {
         Box::pin(async move {

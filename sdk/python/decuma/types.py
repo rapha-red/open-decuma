@@ -7269,6 +7269,14 @@ class PrecedentsPayload(TypedDict):
     question_id: str
 
 
+class PreparationOf(TypedDict):
+    id: str
+
+
+class PreparationState(TypedDict):
+    state: Preparation
+
+
 class Prepayment(TypedDict):
     "A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer)."
     amount: Decimal | str
@@ -8513,6 +8521,7 @@ class Start(TypedDict):
 class Started(TypedDict):
     bank_connection_id: str
     state_expires_at: str
+    step: StartStep
     url: str
 
 
@@ -10505,6 +10514,7 @@ PartnerRolle = Literal["kunde", "lieferant"]
 PensionGroup = Literal["teaching", "care", "midwife", "artist_or_publicist", "handwerk", "one_client"]
 PflichtArt = Literal["pflicht", "antrag", "nicht_bestimmbar"]
 PrepaidPeriod = Literal["payment", "supply"]
+Preparation = Literal["ready", "pending", "unknown"]
 PrepaymentFor = Literal["building", "machinery", "equipment", "goods", "intangible_asset", "land", "service"]
 ProduktArt = Literal["leistung", "lieferung"]
 ProfitBasis = Literal["projection", "forecast", "questionnaire", "previous_year", "full_year"]
@@ -10534,6 +10544,7 @@ SonderbereichArt = Literal["sonderbetriebseinnahme", "sonderbetriebsausgabe"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
 Sprache = Literal["de", "en"]
 StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel", "takeover", "relocation"]
+StartStep = Literal["consent", "prepare"]
 SupplyPrecision = Literal["month", "days"]
 SvMeldungsart = Literal["beitragsnachweis", "anmeldung", "abmeldung", "jahresmeldung", "sofortmeldung", "uv_jahresmeldung", "rv_exemption", "lohnnachweis"]
 Taetigkeitsart = Literal["gewerbebetrieb", "freiberuflich"]
@@ -11303,6 +11314,8 @@ BankConnectionBanksPayload = Banks
 BankConnectionBanksOutput = list[BankInfo]
 BankConnectionListPayload = Leer
 BankConnectionListOutput = list[BankConnection]
+BankConnectionPreparationPayload = PreparationOf
+BankConnectionPreparationOutput = PreparationState
 BankProfileListPayload = Leer
 BankProfileListOutput = list[Bankprofil]
 BankTransactionGetPayload = UmsatzId
@@ -13201,6 +13214,10 @@ class Methods:
     def bank_connection_list(self, payload: Leer | None = None) -> list[BankConnection]:
         "Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten."
         return self.query("bank_connection.list", payload)
+
+    def bank_connection_preparation(self, payload: PreparationOf) -> PreparationState:
+        "Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell). Only the person who started it, on its Mandant."
+        return self.query("bank_connection.preparation", payload)
 
     def bank_profile_list(self, payload: Leer | None = None) -> list[Bankprofil]:
         "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own."

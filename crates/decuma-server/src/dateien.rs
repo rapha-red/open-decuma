@@ -187,6 +187,35 @@ pub async fn bank_logo_setzen(
     Json(serde_json::json!({}))
 }
 
+#[derive(serde::Deserialize)]
+pub struct FakePrepare {
+    starts: Option<u32>,
+    prepared: Option<decuma_ports::bank::Preparation>,
+}
+
+/// `PUT /dev/bank_consent/prepare` `{starts?, prepared?}`: the next `starts` starts of the consent
+/// fake answer a preparing step (`step: prepare`, the page `/dev/bank_consent/page`); `prepared` is
+/// what `bank_connection.preparation` reads from now on.
+pub async fn bank_prepare_setzen(
+    State(fake): State<Arc<decuma_ports::bank::ConsentFake>>,
+    Json(b): Json<FakePrepare>,
+) -> Json<serde_json::Value> {
+    if let Some(n) = b.starts {
+        fake.prepare_next(n);
+    }
+    if let Some(p) = b.prepared {
+        fake.set_prepared(p);
+    }
+    Json(serde_json::json!({}))
+}
+
+/// `GET /dev/bank_consent/page`: the consent fake's preparing step, a page without a way back.
+pub async fn bank_prepare_seite() -> axum::response::Html<&'static str> {
+    axum::response::Html(
+        "<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><title>Vorbereitung</title><h1>Vorbereitender Schritt des Fake-Anbieters</h1></html>",
+    )
+}
+
 /// `GET /dev/lesung`: the readings the fake gave.
 pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde_json::Value>> {
     Json(fake.gelesen())

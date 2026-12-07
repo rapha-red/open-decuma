@@ -36857,6 +36857,52 @@
           }
         ]
       },
+      "Preparation": {
+        "description": "Whether the preparing step of a start is done, as the provider tells.",
+        "oneOf": [
+          {
+            "const": "ready",
+            "description": "Done: a start with the same choice answers the consent.",
+            "type": "string"
+          },
+          {
+            "const": "pending",
+            "description": "Not yet, or the provider cannot tell right now. Never \"done\" by itself.",
+            "type": "string"
+          },
+          {
+            "const": "unknown",
+            "description": "The provider cannot tell (the default): the account holder says when it is done.",
+            "type": "string"
+          }
+        ]
+      },
+      "PreparationOf": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The pending Bankzugang whose start answered `step: prepare`.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "PreparationState": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/Preparation",
+            "description": "`ready`: the preparing step is done, start again with the same choice for the consent;\n`pending`: not yet; `unknown`: the provider cannot tell, the account holder says when."
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "Prepayment": {
         "description": "A Vorauszahlung of the Bescheid (Einkommensteuer with its Zuschläge, Gewerbesteuer).",
         "properties": {
@@ -43292,6 +43338,21 @@
           }
         ]
       },
+      "StartStep": {
+        "description": "What the URL of `start` opens.",
+        "oneOf": [
+          {
+            "const": "consent",
+            "description": "The consent at the bank; the bank sends the account holder back to the redirect URL.",
+            "type": "string"
+          },
+          {
+            "const": "prepare",
+            "description": "A step at the provider's own site that prepares the consent and does not come back to the\ninstallation; once it is done (as the provider tells), a start with the same choice answers\nthe consent.",
+            "type": "string"
+          }
+        ]
+      },
       "Started": {
         "properties": {
           "bank_connection_id": {
@@ -43302,6 +43363,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "step": {
+            "$ref": "#/components/schemas/StartStep",
+            "description": "`consent`: `url` is the consent at the bank, which sends the account holder back. `prepare`:\n`url` is a step at the provider's own site that prepares it and does not come back; once\nbank_connection.preparation reads ready, start again with the same choice (this Bankzugang is\nleft to expire)."
+          },
           "url": {
             "description": "Open it to confirm at the bank; the bank sends you back to complete it. Not written to the\nCommand-Log (it carries the state). Empty in a dry run (no provider is asked).",
             "type": "string"
@@ -43310,7 +43375,8 @@
         "required": [
           "bank_connection_id",
           "url",
-          "state_expires_at"
+          "state_expires_at",
+          "step"
         ],
         "type": "object"
       },
@@ -88773,6 +88839,89 @@
           }
         ],
         "summary": "Every Bankzugang of the Mandant, newest first, with its status (active, expiring, expired, revoked, superseded, failed, pending), its health and its Bankkonten.",
+        "tags": [
+          "bank_connection"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/bank_connection.preparation": {
+      "post": {
+        "operationId": "bank_connection.preparation",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PreparationOf"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparationState"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell). Only the person who started it, on its Mandant.",
         "tags": [
           "bank_connection"
         ],

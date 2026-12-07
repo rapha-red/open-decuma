@@ -63,17 +63,22 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   await expect(wahl.getByText('Decuma schickt dich jetzt zu Musterbank.')).toBeVisible()
   await a11y(page)
 
-  // The fake bank sends the account holder back at once: code and state leave the address.
-  await wahl.getByRole('button', { name: 'Weiter zu Musterbank' }).click()
-  await expect(page.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible()
-  expect(new URL(page.url()).search).toBe('')
-  expect(page.url()).toMatch(/\/#\/bank\/callback$/)
-  await expect(page.getByTestId('bank-ergebnis')).toHaveText('1 neu, 0 bekannt, 1 vor Buchhaltungsbeginn')
-  await expect(page.getByText(/fake-code|state=/)).toHaveCount(0)
-  await a11y(page)
+  // The bank opens in a new tab (owner 2026-12-07), Decuma stays here; the fake bank sends the
+  // account holder back at once: code and state leave the address.
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), wahl.getByRole('button', { name: 'Weiter zu Musterbank' }).click()])
+  await expect(tab.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible()
+  expect(new URL(tab.url()).search).toBe('')
+  expect(tab.url()).toMatch(/\/#\/bank\/callback$/)
+  await expect(tab.getByTestId('bank-ergebnis')).toHaveText('1 neu, 0 bekannt, 1 vor Buchhaltungsbeginn')
+  await expect(tab.getByText(/fake-code|state=/)).toHaveCount(0)
+  await a11y(tab)
   // A reload completes nothing twice.
-  await page.reload()
-  await expect(page.getByText('Gerade liegt keine Antwort einer Bank vor.', { exact: false })).toBeVisible()
+  await tab.reload()
+  await expect(tab.getByText('Gerade liegt keine Antwort einer Bank vor.', { exact: false })).toBeVisible()
+  await tab.close()
+  // This tab sees the Bankzugang turn active.
+  await expect(wahl.getByRole('status')).toHaveText(/Musterbank ist verbunden\./)
+  await expect(wahl.getByRole('button', { name: /Musterbank/ })).toHaveCount(0)
 
   // The Bank sheet: Aktiv with the last and the next fetch; a second read within 5 minutes waits.
   await page.getByRole('link', { name: 'Zu den Bankkonten' }).click()
@@ -99,9 +104,10 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   await expect(zeile).toContainText('Verbinde neu')
   await zeile.getByRole('link', { name: 'Neu verbinden' }).click()
   const neu = page.getByRole('dialog', { name: 'Bankzugang neu verbinden' })
-  await neu.getByRole('button', { name: 'Weiter zu Musterbank' }).click()
-  await expect(page.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible()
-  await expect(page.getByText('Abruf seit dem letzten Mal')).toBeVisible()
+  const [tab2] = await Promise.all([page.context().waitForEvent('page'), neu.getByRole('button', { name: 'Weiter zu Musterbank' }).click()])
+  await expect(tab2.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible()
+  await expect(tab2.getByText('Abruf seit dem letzten Mal')).toBeVisible()
+  await tab2.close()
 
   // Trennen asks first; the Bankkonto and its Bankumsätze stay, the table offers "Bank verbinden" again.
   await page.getByRole('link', { name: 'Zu den Bankkonten' }).click()
@@ -217,4 +223,32 @@ test('Bankzugang: kommt die Bank nach 15 Minuten zurück und wird der Code abgeb
   await expect(prompt).toBeHidden()
   await page.getByRole('button', { name: 'Mit Code fortsetzen' }).click()
   await expect(prompt).toBeVisible()
+})
+
+test('Bankzugang: ein vorbereitender Schritt des Anbieters läuft im neuen Tab, danach geht derselbe Tab von selbst zur Bank @desktop', async ({ page }) => {
+  await page.request.put('/dev/clock', { data: { time: START } })
+  await konto(page, { mandant: 'Vorbereitung GmbH' })
+  await faktorAn(page.request)
+  const konto2 = {
+    account: { identification_hash: 'hash-2', uid: 'uid-2', iban: iban(2), currency: 'EUR', name: 'Geschäftskonto', cash_account_type: 'CACC' },
+    opening_balance: { date: '2025-12-01', amount: '10.00' },
+  }
+  expect((await page.request.put('/dev/bank_consent', { data: konto2 })).status()).toBe(200)
+  // The next start answers a preparing step (a page without a way back); the provider cannot tell yet.
+  expect((await page.request.put('/dev/bank_consent/prepare', { data: { starts: 1, prepared: 'pending' } })).status()).toBe(200)
+  await page.goto('/#/konto/unternehmen/bank/verbinden')
+  const wahl = page.getByRole('dialog', { name: 'Bank verbinden' })
+  await wahl.getByRole('button', { name: 'Musterbank', exact: true }).click()
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), wahl.getByRole('button', { name: 'Weiter zu Musterbank' }).click()])
+  await expect(tab.getByRole('heading', { name: 'Vorbereitender Schritt des Fake-Anbieters' })).toBeVisible()
+  await expect(wahl.getByRole('status')).toHaveText(/zuerst bei Musterbank den Zugang für den Bankdienst/)
+  // Pending is never "done": the tab stays where it is.
+  await page.waitForTimeout(3500)
+  await expect(tab.getByRole('heading', { name: 'Vorbereitender Schritt des Fake-Anbieters' })).toBeVisible()
+  // Done: this tab starts again and sends the same tab on to the bank, which comes back to Decuma.
+  expect((await page.request.put('/dev/bank_consent/prepare', { data: { prepared: 'ready' } })).status()).toBe(200)
+  await expect(tab.getByRole('heading', { name: 'Musterbank ist verbunden' })).toBeVisible({ timeout: 15_000 })
+  expect(page.context().pages()).toHaveLength(2)
+  await expect(wahl.getByRole('status')).toHaveText(/Musterbank ist verbunden\./, { timeout: 15_000 })
+  expect((await page.request.put('/dev/bank_consent/prepare', { data: { prepared: 'unknown' } })).status()).toBe(200)
 })

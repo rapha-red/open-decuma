@@ -928,6 +928,8 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
             Router::new()
                 .route("/dev/bank_consent", put(dateien::bank_consent_setzen))
                 .route("/dev/bank_consent/logo", put(dateien::bank_logo_setzen))
+                .route("/dev/bank_consent/prepare", put(dateien::bank_prepare_setzen))
+                .route("/dev/bank_consent/page", get(dateien::bank_prepare_seite))
                 .with_state(fake),
         );
     }

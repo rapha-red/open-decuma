@@ -4,7 +4,9 @@
   // Bankzugang): search by name, country (Germany preselected), business or personal, the logos the
   // provider gives (copied by this server, initials where there is none). The chosen bank leads to one step with what happens next and the place where an
   // extension of the installation may add a block before the bank (`bank_connection.start`, may hold
-  // the step back); then the account holder goes to the bank, which sends them to /bank/callback.
+  // the step back); then the account holder goes to the bank, which sends them to /bank/callback. A provider's preparing
+  // step (`step: prepare`) runs in the same new tab, which goes on to the bank once
+  // `bank_connection.preparation` reads ready.
   import { command, query, datei, type Schemas } from '../lib/api'
   import { t, lang } from '../lib/i18n.svelte'
   import { route } from '../lib/router.svelte'
@@ -74,21 +76,102 @@
     return { destroy: () => o.disconnect() }
   }
 
+  /** The Bankzugang whose bank is open in another tab; this tab waits for it to turn active. */
+  let offen = $state<string | null>(null)
+  let verbunden = $state(false)
+  /** The pending Bankzugang whose preparing step (`step: prepare`) runs in the other tab. */
+  let vorbereitung = $state<string | null>(null)
+  /** The preparing step is done, but the tab is out of reach: the holder clicks on (a new tab needs a click). */
+  let bereit = $state(false)
+  /** An installed app's preparing step: a link the holder opens in the browser (never this, the only window). */
+  let extern = $state<string | null>(null)
+  /** The tab this one opened: navigating a window you opened is allowed across origins. */
+  let tab: Window | null = null
+  $effect(() => {
+    const id = offen
+    if (!id) return
+    // ponytail: polls every 3 s while the sheet is open; an event stream if many people wait at once.
+    const t = setInterval(() => {
+      query('bank_connection.list', {}).then((l) => {
+        if (offen === id && l.some((z) => z.bank_connection_id === id && z.state === 'active')) verbunden = true
+      }, () => {})
+    }, 3000)
+    return () => clearInterval(t)
+  })
+  // The preparing step: only `ready` goes on (a closed tab or `unknown` is never "done"); then the
+  // start runs again and the same tab goes on to the consent.
+  $effect(() => {
+    const id = vorbereitung
+    if (!id) return
+    const t = setInterval(() => {
+      if (busy) return
+      query('bank_connection.preparation', { id }).then((p) => {
+        if (vorbereitung === id && p.state === 'ready' && !busy) fortsetzen()
+      }, () => {})
+    }, 3000)
+    return () => clearInterval(t)
+  })
+
+  const starten = () => command('bank_connection.start', { aspsp_name: gewaehlt!.name, aspsp_country: gewaehlt!.country, psu_type: art, renews })
+
+  /** Sends the tab (or, without one, this window) to the answer of a start and waits for its step. */
+  function hin(r: Awaited<ReturnType<typeof starten>>) {
+    // Only over https (or this instance itself: the fake of `decuma dev` answers its own callback).
+    const u = new URL(r.url)
+    if (u.protocol !== 'https:' && u.origin !== location.origin) throw new Error('the bank address is not https')
+    const prepare = r.step === 'prepare'
+    if (!tab && prepare) {
+      // An installed app keeps its one window: a provider page without a way back would strand it.
+      extern = r.url
+      vorbereitung = r.bank_connection_id
+      return
+    }
+    extern = null
+    if (!tab) {
+      location.href = r.url
+      return
+    }
+    tab.location.href = r.url
+    vorbereitung = prepare ? r.bank_connection_id : null
+    offen = prepare ? null : r.bank_connection_id
+  }
+
   async function weiter() {
     if (!gewaehlt) return
     busy = true
     error = null
+    bereit = false
+    // The bank in a new tab (owner 2026-12-07): a provider page that does not send the holder back
+    // leaves Decuma open here. Opened at the click (a tab opened after the answer is blocked), sent
+    // to the bank once the start answers. An installed app keeps its one window: its new tab is
+    // another browser, without the session.
+    tab = matchMedia('(display-mode: standalone)').matches ? null : window.open('', '_blank')
+    if (tab) tab.opener = null
     try {
-      const r = await command('bank_connection.start', { aspsp_name: gewaehlt.name, aspsp_country: gewaehlt.country, psu_type: art, renews })
-      // The bank's page; it sends the account holder back to /bank/callback. Only over https (or
-      // this instance itself: the fake of `decuma dev` answers its own callback).
-      const u = new URL(r.url)
-      if (u.protocol !== 'https:' && u.origin !== location.origin) throw new Error('the bank address is not https')
-      location.href = r.url
+      hin(await starten())
     } catch (e) {
+      tab?.close()
       error = e
-      busy = false
     }
+    busy = false
+  }
+
+  /** The preparing step is done: start again and send the same tab on to the consent. */
+  async function fortsetzen() {
+    if (!tab || tab.closed) {
+      // Closed by the holder, or cut off by the provider's page: no tab to send on.
+      vorbereitung = null
+      bereit = true
+      return
+    }
+    busy = true
+    try {
+      hin(await starten())
+    } catch (e) {
+      vorbereitung = null
+      error = e
+    }
+    busy = false
   }
 </script>
 
@@ -102,7 +185,19 @@
 <Sheet title={t(renews ? 'bzg.w.renew' : 'bzg.w.titel')} sub={t('bzg.w.zeile')} close={schliessen} trail={[[t('bank.titel'), schliessen]]}>
   {#if gewaehlt}
     <div class="kopf">{@render logo(gewaehlt)}<strong>{gewaehlt.name}</strong></div>
-    <p>{t('bzg.w.weg', { bank: gewaehlt.name })}</p>
+    {#if verbunden}
+      <p role="status">{t('bzg.w.tab.ok', { bank: gewaehlt.name })} <a href="#/konto/unternehmen/bank">{t('bzg.w.tab.konten')}</a></p>
+    {:else if offen}
+      <p role="status">{t('bzg.w.tab', { bank: gewaehlt.name })}</p>
+    {:else if vorbereitung && extern}
+      <p role="status">{t('bzg.w.prep.app', { bank: gewaehlt.name })} <a href={extern} target="_blank" rel="noopener noreferrer">{t('bzg.w.prep.oeffnen')}</a></p>
+    {:else if vorbereitung}
+      <p role="status">{t('bzg.w.prep', { bank: gewaehlt.name })}</p>
+    {:else if bereit}
+      <p role="status">{t('bzg.w.prep.ok', { bank: gewaehlt.name })}</p>
+    {:else}
+      <p>{t('bzg.w.weg', { bank: gewaehlt.name })}</p>
+    {/if}
     <ErweiterungEinschub ort="bank_connection.start" daten={{ aspsp_name: gewaehlt.name, aspsp_country: gewaehlt.country, psu_type: art, renews: renews ?? null }} bind:frei />
   {:else}
     <div class="filter">
@@ -127,7 +222,7 @@
   {#snippet foot()}
     {#if gewaehlt}
       {#if !renews}<button type="button" class="btn" onclick={() => (gewaehlt = null)}>{t('aktion.zurueck')}</button>{/if}
-      <button type="button" class="btn primary" disabled={busy || !frei} onclick={weiter}>{t('bzg.w.weiter', { bank: gewaehlt.name })}</button>
+      {#if !verbunden}<button type="button" class="btn primary" disabled={busy || !frei} onclick={weiter}>{t(offen || vorbereitung ? 'bzg.w.nochmal' : 'bzg.w.weiter', { bank: gewaehlt.name })}</button>{/if}
     {:else}
       <a class="btn" href={schliessen}>{t('aktion.abbrechen')}</a>
     {/if}
