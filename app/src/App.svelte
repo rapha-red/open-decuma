@@ -237,7 +237,7 @@
       </ul>
       <div class="bottom">
         {#if !privat()}
-          <label class="switch" use:tip={t('profi.tip')}><input type="checkbox" role="switch" checked={app.profi} onchange={(e) => setProfi(e.currentTarget.checked)} /><span class="lbl">{t('profi.label')}</span></label>
+          <label class="switch" use:tip={t('profi.tip')}><input type="checkbox" role="switch" aria-label={rail ? t('profi.label') : undefined} checked={app.profi} onchange={(e) => setProfi(e.currentTarget.checked)} /><span class="lbl">{t('profi.label')}</span></label>
         {/if}
         <a href="#/konto" aria-current={isActive('/konto') ? 'page' : undefined} aria-label={rail ? t('nav.konto') : undefined} use:tip={t('nav.konto.tip')}>
           <Icon name="konto" /><span class="lbl">{t('nav.konto')}</span>

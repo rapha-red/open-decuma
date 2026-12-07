@@ -129,3 +129,20 @@ test.describe('in English', () => {
     await a11y(page)
   })
 })
+
+test('Seitenleiste eingeklappt (bis 1100 px und per Knopf): jeder Link zeigt sein Symbol, kein Text (#47) @desktop', async ({ page }) => {
+  await muster(page)
+  const nur_symbole = async () => {
+    const links = page.locator('nav.side a:not(.wordmark)')
+    expect(await links.count()).toBeGreaterThan(3)
+    for (const a of await links.all()) expect((await a.locator('svg').first().boundingBox())?.width ?? 0).toBeGreaterThan(0)
+    await expect(page.locator('nav.side .lbl:visible')).toHaveCount(0)
+  }
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/#/startseite')
+  await expect(page.getByRole('button', { name: 'Seitenleiste aufklappen' })).toBeVisible()
+  await nur_symbole()
+  await page.setViewportSize({ width: 1280, height: 860 })
+  await page.getByRole('button', { name: 'Seitenleiste einklappen' }).click()
+  await nur_symbole()
+})

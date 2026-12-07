@@ -563,6 +563,9 @@ dialog::backdrop {
   font-weight: var(--fw-medium);
   text-decoration: none;
 }
+.side a svg {
+  flex: none;
+}
 .side a[aria-current='page'] {
   font-weight: var(--fw-bold);
   border-left-color: var(--accent);
@@ -680,7 +683,26 @@ input[type='file']::file-selector-button {
   display: block;
   transform: translateY(3px);
 }
-.rail .side .lbl,
+/* the rail shows only the icons; the links keep their name in aria-label and tooltip */
+.rail .side .lbl {
+  display: none;
+}
+.rail .side a:not(.wordmark) {
+  position: relative;
+  justify-content: center;
+  padding: 0;
+}
+/* the count sits on the corner of its icon */
+.rail .side a .count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  line-height: 18px;
+}
+.rail .side a .count:not(.attn) {
+  background: var(--chrome);
+}
 .rail .brand {
   flex-direction: column;
 }
