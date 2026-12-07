@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { test, expect, a11y, api, konto, keinQuerscrollen, png, pdf, einliefern, lesung, kasse } from './hilfe'
+import { test, expect, a11y, api, konto, keinQuerscrollen, png, pdf, einliefern, lesung, kasse, faktorAn } from './hilfe'
 
 type Kat = { schluessel: string; satz: string; direction: string; konto: string; steuerschluessel: Record<string, string> }
 const heute = () => new Date().toLocaleDateString('sv-SE')
@@ -149,6 +149,8 @@ test('Lesung mit "bitte prüfen": Karte und Vorgang zeigen das Feld, "Passt, buc
   await expect(karte).toContainText('gebucht')
 })
 
+// #50: the history line compares effective values: the net entered over the API for a gross amount read
+// is no change; a changed amount is named with its old and new value.
 test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegdaten, Storno und neue Buchung, die Lesung bleibt lesbar', async ({ page }) => {
   const { mandant } = await konto(page, { mandant: 'Korrektur Muster GmbH' })
   const [a, sa] = await zweiSaetze(page)
@@ -158,16 +160,20 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
     belegdatum: { wert: heute(), zustand: 'gelesen' },
     leistungsdatum: { wert: heute(), zustand: 'gelesen' },
     brutto: { wert: '119.00', zustand: 'gelesen' },
-    zeilen: [{ kategorie: { wert: a.schluessel, zustand: 'gelesen' }, steuersatz: { wert: sa, zustand: 'gelesen' }, netto: { wert: '100.00', zustand: 'gelesen' }, steuer: { wert: '19.00', zustand: 'gelesen' }, brutto: { wert: '119.00', zustand: 'gelesen' } }],
+    zeilen: [{ steuersatz: { wert: sa, zustand: 'gelesen' }, brutto: { wert: '119.00', zustand: 'gelesen' } }],
   })
   const e = await einliefern(page.request, mandant!, [bild])
-  const h = { 'Decuma-Mandant': mandant! }
-  const erst = await api(page.request, 'commands', 'buchung.record', { beleg_id: e.beleg_id, case_id: e.case_id, belegdaten: { aussteller: 'Druckerei Muster', belegdatum: heute(), leistungsdatum: heute(), rows: [{ category: a.schluessel, steuersatz: sa, netto: '100.00' }] }, paid: 'bank' }, h)
-  expect(erst.status, JSON.stringify(erst.body)).toBe(200)
+  await faktorAn(page.request)
+  const k = await api(page.request, 'commands', 'api_key.create', { name: 'Shop', approval_classes: ['ledger_write'] }, { 'Decuma-Mandant': mandant! })
+  expect(k.status, JSON.stringify(k.body)).toBe(200)
+  const erst = await page.request.post('/v1/commands/buchung.record', { headers: { Authorization: `Bearer ${k.body.token}`, 'Content-Type': 'application/json' }, data: { payload: { beleg_id: e.beleg_id, case_id: e.case_id, belegdaten: { aussteller: 'Druckerei Muster', belegdatum: heute(), leistungsdatum: heute(), rows: [{ category: a.schluessel, steuersatz: sa, netto: '100.00' }] }, paid: 'bank' } } })
+  expect(erst.status(), await erst.text()).toBe(200)
 
   await page.goto(`/#/belege/alle/${e.beleg_id}`)
   const sheet = page.getByRole('dialog', { name: 'Druckerei Muster' })
-  await expect(sheet).toContainText('Gebucht von dir')
+  await expect(sheet).toContainText('Gebucht über die Schnittstelle')
+  await expect(sheet.getByTestId('zeilen-geaendert')).toHaveCount(0)
+  await expect(sheet).not.toContainText('API-Schlüssel')
   await a11y(page)
   await sheet.getByRole('button', { name: 'Korrigieren' }).click()
   await sheet.getByLabel('Netto').first().fill('110,00')
@@ -177,8 +183,7 @@ test('Korrektur eines gelesenen Betrags auf einem gebuchten Vorgang: neue Belegd
   await expect(frage).toContainText('storniert die Buchung')
   await a11y(page)
   await frage.getByRole('button', { name: 'Korrektur buchen' }).click()
-  await expect(sheet).toContainText('korrigiert von dir')
-  await expect(sheet).toContainText('vorher: 100,00 € (Netto)')
+  await expect(sheet.getByTestId('zeilen-geaendert')).toHaveText(/^Am .* von dir geändert: Betrag brutto 119,00\s€ → 130,90\s€\.$/)
   await a11y(page)
 })
 

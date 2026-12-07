@@ -12,7 +12,7 @@
   import { tip } from '../lib/tip'
   import { kategorien, cent, eingabe, typedNumber, fragtErhalten, fragtVorab, tagVorschlag, zahlungFolgt, fragtSteuerfrei, fragtAnteil, geld, dorthin, type Bezahlt, type Beleg, type Belegdaten, type Feld, type Kategorie, type Vorgang } from '../lib/buch'
   import { zeitraumName } from '../lib/lohn'
-  import { wer, vonWem } from '../lib/wer'
+  import { vonWem } from '../lib/wer'
   import type { Key } from '../lib/strings'
   import Sheet from '../lib/Sheet.svelte'
   import Dokument from '../lib/Dokument.svelte'
@@ -24,7 +24,7 @@
   import WieBezahlt from '../lib/WieBezahlt.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
   import Lieferart from '../lib/Lieferart.svelte'
-  import Zeilen, { frageOffen, leereZeile, mitVorschlag, mitVorsteuer, weitereAngaben, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
+  import Zeilen, { frageOffen, leereZeile, mitVorschlag, mitVorsteuer, weitereAngaben, wirksam, zeileEingabe, zeilenAus, type Zeile } from '../lib/Zeilen.svelte'
   import { heute } from '../lib/mandant'
 
   let { vorgangId, belegId, close, trail }: { vorgangId?: string; belegId?: string; close: string; trail: [string, string][] } = $props()
@@ -76,8 +76,9 @@
     f.rechnungsnummer = text(fd?.rechnungsnummer)
     f.erhalten = v?.proposal?.erfassung.belegdaten.rechnung_erhalten_am ?? ''
     f.bezahlt = (v?.proposal?.erfassung.paid as Bezahlt) ?? 'noch_offen'
-    // The Kategorie the decision proposed stands preselected where the reading named none.
-    zeilen = mitVorschlag(zeilenAus(fd), v?.proposal?.erfassung.belegdaten.rows)
+    // The Kategorie the decision proposed stands preselected where the reading named none; a booked
+    // Vorgang shows its recorded lines (an amount of the proposal would hide a correction, #50).
+    zeilen = v?.state === 'gebucht' ? zeilenAus(fd) : mitVorschlag(zeilenAus(fd), v?.proposal?.erfassung.belegdaten.rows)
     // Nothing read yet: the sheet itself takes the amounts and books (the fuller form is "Erfassen").
     // The Belegdatum stays empty: today would be a guess that looks like a reading.
     if (v?.state === 'neu' && beleg && !fd && !privat() && !zeilen.length) zeilen = [leereZeile()]
@@ -144,14 +145,26 @@
     const alt = text((vorher.felder as Record<string, Feld<unknown> | undefined>)[k])
     return alt !== text(fe[k]) ? alt || '–' : null
   }
-  // An amount or rate of a line this record changed (its origin is this record of a person);
-  // a Kategorie added or an amount left to be derived is no correction of what was read.
-  const zeileGeaendert = $derived(
-    bd?.origin
-      ? Object.entries(bd.origin).some(([k, o]) => /^zeilen\.\d+\.(netto|steuersatz|steuer|brutto)$/.test(k) && o.source === 'person' && o.entered_at === bd.recorded_at)
-      : JSON.stringify(vorher?.felder.zeilen ?? []) !== JSON.stringify(bd?.felder.zeilen ?? []),
-  )
-  const zeilenAlt = $derived(vorher && zeileGeaendert ? vorher.felder.zeilen ?? [] : null)
+  // What this record changed in the lines against the one before, by effective value (#50): the gross
+  // amount and the rate, or where both stay, the split into net and tax. A Kategorie added or the net
+  // entered instead of the gross is no change.
+  const zeilenGeaendert = $derived.by(() => {
+    if (!vorher || !bd) return ''
+    const [a, b] = [zeilenAus(vorher.felder), zeilenAus(bd.felder)]
+    const satz = (s: string | undefined) => (s ? `${s} %` : '–')
+    const betrag = (c: number | null | undefined) => (c == null ? '–' : inWaehrung(c))
+    const teile: string[] = []
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const [x, y] = [a[i] && wirksam(a[i], liste), b[i] && wirksam(b[i], liste)]
+      const w: string[] = []
+      const feld = (k: 'brutto' | 'netto' | 'steuer', name: Key) => x?.[k] !== y?.[k] && w.push(t('mark.wert', { feld: t(name), alt: betrag(x?.[k]), neu: betrag(y?.[k]) }))
+      feld('brutto', 'beleg.feld.brutto')
+      if (x?.satz !== y?.satz) w.push(t('mark.wert', { feld: t('beleg.feld.steuersatz'), alt: satz(x?.satz), neu: satz(y?.satz) }))
+      if (!w.length) (feld('netto', 'beleg.feld.netto'), feld('steuer', 'beleg.feld.steuer'))
+      if (w.length) teile.push((Math.max(a.length, b.length) > 1 ? t('mark.zeile', { n: i + 1 }) : '') + w.join(', '))
+    }
+    return teile.join('; ')
+  })
 
   function eingabeDaten() {
     return {
@@ -413,7 +426,7 @@
           {/each}
   {/snippet}
 
-<Sheet title={titel} sub={[beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.created_by as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: wer(v.created_by) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
+<Sheet title={titel} sub={[beleg ? t('vorgang.eingang', { datum: datum(beleg.eingang_am) }) : '', v && (v.created_by as { kind?: string } | null)?.kind !== 'human' ? t('vorgang.angelegt_durch', { wer: vonWem(v.created_by) }) : ''].filter(Boolean).join(' · ')} {close} {trail} wide>
   <Refusal {error} />
   <div class="vorgang" class:ohne-beleg={!beleg && !andere}>
     <div>
@@ -640,14 +653,15 @@
               <thead><tr><th scope="col"><Glosse text={t('beleg.feld.kategorie')} /></th><th scope="col">{t('beleg.feld.steuersatz')}</th><th scope="col" class="betrag">{t('beleg.feld.netto')}</th><th scope="col" class="betrag">{t('beleg.feld.steuer')}</th><th scope="col" class="betrag">{t('beleg.feld.brutto')}</th></tr></thead>
               <tbody>
                 {#each zeilen as z, i (i)}
-                  <tr><td>{liste.find((k) => k.schluessel === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{inWaehrung(cent(z.netto))}</td><td class="betrag">{inWaehrung(cent(z.steuer))}</td><td class="betrag">{inWaehrung(cent(z.brutto))}</td></tr>
+                  {@const w = wirksam(z, liste)}
+                  <tr><td>{liste.find((k) => k.schluessel === z.kategorie)?.satz ?? z.kategorie}</td><td>{z.satz ? `${z.satz.replace(/\.0+$/, '')} %` : ''}</td><td class="betrag">{inWaehrung(w.netto)}</td><td class="betrag">{inWaehrung(w.steuer)}</td><td class="betrag">{inWaehrung(w.brutto)}</td></tr>
                 {/each}
               </tbody>
             </table>
             </div>
           {/if}
-          {#if zeilenAlt}
-            <p class="quiet">{t('mark.korrigiert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true) })}. {t('mark.vorher', { wert: zeilenAlt.map((z) => (text(z.brutto) ? geld(text(z.brutto)) : `${geld(text(z.netto))} (${t('beleg.feld.netto')})`)).join(', ') })}</p>
+          {#if zeilenGeaendert}
+            <p class="quiet" data-testid="zeilen-geaendert">{t('mark.geaendert', { wer: vonWem(bd!.recorded_by), datum: datum(bd!.recorded_at, true), was: zeilenGeaendert })}</p>
           {/if}
           {#if bearbeitbar && !gebucht}
             <WieBezahlt bind:value={f.bezahlt} />

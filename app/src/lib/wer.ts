@@ -12,7 +12,7 @@ export function wer(x: unknown): string {
   return t(`actor.${a.kind}` as Key)
 }
 
-/** The same after "von": "dir", "einer Regel" (German dative). */
+/** Who did it as a whole phrase after a verb: "von dir", "über die Schnittstelle", "durch eine Regel". */
 export function vonWem(x: unknown): string {
   const a = x as Actor | null | undefined
   if (!a) return ''

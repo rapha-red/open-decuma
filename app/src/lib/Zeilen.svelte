@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { cent, dezimal, eingabe, type Belegdaten } from './buch'
+  import { cent, dezimal, eingabe, steuerVon, nettoVon, type Belegdaten, type Kategorie } from './buch'
   /** One line of a Beleg per tax rate, as typed (amounts in the field format of the language). */
   export type Zeile = { kategorie: string; netto: string; satz: string; steuer: string; brutto: string; leistungsdatum?: string; schluessel?: string; kostenstelle?: string; istLeistung?: boolean; geliefertAm?: string; auto?: Partial<Record<Betrag, boolean>> }
   type Betrag = 'netto' | 'steuer' | 'brutto'
@@ -47,6 +47,19 @@
       return { ...x, kategorie: v.category, satz: s(v.steuersatz), schluessel: v.steuerschluessel ?? undefined, steuer: betrag(v.steuer), brutto, netto, auto: basis ? { netto: true } : x.auto }
     })
   }
+  /** The effective rate and amounts (cents) of a line, derived the same way whether it gives the net
+   *  or the gross amount: another way of giving the same amount is no change (#50). A § 13b line (key
+   *  RC_…) pays its net amount; its tax is owed on top. */
+  export function wirksam(z: Zeile, liste: Kategorie[]) {
+    const satz = z.satz.replace(/\.0+$/, '')
+    const rc = !!liste.find((k) => k.schluessel === z.kategorie)?.steuerschluessel[satz]?.startsWith('RC_')
+    const p = rc ? '' : satz
+    let [netto, steuer, brutto] = [cent(z.netto), cent(z.steuer), cent(z.brutto)]
+    if (netto === null && brutto !== null) netto = steuer !== null && !rc ? brutto - steuer : nettoVon(brutto, p)
+    if (netto !== null && brutto === null) brutto = netto + (rc ? 0 : (steuer ?? steuerVon(netto, p)))
+    if (netto !== null && steuer === null) steuer = rc ? steuerVon(netto, satz) : brutto! - netto
+    return { satz, netto, steuer, brutto }
+  }
   /** A line for the API: what was typed or read; an amount the form only derived is left out, so
    *  the instance computes the tax per invoice and rate. */
   export function zeileEingabe(z: Zeile) {
@@ -61,7 +74,7 @@
   // typing; the sums stand below. Konto and Steuerschlüssel only in the Profi-Ansicht.
   import { t } from './i18n.svelte'
   import { app } from './app.svelte'
-  import { geld, steuerVon, nettoVon, type Kategorie } from './buch'
+  import { geld } from './buch'
   import Icon from './Icon.svelte'
   import { query } from './api'
 
