@@ -91,7 +91,6 @@ export const VERWALTUNG = {
   'vw.gr.abschluss': { de: 'Rund um den Jahresabschluss', en: 'Around the Jahresabschluss' },
   'vw.ab.lead': { de: 'Gesellschafter, Feststellungsbeschluss, Transparenzregister und Post vom Bundesamt für Justiz.', en: 'Gesellschafter, Feststellungsbeschluss, Transparenzregister and post from the Bundesamt für Justiz.' },
   'vw.kal': { de: 'Weitere Pflichten {jahr}', en: 'Further duties {jahr}' },
-  'vw.kal.was': { de: 'Was ist das?', en: 'What is this?' },
   'vw.kal.nicht': { de: 'Betrifft mich nicht', en: 'Does not concern me' },
   'vw.kal.grund': { de: 'Warum nicht?', en: 'Why not?' },
   'vw.kal.wieder': { de: 'Wieder aufnehmen', en: 'Take up again' },
