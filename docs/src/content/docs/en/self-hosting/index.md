@@ -272,6 +272,8 @@ Off by default (ADR 0055). It needs a Linux x86_64 host and two things only you 
 1. **Your own Hersteller-ID.** Register as a software developer with ELSTER (<https://www.elster.de/eportal/infoseite/entwickler>). The number is yours: the project has none to share, and test transmissions need it too.
 2. **The library.** Accept its licence in the developer area and download the Linux x86_64 package there. Unpack it outside every repository and image, owned by root and readable by the user of the worker. Never use a beta. Sending, test transmissions too, needs release 45 or newer (the one this product is checked with; the tax administration takes 43 since 27 April 2026, an older one is refused by its server), all plugins and libraries from one package; check the developer area regularly, every April the minimum rises.
 
+   **A new form year.** The data set of a Voranmeldung follows the year of its period: a December sent in January stays on the old year. The Voranmeldung 2027 (data set `UStVA_2027`) needs release 45.2 or newer; this product is checked with 45.2.6.0 and builds a Voranmeldung of 2027 from 1 February 2027. Unpack each release into its own directory beside the one in use (for example `/opt/eric/45.2.6.0`), point `DECUMA_ERIC_HOME` at it, restart worker and server, then transmit one test case of January of the new year and one of December of the old year. Keep the old directory until both succeed.
+
 | Variable | Meaning |
 |---|---|
 | `DECUMA_FLAGS` | add `eric`. Turning it on adds the declarant to what is released: a Freigabe given before lapses and is given again |

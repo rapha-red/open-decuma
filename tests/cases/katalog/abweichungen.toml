@@ -113,11 +113,6 @@ herleitung = "Not built: the place of a service at a Grundstück or a congress i
 # legalname51: the form year 2027 (ported with the whole folder at plugin main bd729ba).
 
 [[abweichung]]
-id = "ustva-zr-006"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the rule data of the Voranmeldung 2027 (Formulardefinition and the data set UStVA_2027) are not in this version; a period of 2027 is refused with the next step to file by hand (ustva-zr-005, elster::form_year)."
-
-[[abweichung]]
 id = "ustva-zr-007"
-urteil = "nicht_gebaut"
-herleitung = "Not built: data sets of 2027 and schema verdicts per Datenart version are not written by this version (only UStVA_2026; Kennzahl 09 carries only the placeholder of the Hersteller-ID, ustva-name-007); the schema verdicts belong to the oracle level once a 2027 writer exists."
+urteil = "nicht_vergleichbar"
+herleitung = "Not expressible as written: the data sets name values the product never writes. Kennzahl 09 is always exactly the five digits of the Hersteller-ID in both years, never an addition after a star (decuma_ports::eric::Worker::from_vars refuses anything else, test the_configuration_is_complete_or_refused; numbers 3 and 4); Kennzahl 44 and 500 are no fields of the product (numbers 5 to 7). The Datenart version by the year of the period (numbers 1 and 2) is checked by elster::tests::data_set_of_the_form_year_of_the_period and ustva-zr-006, the data sets against the official schema by the oracle."

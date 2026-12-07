@@ -350,27 +350,20 @@ async fn slow_dauerfristverlaengerung_als_meldung() {
         .map(|f| f["due_on"].as_str().unwrap())
         .collect();
     assert_eq!(ab, ["2027-03-10", "2027-04-12"]);
-    // The form of 2027 (a copy of 2026 for the test) to read December.
-    let text = decuma_regelwerk::eingebaut()
-        .into_iter()
-        .find(|d| d.name.ends_with("formulardefinition-ustva-2026-01-01.toml"))
-        .unwrap()
-        .text
-        .replace(
-            "gueltig_ab = 2026-01-01\ngueltig_bis = 2026-12-31",
-            "gueltig_ab = 2027-01-01\ngueltig_bis = 2027-12-31",
-        );
-    let pool = decuma_store::connect_with(i.db.app.clone()).await.unwrap();
-    let datei = decuma_regelwerk::Datei {
-        name: "formulardefinition-ustva-2027-01-01.toml".into(),
-        text,
-    };
-    assert_eq!(
-        decuma_regelwerk::laden(&pool, &[datei], i.clock.now()).await.unwrap(),
-        1
-    );
+    // The form of 2027 is built from its release day (01.02.2027); December deducts the amount.
+    let (s, r) = i
+        .post(
+            "/v1/queries/filing.get",
+            Some(&t),
+            Some(&m),
+            json!({ "meldung": "ustva-2027-12" }),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.clock.set("2027-02-01T09:00:00Z".parse().unwrap());
     let dez = i.q(&t, &m, "filing.get", json!({ "meldung": "ustva-2027-12" })).await;
     assert_eq!(kz(&dez, "39")["gemeldet"], "3220.00");
+    i.clock.set("2027-01-20T09:00:00Z".parse().unwrap());
 
     // Quarterly: the Antrag without Kennzahl 38.
     let (t2, m2) = i.gmbh("quartal@example.com", "quartal").await;

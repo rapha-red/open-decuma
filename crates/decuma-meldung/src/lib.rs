@@ -266,6 +266,17 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
         .next_de("Das Formular dieses Jahres ist nicht veröffentlicht oder noch nicht im Regelwerk; gib die Meldung direkt in Mein ELSTER ab.")
     })?;
     let d = Definition::aus_eintraegen(&v.kennung, v.gueltig_ab, &v.inhalt).map_err(internal)?;
+    // A form year is built only from its release day (kb umsatzsteuer/ustva-2027-vordruck.md, "Regel
+    // für das Programm" Nr. 2 and 3); the Buchungen are not touched.
+    if let Some(ab) = d.freigabe_ab().filter(|ab| ctx.heute() < *ab) {
+        let jahr = v.gueltig_ab.year();
+        return Err(validation(
+            format!("the Voranmeldung {jahr} is built from {ab}"),
+            format!("Die Voranmeldung {jahr} wird ab dem {} erstellt.", Sprache::De.tag(ab)),
+        )
+        .next(format!("Until then file it in Mein ELSTER (form Umsatzsteuer-Voranmeldung {jahr}); the Buchungen of the period and their sums stay in the Journal."))
+        .next_de(format!("Bis dahin gib sie in Mein ELSTER ab (Formular Umsatzsteuer-Voranmeldung {jahr}); die Buchungen des Zeitraums und ihre Summen siehst du weiter im Journal.")));
+    }
     Ok((v, d))
 }
 

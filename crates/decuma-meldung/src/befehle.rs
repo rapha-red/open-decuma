@@ -284,11 +284,11 @@ fn formular(v: &decuma_buchhaltung::regeln::Version, d: &Definition) -> Formular
         abgerufen_am: v.abgerufen_am,
         verifikation: v.verifikation.clone(),
         // The rounding of Kennzahl 38 belongs to the Sondervorauszahlung, not to this form, and is
-        // silent (ADR 0039).
+        // silent (ADR 0039); the release day of the form year is no rounding.
         rundung: d
             .parameter
             .iter()
-            .filter(|p| p.schluessel != "sondervorauszahlung_rundung")
+            .filter(|p| !matches!(p.schluessel.as_str(), "sondervorauszahlung_rundung" | "freigabe_ab"))
             .map(|p| Rundungsparameter {
                 name: p.schluessel.clone(),
                 wert: p.wert.clone(),

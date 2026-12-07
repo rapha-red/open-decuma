@@ -870,13 +870,18 @@ mod tests {
             (HOME, ""),
             (HERSTELLER_ID, ""),
             (HERSTELLER_ID, "00000"),
+            // Kennzahl 09 takes exactly the five digits of the Hersteller-ID from 2027, nothing after a
+            // star (UStVA-2027.xsd; kb umsatzsteuer/ustva-2027-vordruck.md).
+            (HERSTELLER_ID, "123456"),
+            (HERSTELLER_ID, "12345*Muster GmbH"),
             (WORKER, "worker"),
             (WORKER, "unix:worker"),
             (WORKER, "unix:/nowhere"),
             (JOURNAL, "journal"),
             (MODE, "ja"),
         ] {
-            assert!(vars(&[bad]).is_err(), "{bad:?}");
+            let e = vars(&[bad]).err().unwrap_or_else(|| panic!("{bad:?}"));
+            assert!(bad.0 != HERSTELLER_ID || e.contains("five digits"), "{e}");
         }
     }
 }

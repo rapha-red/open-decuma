@@ -1304,19 +1304,15 @@ async fn slow_the_eingang_lists_what_waits_first_and_names_a_vorgang_by_its_subj
     i.ende().await;
 }
 
-/// The rule files of the build plus a synthetic copy of the 2026 Steuerschlüssel, Kategorien and
-/// Formulardefinition for 2027 (no rule data of 2027 exist yet), so that a year end can be tested.
+/// The rule files of the build plus a synthetic copy of the 2026 Steuerschlüssel and Kategorien for
+/// 2027 (no rule data of 2027 exist for them yet), so that a year end can be tested.
 fn mit_2027() -> Vec<Datei> {
     regeln(|d| {
         let mut neu = vec![];
         for f in d.iter_mut() {
-            if [
-                "steuerschluessel-standard",
-                "kategorie-dienstleistung",
-                "formulardefinition-ustva",
-            ]
-            .iter()
-            .any(|n| f.name.contains(n))
+            if ["steuerschluessel-standard", "kategorie-dienstleistung"]
+                .iter()
+                .any(|n| f.name.contains(n))
                 && f.name.ends_with("-2026-01-01.toml")
             {
                 if !f.text.contains("gueltig_bis") {
