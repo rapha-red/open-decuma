@@ -7,7 +7,6 @@
   import { t } from '../lib/i18n.svelte'
   import { gruppe, type MandantInfo } from '../lib/mandant'
   import { seg } from '../lib/router.svelte'
-  import { tick } from 'svelte'
   import { tip } from '../lib/tip'
   import Unternehmen from './Unternehmen.svelte'
   import Team from './Team.svelte'
@@ -38,13 +37,19 @@
   ])
   const istExtra = $derived(extra.some((p) => p.pfad === 'konto/' + s[1]))
   const gesperrt = $derived((!verwaltet() && s[1] !== 'du') || (!inhaber() && istExtra))
-  // #/konto/team: the section, once the card above it has its height
+  // #/konto/team: the section at the top, also while the card above it and the table still load
+  let seite = $state<HTMLElement>()
   $effect(() => {
-    if (s[1] === 'team' && !s[2] && info) tick().then(() => document.getElementById('konto-team')?.scrollIntoView({ block: 'start' }))
+    if (s[1] !== 'team' || s[2] || !seite) return
+    const ro = new ResizeObserver(() => document.getElementById('konto-team')?.scrollIntoView({ block: 'start' }))
+    ro.observe(seite)
+    // ponytail: follows the loading for 1.5 s, then the page is the reader's
+    const fertig = setTimeout(() => ro.disconnect(), 1500)
+    return () => (clearTimeout(fertig), ro.disconnect())
   })
 </script>
 
-<section class="page">
+<section class="page" bind:this={seite}>
   <div class="page-head">
     <h1>{t('konto.titel')}</h1>
     <p class="quiet">{[app.mandant?.display_name, app.account?.display_name].filter(Boolean).join(' · ')}</p>

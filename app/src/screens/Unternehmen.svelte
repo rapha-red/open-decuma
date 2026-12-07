@@ -191,6 +191,7 @@
 <!-- the sheets of a Mandant's data open only with one; without, the next step above is the one line;
      under #/konto/team the sheets are the team's -->
 {#if s[1] !== 'unternehmen'}
+  <!-- #/konto/team -->
 {:else if s[2] === 'mandanten'}
   <Mandanten neu={s[3] === 'neu'} />
 {:else if s[2] === 'elster' && app.mandant && flag('eric')}

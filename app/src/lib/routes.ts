@@ -146,7 +146,7 @@ export const REDIRECTS: Record<string, string> = {
 }
 
 /** Old route trees and where they live now; what follows the old prefix is kept (D-426: Bank moved to Schnittstellen > Bankkonto). */
-const UMZUEGE: [string, string][] = [['/konto/automatisierung/schnittstellen/bankkonto', '/konto/automatisierung/schnittstellen/bankkonto']]
+const UMZUEGE: [string, string][] = [['/konto/unternehmen/bank', '/konto/automatisierung/schnittstellen/bankkonto']]
 
 /** Where a route redirects to, or undefined. */
 export function umleitung(path: string): string | undefined {

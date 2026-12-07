@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Konto > Unternehmen > Bank > Doppelte Umsätze: the dry run of the one-off repair (ADR 0060,
+  // Konto > Automatisierung > Schnittstellen > Bankkonto > Doppelte Umsätze: the dry run of the one-off repair (ADR 0060,
   // `bank_transaction.list_duplicates`) for one Bankkonto, then `mark_duplicates` after a confirm.
   // Lines are marked, never removed; the list for the Inhaber and Verwalten, the mark for the Inhaber only (the server decides).
   import { command, query, Problem, type Schemas } from '../lib/api'
@@ -55,7 +55,7 @@
   }
 </script>
 
-<Sheet title={t('dedup.titel')} sub={t('dedup.sub')} close={zurueck} trail={[[t('konto.titel'), '#/konto/unternehmen'], [t('bank.titel'), zurueck]]}>
+<Sheet title={t('dedup.titel')} sub={t('dedup.sub')} close={zurueck} trail={[[t('konto.titel'), '#/konto/automatisierung'], [t('schnittstellen.tab.bankkonto'), zurueck]]}>
   {#if liste}
     {#if ergebnis}<p class="note" role="status">{ergebnis}</p>{/if}
     <Refusal error={veraltet} />
