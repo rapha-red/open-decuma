@@ -2,7 +2,7 @@
 // "Zu erledigen" equal to its rows, breadcrumbs below the first level, the notification centre.
 // Each runs at 390 px and at 1280 px.
 import type { Page } from '@playwright/test'
-import { test, expect, a11y, api, keinQuerscrollen } from './hilfe'
+import { test, expect, a11y, api, konto, keinQuerscrollen } from './hilfe'
 
 async function muster(page: Page) {
   const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
@@ -157,4 +157,20 @@ test('Hinweise: zwei Hinweise mit derselben Referenz stehen beide in der Liste, 
   await page.goto('/#/steuern/hinweise')
   await expect(page.getByTestId('hinweise').locator('li')).toHaveCount(2)
   await expect(page.getByText('Wird geladen')).toHaveCount(0)
+})
+
+test('Ein Toast aus einem Sheet steht über dem Sheet und ist lesbar, das Sheet bleibt offen (#45)', async ({ page }) => {
+  await konto(page, { mandant: 'Toast Muster GmbH' })
+  await page.goto('/#/konto/automatisierung/freigaberichtlinie')
+  const sheet = page.getByRole('dialog', { name: 'Freigaberichtlinie' })
+  await sheet.getByLabel('Buchung, Regel', { exact: true }).selectOption('darf_allein')
+  const toast = page.locator('.toast')
+  await expect(toast).toHaveText('Gespeichert.')
+  await expect(sheet).toBeVisible()
+  // Nothing covers it (the modal sits in the top layer): the element at its centre is the toast.
+  const oben = await toast.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+  })
+  expect(oben).toBe(true)
 })

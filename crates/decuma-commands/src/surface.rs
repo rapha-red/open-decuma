@@ -100,7 +100,15 @@ async fn sichtbar(ctx: &mut Ctx) -> Vec<&'static str> {
                 || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name))
         })
         .collect();
-    policy.visible(ctx.db(), &actor, target, entries).await
+    let mut names = policy.visible(ctx.db(), &actor, target, entries).await;
+    // Hidden entries only for the callers the installation's hook admits.
+    if let Ok(h) = ctx.services.get::<crate::HiddenEntries>()
+        && names.iter().any(|n| h.0.hides(n))
+        && !h.0.admits(&ctx.pool, &actor).await
+    {
+        names.retain(|n| !h.0.hides(n));
+    }
+    names
 }
 
 /// One tool of the catalogue: a Command or query with its schemas and marks.
@@ -237,12 +245,14 @@ impl Command for CommandCheck {
         }
         let sichtbar = sichtbar(ctx).await;
         let registry = ctx.registry.clone();
+        // A hidden Command the hook does not admit this caller to answers as an unknown name.
+        let versteckt = ctx.hides(&p.befehl).await;
         // A Command the caller cannot use is checked like executing it, so the dry run answers with
         // the same refusal (ADR 0047); only one that does not exist here is unknown.
         let entry = registry
             .get(&p.befehl)
             .filter(|e| e.name != crate::batch::NAME)
-            .filter(|e| e.kind == Kind::Command && e.scope == ctx.target.scope())
+            .filter(|e| e.kind == Kind::Command && e.scope == ctx.target.scope() && !versteckt)
             .ok_or_else(|| {
                 // Its items are decided one by one: no one verdict holds for all.
                 if p.befehl == crate::batch::NAME {
@@ -315,7 +325,10 @@ impl Command for CommandCheck {
                 }
             },
         };
-        let freigabeklasse = registry.get(&p.befehl).and_then(|e| e.freigabeklasse);
+        let freigabeklasse = registry
+            .get(&p.befehl)
+            .filter(|_| !versteckt)
+            .and_then(|e| e.freigabeklasse);
         let sprache = ctx.sprache;
         Ok(match res {
             Ok(()) => Pruefung {
