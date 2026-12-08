@@ -116,7 +116,7 @@ pub struct ForeignItem {
     #[serde(default)]
     pub ermaessigungsanspruch: Option<Decimal>,
     /// A sale of only part of the units of one security bought at several times: which acquisition
-    /// costs apply is not computed yet; the person enters lines 19 and 20 or 23 herself.
+    /// costs apply is not computed yet; the person enters lines 19 and 20, 22 or 23 herself.
     #[serde(default)]
     pub teilverkauf_aus_mehreren_kaufposten: bool,
 }
