@@ -1275,7 +1275,8 @@ pub struct Erklaerung {
     pub belege: Vec<BelegErwartet>,
     pub meldungen: Vec<MeldungName>,
     pub frist: Frist,
-    /// "Schätzung nach der Formel des Gesetzes".
+    /// "Schätzung nach der Formel des Gesetzes", or "Schätzung ohne Anlage KAP, nach der Formel des
+    /// Gesetzes" when a topic is not computed.
     pub schaetzung: String,
     /// Belege are kept and handed in only on request.
     pub belege_hinweis: String,
@@ -1467,10 +1468,20 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         offene_punkte: offene,
         belege,
         meldungen,
-        schaetzung: tx(
-            sp,
-            "Estimate by the formula of the statute",
-            "Schätzung nach der Formel des Gesetzes",
+        schaetzung: crate::ohne(&e, sp).map_or_else(
+            || {
+                tx(
+                    sp,
+                    "Estimate by the formula of the statute",
+                    "Schätzung nach der Formel des Gesetzes",
+                )
+            },
+            |o| {
+                format!(
+                    "{o}, {}",
+                    tx(sp, "by the formula of the statute", "nach der Formel des Gesetzes")
+                )
+            },
         ),
         belege_hinweis: tx(
             sp,

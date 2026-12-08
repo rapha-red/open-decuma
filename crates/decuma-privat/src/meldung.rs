@@ -371,16 +371,20 @@ impl Command for MeldungLesen {
             solidaritaetszuschlag: rechnung.map_or(Decimal::ZERO, |r| r.solidaritaetszuschlag),
             kirchensteuer: rechnung.and_then(|r| r.kirchensteuer),
             erstattung: rechnung.map_or(Decimal::ZERO, |r| r.erstattung),
-            hinweis: {
-                let h = tx(
+            hinweis: match crate::ohne(&s.e, sp) {
+                Some(o) => format!(
+                    "{o}, {}",
+                    tx(
+                        sp,
+                        "by the formula of the statute; the Finanzamt computes the tax.",
+                        "nach der Formel des Gesetzes; die Steuer rechnet das Finanzamt."
+                    )
+                ),
+                None => tx(
                     sp,
                     "Estimate by the formula of the statute; the Finanzamt computes the tax.",
                     "Schätzung nach der Formel des Gesetzes; die Steuer rechnet das Finanzamt.",
-                );
-                match crate::ohne(&s.e, sp) {
-                    Some(o) => format!("{o}. {h}"),
-                    None => h,
-                }
+                ),
             },
         });
         let abweichungen = match &f.uebermittelt {

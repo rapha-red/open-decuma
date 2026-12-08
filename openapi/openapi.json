@@ -37295,7 +37295,7 @@
             "$ref": "#/components/schemas/VeranlagungErgebnis"
           },
           "schaetzung": {
-            "description": "\"Schätzung nach der Formel des Gesetzes\".",
+            "description": "\"Schätzung nach der Formel des Gesetzes\", or \"Schätzung ohne Anlage KAP, nach der Formel des\nGesetzes\" when a topic is not computed.",
             "type": "string"
           },
           "selected": {

@@ -1058,6 +1058,10 @@ async fn a_topic_not_computed_takes_the_persons_own_entry() {
     )
     .await;
     let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(
+        e["schaetzung"],
+        "Schätzung ohne Anlage KAP, nach der Formel des Gesetzes"
+    );
     let kap = &e["result"]["not_computed"][0];
     assert_eq!(
         (kap["form"].as_str(), kap["lines"].as_str()),
@@ -1093,7 +1097,7 @@ async fn a_topic_not_computed_takes_the_persons_own_entry() {
         l["schaetzung"]["notice"]
             .as_str()
             .unwrap()
-            .starts_with("Schätzung ohne Anlage KAP.")
+            .starts_with("Schätzung ohne Anlage KAP, nach der Formel des Gesetzes;")
     );
     assert_ne!(l["release_missing"]["code"], "ausserhalb_des_umfangs");
     i.ende().await;
