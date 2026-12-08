@@ -8,7 +8,7 @@
   import { reiter } from '../lib/reiter'
   import { command, query, hochladen, type Schemas } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
-  import { seg, route, setQuery, href } from '../lib/router.svelte'
+  import { seg, route, setQuery, href, quer } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
   import { cent, dezimal, geld, shownNumber, typedNumber } from '../lib/buch'
@@ -16,6 +16,9 @@
   import { app, flag } from '../lib/app.svelte'
   import type { Key } from '../lib/strings'
   import Refusal from '../lib/Refusal.svelte'
+  import Quelle from '../lib/Quelle.svelte'
+  import Icon from '../lib/Icon.svelte'
+  import { kbUrl } from '../lib/kb'
   import Naechster from '../lib/Naechster.svelte'
   import Baum, { type Knoten } from '../lib/Baum.svelte'
   import { liste, speichern } from '../lib/liste'
@@ -185,6 +188,8 @@
 
   // ---------- further duties (Feststellung and Offenlegung live in Steuern > Jahresabschluss) ----------
   let kalender = $state<Schemas['Kalender'] | null>(null)
+  /** The duties whose topic has a document in the public knowledge base: a small link, no legal text in the app. */
+  const KB_THEMA: Record<string, string> = { offenlegung: 'playbooks/offenlegung-unternehmensregister.md' }
   let grundFuer = $state('')
   let grund = $state('')
   const zuruecklegen = (pflicht: string) => tun(() => command('obligation.set_aside', { pflicht, reason: grund }), t('toast.gespeichert')).then(() => (grundFuer = ''))
@@ -523,7 +528,10 @@
 {/snippet}
 
 <section>
-  {#if teil}<p class="crumbs"><a href="#/steuern/verwaltung">{t('vw.zurueck')}</a></p>{/if}
+  {#if teil}
+    {@const woher = quer('#/steuern/verwaltung')}
+    <p class="crumbs">{#if woher}<a class="back-quer" href={woher.hash}><Icon name="back" size={18} />{woher.name || t('aktion.zurueck')}</a>{/if}<a href="#/steuern/verwaltung">{t('vw.zurueck')}</a></p>
+  {/if}
   <Refusal {error} />
 
   {#if teil === ''}
@@ -628,7 +636,7 @@
               {:else if e.id === 'rentenversicherung' || e.id === 'kuenstlersozialkasse'}
                 <button type="button" class="link-btn quiet" onclick={() => (svAuf = e.id)}>{t('vw.sv.aendern')}</button>
               {/if}
-              {#if e.norm}<details><summary>{t('vw.kal.was')}</summary><p class="quiet">{e.norm}</p></details>{/if}
+              {#if KB_THEMA[e.id] && kbUrl(KB_THEMA[e.id])}<p class="small"><Quelle kb={KB_THEMA[e.id]} /></p>{/if}
               {#if grundFuer === e.id}
                 <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), zuruecklegen(e.id))}>
                   <label class="field"><span>{t('vw.kal.grund')}</span><input bind:value={grund} required /></label>

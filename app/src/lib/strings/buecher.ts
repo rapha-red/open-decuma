@@ -30,7 +30,6 @@ export const BUECHER = {
   'bu.ust': { de: 'Umsatzsteuer des laufenden Zeitraums', en: 'Umsatzsteuer of the running period' },
   'bu.ust.tip': { de: 'Aus den Buchungen des laufenden Voranmeldungszeitraums bis heute. Offene Vorgänge zählen erst, wenn sie gebucht sind.', en: 'From the Buchungen of the running Voranmeldungszeitraum up to today. Open Vorgänge count only once they are booked.' },
   'bu.ust.zahllast': { de: 'Zahllast bis heute', en: 'Payable so far' },
-  'bu.ust.fristen': { de: 'Zu den Fristen', en: 'To the Fristen' },
   'er.tab': { de: 'Eingangsrechnungen', en: 'Bills' },
   'er.tab.tip': { de: 'Rechnungen, die du bekommen hast, und ob sie bezahlt sind.', en: 'Bills you received and whether they are paid.' },
   'er.lieferant': { de: 'Lieferant', en: 'Supplier' },

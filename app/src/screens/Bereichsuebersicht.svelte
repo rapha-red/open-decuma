@@ -59,23 +59,25 @@
     <div class="axis small" style:--n={monate.length}>{#each monate as m (m.monat)}<span>{kurz(m.monat)}</span>{/each}</div>
   </figure>
 
-  <section class="block">
-    <h2 class="label">{t(k('groesste'))}</h2>
-    <ul class="rows top">
-      {#each groesste as g (g.konto)}<li><span>{g.category ?? g.name}</span><span class="betrag">{geld(c(g.wert))}</span></li>
-      {:else}<li class="quiet">{t('ch.leer')}</li>{/each}
-    </ul>
-  </section>
-
-  {#if ust}
+  <!-- the two lists side by side below the chart (one column on a narrow screen) -->
+  <div class="listen">
     <section class="block">
-      <h2 class="label"><span use:tip={t('bu.ust.tip')}>{t('bu.ust')}</span></h2>
-      <ul class="rows top">
-        <li class="strong"><span>{t('bu.ust.zahllast')}</span><span class="betrag" data-testid="bu-ust">{geld(ust.zahllast)}</span></li>
+      <h2 class="label">{t(k('groesste'))}</h2>
+      <ul class="rows posten">
+        {#each groesste as g (g.konto)}<li><span>{g.category ?? g.name}</span><span class="betrag">{geld(c(g.wert))}</span></li>
+        {:else}<li class="quiet">{t('ch.leer')}</li>{/each}
       </ul>
-      <p class="small quiet"><a href="#/steuern/fristen">{t('bu.ust.fristen')}</a></p>
     </section>
-  {/if}
+
+    {#if ust}
+      <section class="block">
+        <h2 class="label kopfzeile"><span>{t('bu.ust')}</span><span class="links"><a href="#/steuern/fristen">{t('steuern.fristen')}</a><a href="#/auswertungen/liquiditaet">{t('tab.liquiditaet')}</a></span></h2>
+        <ul class="rows posten">
+          <li class="strong"><span use:tip={t('bu.ust.tip')}>{t('bu.ust.zahllast')}</span><span class="betrag" data-testid="bu-ust">{geld(ust.zahllast)}</span></li>
+        </ul>
+      </section>
+    {/if}
+  </div>
 {/if}
 
 <style>
@@ -105,7 +107,6 @@
   }
   .chart {
     margin: var(--s5) 0 0;
-    max-width: 620px;
   }
   .bars,
   .axis {
@@ -114,7 +115,7 @@
     gap: var(--s2);
   }
   .bars {
-    height: 110px;
+    height: 140px;
     align-items: end;
     border-bottom: 1px solid var(--line);
   }
@@ -141,10 +142,27 @@
   .block {
     margin-top: var(--s5);
   }
-  .top {
-    max-width: 620px;
+  .listen {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--s7);
   }
-  .top li {
+  @media (max-width: 900px) {
+    .listen {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .kopfzeile {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+  }
+  .links {
+    display: flex;
+    gap: var(--s4);
+    font-weight: normal;
+  }
+  .posten li {
     display: flex;
     justify-content: space-between;
     gap: var(--s3);

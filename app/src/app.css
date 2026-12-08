@@ -527,6 +527,19 @@ dialog::backdrop {
 .back-phone {
   display: none;
 }
+/* the way back to the page of a cross link names it on every width */
+.crumbs .back-quer {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 0 var(--s3) 0 var(--s2);
+  min-height: 36px;
+  border: var(--hairline);
+  border-radius: var(--r);
+  color: var(--ink);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
 
 /* shell */
 .shell {

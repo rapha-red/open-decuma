@@ -12,9 +12,9 @@ for (const [key, e] of Object.entries(S) as [string, { de?: string; en?: string;
   }
   if (key.startsWith('folge.') && !e.quelle?.endsWith('.md')) fehler.push(`${key}: consequence line without its kb document (quelle)`)
 }
-// The public kb address (lib/kb.ts): no link while unpublished; published: area path, lowercase, ae/oe/ue, hyphens.
-if (kbUrl('kb/einkommensteuer/anlage-v-vermietung.md') !== null) fehler.push('kbUrl: a link to an unpublished document')
-if (kbUrl('kb/Umsatzsteuer/Prüfung_Vorsteuer.md', new Set(['Umsatzsteuer/Prüfung_Vorsteuer.md'])) !== 'https://decuma.de/kb/umsatzsteuer/pruefung-vorsteuer')
+// The public kb address (lib/kb.ts): no link while unpublished; published: the address of the export list.
+if (kbUrl('kb/einkommensteuer/nicht-veroeffentlicht.md') !== null) fehler.push('kbUrl: a link to an unpublished document')
+if (kbUrl('kb/playbooks/beispiel.md', { 'playbooks/beispiel.md': ['/kb/ablaeufe/beispiel', 'Beispiel'] }) !== 'https://decuma.de/kb/ablaeufe/beispiel')
   fehler.push('kbUrl: the address of a published document')
 if (fehler.length) {
   console.error(fehler.join('\n'))

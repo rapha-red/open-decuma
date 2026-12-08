@@ -295,6 +295,8 @@ export const EINNAHMEN = {
   'an.brutto': { de: 'Brutto', en: 'Gross' },
   'an.hochladen': { de: 'Angebot hochladen', en: 'Upload an Angebot' },
   'an.neu': { de: 'Ohne Dokument erfassen', en: 'Enter without a document' },
+  'an.hochladen.tip': { de: 'Du hast das Angebot schon als Datei, zum Beispiel als PDF. Sie wird mit dem Angebot abgelegt; Kunde, Datum und Betrag trägst du dazu ein.', en: 'You already have the Angebot as a file, for example a PDF. It is kept with the Angebot; you enter customer, date and amount with it.' },
+  'an.neu.tip': { de: 'Es gibt kein Dokument, zum Beispiel bei einem mündlichen Angebot. Du trägst Kunde, Datum und Betrag ein.', en: 'There is no document, for example for an Angebot given verbally. You enter customer, date and amount.' },
   'an.ablegen': { de: 'Das Angebot als PDF oder Bild', en: 'The Angebot as PDF or picture' },
   'an.dokument': { de: 'Dokument herunterladen', en: 'Download document' },
   'an.keine_buchung': { de: 'Ein Angebot wird nicht gebucht.', en: 'An Angebot is not booked.' },

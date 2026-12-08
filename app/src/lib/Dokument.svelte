@@ -1,8 +1,9 @@
 <script lang="ts">
-  // The document beside the fields: its pages, zoom, and "Original herunterladen". Pictures are
-  // shown; a PDF is a tile with its download, since the instance embeds no foreign viewer.
+  // The document beside the fields: its pages, zoom, "Original ansehen" (a new tab) and the download
+  // icon. Pictures are shown; a PDF is a tile, since the instance embeds no foreign viewer.
   import { t } from './i18n.svelte'
-  import { bild, original } from './buch'
+  import { ansehen, bild, original } from './buch'
+  import { tip } from './tip'
   import Icon from './Icon.svelte'
   import Refusal from './Refusal.svelte'
 
@@ -31,10 +32,22 @@
           {#each seiten as _, j (j)}<button type="button" class="btn" aria-pressed={i === j} onclick={() => (i = j)}>{t('scan.seite', { n: j + 1 })}</button>{/each}
         </span>
       {/if}
-      <button type="button" class="link-btn" onclick={() => original(seite, `${name}-${i + 1}`).catch((e) => (error = e))}>{t('dokument.original')}</button>
+      <span class="original">
+        <button type="button" class="link-btn" onclick={() => ansehen(seite).catch((e) => (error = e))}>{t('dokument.ansehen')}</button>
+        <button type="button" class="icon-btn" aria-label={t('dokument.original')} use:tip={t('dokument.original')} onclick={() => original(seite, `${name}-${i + 1}`).catch((e) => (error = e))}><Icon name="runterladen" size={16} /></button>
+      </span>
     </figcaption>
   {:else}
     <p class="quiet">{t('dokument.keins')}</p>
   {/if}
   <Refusal {error} />
 </figure>
+
+<style>
+  .original {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    font-size: var(--fs-xs);
+  }
+</style>
