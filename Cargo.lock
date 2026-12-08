@@ -703,6 +703,8 @@ name = "decuma-belege"
 version = "1.0.2"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "axum",
  "base64 0.22.1",
  "chrono",
  "decuma-commands",
