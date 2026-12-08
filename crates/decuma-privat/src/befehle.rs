@@ -856,6 +856,11 @@ pub struct HinweisOut {
 
 /// Outcome of the household with the proposed Angabe added minus without, computed in memory.
 async fn wirkung_vorschlag(ctx: &mut Ctx, jahr: i32, v: &Vorschlag) -> Result<Decimal, Error> {
+    mit_ohne(ctx, jahr, v).await.map(|(mit, ohne)| mit - ohne)
+}
+
+/// The outcome with the proposed Angabe added and the outcome without it (Erstattung positive).
+async fn mit_ohne(ctx: &mut Ctx, jahr: i32, v: &Vorschlag) -> Result<(Decimal, Decimal), Error> {
     angabe_pruefen(&v.art, jahr, &v.werte)?;
     let (_, ohne, p) = berechnen(ctx, jahr).await?;
     let dazu = crate::AngabeInfo {
@@ -868,7 +873,7 @@ async fn wirkung_vorschlag(ctx: &mut Ctx, jahr: i32, v: &Vorschlag) -> Result<De
     };
     let g = crate::laden_mit(ctx, jahr, Some(dazu)).await?;
     let mit = v::veranlagen(&p, &g.haushalt).map_err(internal)?;
-    Ok(v::ausgang(&mit) - v::ausgang(&ohne))
+    Ok((v::ausgang(&mit), v::ausgang(&ohne)))
 }
 
 pub struct HinweisErfassen;
@@ -1147,6 +1152,9 @@ pub struct Hinweis {
     pub zustand: String,
     /// The Beleg a provider read for this Hinweis.
     pub beleg_id: Option<Uuid>,
+    /// The proposed Angabe of a stored Hinweis.
+    #[serde(rename = "proposal")]
+    pub vorschlag: Option<Vorschlag>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -1232,7 +1240,7 @@ pub struct BelegErwartet {
     pub gelesen: Vec<GelesenerWert>,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct GelesenerWert {
     /// The field of the Angabe's werte (bruttoarbeitslohn, lohnsteuer, betrag, ...).
     pub feld: String,
@@ -1357,6 +1365,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             wirkung,
             zustand,
             beleg_id,
+            vorschlag: Some(vorschlag.0),
         });
     }
     let mut offene = vec![];
@@ -1743,6 +1752,7 @@ fn regel_hinweise(
             wirkung: if wirkung.is_zero() { Z } else { wirkung },
             zustand: "offen".into(),
             beleg_id: None,
+            vorschlag: None,
         });
     };
     if let Some(u) = e.unterschied {
@@ -2173,13 +2183,19 @@ fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp
 pub struct WirkungPayload {
     #[serde(rename = "year")]
     pub jahr: i32,
-    pub abschnitt: String,
+    /// A section: the outcome with its Angaben against without them.
+    #[serde(default)]
+    pub abschnitt: Option<String>,
+    /// An Angabe not stored (the proposal of a Hinweis): the outcome with it added against the
+    /// outcome now. Nothing is written.
+    #[serde(default)]
+    pub proposal: Option<Vorschlag>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct WirkungOut {
-    pub abschnitt: String,
-    /// Outcome (Erstattung positive) with the Angaben of the section.
+    pub abschnitt: Option<String>,
+    /// Outcome (Erstattung positive) with the Angaben of the section, or with the proposal.
     pub mit: Decimal,
     #[serde(rename = "without")]
     pub ohne: Decimal,
@@ -2190,22 +2206,33 @@ pub struct Wirkung;
 
 impl Command for Wirkung {
     const NAME: &'static str = "tax_return.effect";
-    const DESCRIPTION: &'static str = "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).";
+    const DESCRIPTION: &'static str = "The effect in euro of one section (the outcome with its Angaben minus without them) or of a proposed Angabe (the outcome with it added minus the outcome now), computed by the engine; writes nothing.";
     const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
     type Payload = WirkungPayload;
     type Output = WirkungOut;
     async fn handle(p: WirkungPayload, ctx: &mut Ctx) -> Result<WirkungOut, Error> {
         natuerlich(ctx).await?;
         erklaerung_da(ctx, p.jahr).await?;
-        if !v::ABSCHNITTE.contains(&p.abschnitt.as_str()) {
-            return Err(validation(
-                format!("unknown section {}", p.abschnitt),
-                format!("Unbekannter Abschnitt {}", p.abschnitt),
-            ));
-        }
         let (g, e, par) = berechnen(ctx, p.jahr).await?;
-        let ohne = v::veranlagen(&par, &v::ohne(&g.haushalt, &p.abschnitt)).map_err(internal)?;
-        let (mit, ohne) = (v::ausgang(&e), v::ausgang(&ohne));
+        let (mit, ohne) = match (&p.abschnitt, &p.proposal) {
+            (Some(a), None) if v::ABSCHNITTE.contains(&a.as_str()) => {
+                let ohne = v::veranlagen(&par, &v::ohne(&g.haushalt, a)).map_err(internal)?;
+                (v::ausgang(&e), v::ausgang(&ohne))
+            }
+            (Some(a), None) => {
+                return Err(validation(
+                    format!("unknown section {a}"),
+                    format!("Unbekannter Abschnitt {a}"),
+                ));
+            }
+            (None, Some(v)) => mit_ohne(ctx, p.jahr, v).await?,
+            _ => {
+                return Err(validation(
+                    "name abschnitt or proposal",
+                    "abschnitt oder proposal angeben",
+                ));
+            }
+        };
         Ok(WirkungOut {
             abschnitt: p.abschnitt,
             mit,

@@ -17,6 +17,7 @@ use serde_json::Value;
 pub mod abruf;
 pub mod befehle;
 pub mod bescheid;
+pub mod cards;
 pub mod home_office;
 pub mod meldung;
 
@@ -38,6 +39,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::ErklaerungLesen>(),
         entry::<befehle::Wirkung>(),
         entry::<befehle::Fragen>(),
+        entry::<cards::Karten>(),
         entry::<meldung::FormularEst>(),
         entry::<meldung::MeldungLesen>(),
         entry::<meldung::Eingabeblatt>(),

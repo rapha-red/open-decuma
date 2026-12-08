@@ -50,3 +50,27 @@ A person on changing building sites is asked about travel and Verpflegungsmehrau
 The interview "Angaben prüfen" stores the situation from the step Personen. Sections the situation rules out leave the step bar while they hold no Angaben (`tax_return.get`, field `hidden_sections`); they stay listed below the bar and open with one click.
 
 Over REST the query is `POST /v1/queries/tax_return.questions`, over MCP the tool of the same name; the SDKs have it as a generated method. Payload and result: [API reference](/en/docs/reference/api).
+
+## Cards for a conversational client
+
+A chat or any other conversational client shows the work on the Erklärung as cards. `tax_return.cards` returns them for the year; the client renders each card and acts on it only through the Commands the card names. Decuma ships no conversation and no model: the cards are data, and every amount on them comes from the engine.
+
+Each card is `{query, actions, body}`:
+
+- `query`: the query the card's data comes from (`tax_return.get`, `tax_return.questions`, `prefill.list`). Run it again, or `tax_return.cards`, to refresh after an action.
+- `actions`: `{intent, command, payload, fill}`. `command` is an existing Command, `payload` is ready as far as the card knows it, and `fill`, when set, is the JSON pointer where the client adds the person's input (JSON Patch "add": a member is set, `/-` appends to a list). A card never offers a Command the installation does not have.
+- `body.kind` and its fields:
+
+| Kind | Shows | Actions |
+|---|---|---|
+| `choice` | The next Merkmal of the situation: `question`, `label`, `person`, `multiple`, `options` (`value` to write, `description`), `suggested` (indexes the records already suggest) | `answer`: `input.set` kind `situation`; add the chosen `value` (with `multiple`, the list of chosen values; `[]` is "none of these") at `fill` |
+| `section_form` | An open section and its `inputs` (`kind`, `bezug`, `id`, `fields`, `werte`) | `set`: `input.set` per input, the edited `werte` at `fill` ("Übernehmen"); `done`: `tax_return.set_section` |
+| `progress` | `sections_done` of `sections`, `estimate`, `direction`, `label` | none |
+| `missing_document` | A Beleg the Angaben expect: `label`, `belegart`, `present`, `upload` (the file route), `read` (values the reading recognised) | `deliver`: `beleg.deliver` with the uploaded hash at `fill`; `link`: `input.set` with the new Beleg at `fill`; `adopt`: `input.set` with the read values |
+| `hint` | A Hinweis: `title`, `text`, `norm`, `effect` (euro, the outcome with its proposal minus without), `proposal` | `adopt`: `notice.adopt` (stored Hinweise); `dismiss`: `notice.dismiss` |
+| `release_handoff` | The way to the Freigabe: `href`, `text`, `meldungen` | none: the person releases on that screen, the card never does |
+| `prefill` | Values fetched from the tax administration (flag `eric`) | `adopt`: `prefill.adopt` per value, and once for all |
+
+The effect of a proposal before anything is written: `tax_return.effect` with `{year, proposal}` returns `mit` (the outcome with the proposed Angabe added), `without` (the outcome now) and `wirkung` = `mit` − `without`, the same number the hint card shows; with `{year, abschnitt}` it compares a section with and without its Angaben.
+
+For a client's own tests without an instance, the crate `decuma-privat` has `cards::fake()`: one card of each kind with synthetic values.
