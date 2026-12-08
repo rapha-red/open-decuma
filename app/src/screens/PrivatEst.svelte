@@ -17,6 +17,7 @@
   import EstZurueck from '../lib/EstZurueck.svelte'
   import HomeOfficeDays from '../lib/HomeOfficeDays.svelte'
   import EstLage from '../lib/EstLage.svelte'
+  import EstAbruf from '../lib/EstAbruf.svelte'
 
   laden()
   const e = $derived(est.e)
@@ -517,6 +518,7 @@
             {/if}
             <p class="small"><a href="#/privat/est/anlagen/kap">{t('anl.oeffnen', { anlage: 'KAP' })}</a></p>
           {:else}
+            <EstAbruf {e} />
             <ul class="plain liste">
               {#each e.abschnitte.filter((a) => a.abschnitt !== 'pruefung') as a (a.abschnitt)}
                 <li><span>{t(`es.s.${a.abschnitt}` as Key)}</span><span class="status {a.done ? 'an' : 'attn'}">{t(a.done ? 'es.pr.fertig' : 'es.pr.offen')}</span><a href={(SCHRITTE as readonly string[]).includes(a.abschnitt) ? pfad(a.abschnitt) : '#/privat/est/anlagen'}>{t(a.done ? 'es.aendern' : 'es.oeffnen')}</a></li>

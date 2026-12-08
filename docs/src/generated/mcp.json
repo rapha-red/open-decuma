@@ -30604,6 +30604,186 @@
   },
   {
     "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Adopts values of a fetched Beleg into the Person's Angabe (one, some or all): they then count as her own Angaben (§ 150 Abs. 7 Satz 2 AO). A value that differs from an entered one replaces it.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "fields": {
+              "description": "The Kennungen to adopt (values[].field); absent: every value that has a field to go into.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "id": {
+              "description": "The fetched Beleg (prefill.list, documents[].id).",
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "prefill_adopt",
+    "title": "prefill.adopt"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Fetches the data the tax administration holds for the Person (Lohnsteuerbescheinigung and other Belege) with the stored ELSTER certificate. Nothing becomes an Angabe: the values are listed with Anlage and Zeile (prefill.list) until the Person adopts them (prefill.adopt). A person only.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "person": {
+              "description": "The Person whose data are fetched, with her own certificate and IdNr.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "year": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "year",
+            "person"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "prefill_fetch",
+    "title": "prefill.fetch"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "The values fetched from the tax administration for the year: per Beleg its values with Anlage, Zeile and the field they go into, the entered value where it differs, and whether it is adopted.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "year": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "year"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "prefill_list",
+    "title": "prefill.list"
+  },
+  {
+    "_meta": {
       "approval_class": "administration",
       "human_only": false
     },

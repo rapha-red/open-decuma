@@ -1308,8 +1308,8 @@ async fn slow_a_betrieb_with_bookings_takes_no_typed_profit() {
     i.ende().await;
 }
 
-/// No route, Command or text offers a retrieval of data from the Finanzamt; no text calls the
-/// software a Steuerberater or gives Beratung.
+/// Without the flag `eric` no route, Command or text offers a retrieval of data from the Finanzamt
+/// (the Belegabruf of #54 is behind it); no text calls the software a Steuerberater or gives Beratung.
 #[test]
 fn no_retrieval_from_the_finanzamt_and_no_forbidden_words() {
     let registry = decuma_server::registry("").unwrap();
@@ -1910,5 +1910,165 @@ async fn est_on_the_way_eric() {
     // Cents of a cost round up (Anleitung ESt 1 A 2025).
     assert!(x.contains("<E0108105>101</E0108105>"), "{x}");
     i.ok(&t, &m, "est.transmit", mel).await;
+    i.ende().await;
+}
+
+/// The Belegabruf (#54) on the ERiC fake: the fetch goes out as a test request for the Person's IdNr
+/// and year; the list places each value by Anlage and Zeile beside the entered one; nothing counts
+/// until "Übernehmen" (§ 150 Abs. 7 Satz 2 AO), after it the Ergebnis uses the values. The Beleg is
+/// in the documented shape of VaSt_LStB 202501 with values of the official test case 1.
+#[tokio::test(flavor = "multi_thread")]
+async fn est_belegabruf_counts_only_once_adopted() {
+    let o = common::open("2026-03-02T09:00:00Z", None).await;
+    let mut app = o.app;
+    app.exec.registry = Arc::new(decuma_server::registry("eric").unwrap());
+    let (app, fake) = app.mit_eric_fake();
+    let i = I {
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app,
+        _clock: o.clock,
+        http: reqwest::Client::new(),
+        lesung: Default::default(),
+        quelle: Default::default(),
+    };
+    let t = i.account("erika.muster@example.com").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            &t,
+            None,
+            json!({ "display_name": "Erika", "mandantenart": "natuerliche_person",
+                    "persons": [{ "first_name": "Erika", "last_name": "Muster" }] }),
+            None,
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let p = i.q(&t, &m, "mandant.get", json!({})).await["persons"][0]["id"].clone();
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    let idnr = format!("0{}", "1234567888");
+    i.ok(
+        &t,
+        &m,
+        "private.set_master_record",
+        json!({ "kind": "person", "bezug": p, "werte": { "identifikationsnummer": idnr } }),
+    )
+    .await;
+    // Entered by hand: a gross wage that differs from the Beleg.
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        json!({ "year": 2025, "kind": "lohnsteuerbescheinigung", "bezug": p,
+        "werte": { "bruttoarbeitslohn": "6000.00" } }),
+    )
+    .await;
+    use base64::Engine;
+    let mut p12 = vec![0x30, 0x82, 0x01, 0x00];
+    p12.extend(b"geheimes-zertifikat".iter().cycle().take(256));
+    i.ok(
+        &t,
+        &m,
+        "elster.certificate_set",
+        json!({ "content": base64::engine::general_purpose::STANDARD.encode(p12),
+        "pin": "pin-48151623", "password": PASSWORT, "notice_acknowledged": true }),
+    )
+    .await;
+    let beleg = format!(
+        r#"<VaSt_LStB xmlns="http://finkonsens.de/elster/elstervast/vastlstb/v202501" version="202501"><ArbGName>Muster GmbH</ArbGName><Allgemein><IdNr>{idnr}</IdNr></Allgemein><Dauer><Jahr>2025</Jahr><Anfang>0101</Anfang><Ende>3112</Ende></Dauer><Besteuerungsmerkmal><ELStAM><GueltigAb>0101</GueltigAb><Steuerklasse><Klasse>1</Klasse></Steuerklasse><Kirchensteuerabzug><Konfession>rk</Konfession></Kirchensteuerabzug></ELStAM></Besteuerungsmerkmal><Besteuerungsgrund><BruttoArbLohn>6007.98</BruttoArbLohn><LSteuer>836.26</LSteuer><Soli>45.77</Soli><ArbnKiSteuer>66.71</ArbnKiSteuer><ArbgAnteilRenVers>588.78</ArbgAnteilRenVers><ArbnAnteilRenVers>588.78</ArbnAnteilRenVers><ArbnAnteilKrankVers>492.65</ArbnAnteilKrankVers><ArbnAnteilPflegVers>73.59</ArbnAnteilPflegVers><ArbnAnteilArblVers>90.12</ArbnAnteilArblVers></Besteuerungsgrund></VaSt_LStB>"#
+    );
+    fake.fetches.lock().unwrap().push(decuma_ports::eric::Answer {
+        documents: vec![beleg],
+        ..decuma_ports::eric::Answer::of(decuma_ports::eric::Outcome::Accepted)
+    });
+    let vorher = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    let l = i
+        .ok(&t, &m, "prefill.fetch", json!({ "year": 2025, "person": p }))
+        .await;
+    assert!(
+        fake.seen.lock().unwrap().iter().any(|s| matches!(s,
+            decuma_ports::eric::Seen::Fetch(decuma_ports::eric::Mode::Test, x, 2025) if *x == idnr)),
+        "a test request for the Person's IdNr and year"
+    );
+    let d = &l["documents"][0];
+    assert_eq!(
+        (d["kind"].as_str(), d["issuer"].as_str()),
+        (Some("VaSt_LStB"), Some("Muster GmbH")),
+        "{l}"
+    );
+    let wert = |f: &str| {
+        d["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["field"] == f)
+            .cloned()
+            .unwrap()
+    };
+    let brutto = wert("E0200204");
+    assert_eq!(
+        (
+            brutto["form"].as_str(),
+            brutto["line"].as_i64(),
+            brutto["value"].as_str(),
+            brutto["entered"].as_str()
+        ),
+        (Some("N"), Some(5), Some("6007.98"), Some("6000.00")),
+        "{brutto}"
+    );
+    assert_eq!(
+        (wert("E2001203")["form"].as_str(), wert("E2001203")["line"].as_i64()),
+        (Some("Vorsorgeaufwand"), Some(11))
+    );
+    // Fetched, not adopted: the Erklärung is as before.
+    let nachher = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(vorher["result"], nachher["result"]);
+    assert_eq!(vorher["angaben"], nachher["angaben"]);
+    // input.set cannot claim the origin of a fetched value.
+    let (s, _) = i
+        .cmd(
+            &t,
+            &m,
+            "input.set",
+            json!({ "year": 2025, "kind": "lohnsteuerbescheinigung", "bezug": p,
+        "werte": { "bruttoarbeitslohn": "1.00" }, "origin": "elster" }),
+        )
+        .await;
+    assert_eq!(s, 422);
+
+    i.ok(&t, &m, "prefill.adopt", json!({ "id": d["id"] })).await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    let lstb: Vec<&Value> = e["angaben"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["kind"] == "lohnsteuerbescheinigung")
+        .collect();
+    assert_eq!(lstb.len(), 1, "into the entered Angabe, no second one");
+    assert_eq!(lstb[0]["origin"], "elster");
+    assert_eq!(
+        (
+            lstb[0]["werte"]["bruttoarbeitslohn"].as_str(),
+            lstb[0]["werte"]["lohnsteuer"].as_str(),
+            lstb[0]["werte"]["kv"].as_str(),
+            lstb[0]["werte"]["steuerklasse"].as_str()
+        ),
+        (Some("6007.98"), Some("836.26"), Some("492.65"), Some("I"))
+    );
+    assert_ne!(e["result"], vorher["result"], "the Ergebnis uses the adopted values");
+    let l = i.q(&t, &m, "prefill.list", json!({ "year": 2025 })).await;
+    let b = l["documents"][0]["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["field"] == "E0200204")
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        (b["adopted"].as_bool(), b["entered"].is_null()),
+        (Some(true), true),
+        "{b}"
+    );
     i.ende().await;
 }

@@ -13750,6 +13750,71 @@ pub struct PrecedentsPayload {
     pub question_id: uuid::Uuid,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrefillAdoptPayload {
+    /// The Kennungen to adopt (values[].field); absent: every value that has a field to go into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fields: Option<Vec<String>>,
+    /// The fetched Beleg (prefill.list, documents[].id).
+    pub id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrefillDocument {
+    pub fetched_at: chrono::DateTime<chrono::Utc>,
+    pub id: uuid::Uuid,
+    /// The Angabe it was adopted into.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_id: Option<uuid::Uuid>,
+    /// The issuer (employer) as the Beleg names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issuer: Option<String>,
+    /// VaSt_LStB (Lohnsteuerbescheinigung), VaSt_RBM, ...
+    pub kind: String,
+    pub label: String,
+    pub person: uuid::Uuid,
+    pub values: Vec<PrefillValueOut>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrefillFetchPayload {
+    /// The Person whose data are fetched, with her own certificate and IdNr.
+    pub person: uuid::Uuid,
+    pub year: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrefillList {
+    pub documents: Vec<PrefillDocument>,
+}
+
+/// A value of a fetched Beleg where the Erklärung takes it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrefillValueOut {
+    /// Adopted: the Angabe holds this value.
+    pub adopted: bool,
+    /// The value of the Angabe it goes into, where that differs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entered: Option<String>,
+    /// The Kennung of the field of the Erklärung (E0200204, ...).
+    pub field: String,
+    /// N, Vorsorgeaufwand.
+    pub form: String,
+    /// The field of the Angabe it is adopted into; none: shown only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_field: Option<String>,
+    pub line: i64,
+    /// The number on the paper Lohnsteuerbescheinigung, where it has one.
+    pub number: String,
+    /// An amount with cents, or the Steuerklasse (I to VI).
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PrefillYearPayload {
+    pub year: i32,
+}
+
 /// The period of the Vorsteuer of a Beleg paid before its supply in a later month.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PrepaidPeriod {
@@ -19881,6 +19946,8 @@ pub type PayrollRunFinalizeOutput = Abgerechnet;
 pub type PersonCreatePayload = PersonNeu;
 pub type PersonCreateOutput = Id;
 pub type PersonSetIdnrOutput = PersonIdnr;
+pub type PrefillAdoptOutput = PrivatUebernommen;
+pub type PrefillFetchOutput = PrefillList;
 pub type PrivateRemoveMasterRecordPayload = EstIdPayload;
 pub type PrivateRemoveMasterRecordOutput = EstIdOut;
 pub type PrivateSetMasterRecordPayload = StammPayload;
@@ -20366,6 +20433,8 @@ pub type PayrollRunGetPayload = MonatPayload;
 pub type PayrollRunGetOutput = Vec<LohnLauf>;
 pub type PayrollRunPreviewPayload = MonatPayload;
 pub type PayrollRunPreviewOutput = VorschauAusgabe;
+pub type PrefillListPayload = PrefillYearPayload;
+pub type PrefillListOutput = PrefillList;
 pub type ProductListPayload = Listenabfrage;
 pub type ProductListOutput = ListeAnyValue;
 pub type PruefvermerkListPayload = PruefvermerkMeldungPayload;
@@ -22711,6 +22780,22 @@ impl crate::Client {
     ) -> Result<crate::Outcome<PersonIdnr>, crate::Error> {
         self.command("person.set_idnr", payload, opts).await
     }
+    /// Adopts values of a fetched Beleg into the Person's Angabe (one, some or all): they then count as her own Angaben (§ 150 Abs. 7 Satz 2 AO). A value that differs from an entered one replaces it.
+    pub async fn prefill_adopt(
+        &self,
+        payload: &PrefillAdoptPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PrivatUebernommen>, crate::Error> {
+        self.command("prefill.adopt", payload, opts).await
+    }
+    /// Fetches the data the tax administration holds for the Person (Lohnsteuerbescheinigung and other Belege) with the stored ELSTER certificate. Nothing becomes an Angabe: the values are listed with Anlage and Zeile (prefill.list) until the Person adopts them (prefill.adopt). A person only.
+    pub async fn prefill_fetch(
+        &self,
+        payload: &PrefillFetchPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<PrefillList>, crate::Error> {
+        self.command("prefill.fetch", payload, opts).await
+    }
     /// Removes a master record (for example a Kind) and the Angaben of every year that belong to it.
     pub async fn private_remove_master_record(
         &self,
@@ -24306,6 +24391,13 @@ impl crate::Client {
         payload: &MonatPayload,
     ) -> Result<crate::Outcome<VorschauAusgabe>, crate::Error> {
         self.query("payroll_run.preview", payload).await
+    }
+    /// The values fetched from the tax administration for the year: per Beleg its values with Anlage, Zeile and the field they go into, the entered value where it differs, and whether it is adopted.
+    pub async fn prefill_list(
+        &self,
+        payload: &PrefillYearPayload,
+    ) -> Result<crate::Outcome<PrefillList>, crate::Error> {
+        self.query("prefill.list", payload).await
     }
     /// Produkte and Leistungen with search, filters, sorting and CSV.
     pub async fn product_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<ListeAnyValue>, crate::Error> {

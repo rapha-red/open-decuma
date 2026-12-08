@@ -7635,6 +7635,47 @@ class PrecedentsPayload(TypedDict):
     question_id: str
 
 
+class PrefillAdoptPayload(TypedDict):
+    fields: NotRequired[list[str] | None]
+    id: str
+
+
+class PrefillDocument(TypedDict):
+    fetched_at: str
+    id: str
+    input_id: NotRequired[str | None]
+    issuer: NotRequired[str | None]
+    kind: str
+    label: str
+    person: str
+    values: list[PrefillValueOut]
+
+
+class PrefillFetchPayload(TypedDict):
+    person: str
+    year: int
+
+
+class PrefillList(TypedDict):
+    documents: list[PrefillDocument]
+
+
+class PrefillValueOut(TypedDict):
+    "A value of a fetched Beleg where the Erklärung takes it."
+    adopted: bool
+    entered: NotRequired[str | None]
+    field: str
+    form: str
+    input_field: NotRequired[str | None]
+    line: int
+    number: str
+    value: str
+
+
+class PrefillYearPayload(TypedDict):
+    year: int
+
+
 class PreparationOf(TypedDict):
     id: str
 
@@ -11531,6 +11572,8 @@ PayrollRunFinalizeOutput = Abgerechnet
 PersonCreatePayload = PersonNeu
 PersonCreateOutput = Id
 PersonSetIdnrOutput = PersonIdnr
+PrefillAdoptOutput = PrivatUebernommen
+PrefillFetchOutput = PrefillList
 PrivateRemoveMasterRecordPayload = EstIdPayload
 PrivateRemoveMasterRecordOutput = EstIdOut
 PrivateSetMasterRecordPayload = StammPayload
@@ -12016,6 +12059,8 @@ PayrollRunGetPayload = MonatPayload
 PayrollRunGetOutput = list[LohnLauf]
 PayrollRunPreviewPayload = MonatPayload
 PayrollRunPreviewOutput = VorschauAusgabe
+PrefillListPayload = PrefillYearPayload
+PrefillListOutput = PrefillList
 ProductListPayload = Listenabfrage
 ProductListOutput = ListeAnyValue
 PruefvermerkListPayload = PruefvermerkMeldungPayload
@@ -13240,6 +13285,14 @@ class Methods:
         "Record the steuerliche Identifikationsnummer of a Person (§ 139b AO; eleven digits with the check digit of the official procedure, a refused number is not stored) with the day it holds from and its source. It never changes; replacing a stored number is a correction and needs a Begründung. It is used for the Person's own returns and never printed on a Rechnung."
         return self.command("person.set_idnr", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def prefill_adopt(self, payload: PrefillAdoptPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PrivatUebernommen:
+        "Adopts values of a fetched Beleg into the Person's Angabe (one, some or all): they then count as her own Angaben (§ 150 Abs. 7 Satz 2 AO). A value that differs from an entered one replaces it."
+        return self.command("prefill.adopt", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def prefill_fetch(self, payload: PrefillFetchPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> PrefillList:
+        "Fetches the data the tax administration holds for the Person (Lohnsteuerbescheinigung and other Belege) with the stored ELSTER certificate. Nothing becomes an Angabe: the values are listed with Anlage and Zeile (prefill.list) until the Person adopts them (prefill.adopt). A person only."
+        return self.command("prefill.fetch", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def private_remove_master_record(self, payload: EstIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> EstIdOut:
         "Removes a master record (for example a Kind) and the Angaben of every year that belong to it."
         return self.command("private.remove_master_record", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -14219,6 +14272,10 @@ class Methods:
     def payroll_run_preview(self, payload: MonatPayload) -> VorschauAusgabe:
         "The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way."
         return self.query("payroll_run.preview", payload)
+
+    def prefill_list(self, payload: PrefillYearPayload) -> PrefillList:
+        "The values fetched from the tax administration for the year: per Beleg its values with Anlage, Zeile and the field they go into, the entered value where it differs, and whether it is adopted."
+        return self.query("prefill.list", payload)
 
     def product_list(self, payload: Listenabfrage | None = None) -> ListeAnyValue:
         "Produkte and Leistungen with search, filters, sorting and CSV."

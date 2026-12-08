@@ -150,6 +150,7 @@ const TABLE: &[(Area, &str, &[&str])] = &[
             "koerperschaftsteuererklaerung",
             "notice",
             "obligation",
+            "prefill",
             "pruefvermerk",
             "release",
             "sondervorauszahlung",

@@ -199,6 +199,7 @@ async fn ziel(ctx: &mut Ctx, r: &Row) -> Result<Option<(Uuid, Value, Vec<Uuid>)>
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PrefillFetchPayload")]
 pub struct FetchPayload {
     pub year: i32,
     /// The Person whose data are fetched, with her own certificate and IdNr.
@@ -322,6 +323,7 @@ pub struct PrefillList {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PrefillYearPayload")]
 pub struct YearPayload {
     pub year: i32,
 }
@@ -393,6 +395,7 @@ async fn liste(ctx: &mut Ctx, jahr: i32) -> Result<PrefillList, Error> {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "PrefillAdoptPayload")]
 pub struct AdoptPayload {
     /// The fetched Beleg (prefill.list, documents[].id).
     pub id: Uuid,

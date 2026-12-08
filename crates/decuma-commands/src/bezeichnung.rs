@@ -627,6 +627,12 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("notice.record", "Hinweis recorded", "Hinweis erfasst"),
     ("notice.adopt", "Hinweis taken over", "Hinweis übernommen"),
     (
+        "prefill.fetch",
+        "Data fetched from the tax office",
+        "Daten vom Finanzamt abgerufen",
+    ),
+    ("prefill.adopt", "Fetched values adopted", "Abgerufene Werte übernommen"),
+    (
         "ownership.transfer",
         "Ownership transferred",
         "Inhaberschaft übertragen",

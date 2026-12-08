@@ -39274,6 +39274,182 @@
         ],
         "type": "object"
       },
+      "PrefillAdoptPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "default": null,
+            "description": "The Kennungen to adopt (values[].field); absent: every value that has a field to go into.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The fetched Beleg (prefill.list, documents[].id).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "PrefillDocument": {
+        "properties": {
+          "fetched_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "input_id": {
+            "description": "The Angabe it was adopted into.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuer": {
+            "description": "The issuer (employer) as the Beleg names it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "VaSt_LStB (Lohnsteuerbescheinigung), VaSt_RBM, ...",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "person": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/PrefillValueOut"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "person",
+          "kind",
+          "label",
+          "fetched_at",
+          "values"
+        ],
+        "type": "object"
+      },
+      "PrefillFetchPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "person": {
+            "description": "The Person whose data are fetched, with her own certificate and IdNr.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "person"
+        ],
+        "type": "object"
+      },
+      "PrefillList": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/PrefillDocument"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "type": "object"
+      },
+      "PrefillValueOut": {
+        "description": "A value of a fetched Beleg where the Erklärung takes it.",
+        "properties": {
+          "adopted": {
+            "description": "Adopted: the Angabe holds this value.",
+            "type": "boolean"
+          },
+          "entered": {
+            "description": "The value of the Angabe it goes into, where that differs.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field": {
+            "description": "The Kennung of the field of the Erklärung (E0200204, ...).",
+            "type": "string"
+          },
+          "form": {
+            "description": "N, Vorsorgeaufwand.",
+            "type": "string"
+          },
+          "input_field": {
+            "description": "The field of the Angabe it is adopted into; none: shown only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "number": {
+            "description": "The number on the paper Lohnsteuerbescheinigung, where it has one.",
+            "type": "string"
+          },
+          "value": {
+            "description": "An amount with cents, or the Steuerklasse (I to VI).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "number",
+          "form",
+          "line",
+          "value",
+          "adopted"
+        ],
+        "type": "object"
+      },
+      "PrefillYearPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
+        ],
+        "type": "object"
+      },
       "PrepaidPeriod": {
         "description": "The period of the Vorsteuer of a Beleg paid before its supply in a later month.",
         "oneOf": [
@@ -81768,6 +81944,200 @@
         }
       }
     },
+    "/v1/commands/prefill.adopt": {
+      "post": {
+        "operationId": "prefill.adopt",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PrefillAdoptPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivatUebernommen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Adopts values of a fetched Beleg into the Person's Angabe (one, some or all): they then count as her own Angaben (§ 150 Abs. 7 Satz 2 AO). A value that differs from an entered one replaces it.",
+        "tags": [
+          "prefill"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": "eric",
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/prefill.fetch": {
+      "post": {
+        "operationId": "prefill.fetch",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PrefillFetchPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefillList"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Fetches the data the tax administration holds for the Person (Lohnsteuerbescheinigung and other Belege) with the stored ELSTER certificate. Nothing becomes an Angabe: the values are listed with Anlage and Zeile (prefill.list) until the Person adopts them (prefill.adopt). A person only.",
+        "tags": [
+          "prefill"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": "eric",
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/private.remove_master_record": {
       "post": {
         "operationId": "private.remove_master_record",
@@ -103258,6 +103628,89 @@
         "x-decuma": {
           "approvalClass": null,
           "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/prefill.list": {
+      "post": {
+        "operationId": "prefill.list",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/PrefillYearPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefillList"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The values fetched from the tax administration for the year: per Beleg its values with Anlage, Zeile and the field they go into, the entered value where it differs, and whether it is adopted.",
+        "tags": [
+          "prefill"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": "eric",
           "humanOwnerOnly": false,
           "idempotent": false,
           "kind": "query",

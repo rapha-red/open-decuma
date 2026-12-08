@@ -4713,6 +4713,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/prefill.adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adopts values of a fetched Beleg into the Person's Angabe (one, some or all): they then count as her own Angaben (§ 150 Abs. 7 Satz 2 AO). A value that differs from an entered one replaces it. */
+        post: operations["prefill.adopt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/prefill.fetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fetches the data the tax administration holds for the Person (Lohnsteuerbescheinigung and other Belege) with the stored ELSTER certificate. Nothing becomes an Angabe: the values are listed with Anlage and Zeile (prefill.list) until the Person adopts them (prefill.adopt). A person only. */
+        post: operations["prefill.fetch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/private.remove_master_record": {
         parameters: {
             query?: never;
@@ -8906,6 +8940,23 @@ export interface paths {
         put?: never;
         /** The payroll month for every Arbeitnehmer employed in it, gross to net with every step, the Beitragsnachweise, the Kennzahlen of the Lohnsteuer-Anmeldung and the Buchungen it would post; refused with what stands in the way. */
         post: operations["payroll_run.preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/prefill.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The values fetched from the tax administration for the year: per Beleg its values with Anlage, Zeile and the field they go into, the entered value where it differs, and whether it is adopted. */
+        post: operations["prefill.list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23259,6 +23310,72 @@ export interface components {
         PrecedentsPayload: {
             /** Format: uuid */
             question_id: string;
+        };
+        PrefillAdoptPayload: {
+            /**
+             * @description The Kennungen to adopt (values[].field); absent: every value that has a field to go into.
+             * @default null
+             */
+            fields?: string[] | null;
+            /**
+             * Format: uuid
+             * @description The fetched Beleg (prefill.list, documents[].id).
+             */
+            id: string;
+        };
+        PrefillDocument: {
+            /** Format: date-time */
+            fetched_at: string;
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The Angabe it was adopted into.
+             */
+            input_id?: string | null;
+            /** @description The issuer (employer) as the Beleg names it. */
+            issuer?: string | null;
+            /** @description VaSt_LStB (Lohnsteuerbescheinigung), VaSt_RBM, ... */
+            kind: string;
+            label: string;
+            /** Format: uuid */
+            person: string;
+            values: components["schemas"]["PrefillValueOut"][];
+        };
+        PrefillFetchPayload: {
+            /**
+             * Format: uuid
+             * @description The Person whose data are fetched, with her own certificate and IdNr.
+             */
+            person: string;
+            /** Format: int32 */
+            year: number;
+        };
+        PrefillList: {
+            documents: components["schemas"]["PrefillDocument"][];
+        };
+        /** @description A value of a fetched Beleg where the Erklärung takes it. */
+        PrefillValueOut: {
+            /** @description Adopted: the Angabe holds this value. */
+            adopted: boolean;
+            /** @description The value of the Angabe it goes into, where that differs. */
+            entered?: string | null;
+            /** @description The Kennung of the field of the Erklärung (E0200204, ...). */
+            field: string;
+            /** @description N, Vorsorgeaufwand. */
+            form: string;
+            /** @description The field of the Angabe it is adopted into; none: shown only. */
+            input_field?: string | null;
+            /** Format: int64 */
+            line: number;
+            /** @description The number on the paper Lohnsteuerbescheinigung, where it has one. */
+            number: string;
+            /** @description An amount with cents, or the Steuerklasse (I to VI). */
+            value: string;
+        };
+        PrefillYearPayload: {
+            /** Format: int32 */
+            year: number;
         };
         /** @description The period of the Vorsteuer of a Beleg paid before its supply in a later month. */
         PrepaidPeriod: "payment" | "supply";
@@ -41888,6 +42005,102 @@ export interface operations {
             };
         };
     };
+    "prefill.adopt": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["PrefillAdoptPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivatUebernommen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "prefill.fetch": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["PrefillFetchPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefillList"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     "private.remove_master_record": {
         parameters: {
             query?: never;
@@ -52515,6 +52728,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VorschauAusgabe"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "prefill.list": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["PrefillYearPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefillList"];
                 };
             };
             /** @description Problem */
