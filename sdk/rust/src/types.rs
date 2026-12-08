@@ -5794,6 +5794,18 @@ pub struct EntgeltbescheinigungPayload {
     pub month: String,
 }
 
+/// A line that takes the person's own entry for a topic Decuma does not compute yet.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EntryLine {
+    /// Key of the form in the values of the Erklärung: `kap`, `n`, `est1a`, `rav`.
+    pub form: String,
+    /// The wording of the line on the form.
+    pub label: String,
+    pub line: u32,
+    /// The line takes a negative amount (a loss or a refund).
+    pub negative: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Entscheidung {
     #[serde(rename = "darf_allein")]
@@ -7467,6 +7479,8 @@ pub struct Formularwert {
     pub bezeichnung: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub objekt: Option<u64>,
+    /// Entered by the person on a line of a topic Decuma does not compute ("von dir eingetragen").
+    pub own_entry: bool,
     /// 0 Person A, 1 Person B; none for a joint form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<u64>,
@@ -11915,6 +11929,21 @@ pub enum NotABelegKind {
     AuthorityLetter,
 }
 
+/// A topic Decuma does not compute yet: the form and lines where it goes, the next step, and the
+/// lines that take the person's own entry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NotComputed {
+    pub entry_lines: Vec<EntryLine>,
+    /// The forms as printed.
+    pub form: String,
+    /// The lines in words; empty where they are not named.
+    pub lines: String,
+    pub next_step: String,
+    pub next_step_en: String,
+    /// Key of `AUSSERHALB`.
+    pub topic: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NotPaid {
     pub bank_transaction_id: uuid::Uuid,
@@ -12047,6 +12076,8 @@ pub enum OffenArt {
     Rueckfrage,
     #[serde(rename = "fachlich")]
     Fachlich,
+    #[serde(rename = "not_computed")]
+    NotComputed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13009,14 +13040,15 @@ pub enum PrepaymentFor {
 pub struct PrivatAngabePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beleg_ids: Option<Vec<uuid::Uuid>>,
-    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge), the master record (mietobjekt_jahr,
+    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,
     /// rente_jahr) or the Betrieb (gewinn).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bezug: Option<uuid::Uuid>,
     /// The Angabe to replace; absent: a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<uuid::Uuid>,
-    /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.
+    /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
+    /// own_entry (a line of a topic not computed, `result.not_computed`).
     pub kind: String,
     /// getippt (default), beleg, hinweis, api.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13051,7 +13083,8 @@ pub struct PrivatErklaerung {
     pub offene_punkte: Vec<EstPunkt>,
     pub persons: Vec<EstPersonInfo>,
     pub result: VeranlagungErgebnis,
-    /// "Schätzung nach der Formel des Gesetzes".
+    /// "Schätzung nach der Formel des Gesetzes", or "Schätzung ohne Anlage KAP, nach der Formel des
+    /// Gesetzes" when a topic is not computed.
     pub schaetzung: String,
     pub selected: Veranlagungsart,
     pub stamm: Vec<EstSatz>,
@@ -14553,6 +14586,8 @@ pub struct SaldoZeile {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Schaetzung {
     pub erstattung: rust_decimal::Decimal,
+    /// The forms the estimate leaves out: topics Decuma does not compute yet.
+    pub excludes: Vec<String>,
     pub festzusetzende_einkommensteuer: rust_decimal::Decimal,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kirchensteuer: Option<rust_decimal::Decimal>,
@@ -16803,6 +16838,8 @@ pub struct VeranlagungErgebnis {
     pub individually_total: Option<IndividualTotal>,
     pub jahr: i32,
     pub meldungen: Vec<MeldungStand>,
+    /// The topics answered with yes that Decuma does not compute: the estimate leaves them out.
+    pub not_computed: Vec<NotComputed>,
     pub offen: Vec<Offen>,
     pub pflicht: Pflicht,
     pub renten: Vec<Renteneinkuenfte>,

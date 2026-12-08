@@ -1178,6 +1178,7 @@ fn the_mcp_tool_list_stays_small() {
     // 2026-12-05: 659,400 with the decisions a key the Inhaber lets decide for the person may take.
     // 2026-12-08: the CSV column recognition (bank_file.recognize, bank_profile.delete, answers), and
     // the Einkommensteuererklärung on the way eric (est.release_document, weg): 668,486 together.
+    // With the person's own entries for a topic not computed (input.set own_entry, result.not_computed): 668,564.
     assert!(total <= 669_000, "{total}");
     assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.

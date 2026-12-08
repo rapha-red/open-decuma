@@ -553,5 +553,130 @@
         ]
       }
     }
+  },
+  "est-2025-kap": {
+    "quelle": "synthetic: est-bsp-001 with own entries in Anlage KAP (foreign broker, kb anlage-kap.md Anwendung 1; D-425)",
+    "stand": {
+      "zeitraum": "2025",
+      "personen": [
+        "a",
+        "b"
+      ],
+      "werte": {
+        "est1a.z19": "Zusammenveranlagung",
+        "n.a.z5": "60000",
+        "n.a.wege.tage": "150",
+        "n.a.wege.km": "30",
+        "n.a.z58": "70",
+        "n.a.arbeitsmittel": "200",
+        "n.a.kontofuehrung": "16",
+        "n.a.z60": "500",
+        "n.b.z5": "36000",
+        "n.b.wege.tage": "200",
+        "n.b.wege.km": "8",
+        "n.b.kontofuehrung": "16",
+        "agb.krankheitskosten": "1500",
+        "haushaltsnahe.handwerker": "1000",
+        "haushaltsnahe.dienstleistungen": "500",
+        "kind.1.kinderbetreuung": "3000",
+        "sa.spenden.germany": "500",
+        "vorsorge.sonstige.accident_liability_risk": "100",
+        "kap.a.z17": "0",
+        "kap.a.z19": "2000",
+        "kap.a.z20": "1500",
+        "kap.a.z23": "500",
+        "kap.b.z17": "0",
+        "kap.b.z19": "300.40",
+        "kap.b.z41": "45.06"
+      },
+      "declarant": {
+        "steuernummer": "STNR-VERHEIRATET",
+        "recipient": {
+          "number": "9198"
+        },
+        "street": "Musterweg 1",
+        "postal_code": "12345",
+        "city": "Musterstadt",
+        "iban": "IBAN-MUSTER",
+        "persons": [
+          {
+            "key": "a",
+            "id_number": "IDNR-A",
+            "first_name": "Max",
+            "last_name": "Muster",
+            "birth_date": "1985-03-01",
+            "religion": "11",
+            "wage_statements": [
+              {
+                "gross": "60000.00",
+                "wage_tax": "9800.00",
+                "soli": "0.00",
+                "church_tax": "0.00",
+                "tax_class": "IV",
+                "factor": false
+              }
+            ],
+            "workplace": "12345 Musterstadt, Werkstraße 1",
+            "meeting_point": false
+          },
+          {
+            "key": "b",
+            "id_number": "IDNR-B",
+            "first_name": "Erika",
+            "last_name": "Muster",
+            "birth_date": "1987-05-02",
+            "religion": "11",
+            "wage_statements": [
+              {
+                "gross": "36000.00",
+                "wage_tax": "4200.00",
+                "soli": "0.00",
+                "church_tax": "0.00",
+                "tax_class": "IV",
+                "factor": false
+              }
+            ],
+            "workplace": "12345 Musterstadt, Amtsweg 2",
+            "meeting_point": false
+          }
+        ],
+        "married_since": "2010-06-01",
+        "bic": null,
+        "account_holders": [
+          "a",
+          "b"
+        ],
+        "children": [
+          {
+            "first_name": "Paul",
+            "birth_date": "2017-04-12",
+            "id_number": "IDNR-K",
+            "family_benefits_office": "Familienkasse Musterstadt",
+            "relation": "biological",
+            "both_parents": true,
+            "other_parent": null,
+            "in_household": true,
+            "lives_abroad": false,
+            "care": [
+              {
+                "provider": "Hort, Muster-Hort, Musterweg 5, 12345 Musterstadt",
+                "from": "2025-01-01",
+                "to": "2025-12-31",
+                "amount": "3000.00"
+              }
+            ]
+          }
+        ]
+      },
+      "own_entries": [
+        "kap.a.z17",
+        "kap.a.z19",
+        "kap.a.z20",
+        "kap.a.z23",
+        "kap.b.z17",
+        "kap.b.z19",
+        "kap.b.z41"
+      ]
+    }
   }
 }

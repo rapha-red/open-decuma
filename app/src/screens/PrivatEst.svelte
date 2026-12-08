@@ -4,11 +4,12 @@
   // the fields moving with every entry, the sources as links below the fields, "Später
   // weitermachen" in the top line. Every write is a Command; every figure comes from the instance.
   import { command, query, hochladen } from '../lib/api'
-  import { t } from '../lib/i18n.svelte'
+  import { t, lang } from '../lib/i18n.svelte'
   import { go, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
   import { est, laden, tun, setze, stamm, stammSetze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
+  import { cent, dezimal } from '../lib/buch'
   import Icon from '../lib/Icon.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -72,6 +73,23 @@
     } catch (x) {
       est.error = x
     }
+  }
+
+  // A topic Decuma does not compute (D-425): its own entries, typed on the lines it names.
+  type Offen = NonNullable<typeof e>['result']['not_computed'][number]
+  type Eigen = { form: string; line: number; amount: string }
+  const FORM: Record<string, string> = { kap: 'Anlage KAP', n: 'Anlage N', est1a: 'Hauptvordruck', rav: 'Anlage R-AV/bAV' }
+  const eigene = (n: Offen) => (e?.angaben ?? []).filter((a) => a.kind === 'own_entry' && n.entry_lines.some((l) => l.form === (a.werte as Eigen).form && l.line === (a.werte as Eigen).line))
+  const zeileVon = (n: Offen, w: Eigen) => n.entry_lines.find((l) => l.form === w.form && l.line === w.line)
+  // Inside the step's own form, so a div with its own button (and Enter) instead of a nested form.
+  async function eintragen(box: HTMLElement) {
+    const v = (name: string) => (box.querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLSelectElement | null)?.value
+    const [form, line] = String(v('zeile')).split(':')
+    const c = cent(v('betrag'))
+    if (c === null) return
+    const r = await tun(() => command('input.set', { year: JAHR, kind: 'own_entry', bezug: v('person') ?? e!.persons[0].id, werte: { form, line: Number(line), amount: dezimal(c) } }))
+    const betrag = box.querySelector('[name="betrag"]') as HTMLInputElement | null
+    if (r && betrag) betrag.value = ''
   }
 
   const lsb = (p: string) => (e ? angaben(e, 'lohnsteuerbescheinigung', p)[0] : undefined)
@@ -231,8 +249,32 @@
                 {@const an = e.ausserhalb}
                 <label class="check"><input type="checkbox" checked={an.includes(f.key)} onchange={(ev) => tun(() => command('tax_return.configure', { year: JAHR, ausserhalb: ev.currentTarget.checked ? [...an, f.key] : an.filter((x) => x !== f.key) }))} /> <span>{f.question}</span></label>
               {/each}
-              {#if e.incomplete}<p class="note attn">{t('es.pe.unvollstaendig')}</p>{/if}
             </fieldset>
+            {#each e.result.not_computed as n (n.topic)}
+              <section class="eigen" data-topic={n.topic}>
+                <p class="note">{lang() === 'de' ? n.next_step : n.next_step_en}</p>
+                {#if n.entry_lines.length}
+                  {@const eig = eigene(n)}
+                  {#if eig.length}
+                    <ul class="vals">
+                      {#each eig as a (a.id)}
+                        {@const w = a.werte as Eigen}
+                        <li>
+                          <span><span class="mono quiet">{FORM[w.form]}, {t('anl.zeile', { n: w.line })}</span> {zeileVon(n, w)?.label}{#if ihr}<span class="quiet">, {vorname(e.persons.find((p) => p.id === a.bezug)?.name ?? '')}</span>{/if} <span class="pill">{t('es.eigen.von_dir')}</span></span>
+                          <span class="num">{eur(w.amount)} <button type="button" class="link-btn" onclick={() => tun(() => command('input.remove', { id: a.id }))}>{t('es.eigen.entfernen')}</button></span>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  <div class="eigen-neu" role="group" aria-label={n.form}>
+                    {#if ihr}<label class="field"><span>{t('es.eigen.person')}</span><select name="person">{#each e.persons as p (p.id)}<option value={p.id}>{vorname(p.name)}</option>{/each}</select></label>{/if}
+                    <label class="field"><span>{t('es.eigen.zeile')}</span><select name="zeile">{#each n.entry_lines as l (l.form + l.line)}<option value={l.form + ':' + l.line}>{FORM[l.form]}, {t('anl.zeile', { n: l.line })}: {l.label}</option>{/each}</select></label>
+                    <label class="field"><span>{t('es.eigen.betrag')}</span><input name="betrag" inputmode="decimal" autocomplete="off" onkeydown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); eintragen(ev.currentTarget.closest('.eigen-neu')!) } }} /></label>
+                    <button type="button" class="btn" onclick={(ev) => eintragen(ev.currentTarget.closest('.eigen-neu')!)}>{t('es.eigen.eintragen')}</button>
+                  </div>
+                {/if}
+              </section>
+            {/each}
             <h2 class="label">{t('es.pe.daten')}</h2>
             <div class="spalten">
               {#each e.persons as p (p.id)}
@@ -633,6 +675,32 @@
     flex-wrap: wrap;
     gap: var(--s3);
     justify-content: space-between;
+  }
+  .eigen {
+    display: grid;
+    gap: var(--s3);
+    margin-bottom: var(--s5);
+  }
+  .eigen .vals {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .eigen .vals li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s1) var(--s4);
+    padding: var(--s2) 0;
+    border-bottom: var(--hairline);
+  }
+  .eigen-neu {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--s3);
+    align-items: end;
+  }
+  .eigen-neu select {
+    max-width: 100%;
   }
   @media (max-width: 860px) {
     .cols {

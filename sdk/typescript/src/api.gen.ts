@@ -15517,6 +15517,17 @@ export interface components {
             /** @description YYYY-MM */
             month: string;
         };
+        /** @description A line that takes the person's own entry for a topic Decuma does not compute yet. */
+        EntryLine: {
+            /** @description Key of the form in the values of the Erklärung: `kap`, `n`, `est1a`, `rav`. */
+            form: string;
+            /** @description The wording of the line on the form. */
+            label: string;
+            /** Format: uint32 */
+            line: number;
+            /** @description The line takes a negative amount (a loss or a refund). */
+            negative: boolean;
+        };
         /** @enum {string} */
         Entscheidung: "darf_allein" | "fragt_nach";
         Entwurf: {
@@ -17196,6 +17207,8 @@ export interface components {
             bezeichnung: string;
             /** Format: uint */
             objekt?: number | null;
+            /** @description Entered by the person on a line of a topic Decuma does not compute ("von dir eingetragen"). */
+            own_entry: boolean;
             /**
              * Format: uint
              * @description 0 Person A, 1 Person B; none for a joint form.
@@ -21559,6 +21572,21 @@ export interface components {
             rows: string;
         };
         NotABelegKind: ("private_photo" | "advertising" | "empty_page" | "other" | "delivery_note" | "order_confirmation" | "contract") | "authority_letter";
+        /**
+         * @description A topic Decuma does not compute yet: the form and lines where it goes, the next step, and the
+         *     lines that take the person's own entry.
+         */
+        NotComputed: {
+            entry_lines: components["schemas"]["EntryLine"][];
+            /** @description The forms as printed. */
+            form: string;
+            /** @description The lines in words; empty where they are not named. */
+            lines: string;
+            next_step: string;
+            next_step_en: string;
+            /** @description Key of `AUSSERHALB`. */
+            topic: string;
+        };
         NotPaid: {
             /** Format: uuid */
             bank_transaction_id: string;
@@ -21681,7 +21709,7 @@ export interface components {
          *     euro is a refusal or a Rückfrage, never a computed figure; pure rounding points are no open
          *     points but configured rules of the rule data).
          */
-        OffenArt: "freigabe" | "schaetzung" | "rueckfrage" | "fachlich";
+        OffenArt: "freigabe" | "schaetzung" | "rueckfrage" | "fachlich" | "not_computed";
         OffeneListe: {
             belege: components["schemas"]["Offener"][];
         };
@@ -22602,7 +22630,7 @@ export interface components {
             beleg_ids?: string[];
             /**
              * Format: uuid
-             * @description The Person (lohnsteuerbescheinigung, arbeit, vorsorge), the master record (mietobjekt_jahr,
+             * @description The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,
              *     rente_jahr) or the Betrieb (gewinn).
              * @default null
              */
@@ -22613,7 +22641,10 @@ export interface components {
              * @default null
              */
             id?: string | null;
-            /** @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn. */
+            /**
+             * @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
+             *     own_entry (a line of a topic not computed, `result.not_computed`).
+             */
             kind: string;
             /**
              * @description getippt (default), beleg, hinweis, api.
@@ -22650,7 +22681,10 @@ export interface components {
             offene_punkte: components["schemas"]["EstPunkt"][];
             persons: components["schemas"]["EstPersonInfo"][];
             result: components["schemas"]["VeranlagungErgebnis"];
-            /** @description "Schätzung nach der Formel des Gesetzes". */
+            /**
+             * @description "Schätzung nach der Formel des Gesetzes", or "Schätzung ohne Anlage KAP, nach der Formel des
+             *     Gesetzes" when a topic is not computed.
+             */
             schaetzung: string;
             selected: components["schemas"]["Veranlagungsart"];
             stamm: components["schemas"]["EstSatz"][];
@@ -23985,6 +24019,8 @@ export interface components {
         };
         Schaetzung: {
             erstattung: string | number;
+            /** @description The forms the estimate leaves out: topics Decuma does not compute yet. */
+            excludes: string[];
             festzusetzende_einkommensteuer: string | number;
             kirchensteuer?: string | number | null;
             notice: string;
@@ -26263,6 +26299,8 @@ export interface components {
             /** Format: int32 */
             jahr: number;
             meldungen: components["schemas"]["MeldungStand"][];
+            /** @description The topics answered with yes that Decuma does not compute: the estimate leaves them out. */
+            not_computed: components["schemas"]["NotComputed"][];
             offen: components["schemas"]["Offen"][];
             pflicht: components["schemas"]["Pflicht"];
             renten: components["schemas"]["Renteneinkuenfte"][];

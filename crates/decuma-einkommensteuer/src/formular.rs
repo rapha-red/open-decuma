@@ -11,7 +11,9 @@
 use rust_decimal::Decimal;
 use serde::Serialize;
 
-use crate::veranlagung::{AufwandArt, Einkunftsart, Ergebnis, Haushalt, Rente, Traeger, Veranlagungsart};
+use crate::veranlagung::{
+    AufwandArt, Einkunftsart, EntryLine, Ergebnis, Haushalt, Rente, Traeger, Veranlagungsart, entry_line,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct Formularwert {
@@ -28,6 +30,8 @@ pub struct Formularwert {
     pub bezeichnung: &'static str,
     /// As the form expects it: a decimal with a point, a date YYYY-MM-DD, or a text.
     pub wert: String,
+    /// Entered by the person on a line of a topic Decuma does not compute ("von dir eingetragen").
+    pub own_entry: bool,
     // The kb document the line is read from: internal (ADR 0039), never serialised.
     #[serde(skip_serializing)]
     #[schemars(skip)]
@@ -88,9 +92,9 @@ pub const NICHT_UNTERSTUETZT: &[(&str, &str, &str)] = &[
         "Special depreciation, Geldbeschaffungskosten, Renten, Umsatzsteuer, partial reduction: outside the scope",
     ),
     (
-        "KAP, SO, AUS, L, AV, Unterhalt, V-FeWo, V-Sonstige, R-AV/bAV, R-AUS",
+        "SO, AUS, L, AV, Unterhalt, V-FeWo, V-Sonstige, R-AUS",
         "alle",
-        "Outside the scope of this Erklärung",
+        "Outside the scope of this Erklärung (the topics of veranlagung::NOT_COMPUTED name where they go)",
     ),
 ];
 
@@ -156,6 +160,7 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             bezeichnung,
             wert,
             quelle,
+            own_entry: false,
         });
     };
     let haupt = (
@@ -503,6 +508,38 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             "1".into(),
             "einkommensteuer/zusammenveranlagung.md",
         );
+    }
+    // Own entries of a topic answered with yes, summed per Person and line (several brokers add up).
+    let mut eigene: std::collections::BTreeMap<(usize, &str, u32), (Decimal, &EntryLine)> = Default::default();
+    for o in &h.own_entries {
+        let Some((n, l)) = entry_line(&o.form, o.line) else {
+            continue;
+        };
+        if mein(o.person) && h.ausserhalb.iter().any(|a| a == n.topic) {
+            eigene.entry((o.person, l.form, l.line)).or_insert((Decimal::ZERO, l)).0 += o.amount;
+        }
+    }
+    for ((pi, form, line), (b, l)) in eigene {
+        out.push(Formularwert {
+            schluessel: format!("{form}.{}.z{line}", person_key(pi)),
+            anlage: match form {
+                "kap" => "KAP",
+                "n" => "N",
+                "est1a" => "Hauptvordruck",
+                _ => "R-AV/bAV",
+            },
+            person: Some(pi),
+            objekt: None,
+            zeile: Some(line),
+            bezeichnung: l.label,
+            wert: betrag(b),
+            quelle: if form == "kap" {
+                "einkommensteuer/anlage-kap.md"
+            } else {
+                "einkommensteuer/interview-merkmale-und-fragen.md"
+            },
+            own_entry: true,
+        });
     }
     out
 }

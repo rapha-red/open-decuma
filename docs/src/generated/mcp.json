@@ -20700,7 +20700,7 @@
               "type": "array"
             },
             "bezug": {
-              "description": "The Person (lohnsteuerbescheinigung, arbeit, vorsorge), the master record (mietobjekt_jahr, rente_jahr) or the Betrieb (gewinn).",
+              "description": "The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr, rente_jahr) or the Betrieb (gewinn).",
               "format": "uuid",
               "type": [
                 "string",
@@ -20716,7 +20716,7 @@
               ]
             },
             "kind": {
-              "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.",
+              "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn, own_entry (a line of a topic not computed, `result.not_computed`).",
               "type": "string"
             },
             "origin": {

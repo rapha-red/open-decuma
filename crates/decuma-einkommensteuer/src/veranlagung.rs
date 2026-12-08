@@ -55,6 +55,22 @@ pub struct Haushalt {
     /// Cases outside the scope the household answered with yes (keys of `AUSSERHALB`).
     #[serde(default)]
     pub ausserhalb: Vec<String>,
+    /// The person's own entries on the lines of a topic Decuma does not compute (`NOT_COMPUTED`):
+    /// they go into the Erklärung as entered and stay out of the estimate.
+    #[serde(default)]
+    pub own_entries: Vec<OwnEntry>,
+}
+
+/// An amount the person enters herself on a line of a topic Decuma does not compute yet.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OwnEntry {
+    /// Key of the form (`EntryLine::form`).
+    pub form: String,
+    pub line: u32,
+    pub amount: Decimal,
+    /// The Person (index, A first).
+    pub person: usize,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -449,6 +465,267 @@ pub const AUSSERHALB: &[(&str, &str)] = &[
     ("energetisch", "Energetische Maßnahmen am selbst genutzten Haus"),
 ];
 
+/// A line that takes the person's own entry for a topic Decuma does not compute yet.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct EntryLine {
+    /// Key of the form in the values of the Erklärung: `kap`, `n`, `est1a`, `rav`.
+    pub form: &'static str,
+    pub line: u32,
+    /// The wording of the line on the form.
+    pub label: &'static str,
+    /// The line takes a negative amount (a loss or a refund).
+    pub negative: bool,
+}
+
+// Forms and lines from kb `einkommensteuer/interview-merkmale-und-fragen.md`, `anlage-kap.md`
+// (Ergebnis, Zeilen), `anlage-r-renten.md` (R-AV/bAV) and `anlage-s-g-aus-euer.md`; the wording of
+// single lines from the Jahresdokumentation E10 2025. A topic whose lines are not named takes no own
+// entry yet.
+/// A topic Decuma does not compute yet: the form and lines where it goes, the next step, and the
+/// lines that take the person's own entry.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct NotComputed {
+    /// Key of `AUSSERHALB`.
+    pub topic: &'static str,
+    /// The forms as printed.
+    pub form: &'static str,
+    /// The lines in words; empty where they are not named.
+    pub lines: &'static str,
+    pub next_step: &'static str,
+    pub next_step_en: &'static str,
+    pub entry_lines: &'static [EntryLine],
+}
+
+const fn el(form: &'static str, line: u32, label: &'static str, negative: bool) -> EntryLine {
+    EntryLine {
+        form,
+        line,
+        label,
+        negative,
+    }
+}
+
+pub const NOT_COMPUTED: &[NotComputed] = &[
+    NotComputed {
+        topic: "kapitalertraege",
+        form: "Anlage KAP",
+        lines: "17 bis 26a, 41",
+        next_step: "Das rechnet Decuma noch nicht. Trag es in Anlage KAP, Zeilen 18 bis 26a, ein: Erträge ohne deutschen Steuerabzug, etwa bei einem Broker im Ausland. Dazu kommen der verbrauchte Sparer-Pauschbetrag in Zeile 17 und ausländische Steuern in Zeile 41. Fonds im Ausland gehören in die Anlage KAP-INV.",
+        next_step_en: "Decuma does not compute this yet. Enter it in Anlage KAP, lines 18 to 26a: income without German tax withheld, for example at a broker abroad. Add the Sparer-Pauschbetrag used in line 17 and foreign taxes in line 41. Funds held abroad belong in Anlage KAP-INV.",
+        entry_lines: &[
+            el(
+                "kap",
+                17,
+                "In Anspruch genommener Sparer-Pauschbetrag auf die in der Anlage KAP nicht erklärten Kapitalerträge",
+                false,
+            ),
+            el(
+                "kap",
+                18,
+                "Inländische Kapitalerträge ohne Steuerabzug (ohne Zeilen 26 und 26a)",
+                true,
+            ),
+            el(
+                "kap",
+                19,
+                "Ausländische Kapitalerträge ohne inländischen Steuerabzug (ohne Zeilen 26a und 52)",
+                true,
+            ),
+            el(
+                "kap",
+                20,
+                "In den Zeilen 18 und 19 enthaltene Gewinne aus Aktienveräußerungen",
+                false,
+            ),
+            el(
+                "kap",
+                22,
+                "In den Zeilen 18 und 19 enthaltene Verluste ohne Verluste aus der Veräußerung von Aktien",
+                false,
+            ),
+            el(
+                "kap",
+                23,
+                "In den Zeilen 18 und 19 enthaltene Verluste aus der Veräußerung von Aktien",
+                false,
+            ),
+            el(
+                "kap",
+                26,
+                "Zinsen, die vom Finanzamt für Steuererstattungen gezahlt wurden",
+                false,
+            ),
+            el(
+                "kap",
+                41,
+                "Anrechenbare noch nicht angerechnete ausländische Steuern",
+                true,
+            ),
+        ],
+    },
+    NotComputed {
+        topic: "lohnersatzleistungen",
+        form: "Hauptvordruck, Anlage N",
+        lines: "Hauptvordruck Zeile 35, Anlage N Zeile 20",
+        next_step: "Das rechnet Decuma noch nicht. Trag Leistungen wie Elterngeld, Krankengeld oder Arbeitslosengeld im Hauptvordruck, Zeile 35, ein, Kurzarbeitergeld laut Lohnsteuerbescheinigung in Anlage N, Zeile 20.",
+        next_step_en: "Decuma does not compute this yet. Enter benefits such as Elterngeld, Krankengeld or Arbeitslosengeld in the Hauptvordruck, line 35, and Kurzarbeitergeld from the Lohnsteuerbescheinigung in Anlage N, line 20.",
+        entry_lines: &[
+            el(
+                "est1a",
+                35,
+                "Einkommensersatzleistungen, die dem Progressionsvorbehalt unterliegen, z. B. Arbeitslosengeld, Elterngeld, Krankengeld",
+                false,
+            ),
+            el(
+                "n",
+                20,
+                "Kurzarbeitergeld, Zuschuss zum Mutterschaftsgeld und andere Leistungen laut Nr. 15 der Lohnsteuerbescheinigung",
+                false,
+            ),
+        ],
+    },
+    NotComputed {
+        topic: "versorgungsbezuege",
+        form: "Anlage N",
+        lines: "4 bis 17",
+        next_step: "Das rechnet Decuma noch nicht. Trag die Versorgungsbezüge laut Lohnsteuerbescheinigung in Anlage N, Zeilen 11 bis 16, ein.",
+        next_step_en: "Decuma does not compute this yet. Enter the Versorgungsbezüge from the Lohnsteuerbescheinigung in Anlage N, lines 11 to 16.",
+        entry_lines: &[
+            el(
+                "n",
+                11,
+                "Steuerbegünstigte Versorgungsbezüge laut Nr. 8 der Lohnsteuerbescheinigung (im Bruttoarbeitslohn laut Zeile 5 enthalten)",
+                false,
+            ),
+            el(
+                "n",
+                12,
+                "Bemessungsgrundlage für den Versorgungsfreibetrag laut Nr. 29 der Lohnsteuerbescheinigung",
+                false,
+            ),
+            el(
+                "n",
+                15,
+                "Sterbegeld, Kapitalauszahlungen, Abfindungen und Nachzahlungen von Versorgungsbezügen laut Nr. 32 der Lohnsteuerbescheinigung",
+                false,
+            ),
+            el(
+                "n",
+                16,
+                "Versorgungsbezüge für mehrere Kalenderjahre laut Nr. 9 der Lohnsteuerbescheinigung",
+                false,
+            ),
+        ],
+    },
+    NotComputed {
+        topic: "betriebsrente_riester",
+        form: "Anlage R-AV/bAV, Anlage R-AUS",
+        lines: "Anlage R-AV/bAV Zeilen 4 bis 26",
+        next_step: "Das rechnet Decuma noch nicht. Trag die Beträge der Leistungsmitteilung in Anlage R-AV/bAV ein; Renten aus dem Ausland gehören in die Anlage R-AUS.",
+        next_step_en: "Decuma does not compute this yet. Enter the amounts of the Leistungsmitteilung in Anlage R-AV/bAV; pensions from abroad belong in Anlage R-AUS.",
+        entry_lines: &[
+            el(
+                "rav",
+                4,
+                "Leistungen aus einem Altersvorsorgevertrag, einem Pensionsfonds, einer Pensionskasse oder aus einer Direktversicherung laut Nummer 1 der Leistungsmitteilung",
+                false,
+            ),
+            el(
+                "rav",
+                9,
+                "Leistungen zur Abfindung einer Kleinbetragsrente laut Nummer 3 der Leistungsmitteilung",
+                false,
+            ),
+            el(
+                "rav",
+                26,
+                "Nachzahlungen für mehrere vorangegangene Jahre laut Nummer 11 der Leistungsmitteilung",
+                false,
+            ),
+        ],
+    },
+    NotComputed {
+        topic: "behinderung_unterhalt",
+        form: "Anlage Außergewöhnliche Belastungen, Anlage Unterhalt",
+        lines: "Anlage Außergewöhnliche Belastungen Zeilen 4 bis 22",
+        next_step: "Das rechnet Decuma noch nicht. Trag Behinderung und Pflege in Mein ELSTER in die Anlage Außergewöhnliche Belastungen, Zeilen 4 bis 22, ein und Unterhalt in die Anlage Unterhalt.",
+        next_step_en: "Decuma does not compute this yet. Enter disability and care in Mein ELSTER in Anlage Außergewöhnliche Belastungen, lines 4 to 22, and maintenance in Anlage Unterhalt.",
+        entry_lines: &[],
+    },
+    NotComputed {
+        topic: "verlustabzug",
+        form: "Anlage Sonstiges",
+        lines: "",
+        next_step: "Das rechnet Decuma noch nicht. Trag den Verlustabzug in Mein ELSTER in die Anlage Sonstiges ein.",
+        next_step_en: "Decuma does not compute this yet. Enter the loss deduction in Mein ELSTER in Anlage Sonstiges.",
+        entry_lines: &[],
+    },
+    NotComputed {
+        topic: "ausland",
+        form: "Anlage N, Anlage N-AUS, Anlage AUS",
+        lines: "Anlage N Zeilen 21 bis 24",
+        next_step: "Das rechnet Decuma noch nicht. Trag steuerfreien Arbeitslohn aus dem Ausland in Anlage N, Zeilen 21 bis 23, ein; je Staat gehört eine Anlage N-AUS dazu, ausländische Einkünfte gehören in die Anlage AUS.",
+        next_step_en: "Decuma does not compute this yet. Enter tax-free wages from abroad in Anlage N, lines 21 to 23; each state needs an Anlage N-AUS, foreign income belongs in Anlage AUS.",
+        entry_lines: &[
+            el(
+                "n",
+                21,
+                "Steuerfreier Arbeitslohn nach Doppelbesteuerungsabkommen oder sonstigen zwischenstaatlichen Übereinkommen",
+                false,
+            ),
+            el("n", 22, "Steuerfreier Arbeitslohn nach Auslandstätigkeitserlass", false),
+            el(
+                "n",
+                23,
+                "Steuerfreie Einkünfte (besondere Lohnbestandteile) nach Doppelbesteuerungsabkommen, zwischenstaatlichen Übereinkommen oder Auslandstätigkeitserlass",
+                false,
+            ),
+        ],
+    },
+    NotComputed {
+        topic: "veraeusserung",
+        form: "Anlage SO, Anlage G, Anlage S",
+        lines: "Anlage G Zeilen 58 bis 98, Anlage S Zeilen 32 bis 55",
+        next_step: "Das rechnet Decuma noch nicht. Trag den Verkauf eines Grundstücks oder von Kryptowerten in Mein ELSTER in die Anlage SO ein, den Verkauf eines Betriebs in die Anlage G oder S.",
+        next_step_en: "Decuma does not compute this yet. Enter the sale of land or crypto assets in Mein ELSTER in Anlage SO, the sale of a Betrieb in Anlage G or S.",
+        entry_lines: &[],
+    },
+    NotComputed {
+        topic: "beteiligung",
+        form: "Anlage G, Anlage S, Anlage KAP, Anlage L",
+        lines: "Anlage G Zeilen 14 bis 16, Anlage S Zeilen 13 bis 16, Anlage KAP Zeilen 31 bis 32f",
+        next_step: "Das rechnet Decuma noch nicht. Trag die Beteiligung in Mein ELSTER ein, mit den Werten der gesonderten und einheitlichen Feststellung.",
+        next_step_en: "Decuma does not compute this yet. Enter the participation in Mein ELSTER, with the values of the separate and uniform determination.",
+        entry_lines: &[],
+    },
+    NotComputed {
+        topic: "ferienwohnung",
+        form: "Anlage V-FeWo, Anlage V-Sonstige",
+        lines: "",
+        next_step: "Das rechnet Decuma noch nicht. Trag es in Mein ELSTER in die Anlage V-FeWo oder V-Sonstige ein.",
+        next_step_en: "Decuma does not compute this yet. Enter it in Mein ELSTER in Anlage V-FeWo or V-Sonstige.",
+        entry_lines: &[],
+    },
+    NotComputed {
+        topic: "energetisch",
+        form: "Anlage Energetische Maßnahmen",
+        lines: "",
+        next_step: "Das rechnet Decuma noch nicht. Trag es in Mein ELSTER in die Anlage Energetische Maßnahmen ein, mit der Bescheinigung des Fachunternehmens.",
+        next_step_en: "Decuma does not compute this yet. Enter it in Mein ELSTER in Anlage Energetische Maßnahmen, with the certificate of the specialist company.",
+        entry_lines: &[],
+    },
+];
+
+/// The topic a line belongs to, and the line.
+pub fn entry_line(form: &str, line: u32) -> Option<(&'static NotComputed, &'static EntryLine)> {
+    NOT_COMPUTED.iter().find_map(|n| {
+        n.entry_lines
+            .iter()
+            .find(|l| l.form == form && l.line == line)
+            .map(|l| (n, l))
+    })
+}
+
 // --- Topics that depend on the case: flagged where the Angabe touches them, never decided --------
 // The Angabe is computed as entered (OffenArt::Fachlich withholds nothing). Texts follow the trust
 // rule: what depends on the case, that the program does not decide it, the next step.
@@ -541,9 +818,9 @@ pub fn fachliche_punkte(h: &Haushalt) -> Vec<Offen> {
 
 pub const AUSSERHALB_UMFANG: Offen = offen(
     "ausserhalb_des_umfangs",
-    OffenArt::Freigabe,
-    "Deine Angaben enthalten einen Fall, den dieses Programm nicht rechnet. In Mein ELSTER fertigstellen oder fachlich klären lassen; die Werte bis hierher stehen im Eingabeblatt.",
-    "Your entries contain a case this program does not compute. Finish the return in Mein ELSTER or have it assessed; the values so far are on the input sheet.",
+    OffenArt::NotComputed,
+    "Deine Angaben enthalten etwas, das Decuma noch nicht rechnet. Die Schätzung lässt es aus; was du dafür selbst einträgst, geht so in die Erklärung.",
+    "Your entries contain something Decuma does not compute yet. The estimate leaves it out; what you enter for it yourself goes into the return as entered.",
 );
 pub const EINKUNFTSART_FEHLT: Offen = offen(
     "einkunftsart_fehlt",
@@ -815,6 +1092,8 @@ pub struct Ergebnis {
     /// The one figure per Anlage: the surplus of Anlage V, the profit of Anlage S and G, the
     /// Renteneinkünfte of Anlage R; none for an Anlage without entries.
     pub anlage_totals: AnlageTotals,
+    /// The topics answered with yes that Decuma does not compute: the estimate leaves them out.
+    pub not_computed: Vec<NotComputed>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -1307,6 +1586,11 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
         unterschied,
         offen: offen_alle,
         meldungen,
+        not_computed: NOT_COMPUTED
+            .iter()
+            .filter(|n| h.ausserhalb.iter().any(|a| a == n.topic))
+            .copied()
+            .collect(),
     })
 }
 
