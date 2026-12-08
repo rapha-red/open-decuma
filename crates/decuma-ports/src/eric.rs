@@ -447,13 +447,15 @@ impl Worker {
     fn once(&self, r: Request) -> BoxFuture<'_, Answer> {
         Box::pin(async move {
             let sends = matches!(r, Request::Send { .. });
+            // The Belegabruf talks to the server as a sending does; nothing it does is filed.
+            let network = sends || matches!(r, Request::Fetch { .. });
             let setup = |t: &str| Answer::with(Outcome::Setup, "worker", t);
-            let slots = if sends { &self.send } else { &self.check };
+            let slots = if network { &self.send } else { &self.check };
             let Ok(Ok(_slot)) = tokio::time::timeout(self.wait, slots.acquire()).await else {
                 return setup("the installation is busy; try again in a minute");
             };
             let limit = match r {
-                Request::Send { .. } => self.limit,
+                Request::Send { .. } | Request::Fetch { .. } => self.limit,
                 Request::Version => self.check_limit / 3,
                 _ => self.check_limit,
             };
@@ -549,6 +551,8 @@ pub enum Seen {
     Validate(DataSet),
     Preview(DataSet),
     Send(Mode, DataSet),
+    /// A Belegabruf: mode, IdNr, year.
+    Fetch(Mode, String, i32),
 }
 
 /// The fake: answers what was queued, else accepts. It holds the data set against the same rules
@@ -563,6 +567,8 @@ pub struct Fake {
     pub seen: Mutex<Vec<Seen>>,
     /// Answers to `certificate`.
     pub certificates: Mutex<Vec<Answer>>,
+    /// Answers to `fetch`; none queued: no Belege.
+    pub fetches: Mutex<Vec<Answer>>,
     /// How long a `send` takes.
     pub delay: Mutex<Duration>,
     /// The release it says it has.
@@ -620,6 +626,17 @@ impl Eric for Fake {
                         protocol_pdfs: vec![base64::engine::general_purpose::STANDARD.encode(b"%PDF-vorschau")],
                         ..Answer::of(Outcome::Valid)
                     })
+                }
+                Request::Fetch {
+                    mode, idnr, year, name, ..
+                } => {
+                    if let Err(e) = decuma_eric_worker::vast_request(mode, &idnr, year, &name, &[])
+                        .and_then(|x| decuma_eric_worker::sendable(&x, mode, self.mode()))
+                    {
+                        return Answer::with(Outcome::Setup, "setup", e);
+                    }
+                    saw(Seen::Fetch(mode, idnr, year));
+                    next(&self.fetches).unwrap_or(Answer::of(Outcome::Accepted))
                 }
                 Request::Send {
                     mode, datenart, xml, ..

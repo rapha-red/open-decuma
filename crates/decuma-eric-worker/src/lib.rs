@@ -81,6 +81,21 @@ pub enum Request {
         certificate: String,
         pin: String,
     },
+    /// The Belegabruf (ElsterVaStDaten): the Belege the tax administration holds for `idnr` and
+    /// `year`, asked with the certificate, fetched and decoded; nothing is filed.
+    Fetch {
+        mode: Mode,
+        /// Unix seconds, as for [`Request::Send`].
+        not_after: u64,
+        /// The IdNr of the person the Belege belong to.
+        idnr: String,
+        year: i32,
+        /// The person who asks (DatenLieferant).
+        name: String,
+        /// PKCS#12, base64.
+        certificate: String,
+        pin: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -126,6 +141,9 @@ pub struct Answer {
     /// The protocol PDFs, base64, in the order the library made them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protocol_pdfs: Vec<String>,
+    /// Of a [`Request::Fetch`]: each Beleg as decoded (its XML).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<String>,
 }
 
 impl Answer {
@@ -138,6 +156,7 @@ impl Answer {
             transferticket: None,
             server_answer: None,
             protocol_pdfs: vec![],
+            documents: vec![],
         }
     }
     pub fn with(outcome: Outcome, code: impl Into<String>, text: impl Into<String>) -> Self {
@@ -173,6 +192,101 @@ pub fn sendable(xml: &str, mode: Mode, switch: Mode) -> Result<(), &'static str>
         Mode::Live if n != 0 => Err("a live transmission carries no Testmerker"),
         Mode::Live => Ok(()),
     }
+}
+
+/// The Datenart of the Belegabruf as the library takes it (Datenartversionmatrix.ods of ERiC 45.2.6.0:
+/// ElsterDatenabholung, ElsterVaStDaten, version 32).
+pub const VAST: &str = "ElsterVaStDaten_32";
+/// At most this many Nutzdatenblöcke in one request (SSb ElsterDatenabholung V32.0.2, 7.3).
+pub const VAST_BLOCKS: usize = 100;
+
+/// A data set of the Belegabruf (SSb ElsterDatenabholung V32.0.2, 5.1 to 7.3; ERiC-Entwicklerhandbuch
+/// 45.2.6.0, 9.2.4.2): without `ids` the Anfrage for the list of Belege, with them the Abholung, one
+/// Nutzdatenblock per id. The placeholder stands for the sender's number.
+pub fn vast_request(mode: Mode, idnr: &str, year: i32, name: &str, ids: &[String]) -> Result<String, &'static str> {
+    let token = |s: &str| !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric());
+    if idnr.len() != 11 || !idnr.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("the IdNr is eleven digits");
+    }
+    if !(2000..=2999).contains(&year) || ids.len() > VAST_BLOCKS || !ids.iter().all(|i| token(i)) {
+        return Err("the year or an id of the Belegabruf is not plain");
+    }
+    let name: String = name
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(256)
+        .collect::<String>()
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let name = if name.trim().is_empty() { "-".to_string() } else { name };
+    let marker = match mode {
+        Mode::Test => format!("<Testmerker>{TESTMERKER}</Testmerker>"),
+        Mode::Live => String::new(),
+    };
+    let block = |n: usize, body: String| {
+        format!(
+            r#"<Nutzdatenblock><NutzdatenHeader version="11"><NutzdatenTicket>{n}</NutzdatenTicket><Empfaenger id="L">CS</Empfaenger><DatenLieferant>{name}</DatenLieferant></NutzdatenHeader><Nutzdaten><Datenabholung xmlns="http://finkonsens.de/elster/elsterdatenabholung/v3" version="32">{body}</Datenabholung></Nutzdaten></Nutzdatenblock>"#
+        )
+    };
+    let blocks: String = if ids.is_empty() {
+        block(1, format!(r#"<Anfrage idnr="{idnr}" veranlagungsjahr="{year}"/>"#))
+    } else {
+        ids.iter()
+            .enumerate()
+            .map(|(n, id)| {
+                block(
+                    n + 1,
+                    format!(r#"<Abholung id="{id}" idnr="{idnr}" veranlagungsjahr="{year}"/>"#),
+                )
+            })
+            .collect()
+    };
+    Ok(format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><Elster xmlns="http://www.elster.de/elsterxml/schema/v11"><TransferHeader version="11"><Verfahren>ElsterDatenabholung</Verfahren><DatenArt>ElsterVaStDaten</DatenArt><Vorgang>send-Auth</Vorgang>{marker}<HerstellerID>{PLACEHOLDER}</HerstellerID><DatenLieferant>{name}</DatenLieferant><Datei><Verschluesselung>CMSEncryptedData</Verschluesselung><Kompression>GZIP</Kompression><TransportSchluessel/></Datei></TransferHeader><DatenTeil>{blocks}</DatenTeil></Elster>"#
+    ))
+}
+
+/// The value of each attribute `attr` of the elements `name` (`<Id id=".."/>`, any prefix).
+pub fn attributes(xml: &str, name: &str, attr: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut rest = xml;
+    while let Some(i) = rest.find('<') {
+        rest = &rest[i + 1..];
+        let Some(e) = rest.find('>') else { break };
+        let tag = &rest[..e];
+        let local = tag.split_whitespace().next().unwrap_or_default();
+        if local.rsplit(':').next() == Some(name)
+            && let Some(v) = tag
+                .split_once(&format!(" {attr}=\""))
+                .and_then(|(_, r)| r.split_once('"'))
+        {
+            out.push(v.0.to_string());
+        }
+    }
+    out
+}
+
+/// The errors of a server answer of the Belegabruf: every `Rueckgabe` with a code other than 0.
+pub fn vast_errors(server: &str) -> Vec<Finding> {
+    blocks(server, "Rueckgabe")
+        .into_iter()
+        .filter_map(|b| {
+            let code = texts(b, "Code").into_iter().next().unwrap_or_default();
+            (!code.is_empty() && code != "0").then(|| Finding {
+                code,
+                text: texts(b, "Text").into_iter().next().unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
+/// The Datenpakete of an Abholung answer, base64 without the line breaks.
+pub fn datenpakete(server: &str) -> Vec<String> {
+    texts(server, "Datenpaket")
+        .into_iter()
+        .map(|p| p.split_whitespace().collect())
+        .collect()
 }
 
 /// Plain elements and text only.
@@ -587,6 +701,31 @@ mod tests {
         format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Elster><TransferHeader version=\"11\">{marker}<HerstellerID>00000</HerstellerID></TransferHeader><DatenTeil><Kz09>00000</Kz09><Name>00000</Name></DatenTeil></Elster>"
         )
+    }
+
+    /// The Belegabruf: Anfrage and Abholung pass the rules of a sending, the answers are read as the
+    /// examples of the SSb ElsterDatenabholung V32.0.2 (4_b, 5_b2) show them.
+    #[test]
+    fn the_belegabruf_asks_fetches_and_reads_the_answer() {
+        let idnr = "0".repeat(10) + "1";
+        let ask = vast_request(Mode::Test, &idnr, 2025, "Erika <Muster>", &[]).unwrap();
+        assert!(sendable(&ask, Mode::Test, Mode::Test).is_ok());
+        assert!(ask.contains(&format!(r#"<Anfrage idnr="{idnr}" veranlagungsjahr="2025"/>"#)));
+        assert!(ask.contains("<DatenLieferant>Erika &lt;Muster&gt;</DatenLieferant>"));
+        let live = vast_request(Mode::Live, &idnr, 2025, "E", &["a1".into(), "b2".into()]).unwrap();
+        assert!(sendable(&live, Mode::Live, Mode::Live).is_ok());
+        assert_eq!(live.matches("<Nutzdatenblock>").count(), 2);
+        assert!(live.contains("<NutzdatenTicket>2</NutzdatenTicket>"));
+        assert!(vast_request(Mode::Test, "123", 2025, "E", &[]).is_err());
+        assert!(vast_request(Mode::Test, &idnr, 2025, "E", &["a\"/><x".into()]).is_err());
+        let answer = r#"<Elster><TransferHeader><RC><Rueckgabe><Code>0</Code><Text/></Rueckgabe></RC></TransferHeader><Nutzdaten><Datenabholung version="32"><Anfrage><Id id="vb3" groesse="1500" belegart="VaSt_LStB" schemaversion="202501"/><Id id="vb2" belegart="VaSt_RBM"/></Anfrage><Abholung id="vb3"><Datenpaket>MIAG
+            CSqG</Datenpaket></Abholung></Datenabholung></Nutzdaten></Elster>"#;
+        assert_eq!(attributes(answer, "Id", "id"), ["vb3", "vb2"]);
+        assert_eq!(attributes(answer, "Id", "belegart"), ["VaSt_LStB", "VaSt_RBM"]);
+        assert!(vast_errors(answer).is_empty());
+        assert_eq!(datenpakete(answer), ["MIAGCSqG"]);
+        let refused = answer.replacen("<Code>0</Code><Text/>", "<Code>571003</Code><Text>Kein Recht</Text>", 1);
+        assert_eq!(vast_errors(&refused)[0].code, "571003");
     }
 
     #[test]
