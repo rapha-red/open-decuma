@@ -19,9 +19,10 @@ test('Privatperson mit zwei Personen: natürliche Person ohne Betrieb, Startseit
   await page.getByRole('button', { name: 'Haushalt anlegen' }).click()
   await page.getByRole('link', { name: 'In die App' }).click()
 
-  // The household's Startseite: its Einkommensteuererklärung with the next step (Privat 1).
-  await expect(page.getByRole('heading', { name: 'Einkommensteuererklärung 2025' })).toBeVisible()
-  await expect(page.locator('.naechster')).toContainText('Personen')
+  // The household's Startseite without an extension: the panel of its Einkommensteuererklärung with what is missing.
+  await expect(page.getByRole('heading', { name: 'Deine Erklärung 2025' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Personen' })).toHaveAttribute('href', '#/privat/est/personen')
+  await expect(page.getByRole('link', { name: 'Angaben prüfen' })).toBeVisible()
   await expect(page.getByText(/chat/i)).toHaveCount(0)
   await a11y(page)
   // No route and no Command for the chat.
@@ -64,7 +65,7 @@ test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unt
 const BUECHER = ['Startseite', 'Eingang', 'Einnahmen', 'Ausgaben', 'Steuern', 'Belege', 'Auswertungen', 'Lohn']
 for (const [pfad, art, form, desktop, phone] of [
   ['Freiberufler', /^Selbstständig/, 'Freiberuflich', BUECHER, ['Startseite', 'Eingang', '', 'Steuern', 'Mehr']],
-  ['Haushalt', null, null, ['Startseite', 'Steuererklärung', 'Belege'], ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr']],
+  ['Haushalt', null, null, ['Startseite', 'Belege', 'Erklärung'], ['Startseite', 'Belege', '', 'Erklärung', 'Mehr']],
 ] as const) {
   test(`Onboarding ${pfad}: die Navigation zeigt, was zu dieser Art gehört`, async ({ page, isMobile }) => {
     await konto(page)
@@ -108,7 +109,7 @@ test('Haushalt mit Betrieb: bleibt bei der privaten Navigation und nennt den Bet
   await page.goto('/#/startseite')
   await expect(page.getByTestId('hh-betriebe')).toContainText('Muster Fotografie')
   const links = page.locator(isMobile ? 'nav.mbar a' : 'nav.side ul a')
-  expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? ['Startseite', 'Belege', '', 'Steuererklärung', 'Mehr'] : ['Startseite', 'Steuererklärung', 'Belege'])
+  expect((await links.allInnerTexts()).map((x) => x.trim())).toEqual(isMobile ? ['Startseite', 'Belege', '', 'Erklärung', 'Mehr'] : ['Startseite', 'Belege', 'Erklärung'])
 })
 
 test('Fragebogen: Steuernummer macht bereit, späteres Gilt ab lässt den früheren Wert stehen', async ({ page }) => {

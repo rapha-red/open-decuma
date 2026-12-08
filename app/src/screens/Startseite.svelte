@@ -3,7 +3,7 @@
   // Scannen (the one way in for documents) and Zu erledigen (the queue with one-tap answers), Verlauf as a
   // quiet link at the right. No chat area and no placeholder for it; an extension may put its own
   // field in place of the field and own the routes under its page (`Seite.ort` `startseite`). A
-  // household (Mandant "Privat") sees its Einkommensteuererklärung (PrivatStart).
+  // household (Mandant "Privat") has its own home (PrivatHome); here it only scans.
   import { reiter } from '../lib/reiter'
   import { query } from '../lib/api'
   import { app, privat, zaehler, seiteVon, startseiteSeite } from '../lib/app.svelte'
@@ -19,7 +19,6 @@
   import Icon from '../lib/Icon.svelte'
   import Naechster from '../lib/Naechster.svelte'
   import KeinMandant from '../lib/KeinMandant.svelte'
-  import PrivatStart from './PrivatStart.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
@@ -73,14 +72,12 @@
 </script>
 
 <section class="page start">
-  {#if app.mandant}
+  {#if app.mandant && !privat()}
     <nav class="tabs" use:reiter aria-label={t('nav.startseite')}>
-      <a href="#/startseite" aria-current={!s[1] ? 'page' : undefined}><Icon name={privat() ? 'start' : 'suche'} size={16} />{privat() ? t('nav.startseite') : (startseiteSeite()?.titel[lang()] ?? t('start.tab.suche'))}</a>
+      <a href="#/startseite" aria-current={!s[1] ? 'page' : undefined}><Icon name="suche" size={16} />{startseiteSeite()?.titel[lang()] ?? t('start.tab.suche')}</a>
       <a href="#/startseite/scannen" aria-current={s[1] === 'scannen' ? 'page' : undefined} use:tip={t('start.tab.scannen.tip')}><Icon name="kamera" size={16} />{t('start.tab.scannen')}</a>
-      {#if !privat()}
-        <a href="#/startseite/erledigen" aria-current={s[1] === 'erledigen' ? 'page' : undefined} use:tip={t('start.tab.erledigen.tip')}><Icon name="erledigen" size={16} />{t('start.tab.erledigen')}{#if offen}<span class="count" class:attn={zaehler.rueckfrage}>{offen}</span>{/if}</a>
-        <a class="leise" href="#/verlauf" use:tip={t('start.verlauf.tip')}>{t('start.verlauf')}</a>
-      {/if}
+      <a href="#/startseite/erledigen" aria-current={s[1] === 'erledigen' ? 'page' : undefined} use:tip={t('start.tab.erledigen.tip')}><Icon name="erledigen" size={16} />{t('start.tab.erledigen')}{#if offen}<span class="count" class:attn={zaehler.rueckfrage}>{offen}</span>{/if}</a>
+      <a class="leise" href="#/verlauf" use:tip={t('start.verlauf.tip')}>{t('start.verlauf')}</a>
     </nav>
   {/if}
   {#if s[1] === 'scannen' && app.mandant}
@@ -94,9 +91,7 @@
   {:else}
     <div class="page-head"><h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1></div>
     <Refusal {error} />
-    {#if app.mandant && privat()}
-      <PrivatStart />
-    {:else if !app.mandant}
+    {#if !app.mandant}
       <KeinMandant />
     {:else if !schrittDa || !fristenDa}
       <p class="quiet laedt" role="status" data-testid="start-laedt">{t('start.laedt')}</p>

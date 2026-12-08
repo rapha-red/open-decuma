@@ -85,7 +85,7 @@
 {/snippet}
 
 <section class="page">
-  <Crumbs trail={[[t('nav.startseite'), '#/startseite'], [t('es.ergebnis.crumb'), '#/privat/est/ergebnis']]} current={t('eb2.crumb')} />
+  <Crumbs trail={[[t('nav.est'), '#/privat/est/ergebnis']]} current={t('eb2.crumb')} />
   <div class="page-head"><h1>{t('eb2.titel')} {jahr}</h1></div>
   <Refusal {error} />
 

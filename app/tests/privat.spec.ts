@@ -150,6 +150,26 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   if (!isMobile) await a11y(page)
 })
 
+test('Privat-Startseite: Chat, Belege, Erklärung; das Panel schätzt aus derselben Abfrage wie das Ergebnis @desktop', async ({ page }) => {
+  // a stand-in for an installation's conversation (the open build ships none)
+  const modul = `export default { seiten: [{ pfad: 'startseite/c', ort: 'startseite', titel: { de: 'Chat', en: 'Chat' } }], zeigen(el, k) { el.innerHTML = '<p data-testid="ext">' + k.pfad + '</p>' } }`
+  await page.route('**/test-erweiterung.js', (r) => r.fulfill({ contentType: 'text/javascript', body: modul }))
+  await page.route('**/v1/queries/installation.links', async (r) => {
+    const echt = await r.fetch()
+    await r.fulfill({ response: echt, json: { ...(await echt.json()), erweiterung: '/test-erweiterung.js' } })
+  })
+  const { h, max } = await haushalt(page)
+  expect((await api(page.request, 'commands', 'input.set', { year: 2025, kind: 'lohnsteuerbescheinigung', bezug: max, werte: { bruttoarbeitslohn: '60000.00', lohnsteuer: '10000.00' } }, h)).status).toBe(200)
+  await page.goto('/#/startseite')
+  await expect(page.locator('nav.side ul a')).toHaveText(['Chat', 'Belege', 'Erklärung'])
+  await expect(page.getByTestId('ext')).toHaveText('/startseite')
+  const schaetzung = (await page.getByTestId('panel-schaetzung').innerText()).trim()
+  expect(schaetzung).toMatch(/^\d[\d.]*,\d\d\s€$/)
+  await a11y(page)
+  await page.getByRole('link', { name: 'Erklärung', exact: true }).click()
+  await expect(page.getByTestId('satz')).toContainText(schaetzung)
+})
+
 test('Konto > Haushalt, Anlagen ohne Einträge, englisch', async ({ page }) => {
   await haushalt(page)
   await page.goto('/#/konto/unternehmen/haushalt')
