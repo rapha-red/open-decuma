@@ -9,7 +9,7 @@
   import { app, startseiteSeite } from '../lib/app.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, eur, naechster, meldungenLesen, pfad, vorname, ERGEBNIS, JAHR, SCHRITTE, type EstMeldung } from '../lib/est.svelte'
+  import { est, laden, eur, naechster, meldungenLesen, pfad, vorname, ERGEBNIS, JAHR, SCHRITTE, schritteVon, erledigt, type EstMeldung } from '../lib/est.svelte'
   import ErweiterungSeite from '../lib/ErweiterungSeite.svelte'
   import Icon from '../lib/Icon.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -24,7 +24,9 @@
   let auf = $state(false)
 
   const n = $derived(e ? naechster(e, ms, t as never) : null)
-  const fertig = $derived(e ? e.abschnitte.filter((a) => a.done).length : 0)
+  /** Counted as the interview's step bar counts: its steps, ticked alike. */
+  const schritte = $derived(schritteVon(e))
+  const fertig = $derived(schritte.filter((x) => erledigt(e, x)).length)
   const offen = $derived(e?.abschnitte.filter((a) => !a.done) ?? [])
   const belegeFehlen = $derived([...new Set(e?.belege.filter((b) => !b.da).map((b) => b.kind) ?? [])])
   // After the Freigabe (or with nothing left to do) the next step says what follows, not what is missing.
@@ -50,8 +52,8 @@
     </div>
     <p class="small" data-testid="est-frist"><strong>{t('pp.frist')}</strong> <span class:attn={e.frist.lage !== 'offen'} class="term" use:tip={e.frist.fall}>{e.frist.text}</span></p>
     <div class="block">
-      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax={e.abschnitte.length} aria-valuenow={fertig} aria-label={t('es.fortschritt', { n: fertig, m: e.abschnitte.length })}><span style="width:{(fertig / e.abschnitte.length) * 100}%"></span></div>
-      <p class="small">{t('es.fortschritt', { n: fertig, m: e.abschnitte.length })}</p>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax={schritte.length} aria-valuenow={fertig} aria-label={t('es.fortschritt', { n: fertig, m: schritte.length })}><span style="width:{(fertig / schritte.length) * 100}%"></span></div>
+      <p class="small">{t('es.fortschritt', { n: fertig, m: schritte.length })}</p>
     </div>
     {#if nachFreigabe || (!offen.length && !belegeFehlen.length)}
       <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />
@@ -81,7 +83,7 @@
       {#if schmal.current}
         <div class="bar">
           <button type="button" class="kurz" onclick={() => (auf = !auf)} aria-expanded={auf} aria-controls="pp-panel">
-            <span><strong>{t('pp.titel', { jahr: JAHR })}</strong><br /><span class="small" data-testid="bar-schaetzung">{#if e && betrag !== null}{t(e.einfach.direction === 'nachzahlung' ? 'pp.nachzahlung' : 'pp.erstattung')}: <strong>{betrag}</strong>{' · '}{/if}{fertig}/{e?.abschnitte.length ?? 0}</span></span>
+            <span><strong>{t('pp.titel', { jahr: JAHR })}</strong><br /><span class="small" data-testid="bar-schaetzung">{#if e && betrag !== null}{t(e.einfach.direction === 'nachzahlung' ? 'pp.nachzahlung' : 'pp.erstattung')}: <strong>{betrag}</strong>{' · '}{/if}{fertig}/{schritte.length}</span></span>
             <Icon name={auf ? 'up' : 'down'} size={16} />
           </button>
           {#if auf}<div class="panel" id="pp-panel">{@render erklaerung(false)}</div>{/if}

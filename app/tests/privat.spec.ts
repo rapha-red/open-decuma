@@ -189,6 +189,10 @@ test('Situation bei 390 px: eine Frage nach der anderen ohne Querscrollen; Forts
   await expect(page.getByText('Alle Merkmale sind beantwortet.')).toBeVisible()
   await keinQuerscrollen(page)
   await gleich()
+  // the Startseite counts the same steps, ticked alike
+  const stand = await page.getByRole('progressbar').getAttribute('aria-label')
+  await page.goto('/#/startseite')
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-label', stand!)
 })
 
 test('Privat-Startseite: Chat, Belege, Erklärung; das Panel schätzt aus derselben Abfrage wie das Ergebnis @desktop', async ({ page }) => {

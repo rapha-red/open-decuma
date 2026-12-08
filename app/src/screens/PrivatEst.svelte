@@ -8,7 +8,7 @@
   import { go, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, tun, setze, stamm, stammSetze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, gewaehlt, type Schritt, type Angabe } from '../lib/est.svelte'
+  import { est, laden, tun, setze, stamm, stammSetze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, gewaehlt, schritteVon, erledigt as tick, type Schritt, type Angabe } from '../lib/est.svelte'
   import { cent, dezimal } from '../lib/buch'
   import Icon from '../lib/Icon.svelte'
   import Quelle from '../lib/Quelle.svelte'
@@ -24,7 +24,7 @@
   const id = $derived<Schritt>((SCHRITTE as readonly string[]).includes(seg()[2] ?? '') ? (seg()[2] as Schritt) : (ersterOffen ?? 'personen'))
   /** The steps the situation leaves (#65); the hidden ones stay reachable below the bar. */
   const versteckt = $derived<readonly string[]>(e?.hidden_sections ?? [])
-  const schritte = $derived(SCHRITTE.filter((x) => !versteckt.includes(x) || x === id))
+  const schritte = $derived(schritteVon(e, id))
   const nr = $derived(schritte.indexOf(id))
   const ihr = $derived(zwei(e))
   /** Per Person: the home-office days are stored for both sides (HomeOfficeDays). */
@@ -37,7 +37,7 @@
     id
     leiste?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
   })
-  const erledigt = (x: string) => !!e?.abschnitte.find((a) => a.abschnitt === x)?.done
+  const erledigt = (x: string) => tick(e, x)
   /** The progress bar counts the steps the bar shows, ticked as the bar ticks them. */
   const fertig = $derived(schritte.filter(erledigt).length)
 

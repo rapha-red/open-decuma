@@ -18,6 +18,10 @@ export const SCHRITTE = ['personen', 'arbeit', 'wege', 'arbeitsmittel', 'vorsorg
 export type Schritt = (typeof SCHRITTE)[number]
 export const ERGEBNIS = '#/privat/est/ergebnis'
 export const pfad = (s: string) => '#/privat/est/' + s
+/** The steps the step bar shows: those the situation leaves (#65), and the current one. */
+export const schritteVon = (e: Erklaerung | null, aktuell?: string) => SCHRITTE.filter((x) => !(e?.hidden_sections ?? []).includes(x) || x === aktuell)
+/** Whether the step bar ticks this step. */
+export const erledigt = (e: Erklaerung | null, x: string) => !!e?.abschnitte.find((a) => a.abschnitt === x)?.done
 
 export const est = $state({ e: null as Erklaerung | null, error: null as unknown, warnungen: [] as Warnung[], mandant: '' })
 
