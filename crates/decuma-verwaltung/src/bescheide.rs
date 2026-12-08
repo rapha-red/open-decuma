@@ -290,6 +290,11 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     for z in &mut shown_only {
         z.name = bs::zeile_lokal(&z.name, sp);
     }
+    // The rows in the order of the form, from the lines the labels come from; others after them.
+    verglichen.sort_by_cached_key(|z| {
+        let rang = bs::zeile_rang(Some(&steuerart), Some(jahr), &z.bescheid_schluessel);
+        (rang.unwrap_or(usize::MAX), z.bescheid_schluessel.clone())
+    });
     let abweichungen: Vec<Line> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
     // Abschlusszahlungen: one month after the Bekanntgabe (§ 36 Abs. 4 EStG over § 31 KStG).
     let faellig = match (k, l) {

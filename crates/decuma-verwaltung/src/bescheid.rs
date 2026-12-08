@@ -707,13 +707,15 @@ pub fn ohne_erklaerung(jahr: i32, fristende: Option<NaiveDate>) -> Error {
     .next_de("Erklärung freigeben und abgeben oder die Werte der anderswo abgegebenen Erklärung beim Bescheid eintragen")
 }
 
-/// The lines of one Bescheid kind with their German labels: (Steuerart, valid from, key, label).
+/// The lines of one Bescheid kind in the order of the form, with their German labels: (Steuerart,
+/// valid from, key, label).
 type Zeilen = Vec<(&'static str, NaiveDate, Vec<(String, String)>)>;
 
-/// The labels of every Bescheid kind, newest version first: Körperschaftsteuer and Gewerbesteuer
+/// The lines of every Bescheid kind in their order, newest version first: Körperschaftsteuer and Gewerbesteuer
 /// by the lines above (kb, "Vergleichszeilen je Steuerart"), the Einkommensteuer by its rule data
 /// `einkommensteuer bescheidvergleich`, the Umsatzsteuer by the fields of the Formulardefinition
-/// USt 2 A in the wording of the form (`bezeichnung`). Read once from the rule files of the build.
+/// USt 2 A in the wording of the form (`bezeichnung`), ordered by their line (`zeile`; a Nachtrag may
+/// move a field). Read once from the rule files of the build.
 fn alle_zeilen() -> &'static Zeilen {
     static Z: std::sync::LazyLock<Zeilen> = std::sync::LazyLock::new(|| {
         let feste = |l: &[(&str, &str)]| l.iter().map(|(l, k)| (k.to_string(), l.to_string())).collect();
@@ -739,7 +741,8 @@ fn alle_zeilen() -> &'static Zeilen {
                     let felder = inhalt
                         .as_array()
                         .and_then(|a| decuma_meldung::formular::Definition::aus_eintraegen("ust2a", ab, a).ok());
-                    if let Some(d) = felder {
+                    if let Some(mut d) = felder {
+                        d.felder.sort_by_key(|f| f.zeile);
                         let z = d.felder.into_iter().map(|f| (f.schluessel, f.bezeichnung)).collect();
                         v.push(("umsatzsteuer", ab, z));
                     }
@@ -757,12 +760,23 @@ fn alle_zeilen() -> &'static Zeilen {
 /// year, else the newest version holding the key (the values of a return filed elsewhere stand by
 /// Kennzahl, and the Kennzahlen stay between years). None for a key no Bescheid kind has.
 pub fn zeile_de(steuerart: Option<&str>, jahr: Option<i32>, key: &str) -> Option<String> {
+    zeile(steuerart, jahr, key).map(|(_, l)| l.to_string())
+}
+
+/// The place of a Bescheid line in the order of the form, from the same lines as its label
+/// ([`zeile_de`]); None for a key no Bescheid kind has.
+pub fn zeile_rang(steuerart: Option<&str>, jahr: Option<i32>, key: &str) -> Option<usize> {
+    zeile(steuerart, jahr, key).map(|(n, _)| n)
+}
+
+fn zeile(steuerart: Option<&str>, jahr: Option<i32>, key: &str) -> Option<(usize, &'static str)> {
     let ende = jahr
         .and_then(|j| NaiveDate::from_ymd_opt(j, 12, 31))
         .unwrap_or(NaiveDate::MAX);
     let passt = |(s, _, _): &&(&str, NaiveDate, Vec<(String, String)>)| steuerart.is_none_or(|x| x == *s);
-    let finde =
-        |z: &(&str, NaiveDate, Vec<(String, String)>)| z.2.iter().find(|(k, _)| k == key).map(|(_, l)| l.clone());
+    let finde = |z: &'static (&str, NaiveDate, Vec<(String, String)>)| {
+        z.2.iter().position(|(k, _)| k == key).map(|n| (n, z.2[n].1.as_str()))
+    };
     let alle = alle_zeilen();
     alle.iter()
         .filter(passt)
@@ -1185,6 +1199,10 @@ mod tests {
             zeile_name(None, None, "kirchensteuer_person_b", sp),
             "Kirchensteuer, person B"
         );
+        // The order of the form: line 24 (177 before its tax), 93, 124 (816), 125, 126 (820).
+        let mut keys = ["820", "z93", "z125", "z24.steuer", "816", "177"];
+        keys.sort_by_key(|k| zeile_rang(Some("umsatzsteuer"), Some(2026), k));
+        assert_eq!(keys, ["177", "z24.steuer", "z93", "816", "z125", "820"]);
     }
 
     fn filed(meldung: &str, steuerart: &str, year: i32, steuernummer: Option<&str>) -> Filed {
