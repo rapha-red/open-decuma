@@ -555,7 +555,7 @@
     }
   },
   "est-2025-kap": {
-    "quelle": "synthetic: est-bsp-001 with own entries in Anlage KAP (foreign broker, kb anlage-kap.md Anwendung 1; D-425)",
+    "quelle": "synthetic: est-bsp-001 with own entries in Anlage KAP (foreign broker, kb anlage-kap.md Anwendung 1; D-425); cents on every line rounded per kb est-erklaerung-ausfuellen-und-elster-datensatz Ergebnis 15, Person B with line 20 capped at the rounded sum (rule 101900007)",
     "stand": {
       "zeitraum": "2025",
       "personen": [
@@ -581,12 +581,16 @@
         "kind.1.kinderbetreuung": "3000",
         "sa.spenden.germany": "500",
         "vorsorge.sonstige.accident_liability_risk": "100",
-        "kap.a.z17": "0",
-        "kap.a.z19": "2000",
-        "kap.a.z20": "1500",
-        "kap.a.z23": "500",
+        "kap.a.z17": "801.50",
+        "kap.a.z18": "-100.40",
+        "kap.a.z19": "412.60",
+        "kap.a.z20": "300.40",
+        "kap.a.z22": "100.40",
+        "kap.a.z23": "50.70",
+        "kap.a.z26": "20.90",
         "kap.b.z17": "0",
         "kap.b.z19": "300.40",
+        "kap.b.z20": "300.40",
         "kap.b.z41": "45.06"
       },
       "declarant": {
@@ -670,11 +674,15 @@
       },
       "own_entries": [
         "kap.a.z17",
+        "kap.a.z18",
         "kap.a.z19",
         "kap.a.z20",
+        "kap.a.z22",
         "kap.a.z23",
+        "kap.a.z26",
         "kap.b.z17",
         "kap.b.z19",
+        "kap.b.z20",
         "kap.b.z41"
       ]
     }

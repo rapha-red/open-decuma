@@ -306,13 +306,15 @@ fn ziel(anlage: &str, rest: &str) -> Option<Ziel> {
         },
         ("sonstiges", "z21") => Feld("Sonst/EVEG/E0109504", One),
         // Anlage KAP, the lines of the person's own entries (veranlagung::NOT_COMPUTED, D-425):
-        // Jahresdokumentation E10 2025, "KAP - Felder". Losses are rounded up, income down.
+        // Jahresdokumentation E10 2025, "KAP - Felder". Rounding per kb est-erklaerung-ausfuellen-
+        // und-elster-datensatz, Ergebnis 15: 17, 18, 19 and 26 down; of the lines contained in 18
+        // and 19, 20 up, 22 up, 23 down (20 capped in `kap_zeile_20`).
         ("kap", "z17") => Feld("KAP{P}/Sp_PB/E1901402", Euro(Down)),
         ("kap", "z18") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901501", Euro(Down)),
         ("kap", "z19") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901702", Euro(Down)),
-        ("kap", "z20") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901701", Euro(Down)),
+        ("kap", "z20") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901701", Euro(Up)),
         ("kap", "z22") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901802", Euro(Up)),
-        ("kap", "z23") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901903", Euro(Up)),
+        ("kap", "z23") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901903", Euro(Down)),
         ("kap", "z26") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1902001", Euro(Down)),
         ("kap", "z41") => Feld("KAP{P}/St_Abz_Betr_Inl_u_Inv_Ert/E1905101", Cent),
         _ => return None,
@@ -584,6 +586,40 @@ fn format(f: F, v: &str, k: &str) -> Result<String, Refusal> {
         }
         F::One => Ok("1".into()),
     }
+}
+
+/// Anlage KAP Zeile 20 (gains on shares, contained in lines 18 and 19) is at most the sum of the
+/// rounded lines 18, 19, 22 and 23 (E10 2025 rule 101900007; kb est-erklaerung-ausfuellen-und-
+/// elster-datensatz, Ergebnis 15). Rounding line 20 up can pass that sum by a euro: then the sum is
+/// written. An entry above the sum before rounding is refused: it cannot be contained in it.
+fn kap_zeile_20(s: &mut Satz, werte: &BTreeMap<String, String>, p: &str, pp: &str) -> Result<(), Refusal> {
+    let b = |z: &str| {
+        werte
+            .get(&format!("kap.{p}.{z}"))
+            .and_then(|v| v.trim().parse::<Decimal>().ok())
+            .unwrap_or_default()
+    };
+    if !werte.contains_key(&format!("kap.{p}.z20")) {
+        return Ok(());
+    }
+    let (z18, z19, z22, z23) = (b("z18"), b("z19"), b("z22"), b("z23"));
+    if b("z20") > z18 + z19 + z22 + z23 {
+        return Err(nein(
+            Wo::Eigene,
+            "Anlage KAP, line 20: the gains on shares are higher than lines 18, 19, 22 and 23 together, which contain them",
+            "Anlage KAP, Zeile 20: Die Gewinne aus Aktienveräußerungen sind höher als die Zeilen 18, 19, 22 und 23 zusammen, in denen sie enthalten sind",
+        ));
+    }
+    let summe = z18.floor() + z19.floor() + z22.ceil() + z23.floor();
+    if b("z20").ceil() > summe {
+        // ponytail: a sum below zero after rounding (cents of a loss in 18) writes 0, which ERiC
+        // still rejects; split the loss differently if that case ever occurs.
+        s.put(
+            format!("KAP{pp}/KapErt_kein_inl_StAbz/E1901701"),
+            euro(summe.max(Decimal::ZERO), R::Down),
+        );
+    }
+    Ok(())
 }
 
 /// `n.a.z5` into Anlage, Person, Objekt and the rest.
@@ -1248,6 +1284,9 @@ pub fn est(stand: &Value, mode: Mode) -> Result<DataSet, Refusal> {
     for (p, (b, r)) in std::mem::take(&mut s.sums) {
         s.put(p, euro(b, r));
     }
+    for (i, p) in keys.iter().enumerate() {
+        kap_zeile_20(&mut s, &werte, p, PERSON[i])?;
+    }
     kinder(
         &mut s,
         d,
@@ -1518,6 +1557,15 @@ mod tests {
                 .contains("Anlage KAP: your own entries are missing")
         );
         assert!(refused(&|s| s["declarant"]["account_holders"] = json!([])).contains("holder"));
+        // Anlage KAP Zeile 20 above lines 18, 19, 22 and 23 together (rule 101900007) is refused;
+        // the cap after rounding is in the golden est-2025-kap (Person B).
+        assert!(
+            refused(&|s| {
+                s["werte"]["kap.a.z19"] = json!("300.40");
+                s["werte"]["kap.a.z20"] = json!("300.41");
+            })
+            .contains("line 20")
+        );
         // Without a religion: 11 only where no Kirchensteuer appears; Kirchensteuer on the
         // Lohnsteuerbescheinigung, paid in Sonderausgaben Zeile 4 or a church member is refused.
         let ohne = |s: &mut Value| s["declarant"]["persons"][0]["religion"] = Value::Null;
