@@ -815,6 +815,10 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "access.leave",
         "a person gives up their own Zugriff; a program never ends the access of the person it acts for",
     ),
+    (
+        "mandant.set_client",
+        "the client label orders the Mandanten of the Inhaber's own Account, a list only a person's session sees",
+    ),
     // Credentials, rights and ownership: a program never widens its own access.
     (
         "api_key.create",
