@@ -18,11 +18,13 @@ const VERBOTEN: [&str; 9] = [
 ];
 
 /// Quoted terms of the law that contain a forbidden word.
-// Quoted law, and the public address of the published knowledge base (a link, not a verification state).
-const ZITATE: [&str; 3] = [
+// Quoted law, the public address of the published knowledge base (a link, not a verification state), and
+// the title of a published document (self-service without one, the opposite of sending a person there).
+const ZITATE: [&str; 4] = [
     "vorläufiger Insolvenzverwalter",
     "vorläufigen Insolvenzverwalter",
     "https://decuma.de/kb/",
+    "Buchführung und Steuererklärungen ohne Steuerberater",
 ];
 
 fn dateien(dir: &Path, endungen: &[&str], out: &mut Vec<PathBuf>) {
@@ -112,6 +114,10 @@ fn no_forbidden_word_in_user_facing_text() {
             let mut s = s;
             for q in ZITATE {
                 s = s.replace(q, "");
+            }
+            // A path of the public site (the generated link list kb-veroeffentlicht.ts) is that address too.
+            if let Some(r) = s.strip_prefix("/kb/") {
+                s = r.to_string();
             }
             for w in VERBOTEN {
                 // The Beruf of a Berater (the enum variant, its key and its label) is allowed.
