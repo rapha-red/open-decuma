@@ -2358,8 +2358,8 @@ fn main() {
         abweichend.len(),
         abweichend.join(", ")
     );
-    let (k, n) = katalog_interview::ausserhalb(&faelle);
-    println!("interview map: amounts of {n} cases ({k} keys) are rules of the computation, not compared here");
+    let (k, n, v, o) = katalog_interview::betraege_stand(&faelle);
+    println!("interview amounts: {k} keys in {n} cases, {v} compared with the engine, {o} without an engine rule");
     println!("own cases: einkommensteuer {n_eigen}, {eigen_ok} pass");
     println!("domain cases: {} passed, {} failed", ok + eigen_ok, fehler.len());
     if !fehler.is_empty() || !f_inv.is_empty() {

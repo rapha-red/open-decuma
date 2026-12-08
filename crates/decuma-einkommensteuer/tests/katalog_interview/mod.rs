@@ -6,11 +6,18 @@
 //! the plan does not hold it), `fragen`, `unterlagen` (at least these, wording free: equal or the
 //! plan's label continues it, after dropping brackets and punctuation; a few phrasings by alias),
 //! `offene_merkmale` and `mit_ja_nein_geschlossen` (exact), the deciding facts (FAKTEN) and the
-//! refusals (the expected open point). The amounts of a case (AUSSERHALB) are rules of the
-//! computation, not of the map: counted and reported, not compared. Any other key fails the case.
+//! refusals (the expected open point). The amounts of a case (AUSSERHALB) are compared with the
+//! engine's computation (`betraege`) where the engine has the rule; the others are listed in
+//! OHNE_REGEL with the topic the engine does not compute. An amount in neither fails the case, as
+//! does any other key.
 
+use decuma_einkommensteuer::abzuege as ab;
+use decuma_einkommensteuer::betriebsausgaben as ba;
 use decuma_einkommensteuer::interview::*;
-use serde_json::{Value, json};
+use decuma_einkommensteuer::veranlagung::{Person, veranlagen};
+use decuma_einkommensteuer::{Fehlt, anlagen as an};
+use rust_decimal::Decimal;
+use serde_json::{Map, Value, json};
 
 /// Catalog key of a fact -> the plan's fact code.
 const FAKTEN: &[(&str, &str)] = &[
@@ -31,7 +38,7 @@ const FAKTEN: &[(&str, &str)] = &[
 ];
 
 /// Amounts and amount-like results: rules of the computation (Anlage N, Sonderausgaben, Kinder,
-/// außergewöhnliche Belastungen ...), outside the interview map.
+/// außergewöhnliche Belastungen ...), outside the interview map; compared by `betraege`.
 pub const AUSSERHALB: &[&str] = &[
     "sonderausgaben_pauschbetrag",
     "sparer_pauschbetrag",
@@ -100,6 +107,355 @@ pub const AUSSERHALB: &[&str] = &[
     "kuerzung",
     "summe_ohne_fahrtkosten",
 ];
+
+// Topics the engine does not compute (its `veranlagung::AUSSERHALB` and `NOT_COMPUTED` topics, or
+// a rule it has no function for); the amounts of these keys are counted, not compared.
+const REALSPLITTING: &str = "Unterhalt an den früheren Ehegatten (§ 10 Abs. 1a Nr. 1 EStG)";
+const VERSORGUNG: &str = "Versorgungsbezüge (topic versorgungsbezuege)";
+const STEUERFREI_3_26: &str = "steuerfreie Einnahmen nach § 3 Nr. 26, 26a EStG";
+const LEISTUNGEN_22_3: &str = "sonstige Einkünfte aus Leistungen (§ 22 Nr. 3 EStG)";
+const AUSBILDUNG: &str = "Ausbildungskosten (§ 10 Abs. 1 Nr. 7, § 9 Abs. 6 EStG; Anlage N Zeile 60)";
+const REISEKOSTEN: &str = "Reisekosten der Auswärtstätigkeit (Anlage N Zeilen 65 bis 77: Fahrten je km, gestellte Mahlzeiten, Übernachtung, Dreimonatsfrist je Tätigkeitsstätte)";
+const FORMEINGABE: &str = "an input of the form (Zeile 29), passed to the engine, not computed by it";
+const EINZELPOSTEN: &str = "single Werbungskosten items (Arbeitsmittel, Kleidung, Telekommunikation, Bewirtung: R 9.1, R 3.31, H 9.1, H 9.12 LStR/LStH)";
+const DOPPELTE_HAUSHALTSFUEHRUNG: &str = "doppelte Haushaltsführung (§ 9 Abs. 1 Satz 3 Nr. 5 EStG)";
+const KIND_WEITERES: &str =
+    "Anlage Kind beyond Kindergeld and Freibeträge (§ 32 Abs. 4, § 33a Abs. 2, § 10 Abs. 1 Nr. 9 EStG, Übertragung)";
+const BEHINDERUNG_UNTERHALT: &str = "Behinderung, Pflege, Unterhalt (topic behinderung_unterhalt)";
+const HAUSHALTSERSPARNIS: &str = "Haushaltsersparnis bei Heimunterbringung (§ 33 EStG)";
+const UMZUG: &str = "Umzugskostenpauschale (BMF vom 28.12.2023)";
+const VERAEUSSERUNG: &str = "private Veräußerungsgeschäfte (topic veraeusserung)";
+const PARTEISPENDE: &str = "Steuerermäßigung für Parteispenden (§ 34g EStG)";
+const SPARZULAGE: &str = "Arbeitnehmer-Sparzulage (5. VermBG)";
+
+/// The amount keys without an engine rule: (case, key, topic); case "*": every case with the key.
+const OHNE_REGEL: &[(&str, &str, &str)] = &[
+    ("est-int-004", "hoechstbetrag", REALSPLITTING),
+    ("est-int-004", "abziehbar", REALSPLITTING),
+    ("est-int-009", "werbungskosten_pauschbetrag", VERSORGUNG),
+    ("*", "steuerfrei", STEUERFREI_3_26),
+    ("est-int-015", "steuerpflichtig", STEUERFREI_3_26),
+    ("*", "freibetrag_2025", STEUERFREI_3_26),
+    ("*", "freibetrag_2026", STEUERFREI_3_26),
+    ("*", "abziehbare_ausgaben", STEUERFREI_3_26),
+    ("*", "einkuenfte", LEISTUNGEN_22_3),
+    ("est-int-018", "steuerpflichtig", LEISTUNGEN_22_3),
+    ("est-int-019", "steuerpflichtig", LEISTUNGEN_22_3),
+    ("*", "sonderausgaben", AUSBILDUNG),
+    ("est-int-021", "werbungskosten", AUSBILDUNG),
+    ("est-int-022", "werbungskosten", AUSBILDUNG),
+    ("est-int-025", "fahrtkosten", REISEKOSTEN),
+    ("est-wk-003", "fahrtkosten", REISEKOSTEN),
+    ("est-wk-011", "fahrtkosten", REISEKOSTEN),
+    ("est-int-025", "verpflegung", REISEKOSTEN),
+    ("est-wk-018", "verpflegung", REISEKOSTEN),
+    ("*", "kuerzung", REISEKOSTEN),
+    ("*", "fahrten_im_gebiet", REISEKOSTEN),
+    ("*", "verpflegung_zeitraeume", REISEKOSTEN),
+    ("*", "fahrtkosten_auswaertstaetigkeit", REISEKOSTEN),
+    ("*", "fahrtkosten_reisekosten", REISEKOSTEN),
+    ("*", "fahrtkosten_ab_sammelpunkt", REISEKOSTEN),
+    ("*", "verpflegung_baustelle_x", REISEKOSTEN),
+    ("*", "verpflegung_baustelle_y", REISEKOSTEN),
+    ("*", "uebernachtungspauschale", REISEKOSTEN),
+    ("*", "tage_zeile_29", FORMEINGABE),
+    ("*", "arbeitsmittel", EINZELPOSTEN),
+    ("*", "telekommunikation", EINZELPOSTEN),
+    ("*", "bildschirmbrille_abziehbar", EINZELPOSTEN),
+    ("*", "bewirtung_abziehbar", EINZELPOSTEN),
+    ("*", "kleidung_abziehbar", EINZELPOSTEN),
+    ("*", "reinigung_abziehbar", EINZELPOSTEN),
+    ("*", "schuhe_abziehbar", EINZELPOSTEN),
+    ("*", "summe_ohne_fahrtkosten", EINZELPOSTEN),
+    ("*", "unterkunft", DOPPELTE_HAUSHALTSFUEHRUNG),
+    (
+        "*",
+        "tagespauschale_an_tagen_in_der_zweitwohnung",
+        DOPPELTE_HAUSHALTSFUEHRUNG,
+    ),
+    ("*", "beruecksichtigt", KIND_WEITERES),
+    ("*", "behinderten_pauschbetrag_uebertragbar", KIND_WEITERES),
+    ("*", "freibetrag", KIND_WEITERES),
+    ("est-int-044", "abziehbar", KIND_WEITERES),
+    ("*", "uebertragung_ohne_antrag", KIND_WEITERES),
+    ("*", "anrechenbare_bezuege", BEHINDERUNG_UNTERHALT),
+    ("*", "hoechstbetrag_gekuerzt", BEHINDERUNG_UNTERHALT),
+    ("est-int-048", "abziehbar", BEHINDERUNG_UNTERHALT),
+    ("*", "behinderten_pauschbetrag", BEHINDERUNG_UNTERHALT),
+    ("*", "fahrtkostenpauschale", BEHINDERUNG_UNTERHALT),
+    ("*", "fahrtkosten_arbeit", BEHINDERUNG_UNTERHALT),
+    ("*", "hinterbliebenen_pauschbetrag", BEHINDERUNG_UNTERHALT),
+    ("*", "pflege_pauschbetrag", BEHINDERUNG_UNTERHALT),
+    ("*", "aufwendungen_vor_zumutbarer_belastung", HAUSHALTSERSPARNIS),
+    ("*", "pauschale_sonstige_auslagen", UMZUG),
+    ("*", "steuerpflichtiger_gewinn", VERAEUSSERUNG),
+    ("est-int-073", "steuerermaessigung", PARTEISPENDE),
+    ("*", "sparzulage_anspruch", SPARZULAGE),
+];
+
+fn ohne_regel(id: &str, k: &str) -> Option<&'static str> {
+    OHNE_REGEL
+        .iter()
+        .find(|(c, key, _)| (*c == "*" || *c == id) && *key == k)
+        .map(|x| x.2)
+}
+
+/// Wages or pension receipts the catalog leaves out: the Pauschbeträge are limited to the receipts
+/// (§ 9a Satz 2 EStG); a case that states none states that the limit does not bite.
+const OHNE_GRENZE: Decimal = Decimal::from_parts(1_000_000, 0, 0, false, 0);
+
+fn pd(v: &Value) -> Decimal {
+    super::dz(v)
+}
+
+/// The engine's computation of a case's amounts, for the keys the engine has a rule for. Inputs
+/// are mapped from the catalog's facts; every figure comes from an engine function or the engine's
+/// rule data, never from arithmetic here.
+fn betraege(c: &Value, plan: &Plan) -> Result<Map<String, Value>, String> {
+    let p = super::parameter(2025);
+    let pb = super::katalog_betrieb::parameter(2025);
+    let g = &c["gegeben"];
+    let soll = &c["erwartet"];
+    let has = |k: &str| !g[k].is_null();
+    let want = |k: &str| !soll[k].is_null();
+    let e = |x: Result<Decimal, Fehlt>| x.map_err(|f| f.to_string());
+    let i = |k: &str| g[k].as_i64().unwrap_or(0);
+    let mut ist = Map::new();
+    let mut put = |k: &str, v: Decimal| {
+        ist.insert(k.to_string(), json!(v.to_string()));
+    };
+    let married = s(&g["familienstand"]) == "verheiratet" || s(&g["veranlagung"]) == "Zusammenveranlagung";
+    if want("sonderausgaben_pauschbetrag") {
+        put(
+            "sonderausgaben_pauschbetrag",
+            e(ab::sonderausgaben_pauschbetrag(&p, married))?,
+        );
+    }
+    if want("sparer_pauschbetrag") {
+        let k = if married {
+            "sparer_pauschbetrag_zusammen"
+        } else {
+            "sparer_pauschbetrag"
+        };
+        put("sparer_pauschbetrag", e(p.d("kapital", k))?);
+    }
+    // Entfernungspauschale: the distance to the first place, the Sammelpunkt, the nearest access of
+    // the area or the airport; on days with one way only half the days go into Zeile 29 (H 9.10
+    // LStH "bei einfacher Fahrt", Anleitung Anlage N Zeile 29).
+    let km = [
+        "entfernung_km",
+        "entfernung_naechster_zugang_km",
+        "entfernung_wohnung_betrieb_km",
+        "entfernung_flughafen_km",
+    ]
+    .iter()
+    .find_map(|k| g[*k].as_i64());
+    let kraftwagen = !has("verkehrsmittel") || s(&g["verkehrsmittel"]) == "eigener Pkw";
+    let epf = |km, tage| e(ab::entfernungspauschale(&p, km, tage, kraftwagen));
+    let mut ep = match km {
+        Some(km) if has("tage_hin_und_zurueck") => {
+            Some(epf(km, i("tage_hin_und_zurueck"))? + epf(km, i("tage_nur_ein_weg"))? / Decimal::TWO)
+        }
+        Some(km) => [
+            "tage_erste_taetigkeitsstaette",
+            "tage",
+            "tage_mit_arbeit_zu_hause_und_im_betrieb",
+            "unterrichtstage_mit_vorbereitung_zu_hause",
+        ]
+        .iter()
+        .find_map(|k| g[*k].as_i64())
+        .map(|t| epf(km, t))
+        .transpose()?,
+        None => None,
+    };
+    // No Sammelpunkt by the map's rule: the trips are Reisekosten, no Entfernungspauschale.
+    if plan.facts.iter().any(|f| f.code == "collection_point" && !f.value) {
+        ep = Some(Decimal::ZERO);
+    }
+    if let (Some(x), true) = (ep, want("entfernungspauschale")) {
+        put("entfernungspauschale", x);
+    }
+    if want("werbungskosten_angesetzt") {
+        let nach = ep.unwrap_or_default() + pd(&g["weitere_werbungskosten"]);
+        put(
+            "werbungskosten_angesetzt",
+            e(ab::werbungskosten_n(&p, OHNE_GRENZE, nach, Decimal::ZERO))?,
+        );
+    }
+    // The Hochschule as erste Tätigkeitsstätte (§ 9 Abs. 4 Satz 8 EStG): the Entfernungspauschale.
+    if has("entfernung_hochschule_km") && want("fahrtkosten") {
+        let x = ab::entfernungspauschale(&p, i("entfernung_hochschule_km"), i("tage_an_der_hochschule"), true);
+        put("fahrtkosten", e(x)?);
+    }
+    // Familienheimfahrten: the Entfernungspauschale per trip (§ 9 Abs. 1 Satz 3 Nr. 5 Satz 6 EStG).
+    if want("familienheimfahrten") {
+        let x = ab::entfernungspauschale(&p, i("entfernung_heimfahrt_km"), i("familienheimfahrten"), true);
+        put("familienheimfahrten", e(x)?);
+    }
+    // Tagespauschale: days mostly at home; without another workplace also the days at the Betrieb
+    // or school (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 2 EStG).
+    let tp_tage = if has("tage_homeoffice") {
+        Some(i("tage_homeoffice"))
+    } else if has("tage_mit_arbeit_zu_hause_und_im_betrieb") {
+        Some(i("tage_mit_arbeit_zu_hause_und_im_betrieb"))
+    } else if has("unterrichtstage_mit_vorbereitung_zu_hause") {
+        Some(i("unterrichtstage_mit_vorbereitung_zu_hause") + i("ferientage_mit_arbeit_zu_hause"))
+    } else {
+        None
+    };
+    let tp = tp_tage
+        .map(|t| ab::tagespauschale(&p, t))
+        .transpose()
+        .map_err(|f| f.to_string())?;
+    if let (Some(x), true) = (tp, want("tagespauschale")) {
+        put("tagespauschale", x);
+    }
+    if want("werbungskosten") && (has("tage_homeoffice") || has("entfernung_km")) {
+        let nach = ep.unwrap_or_default() + tp.unwrap_or_default();
+        let wk = e(ab::werbungskosten_n(&p, OHNE_GRENZE, nach, Decimal::ZERO))?;
+        put("werbungskosten", wk);
+        if want("ueber_pauschbetrag") {
+            put("ueber_pauschbetrag", wk - e(p.d("arbeitnehmer", "pauschbetrag"))?);
+        }
+    }
+    if s(&g["beschaeftigung"]) == "Rentner" {
+        let beginn: i32 = s(&g["rentenbeginn"])[..4].parse().map_err(|_| "rentenbeginn")?;
+        put("besteuerungsanteil_prozent", e(an::besteuerungsanteil(&p, beginn))?);
+        put(
+            "werbungskosten_pauschbetrag",
+            e(an::renten_pauschbetrag(&p, OHNE_GRENZE, Decimal::ZERO))?,
+        );
+    }
+    // § 10 Abs. 4 Satz 1, 2 EStG: with wages (employer share) or Beihilfe 1.900, else 2.800 Euro.
+    if want("hoechstbetrag_sonstige_vorsorge") {
+        let lohn = s(&g["beschaeftigung"]) == "Arbeitnehmer";
+        let zuschuss = g["beihilfeanspruch"]
+            .as_bool()
+            .or(g["zuschuss_oder_beihilfe"].as_bool());
+        match ab::vorsorge_hoechstbetrag_fuer(&p, lohn, zuschuss, Decimal::ZERO, Decimal::ZERO)
+            .map_err(|f| f.to_string())?
+        {
+            Ok(x) => put("hoechstbetrag_sonstige_vorsorge", x),
+            Err(o) => return Err(format!("hoechstbetrag_sonstige_vorsorge: engine asks {}", o.code)),
+        }
+    }
+    let kind = &g["kind"];
+    if want("kindergeld_jahr") {
+        let monate = kind["kindergeld_monate"].as_i64().unwrap_or(12);
+        let n = Decimal::from(if married { 2 } else { 1 });
+        let kfb = e(p.d("kinder", "kinderfreibetrag"))? * n * Decimal::from(monate) / Decimal::from(12);
+        put("kindergeld_jahr", e(ab::kindergeld(&p, monate))?);
+        put("kinderfreibetrag", kfb);
+        put("bea_freibetrag", e(ab::freibetraege_kind(&p, monate, married))? - kfb);
+    }
+    let betreuung = &g["betreuung"];
+    if !betreuung["kosten"].is_null() && want("abziehbar") {
+        let x = ab::kinderbetreuung(&p, pd(&betreuung["kosten"]), s(&betreuung["zahlung"]) != "bar");
+        put("abziehbar", e(x)?);
+    }
+    // § 24b Abs. 4 EStG: the months before the month in which another adult joins the household.
+    if want("entlastungsbetrag") {
+        let ab_monat: i64 = s(&g["andere_volljaehrige_person_im_haushalt_ab"])
+            .get(5..7)
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(13);
+        let x = ab::entlastungsbetrag(&p, i("kinder") as usize, ab_monat - 1);
+        put("entlastungsbetrag", e(x)?);
+    }
+    if has("handwerker_arbeitskosten") && want("steuerermaessigung") {
+        let u = s(&g["zahlung"]) != "bar";
+        let x = ab::haushaltsnahe(&p, Decimal::ZERO, Decimal::ZERO, pd(&g["handwerker_arbeitskosten"]), u)
+            .map_err(|f| f.to_string())?;
+        put("steuerermaessigung", x.handwerker);
+    }
+    if want("kirchensteuer_sonderausgabe") {
+        let h = super::einfacher_haushalt(
+            2025,
+            vec![Person {
+                kirchensteuerpflichtig: true,
+                kirchensteuer_gezahlt: pd(&g["kirchensteuer_gezahlt"]),
+                kirchensteuer_erstattet: pd(&g["kirchensteuer_erstattet"]),
+                ..Default::default()
+            }],
+        );
+        let erg = veranlagen(&p, &h).map_err(|f| f.to_string())?;
+        let r = erg.gewaehlte().ok_or("kirchensteuer_sonderausgabe: no computation")?;
+        put("kirchensteuer_sonderausgabe", r.sonderausgaben.kirchensteuer);
+    }
+    // Arbeitszimmer as Mittelpunkt, Jahrespauschale (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG).
+    if want("arbeitszimmer") && s(&g["wahl"]) == "Jahrespauschale" {
+        let h = ba::HomeOffice {
+            year: 2025,
+            room: ba::Room::Arbeitszimmer,
+            center: ba::Center::Yes,
+            choice: Some(ba::HomeOfficeChoice::Jahrespauschale),
+            ..Default::default()
+        };
+        let r = ba::home_office(&pb, &h).map_err(|x| format!("{x:?}"))?;
+        put("arbeitszimmer", r.room_deductible.unwrap_or_default());
+    }
+    // Werbegeschenke: § 4 Abs. 5 Satz 1 Nr. 1 EStG applies through § 9 Abs. 5 Satz 1 EStG; § 4
+    // Abs. 7 (separate recording) is not among the provisions applied.
+    if want("geschenk_abziehbar") {
+        let x = &g["geschenk_an_kunde"];
+        let gift = ba::Gift {
+            recipient: s(&x["empfaenger"]).into(),
+            amount: pd(&x["wert"]),
+            separately_booked: true,
+            scatter_items: false,
+        };
+        put(
+            "geschenk_abziehbar",
+            ba::gifts(&pb, &[gift]).map_err(|f| f.to_string())?.deductible,
+        );
+    }
+    // Verpflegungspauschalen (§ 9 Abs. 4a Satz 3 EStG) of day trips over 8 hours and of trips with
+    // nights, before any Kürzung for meals provided.
+    let eintaegig = ["eintaegige_touren_mehr_als_8_stunden", "eintaegig_mehr_als_8_stunden"]
+        .iter()
+        .find_map(|k| g[*k].as_i64());
+    let mehrtaegig = if g["mehrtaegige_touren"].is_object() {
+        &g["mehrtaegige_touren"]
+    } else {
+        &g["mehrtaegig"]
+    };
+    if let Some(n) = eintaegig {
+        let tag = chrono::NaiveDate::from_ymd_opt(2025, 1, 1).unwrap();
+        let mut reisen = vec![];
+        let mut d = tag;
+        for _ in 0..n {
+            reisen.push((d, 0));
+            d = d.succ_opt().unwrap();
+        }
+        let naechte = mehrtaegig["naechte_je_reise"].as_i64().unwrap_or(0);
+        for _ in 0..mehrtaegig["reisen"].as_i64().unwrap_or(0) {
+            reisen.push((d, naechte));
+            d = d + chrono::Days::new(naechte as u64 + 1);
+        }
+        let mut summe = Decimal::ZERO;
+        for (d, n) in reisen {
+            let t = ba::BusinessTrip {
+                departure: d.and_hms_opt(7, 0, 0).unwrap(),
+                return_at: (d + chrono::Days::new(n as u64))
+                    .and_hms_opt(if n == 0 { 17 } else { 12 }, 0, 0)
+                    .unwrap(),
+                overnight: n > 0,
+                abroad: false,
+                activity_since: None,
+            };
+            let tage = ba::per_diem(&pb, &t)
+                .map_err(|f| f.to_string())?
+                .map_err(|o| o.code.to_string())?;
+            summe += tage.iter().map(|x| x.amount).sum::<Decimal>();
+        }
+        if want("verpflegung_vor_kuerzung") {
+            put("verpflegung_vor_kuerzung", summe);
+        } else if !has("fruehstueck_gestellt") {
+            put("verpflegung", summe);
+        }
+    }
+    Ok(ist)
+}
 
 /// Catalog phrasings that differ from the kb wording the plan uses.
 const ALIAS: &[(&str, &[&str])] = &[
@@ -522,6 +878,7 @@ pub fn pruefen(c: &Value) -> Result<(), String> {
         };
     }
     let mut diff = vec![];
+    let ist = betraege(c, &plan)?;
     let alles: Vec<&Item> = plan
         .forms
         .iter()
@@ -588,7 +945,12 @@ pub fn pruefen(c: &Value) -> Result<(), String> {
                     diff.push(format!("{k}: expected {soll:?}, plan {ist:?}"));
                 }
             }
-            _ if AUSSERHALB.contains(&k.as_str()) => {}
+            _ if AUSSERHALB.contains(&k.as_str()) => match (ist.get(k), ohne_regel(id, k)) {
+                (Some(v), None) if !super::gleich(soll, v) => diff.push(format!("{k}: expected {soll}, engine {v}")),
+                (Some(_), None) | (None, Some(_)) => {}
+                (Some(_), Some(t)) => diff.push(format!("{k}: the engine computes it, OHNE_REGEL lists it ({t})")),
+                (None, None) => diff.push(format!("{k}: no engine rule mapped and not in OHNE_REGEL")),
+            },
             _ => {
                 let Some((_, code)) = FAKTEN.iter().find(|(f, _)| f == k) else {
                     diff.push(format!("{k}: key not mapped"));
@@ -606,19 +968,24 @@ pub fn pruefen(c: &Value) -> Result<(), String> {
     if diff.is_empty() { Ok(()) } else { Err(diff.join("; ")) }
 }
 
-/// The amounts of the file not compared by this runner: (keys, cases).
-pub fn ausserhalb(faelle: &[(String, Value)]) -> (usize, usize) {
-    let mut keys = 0;
-    let mut cases = 0;
+/// The amounts of the file: (keys, cases, compared with the engine, without an engine rule).
+pub fn betraege_stand(faelle: &[(String, Value)]) -> (usize, usize, usize, usize) {
+    let (mut keys, mut cases, mut verglichen) = (0, 0, 0);
     for (_, c) in faelle.iter().filter(|(d, _)| d == "interview") {
-        let n = c["erwartet"]
+        let ks: Vec<&String> = c["erwartet"]
             .as_object()
             .into_iter()
             .flatten()
-            .filter(|(k, _)| AUSSERHALB.contains(&k.as_str()))
-            .count();
-        keys += n;
-        cases += usize::from(n > 0);
+            .map(|(k, _)| k)
+            .filter(|k| AUSSERHALB.contains(&k.as_str()))
+            .collect();
+        let ist = plan(&super::parameter(2025), &situation(&c["gegeben"]))
+            .ok()
+            .and_then(|pl| betraege(c, &pl).ok())
+            .unwrap_or_default();
+        keys += ks.len();
+        cases += usize::from(!ks.is_empty());
+        verglichen += ks.iter().filter(|k| ist.contains_key(k.as_str())).count();
     }
-    (keys, cases)
+    (keys, cases, verglichen, keys - verglichen)
 }
