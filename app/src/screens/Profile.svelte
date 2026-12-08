@@ -154,4 +154,10 @@
     padding: var(--s2) 0;
     border-bottom: var(--hairline);
   }
+  .profil .actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--s3);
+  }
 </style>

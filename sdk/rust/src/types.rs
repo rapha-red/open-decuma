@@ -19896,7 +19896,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<SyncResult>, crate::Error> {
         self.command("bank_connection.sync", payload, opts).await
     }
-    /// Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
+    /// Import a bank statement file (camt.053.001.08, MT940, CSV by a saved or recognised profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
     pub async fn bank_file_import(
         &self,
         payload: &DateiImport,

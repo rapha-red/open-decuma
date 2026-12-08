@@ -680,8 +680,8 @@ impl Command for BankkontoListe {
                     code: "datei_import".into(),
                     text: s
                         .pick(
-                            "File import: a statement file from your online banking (camt.053, MT940, CSV with a mapping profile).",
-                            "Datei-Import: eine Auszugsdatei aus deinem Online-Banking (camt.053, MT940, CSV mit Zuordnungsprofil).",
+                            "File import: a statement file from your online banking (camt.053, MT940, CSV).",
+                            "Datei-Import: eine Auszugsdatei aus deinem Online-Banking (camt.053, MT940, CSV).",
                         )
                         .into(),
                 },
@@ -2351,7 +2351,7 @@ pub struct BankdateiImportieren;
 
 impl Command for BankdateiImportieren {
     const NAME: &'static str = "bank_file.import";
-    const DESCRIPTION: &'static str = "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.";
+    const DESCRIPTION: &'static str = "Import a bank statement file (camt.053.001.08, MT940, CSV by a saved or recognised profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
     const SECRET: &'static [&'static str] = &["content"];
     /// A debit that pays a rate of a recurring expense is linked and the rate booked (abgleich::nach_import).

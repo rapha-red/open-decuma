@@ -158,7 +158,7 @@ Commands:
   bank_connection.sync
           Read the accounts of an active Bankzugang now: new lines from 7 days before the last delivered day, all history the first time; delivered like bank_transaction.deliver (known lines skipped).
   bank_file.import
-          Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
+          Import a bank statement file (camt.053.001.08, MT940, CSV by a saved or recognised profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
   bank_file.recognize
           The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers).
   bank_import.check_balance

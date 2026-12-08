@@ -11932,7 +11932,7 @@ class Methods:
         return self.command("bank_connection.sync", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_file_import(self, payload: DateiImport, *, idempotency_key: str | None = None, rationale: str | None = None) -> Import:
-        "Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
+        "Import a bank statement file (camt.053.001.08, MT940, CSV by a saved or recognised profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held."
         return self.command("bank_file.import", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_import_check_balance(self, payload: SaldoPruefung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankkonto:
