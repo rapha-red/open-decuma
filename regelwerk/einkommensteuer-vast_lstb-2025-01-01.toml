@@ -5,7 +5,7 @@
 # "VaSt_LStB_Gesamt - Regeln"); the Zeile is the column "Vordruckzeile" of
 # Jahresdokumentation_E10_2025.ods (sheets "N - Felder", "VOR - Felder"). Both in the ERiC
 # documentation package 45.2.6.0 (URL below). kb einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md.
-# Case catalog: tests/cases/einkommensteuer/vast-lstb.toml.
+# Case catalog: tests/cases/belegabruf/vast-lstb.toml.
 #
 # Per entry:
 #   schluessel  the Kennung of the field of the Erklärung

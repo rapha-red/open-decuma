@@ -1,4 +1,4 @@
-//! The case catalog of the Belegabruf (`tests/cases/einkommensteuer/vast-lstb.toml`) against the
+//! The case catalog of the Belegabruf (`tests/cases/belegabruf/vast-lstb.toml`) against the
 //! rule data `einkommensteuer vast_lstb` and `decuma_privat::abruf`. No database.
 //! Summary: `oracle cases: vast_lstb N, P pass`.
 
@@ -35,7 +35,7 @@ fn vast_lstb_cases() {
         .clone()
         .try_into()
         .unwrap();
-    let faelle = datei("tests/cases/einkommensteuer/vast-lstb.toml")["fall"]
+    let faelle = datei("tests/cases/belegabruf/vast-lstb.toml")["fall"]
         .as_array()
         .unwrap()
         .clone();
