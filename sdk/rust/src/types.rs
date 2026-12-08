@@ -6471,6 +6471,8 @@ pub struct EstJahr {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstMeldung {
     pub anlage_euer: Vec<String>,
+    /// The input sheet of this version was opened (the way eric then asks that it was not filed).
+    pub begun_by_hand: bool,
     pub deviations: Vec<EstAbweichung>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haftung: Option<String>,
@@ -6493,6 +6495,9 @@ pub struct EstMeldung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transmitted: Option<EstVermerkt>,
     pub weg: String,
+    /// The ways of this installation: von_hand, and eric where offered; the refusal of eric names
+    /// what keeps it from sending (no certificate, a detail the data set lacks).
+    pub wege: Vec<MeldungWeg>,
     pub werte: Vec<Formularwert>,
     pub year: i32,
 }
@@ -12626,6 +12631,9 @@ pub struct PersonSetIdnrPayload {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PersonStamm {
+    /// BIC of a foreign account, needed for an IBAN of AL, CH, MC, MD, ME, MK, RS and SM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geburtsdatum: Option<chrono::NaiveDate>,
     /// männlich, weiblich, divers: decides Person A on the form together with the names.
@@ -12633,7 +12641,7 @@ pub struct PersonStamm {
     pub geschlecht: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haushaltsgemeinschaft: Option<bool>,
-    /// Account for a refund.
+    /// Account for a refund; the same IBAN on both spouses is their joint account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub iban: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

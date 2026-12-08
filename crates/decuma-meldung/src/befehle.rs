@@ -387,7 +387,7 @@ const LOHN_OFFEN: (&str, &str) = (
 );
 
 /// The ways of this installation for a Meldungsart.
-pub(crate) async fn wege_der(ctx: &mut Ctx, art: &str) -> Result<Vec<Weg>, Error> {
+pub async fn wege_der(ctx: &mut Ctx, art: &str) -> Result<Vec<Weg>, Error> {
     let mut out = vec![];
     for w in wege(ctx).into_iter().filter(|w| w.meldungsarten().contains(&art)) {
         out.push(crate::eric::way(ctx, w.as_ref()).await?);

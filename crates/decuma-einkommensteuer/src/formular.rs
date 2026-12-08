@@ -258,18 +258,16 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
                 R,
             );
         }
-        let kist = p.kirchensteuer_gezahlt - p.kirchensteuer_erstattet;
-        if kist != Decimal::ZERO {
-            add(
-                "Sonderausgaben",
-                pp,
-                None,
-                Some(4),
-                "",
-                "Gezahlte Kirchensteuer",
-                betrag(kist),
-                UEBERBLICK,
-            );
+        // Line 4 holds the Kirchensteuer withheld with the Lohnsteuer as well (ERiC rule 101180001 of
+        // E10 2025, Anleitung zur Anlage Sonderausgaben), apart from what was refunded.
+        let gezahlt = p.kirchensteuer_gezahlt + p.lohn.iter().map(|l| l.kirchensteuer).sum::<Decimal>();
+        for (name, b, bez) in [
+            ("gezahlt", gezahlt, "Gezahlte Kirchensteuer"),
+            ("erstattet", p.kirchensteuer_erstattet, "Erstattete Kirchensteuer"),
+        ] {
+            if b != Decimal::ZERO {
+                add("Sonderausgaben", pp, None, Some(4), name, bez, betrag(b), UEBERBLICK);
+            }
         }
         for (ri, r) in p.renten.iter().enumerate() {
             let o = Some(ri);
@@ -407,13 +405,25 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             _ => Decimal::ZERO,
         }
     };
-    let summe = |art: AufwandArt| -> Decimal {
-        h.aufwendungen
-            .iter()
-            .filter(|a| a.art == art)
-            .map(|a| a.betrag * anteil(a.getragen))
-            .sum()
-    };
+    // One value per child, recipient and kind of insurance: each goes to its own line or Anlage Kind.
+    // A cost without that detail keeps the plain key; the official data set cannot place it.
+    let mut summen: Vec<(AufwandArt, Option<usize>, String, Decimal)> = vec![];
+    for a in &h.aufwendungen {
+        let unter = match a.art {
+            AufwandArt::Spende => a.recipient.map(snake),
+            AufwandArt::SonstigeVorsorge => a.insurance.map(snake),
+            _ => None,
+        };
+        let objekt = (a.art == AufwandArt::Kinderbetreuung).then_some(a.kind).flatten();
+        let b = a.betrag * anteil(a.getragen);
+        match summen
+            .iter_mut()
+            .find(|s| s.0 == a.art && s.1 == objekt && s.2 == unter.clone().unwrap_or_default())
+        {
+            Some(s) => s.3 += b,
+            None => summen.push((a.art, objekt, unter.unwrap_or_default(), b)),
+        }
+    }
     for (art, anlage, name, bez, q) in [
         (
             AufwandArt::Kinderbetreuung,
@@ -465,9 +475,15 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             SA,
         ),
     ] {
-        let b = summe(art);
-        if b != Decimal::ZERO {
-            add(anlage, None, None, None, name, bez, betrag(b), q);
+        for (_, objekt, unter, b) in summen.iter().filter(|s| s.0 == art) {
+            if *b != Decimal::ZERO {
+                let name = if unter.is_empty() {
+                    name.to_string()
+                } else {
+                    format!("{name}.{unter}")
+                };
+                add(anlage, None, *objekt, None, &name, bez, betrag(*b), q);
+            }
         }
     }
     if h.haelftig
@@ -486,6 +502,14 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         );
     }
     out
+}
+
+/// The serde name of a unit enum value (`eu_eea`).
+fn snake<T: Serialize>(v: T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
 fn anlage_key(a: &str) -> &'static str {

@@ -3627,6 +3627,7 @@ class EstJahr(TypedDict):
 
 class EstMeldung(TypedDict):
     anlage_euer: list[str]
+    begun_by_hand: bool
     deviations: list[EstAbweichung]
     haftung: NotRequired[str | None]
     meldung: str
@@ -3641,6 +3642,7 @@ class EstMeldung(TypedDict):
     state: str
     transmitted: NotRequired[EstVermerkt | None]
     weg: str
+    wege: list[MeldungWeg]
     werte: list[Formularwert]
     year: int
 
@@ -7162,6 +7164,7 @@ class PersonSetIdnrPayload(TypedDict):
 
 
 class PersonStamm(TypedDict):
+    bic: NotRequired[str | None]
     geburtsdatum: NotRequired[str | None]
     geschlecht: NotRequired[str | None]
     haushaltsgemeinschaft: NotRequired[bool]

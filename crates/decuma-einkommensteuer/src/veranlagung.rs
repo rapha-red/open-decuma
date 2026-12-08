@@ -302,6 +302,43 @@ pub struct Aufwand {
     /// The child a Kinderbetreuung is for (index into `kinder`).
     #[serde(default)]
     pub kind: Option<usize>,
+    /// Spende: who received it; decides the line of the Anlage Sonderausgaben.
+    #[serde(default)]
+    pub recipient: Option<DonationRecipient>,
+    /// Weitere sonstige Vorsorgeaufwendungen: the kind of insurance; decides the line of the Anlage
+    /// Vorsorgeaufwand.
+    #[serde(default)]
+    pub insurance: Option<InsuranceKind>,
+}
+
+/// Recipient of a Spende or Mitgliedsbeitrag (Anlage Sonderausgaben 2025, lines 5 to 8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DonationRecipient {
+    /// Steuerbegünstigte Zwecke, recipient in Germany.
+    Germany,
+    /// Steuerbegünstigte Zwecke, recipient in another EU or EEA state.
+    EuEea,
+    /// Politische Partei (§§ 34g, 10b EStG).
+    PoliticalParty,
+    /// Unabhängige Wählervereinigung (§ 34g EStG).
+    VotersAssociation,
+}
+
+/// Kind of a further insurance (Anlage Vorsorgeaufwand 2025, lines 44 to 48).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum InsuranceKind {
+    /// Versicherung gegen Arbeitslosigkeit (not on the Lohnsteuerbescheinigung).
+    Unemployment,
+    /// Freiwillige eigenständige Erwerbs- und Berufsunfähigkeitsversicherung.
+    Disability,
+    /// Unfall- und Haftpflichtversicherung, Risikoversicherung nur für den Todesfall.
+    AccidentLiabilityRisk,
+    /// Rentenversicherung mit Kapitalwahlrecht or Kapitallebensversicherung, started before 2005.
+    PensionWithCapitalOptionBefore2005,
+    /// Rentenversicherung ohne Kapitalwahlrecht, started before 2005.
+    PensionBefore2005,
 }
 
 fn gemeinsam() -> Traeger {

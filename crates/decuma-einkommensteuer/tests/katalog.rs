@@ -122,6 +122,8 @@ fn basis_haushalt(c: &Value) -> Haushalt {
         getragen: Traeger::Gemeinsam,
         ueberweisung: true,
         kind: Some(0),
+        recipient: None,
+        insurance: None,
     };
     Haushalt {
         jahr: jahr(c),
@@ -299,6 +301,8 @@ fn beispiel(c: &Value, alle: &BTreeMap<String, Value>) -> R {
                 getragen: Traeger::A,
                 ueberweisung: true,
                 kind: None,
+                recipient: None,
+                insurance: None,
             }],
             ..Default::default()
         }
@@ -804,6 +808,8 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                         getragen: t,
                         ueberweisung: true,
                         kind: None,
+                        recipient: None,
+                        insurance: None,
                     });
                 }
                 h.haelftig = g(c, "antrag_haelftige_aufteilung").as_bool().unwrap_or(false);

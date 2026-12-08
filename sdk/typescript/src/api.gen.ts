@@ -16178,6 +16178,8 @@ export interface components {
         };
         EstMeldung: {
             anlage_euer: string[];
+            /** @description The input sheet of this version was opened (the way eric then asks that it was not filed). */
+            begun_by_hand: boolean;
             deviations: components["schemas"]["EstAbweichung"][];
             haftung?: string | null;
             meldung: string;
@@ -16195,6 +16197,11 @@ export interface components {
             /** @description After filing: the Transferticket, its day and what happens next, as recorded. */
             transmitted?: components["schemas"]["EstVermerkt"] | null;
             weg: string;
+            /**
+             * @description The ways of this installation: von_hand, and eric where offered; the refusal of eric names
+             *     what keeps it from sending (no certificate, a detail the data set lacks).
+             */
+            wege: components["schemas"]["MeldungWeg"][];
             werte: components["schemas"]["Formularwert"][];
             /** Format: int32 */
             year: number;
@@ -22164,6 +22171,11 @@ export interface components {
         };
         PersonStamm: {
             /**
+             * @description BIC of a foreign account, needed for an IBAN of AL, CH, MC, MD, ME, MK, RS and SM.
+             * @default null
+             */
+            bic?: string | null;
+            /**
              * Format: date
              * @default null
              */
@@ -22176,7 +22188,7 @@ export interface components {
             /** @default false */
             haushaltsgemeinschaft?: boolean;
             /**
-             * @description Account for a refund.
+             * @description Account for a refund; the same IBAN on both spouses is their joint account.
              * @default null
              */
             iban?: string | null;

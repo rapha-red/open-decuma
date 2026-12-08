@@ -18330,6 +18330,10 @@
             },
             "type": "array"
           },
+          "begun_by_hand": {
+            "description": "The input sheet of this version was opened (the way eric then asks that it was not filed).",
+            "type": "boolean"
+          },
           "deviations": {
             "items": {
               "$ref": "#/components/schemas/EstAbweichung"
@@ -18413,6 +18417,13 @@
           "weg": {
             "type": "string"
           },
+          "wege": {
+            "description": "The ways of this installation: von_hand, and eric where offered; the refusal of eric names\nwhat keeps it from sending (no certificate, a detail the data set lacks).",
+            "items": {
+              "$ref": "#/components/schemas/MeldungWeg"
+            },
+            "type": "array"
+          },
           "werte": {
             "items": {
               "$ref": "#/components/schemas/Formularwert"
@@ -18436,7 +18447,9 @@
           "offene_punkte",
           "anlage_euer",
           "deviations",
-          "weg"
+          "weg",
+          "wege",
+          "begun_by_hand"
         ],
         "type": "object"
       },
@@ -36284,6 +36297,14 @@
       "PersonStamm": {
         "additionalProperties": false,
         "properties": {
+          "bic": {
+            "default": null,
+            "description": "BIC of a foreign account, needed for an IBAN of AL, CH, MC, MD, ME, MK, RS and SM.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "geburtsdatum": {
             "default": null,
             "format": "date",
@@ -36306,7 +36327,7 @@
           },
           "iban": {
             "default": null,
-            "description": "Account for a refund.",
+            "description": "Account for a refund; the same IBAN on both spouses is their joint account.",
             "type": [
               "string",
               "null"

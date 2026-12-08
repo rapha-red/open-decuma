@@ -1641,25 +1641,53 @@ async fn est_on_the_way_eric() {
             && gesendet[0].xml.contains(&format!("<StNr>9198{}</StNr>", "011310010"))
     );
 
-    // A value the data set cannot hold: the way refuses, by hand stays open.
-    i.ok(
-        &t,
-        &m,
-        "input.set",
-        json!({ "year": 2025, "kind": "aufwand", "werte": { "art": "spende", "betrag": "100.00" } }),
-    )
-    .await;
-    let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
-    i.ok(
-        &t,
-        &m,
-        "est.release",
-        json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true }),
-    )
-    .await;
-    let (s, e) = i.cmd(&t, &m, "est.transmit", eric).await;
+    // A Spende without its recipient: the way names the missing detail, by hand stays open; with
+    // the recipient it goes to its line.
+    let spende = |werte: Value| json!({ "year": 2025, "kind": "aufwand", "werte": werte });
+    let id = i
+        .ok(
+            &t,
+            &m,
+            "input.set",
+            spende(json!({ "art": "spende", "betrag": "100.40" })),
+        )
+        .await["id"]
+        .clone();
+    let freigeben = async || {
+        let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
+        i.ok(
+            &t,
+            &m,
+            "est.release",
+            json!({ "meldung": "est-2025", "hash": l["stand_hash"], "offene_punkte_gelesen": true }),
+        )
+        .await;
+    };
+    // The screen names the missing detail on the way before the Freigabe.
+    let w = i.q(&t, &m, "est.get_filing", mel.clone()).await["wege"].clone();
+    assert!(w[1]["refusal"].as_str().is_some_and(|r| r.contains("recipient")), "{w}");
+    freigeben().await;
+    let (s, e) = i.cmd(&t, &m, "est.transmit", eric.clone()).await;
     assert_eq!(s, 409, "{e}");
-    assert!(e.to_string().contains("sa.spenden"), "{e}");
+    assert!(e.to_string().contains("recipient"), "{e}");
+    let mut mit = spende(json!({ "art": "spende", "betrag": "100.40", "recipient": "germany" }));
+    mit["id"] = id;
+    i.ok(&t, &m, "input.set", mit).await;
+    freigeben().await;
+    assert_eq!(i.ok(&t, &m, "est.transmit", eric).await["state"], "test_accepted");
+    let x = fake
+        .seen
+        .lock()
+        .unwrap()
+        .iter()
+        .rev()
+        .find_map(|s| match s {
+            decuma_ports::eric::Seen::Send(_, x) => Some(x.xml.clone()),
+            _ => None,
+        })
+        .unwrap();
+    // Cents of a cost round up (Anleitung ESt 1 A 2025).
+    assert!(x.contains("<E0108105>101</E0108105>"), "{x}");
     i.ok(&t, &m, "est.transmit", mel).await;
     i.ende().await;
 }

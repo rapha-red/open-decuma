@@ -168,6 +168,11 @@ pub struct EstMeldung {
     #[serde(rename = "deviations")]
     pub abweichungen: Vec<Abweichung>,
     pub weg: String,
+    /// The ways of this installation: von_hand, and eric where offered; the refusal of eric names
+    /// what keeps it from sending (no certificate, a detail the data set lacks).
+    pub wege: Vec<decuma_meldung::befehle::Weg>,
+    /// The input sheet of this version was opened (the way eric then asks that it was not filed).
+    pub begun_by_hand: bool,
     /// After filing: the Transferticket, its day and what happens next, as recorded.
     #[serde(rename = "transmitted")]
     pub uebermittelt: Option<Vermerkt>,
@@ -405,6 +410,18 @@ impl Command for MeldungLesen {
                 })
                 .collect();
         let offene_punkte = erkl.offene_punkte;
+        let mut wege = vec![decuma_meldung::eric::way(ctx, &decuma_ports::VonHand).await?];
+        wege.extend(decuma_meldung::befehle::wege_der(ctx, MELDUNGSART).await?);
+        for w in wege.iter_mut().filter(|w| w.weg == "eric" && w.refusal.is_none()) {
+            if let Err(why) = decuma_meldung::elster_est::est(&s.stand, decuma_ports::eric::Mode::Test) {
+                let e = decuma_meldung::eric::no_data_set(why);
+                w.refusal = Some(
+                    sp.pick(&e.message, e.message_de.as_deref().unwrap_or_default())
+                        .to_string(),
+                );
+            }
+        }
+        let begun_by_hand = decuma_meldung::eric::begun_by_hand(ctx, &s.meldung, 1).await?;
         Ok(EstMeldung {
             bezeichnung: tx(
                 sp,
@@ -426,6 +443,8 @@ impl Command for MeldungLesen {
             anlage_euer,
             abweichungen,
             weg: tx(sp, "By hand in Mein ELSTER", "Von Hand in Mein ELSTER"),
+            wege,
+            begun_by_hand,
             uebermittelt: f.uebermittelt.as_ref().map(|g| Vermerkt {
                 uebermittlung_id: g.uebermittlung_id,
                 transferticket: g.transferticket.clone().unwrap_or_default(),
@@ -434,6 +453,30 @@ impl Command for MeldungLesen {
             }),
         })
     }
+}
+
+/// The children of the household for the Anlage Kind, in the order of the formular's keys, each with
+/// the Kinderbetreuung of the year (all of it: the share of one spouse is the formular value).
+fn kinder(g: &Geladen) -> Result<Vec<Value>, Error> {
+    let mut out = vec![];
+    for s in g.stamm.iter().filter(|s| s.art == "kind") {
+        let k: crate::KindStamm = serde_json::from_value(s.werte.clone()).map_err(internal)?;
+        let care: Vec<Value> = g
+            .angaben
+            .iter()
+            .filter(|a| a.art == "aufwand")
+            .filter_map(|a| serde_json::from_value::<crate::AufwandAngabe>(a.werte.clone()).ok())
+            .filter(|a| a.art == v::AufwandArt::Kinderbetreuung && a.kind == Some(s.id))
+            .map(|a| json!({ "provider": a.provider, "from": a.from, "to": a.to, "amount": a.betrag }))
+            .collect();
+        out.push(
+            json!({ "first_name": k.name, "birth_date": k.geburtsdatum, "id_number": k.identifikationsnummer,
+            "family_benefits_office": k.family_benefits_office, "relation": k.relation, "both_parents": k.zu_beiden,
+            "other_parent": k.other_parent, "in_household": k.im_haushalt, "lives_abroad": k.lives_abroad,
+            "care": care }),
+        );
+    }
+    Ok(out)
 }
 
 /// Who declares, for the transmission through ERiC (decuma_meldung::elster_est): the part of the
@@ -461,10 +504,10 @@ async fn declarant(ctx: &mut Ctx, g: &Geladen, personen: &[&str]) -> Result<Opti
                     "church_tax": l.kirchensteuer, "tax_class": l.steuerklasse, "factor": l.faktor })
             })
             .collect();
-        let workplace = von("arbeit")
+        let arbeit = von("arbeit")
             .filter_map(|a| serde_json::from_value::<Arbeit>(a.werte.clone()).ok())
-            .filter(|w| w.arbeitstage > 0)
-            .find_map(|w| w.workplace);
+            .find(|w| w.arbeitstage > 0)
+            .unwrap_or_default();
         // Not kirchensteuerpflichtig: 11 of the key list.
         let religion = match p.stamm.kirchensteuerpflichtig {
             true => p.stamm.religion.clone(),
@@ -473,18 +516,29 @@ async fn declarant(ctx: &mut Ctx, g: &Geladen, personen: &[&str]) -> Result<Opti
         if konto.is_none()
             && let Some(i) = &p.stamm.iban
         {
-            konto = Some((i.clone(), *k));
+            konto = Some((i.clone(), p.stamm.bic.clone()));
         }
         persons.push(
             json!({ "key": k, "id_number": p.stamm.identifikationsnummer, "first_name": vorname,
             "last_name": nachname, "birth_date": p.stamm.geburtsdatum, "religion": religion,
-            "workplace": workplace, "wage_statements": lohn }),
+            "workplace": arbeit.workplace, "meeting_point": arbeit.meeting_point, "wage_statements": lohn }),
         );
     }
     d["persons"] = json!(persons);
     d["married_since"] = json!(g.haushalt.ehe.as_ref().map(|e| e.verheiratet_am));
+    // The holders: every spouse with that IBAN (the same IBAN on both is their joint account).
+    let iban = konto.as_ref().map(|k| k.0.replace(' ', ""));
+    let holders: Vec<&str> = g
+        .personen
+        .iter()
+        .zip(["a", "b"])
+        .filter(|(p, _)| iban.is_some() && p.stamm.iban.as_ref().map(|i| i.replace(' ', "")) == iban)
+        .map(|x| x.1)
+        .collect();
     d["iban"] = json!(konto.as_ref().map(|k| &k.0));
-    d["account_holder"] = json!(konto.map(|k| k.1));
+    d["bic"] = json!(konto.and_then(|k| k.1));
+    d["account_holders"] = json!(holders);
+    d["children"] = json!(kinder(g)?);
     Ok(Some(d))
 }
 

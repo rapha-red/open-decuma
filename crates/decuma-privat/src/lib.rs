@@ -144,9 +144,12 @@ pub struct PersonStamm {
     /// ELSTER key (02, 03, ...) when kirchensteuerpflichtig.
     #[serde(default)]
     pub religion: Option<String>,
-    /// Account for a refund.
+    /// Account for a refund; the same IBAN on both spouses is their joint account.
     #[serde(default)]
     pub iban: Option<String>,
+    /// BIC of a foreign account, needed for an IBAN of AL, CH, MC, MD, ME, MK, RS and SM.
+    #[serde(default)]
+    pub bic: Option<String>,
 }
 
 /// Religionsschlüssel ab VZ 2014 of ELSTER (Jahresdokumentation E10, E0100402), without 11 (not
@@ -172,6 +175,31 @@ pub struct KindStamm {
     pub im_haushalt: bool,
     #[serde(default)]
     pub uebertragung: bool,
+    /// The Familienkasse that sets the Kindergeld (Anlage Kind, line 7).
+    #[serde(default)]
+    pub family_benefits_office: Option<String>,
+    /// Kindschaftsverhältnis to the parent(s) of the household (Anlage Kind, line 10).
+    #[serde(default)]
+    pub relation: Option<ChildRelation>,
+    /// The other parent outside the household, "Name, Vorname" (Anlage Kind, line 11), for a child
+    /// of one parent only.
+    #[serde(default)]
+    pub other_parent: Option<String>,
+    /// Lived abroad during the year (the Anlage Kind then needs the state and period).
+    #[serde(default)]
+    pub lives_abroad: bool,
+}
+
+/// Kindschaftsverhältnis (Anlage Kind 2025, line 10).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChildRelation {
+    /// Leibliches Kind or Adoptivkind.
+    Biological,
+    /// Pflegekind.
+    Foster,
+    /// Enkelkind or Stiefkind.
+    GrandOrStepchild,
 }
 
 fn zwoelf() -> i64 {
@@ -265,9 +293,13 @@ pub struct Arbeit {
     /// Answer: wages from more than one employer at the same time (asked without dates).
     #[serde(default)]
     pub zeitgleich_mehrere_arbeitgeber: Option<bool>,
-    /// PLZ, Ort, Straße of the erste Tätigkeitsstätte.
+    /// PLZ, Ort, Straße of the erste Tätigkeitsstätte (or of the meeting point).
     #[serde(default)]
     pub workplace: Option<String>,
+    /// The commute goes to a Sammelpunkt or weiträumiges Tätigkeitsgebiet, not to an erste
+    /// Tätigkeitsstätte (§ 9 Abs. 1 Satz 3 Nr. 4a Satz 3 EStG).
+    #[serde(default)]
+    pub meeting_point: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -305,6 +337,20 @@ pub struct AufwandAngabe {
     /// The Kind (master record id) a Kinderbetreuung is for.
     #[serde(default)]
     pub kind: Option<Uuid>,
+    /// Spende: who received it.
+    #[serde(default)]
+    pub recipient: Option<v::DonationRecipient>,
+    /// Weitere sonstige Vorsorgeaufwendungen: the kind of insurance.
+    #[serde(default)]
+    pub insurance: Option<v::InsuranceKind>,
+    /// Kinderbetreuung: Art der Dienstleistung, Name und Anschrift des Dienstleisters.
+    #[serde(default)]
+    pub provider: Option<String>,
+    /// Kinderbetreuung: first and last day of the care in the year.
+    #[serde(default)]
+    pub from: Option<NaiveDate>,
+    #[serde(default)]
+    pub to: Option<NaiveDate>,
 }
 
 fn gemeinsam() -> Traeger {
@@ -473,6 +519,25 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
             let a: AufwandAngabe = parse(art, w)?;
             if a.betrag < Decimal::ZERO {
                 return Err(feld("betrag", "no negative amount", "kein negativer Betrag"));
+            }
+            let kbk = a.art == AufwandArt::Kinderbetreuung;
+            if a.recipient.is_some() && a.art != AufwandArt::Spende
+                || a.insurance.is_some() && a.art != AufwandArt::SonstigeVorsorge
+                || !kbk && (a.provider.is_some() || a.from.is_some() || a.to.is_some())
+            {
+                return Err(feld(
+                    "art",
+                    "recipient belongs to a spende, insurance to sonstige_vorsorge, provider, from and to to kinderbetreuung",
+                    "recipient gehört zu einer Spende, insurance zu sonstige_vorsorge, provider, from und to zur Kinderbetreuung",
+                ));
+            }
+            let im_jahr = |d: Option<NaiveDate>| d.is_none_or(|d| d.year() == jahr);
+            if !im_jahr(a.from) || !im_jahr(a.to) || a.from.zip(a.to).is_some_and(|(f, t)| f > t) {
+                return Err(feld(
+                    "from",
+                    &format!("from and to are days of {jahr}, from not after to"),
+                    &format!("from und to sind Tage aus {jahr}, from nicht nach to"),
+                ));
             }
             Ok(())
         }
@@ -820,6 +885,8 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
             getragen: w.getragen,
             ueberweisung: w.ueberweisung,
             kind: w.kind.and_then(|k| kinder_ids.iter().position(|x| *x == k)),
+            recipient: w.recipient,
+            insurance: w.insurance,
         });
     }
     let mut mietobjekte = vec![];
