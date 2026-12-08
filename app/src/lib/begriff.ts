@@ -3,13 +3,13 @@
 // with "dein Unternehmen" or "dein Haushalt". Only Accounts that serve several (the answer
 // "mehrere", more than one Mandant, a Berater Zugriff) see "Mandant". `t()` fills the placeholders
 // below, so a text says `{m_pos_acc}` and never names the noun itself.
-import { app, berater, kanzleiDa } from './app.svelte'
+import { app, berater, alleMandanten } from './app.svelte'
 import { gruppe } from './mandant'
 
 export type Begriff = 'unternehmen' | 'haushalt' | 'mandant'
 
 export function begriff(): Begriff {
-  if (app.account?.usage === 'mehrere' || app.mandanten.length > 1 || kanzleiDa() || berater()) return 'mandant'
+  if (app.account?.usage === 'mehrere' || alleMandanten() || berater()) return 'mandant'
   // One Mandant: its kind speaks, the stated use only before there is one.
   if (app.info) return gruppe(app.info) === 'privat' ? 'haushalt' : 'unternehmen'
   return app.account?.usage === 'haushalt' ? 'haushalt' : 'unternehmen'

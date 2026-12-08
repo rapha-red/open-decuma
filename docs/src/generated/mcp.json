@@ -275,7 +275,7 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.",
+    "description": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. Every Mandant of your Account, also those you hold, with search and filters: mandant.overview.",
     "inputSchema": {
       "properties": {
         "payload": {

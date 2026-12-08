@@ -358,6 +358,94 @@ pub struct MandantKurz {
     pub mandantenart: Mandantenart,
     #[serde(rename = "created_at")]
     pub erstellt_am: chrono::DateTime<chrono::Utc>,
+    /// Your access to the Mandant; none when you hold no active one.
+    pub access: Option<MandantRolle>,
+    /// The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach
+    /// through a Zugriff, the Account it belongs to.
+    pub client: Option<String>,
+}
+
+/// How a person reaches a Mandant: as its Inhaber, or through a Zugriff as team member or Berater.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MandantRolle {
+    Inhaber,
+    Teammitglied,
+    Berater,
+}
+
+/// The Account's side of the Mandant the transaction is set to, for the lists of Mandanten.
+pub struct Seite {
+    pub rolle: MandantRolle,
+    /// See [`MandantKurz::client`].
+    pub kunde: Option<String>,
+    /// May manage the Mandant (Konto > Team): the Inhaber, or a Zugriff with Verwalten that is not
+    /// switched to "Nur lesen".
+    pub verwaltet: bool,
+    /// A household (Haushalt), otherwise a business (Unternehmen).
+    pub haushalt: bool,
+}
+
+async fn als_account(ctx: &mut Ctx, a: Uuid) -> Result<(), Error> {
+    sqlx::query("select set_config('decuma.account_id', $1, true)")
+        .bind(a.to_string())
+        .execute(ctx.db())
+        .await?;
+    Ok(())
+}
+
+/// What `account` is on the Mandant the transaction is set to; none without an active access. The
+/// Account setting is `account` again afterwards.
+pub async fn seite(ctx: &mut Ctx, account: Uuid) -> Result<Option<Seite>, Error> {
+    let Some((inhaber, client, haushalt)): Option<(Option<Uuid>, Option<String>, bool)> = sqlx::query_as(
+        "select inhaber_account_id, client,
+                mandantenart = 'natuerliche_person' and coalesce(haushalt, not exists(select 1 from betrieb))
+         from mandant",
+    )
+    .fetch_optional(ctx.db())
+    .await?
+    else {
+        return Ok(None);
+    };
+    if inhaber == Some(account) {
+        return Ok(Some(Seite {
+            rolle: MandantRolle::Inhaber,
+            kunde: client,
+            verwaltet: true,
+            haushalt,
+        }));
+    }
+    let art: Option<String> = sqlx::query_scalar("select art from zugriff where mitglied = $1 and zustand = 'erteilt'")
+        .bind(account)
+        .fetch_optional(ctx.db())
+        .await?;
+    let Some(art) = art else { return Ok(None) };
+    let rechte = crate::richtlinie::zugriff_rechte(ctx.db(), account)
+        .await?
+        .unwrap_or_default();
+    // The Kunde of a Mandant reached through a Zugriff is the Account it belongs to (its Inhaber).
+    let kunde = match inhaber {
+        Some(i) => {
+            als_account(ctx, i).await?;
+            let k = sqlx::query_scalar("select coalesce(anzeigename, email) from account where account_id = $1")
+                .bind(i)
+                .fetch_optional(ctx.db())
+                .await?;
+            als_account(ctx, account).await?;
+            k
+        }
+        None => None,
+    };
+    Ok(Some(Seite {
+        rolle: if art == "berater" {
+            MandantRolle::Berater
+        } else {
+            MandantRolle::Teammitglied
+        },
+        kunde,
+        verwaltet: rechte.verwalten && !rechte.nur_lesen,
+        haushalt,
+    }))
 }
 
 /// The Mandanten of this Account, as a switcher and the table of Mandanten show them.
@@ -380,6 +468,7 @@ impl Command for Liste {
     type Payload = Listenabfrage;
     type Output = Liste_<MandantKurz>;
     async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Liste_<MandantKurz>, Error> {
+        let account = ctx.target.id();
         let ids: Vec<Uuid> = sqlx::query_scalar("select mandant from account_mandant order by mandant")
             .fetch_all(ctx.db())
             .await?;
@@ -395,11 +484,14 @@ impl Command for Liste {
                     .fetch_optional(ctx.db())
                     .await?;
             if let Some((anzeigename, art, erstellt_am)) = row {
+                let s = seite(ctx, account).await?;
                 out.push(MandantKurz {
                     mandant_id: MandantId(id),
                     anzeigename,
                     mandantenart: Mandantenart::parse(&art)?,
                     erstellt_am,
+                    access: s.as_ref().map(|s| s.rolle),
+                    client: s.and_then(|s| s.kunde),
                 });
             }
         }
@@ -2197,6 +2289,49 @@ impl Command for BrandsSet {
             .execute(ctx.db())
             .await?;
         Ok(Brands { brands })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClientPayload {
+    /// The client label, 1 to 100 characters; none or empty removes it.
+    pub client: Option<String>,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Client {
+    pub client: Option<String>,
+}
+
+/// Command: the client label by which the Inhaber groups the Mandanten of the Account.
+pub struct ClientSetzen;
+
+impl Command for ClientSetzen {
+    const NAME: &'static str = "mandant.set_client";
+    const DESCRIPTION: &'static str = "Set or remove the client label of the Mandant: the Kunde by which you group the Mandanten of your Account in the list of all Mandanten (mandant.overview, mandant.list). Free text; only the Inhaber in person.";
+    const HUMAN_INHABER_ONLY: bool = true;
+    const NUR_INHABER: bool = true;
+    const PERSON_ONLY_REASON: Option<(&'static str, &'static str)> = Some((
+        "the client label orders the Mandanten of the Inhaber's own Account, a list only a person's session sees",
+        "die Kundenbezeichnung ordnet die Mandanten im eigenen Konto des Inhabers, eine Liste, die nur eine Sitzung sieht",
+    ));
+    type Payload = ClientPayload;
+    type Output = Client;
+    async fn handle(p: ClientPayload, ctx: &mut Ctx) -> Result<Client, Error> {
+        let client = p.client.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        if client.as_ref().is_some_and(|c| c.chars().count() > 100) {
+            return Err(
+                Error::new(Code::Validation, "a client label has at most 100 characters")
+                    .de("Eine Kundenbezeichnung hat höchstens 100 Zeichen."),
+            );
+        }
+        sqlx::query("update mandant set client = $2 where mandant_id = $1")
+            .bind(ctx.target.id())
+            .bind(&client)
+            .execute(ctx.db())
+            .await?;
+        Ok(Client { client })
     }
 }
 

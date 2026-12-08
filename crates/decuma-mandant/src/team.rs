@@ -561,6 +561,40 @@ impl Command for Entziehen {
     }
 }
 
+/// "Zugriff abgeben": a person ends their own Zugriff on the Mandant, as `access.revoke` would.
+/// The Inhaber is notified (Event `access.left`) and can invite the person again.
+pub struct Verlassen;
+
+impl Command for Verlassen {
+    const NAME: &'static str = "access.leave";
+    const DESCRIPTION: &'static str = "Give up your own Zugriff on this Mandant (team member or Berater): you can no longer open it, your API-Schlüssel of the Mandant stop working, what you did stays in the history. The Inhaber is notified and can invite you again. The Inhaber cannot leave: transfer the ownership first (ownership.transfer).";
+    const FUER_TEAM: bool = true;
+    const ANHALTEN: bool = true;
+    type Payload = Leer;
+    type Output = Entzogen;
+    async fn handle(_: Leer, ctx: &mut Ctx) -> Result<Entzogen, Error> {
+        let a = human(&ctx.actor)?;
+        let z: Option<(Uuid, String)> =
+            sqlx::query_as("select id, name from zugriff where mitglied = $1 and zustand = 'erteilt'")
+                .bind(a.0)
+                .fetch_optional(ctx.db())
+                .await?;
+        let (id, name) = z.ok_or_else(|| {
+            Error::new(Code::NotAllowed, "you hold no Zugriff on this Mandant to give up")
+                .de("Du hast keinen Zugriff auf diesen Mandanten, den du abgeben könntest.")
+                .next("As Inhaber, transfer the ownership first (ownership.transfer) or delete the Mandant.")
+                .next_de("Als Inhaber überträgst du zuerst die Inhaberschaft oder löschst den Mandanten.")
+        })?;
+        let n = entziehen(ctx, id, a).await?;
+        ctx.emit("access.left", json!({ "access_id": id, "account_id": a, "name": name }));
+        Ok(Entzogen {
+            zugriff_id: id,
+            zustand: "widerrufen".into(),
+            schluessel_widerrufen: n,
+        })
+    }
+}
+
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Uebertragen {
     /// The new Inhaber.

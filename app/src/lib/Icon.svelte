@@ -30,6 +30,8 @@
     glocke: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
     lohn: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a6 6 0 0 1 12 0M16 4.5a3 3 0 0 1 0 6M18 14a5 5 0 0 1 3 6',
     steuern: 'M3 16h14M5 16V8M10 16V8M15 16V8M3 8l7-4 7 4z',
+    mandanten: 'M4 21V6l8-3v18M12 9h8v12M3 21h18M8 9v.01M8 13v.01M8 17v.01M16 13v.01M16 17v.01',
+    punkte: 'M5 12h.01M12 12h.01M19 12h.01',
   }
   export type IconName = keyof typeof P
   export const isIconName = (x: string): x is IconName => x in P

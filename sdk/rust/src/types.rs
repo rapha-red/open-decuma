@@ -4212,6 +4212,19 @@ pub struct ChoiceOut {
     pub text: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Client {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ClientPayload {
+    /// The client label, 1 to 100 characters; none or empty removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Code6 {
     pub code: String,
@@ -9020,13 +9033,25 @@ pub struct Kandidat {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct KanzleiZeile {
+    /// Since when: the Zugriff was granted, or the Mandant created for its Inhaber.
     pub access_since: chrono::DateTime<chrono::Utc>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beruf: Option<Beruf>,
+    /// The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach
+    /// through a Zugriff, the Account it belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     pub display_name: String,
-    pub kind: Zugriffsart,
+    /// A household (Haushalt); otherwise a business (Unternehmen).
+    pub household: bool,
+    /// How you reach the Mandant: inhaber, teammitglied or berater.
+    pub kind: MandantRolle,
+    /// You may manage the Mandant's team and Zugriffe page: the Inhaber, or a Zugriff with
+    /// Verwalten that is not switched to "Nur lesen".
+    pub manages: bool,
     pub mandant_id: uuid::Uuid,
-    /// Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.
+    /// Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current
+    /// values; 0 for the Inhaber.
     pub meldungen_ohne_pruefvermerk: i64,
     /// The earliest Frist of a Meldung not transmitted yet (also a passed one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -10174,6 +10199,24 @@ pub struct ListeInfo {
 
 /// One page of a list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListeKanzleiZeile {
+    /// Rows before the filters.
+    pub all: u64,
+    /// With format csv: every filtered row in the sorted order, as CSV (RFC 4180).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub csv: Option<String>,
+    /// With format csv, xlsx or pdf: the file of these rows, added by the command layer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<ExportDatei>,
+    pub page: u32,
+    pub per_page: u32,
+    pub rows: Vec<KanzleiZeile>,
+    /// Rows after the filters.
+    pub total: u64,
+}
+
+/// One page of a list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListeKostenstelleZeile {
     /// Rows before the filters.
     pub all: u64,
@@ -11199,10 +11242,28 @@ pub struct MandantInfo {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MandantKurz {
+    /// Your access to the Mandant; none when you hold no active one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<MandantRolle>,
+    /// The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach
+    /// through a Zugriff, the Account it belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub display_name: String,
     pub mandant_id: uuid::Uuid,
     pub mandantenart: Mandantenart,
+}
+
+/// How a person reaches a Mandant: as its Inhaber, or through a Zugriff as team member or Berater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MandantRolle {
+    #[serde(rename = "inhaber")]
+    Inhaber,
+    #[serde(rename = "teammitglied")]
+    Teammitglied,
+    #[serde(rename = "berater")]
+    Berater,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18322,6 +18383,8 @@ pub type AbschlussbuchungAdoptPayload = UebernehmenPayload;
 pub type AbschlussbuchungAdoptOutput = AbschlussUebernommen;
 pub type AccessInvitePayload = EinladenPayload;
 pub type AccessInviteOutput = Eingeladen;
+pub type AccessLeavePayload = Leer;
+pub type AccessLeaveOutput = Entzogen;
 pub type AccessRevokePayload = ZugriffId;
 pub type AccessRevokeOutput = Entzogen;
 pub type AccessSetPermissionsPayload = RechtePayload;
@@ -18766,6 +18829,8 @@ pub type MandantExportPayload = Leer;
 pub type MandantExportOutput = Export;
 pub type MandantSetBrandsPayload = BrandsPayload;
 pub type MandantSetBrandsOutput = Brands;
+pub type MandantSetClientPayload = ClientPayload;
+pub type MandantSetClientOutput = Client;
 pub type MasterDataSetPayload = StammdatenPayload;
 pub type MasterDataSetOutput = StammdatenGesetzt;
 pub type MasterDataSetFromPayload = AbPayload;
@@ -19286,6 +19351,8 @@ pub type MandantGetPayload = Leer;
 pub type MandantGetOutput = MandantInfo;
 pub type MandantListPayload = Listenabfrage;
 pub type MandantListOutput = ListeMandantKurz;
+pub type MandantOverviewPayload = Listenabfrage;
+pub type MandantOverviewOutput = ListeKanzleiZeile;
 pub type MandantReadinessPayload = Leer;
 pub type MandantReadinessOutput = Vec<Bereitschaft>;
 pub type MasterDataHistoryPayload = Leer;
@@ -19469,6 +19536,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Eingeladen>, crate::Error> {
         self.command("access.invite", payload, opts).await
+    }
+    /// Give up your own Zugriff on this Mandant (team member or Berater): you can no longer open it, your API-Schlüssel of the Mandant stop working, what you did stays in the history. The Inhaber is notified and can invite you again. The Inhaber cannot leave: transfer the ownership first (ownership.transfer).
+    pub async fn access_leave(
+        &self,
+        payload: &Leer,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Entzogen>, crate::Error> {
+        self.command("access.leave", payload, opts).await
     }
     /// Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history.
     pub async fn access_revoke(
@@ -21273,6 +21348,14 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Brands>, crate::Error> {
         self.command("mandant.set_brands", payload, opts).await
     }
+    /// Set or remove the client label of the Mandant: the Kunde by which you group the Mandanten of your Account in the list of all Mandanten (mandant.overview, mandant.list). Free text; only the Inhaber in person.
+    pub async fn mandant_set_client(
+        &self,
+        payload: &ClientPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Client>, crate::Error> {
+        self.command("mandant.set_client", payload, opts).await
+    }
     /// Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. context: what the Mandant does, in the owner's words (up to 1000 characters, empty clears; never needs a Begründung); read it before judging a Beleg.
     pub async fn master_data_set(
         &self,
@@ -22356,7 +22439,7 @@ impl crate::Client {
     pub async fn account_history_check(&self, payload: &Leer) -> Result<crate::Outcome<Verification>, crate::Error> {
         self.query("account.history.check", payload).await
     }
-    /// The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.
+    /// The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. Every Mandant of your Account, also those you hold, with search and filters: mandant.overview.
     pub async fn advisor_firm_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<KanzleiZeile>>, crate::Error> {
         self.query("advisor_firm.list", payload).await
     }
@@ -23071,6 +23154,13 @@ impl crate::Client {
         payload: &Listenabfrage,
     ) -> Result<crate::Outcome<ListeMandantKurz>, crate::Error> {
         self.query("mandant.list", payload).await
+    }
+    /// Every Mandant of your Account, those you hold and those you reach through a Zugriff, with its kind (household or business), its Kunde (your client label, or the Account a Mandant of a Zugriff belongs to) and what waits there (open questions; for a Zugriff also Voranmeldungen without a Prüfvermerk; the next Frist). Search over name and Kunde; filter by household, client and kind. A list only; open a Mandant to work in it.
+    pub async fn mandant_overview(
+        &self,
+        payload: &Listenabfrage,
+    ) -> Result<crate::Outcome<ListeKanzleiZeile>, crate::Error> {
+        self.query("mandant.overview", payload).await
     }
     /// Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
     pub async fn mandant_readiness(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bereitschaft>>, crate::Error> {

@@ -130,9 +130,11 @@ export async function hochladen(f: File): Promise<Schemas['Abgelegt']> {
   return res.json()
 }
 
-async function call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: { idempotencyKey?: string; begruendung?: string } = {}) {
+async function call(kind: 'commands' | 'queries', name: string, payload: unknown, opts: { idempotencyKey?: string; begruendung?: string; mandant?: string } = {}) {
   ohneMandant(name)
   const h: Record<string, string> = { ...headers(), 'Content-Type': 'application/json' }
+  // a Command on another Mandant than the active one ("Zugriff abgeben" in Alle Mandanten)
+  if (opts.mandant) h['Decuma-Mandant'] = opts.mandant
   if (opts.idempotencyKey) h['Idempotency-Key'] = opts.idempotencyKey
   const body: Record<string, unknown> = { payload: imBetrieb(name, payload) ?? {} }
   if (opts.begruendung) body.rationale = opts.begruendung
@@ -152,7 +154,7 @@ async function call(kind: 'commands' | 'queries', name: string, payload: unknown
 export function command<N extends CommandName>(
   name: N,
   payload: Payload<CmdOp<N>>,
-  opts?: { idempotencyKey?: string; begruendung?: string },
+  opts?: { idempotencyKey?: string; begruendung?: string; mandant?: string },
 ): Promise<Result<CmdOp<N>> & { warnings?: Warnung[] }> {
   return call('commands', name, payload, opts).catch(async (p) => {
     if (p instanceof Problem && p.code === 'second_factor_required' && (await onZweiterFaktor.fn())) return call('commands', name, payload, opts)

@@ -20,7 +20,7 @@ pub const WEB_PUSH: decuma_commands::Flag = decuma_commands::Flag {
     description: "Notifications by web push through the browser vendor's push service (VAPID keys of the operator).",
 };
 
-pub const ANLAESSE: [&str; 10] = [
+pub const ANLAESSE: [&str; 11] = [
     "rueckfrage_offen",
     "freigabe_bereit",
     "freigabe_angefragt",
@@ -31,6 +31,7 @@ pub const ANLAESSE: [&str; 10] = [
     "automatik_pausiert",
     "bank_connection.expiring",
     "bank_connection.failing",
+    "access.left",
 ];
 
 /// The occasions that also go out by e-mail unless the person switches them off. Every other one
@@ -196,6 +197,8 @@ fn text(anlass: &str, d: &Value, sp: Sprache) -> String {
             s(d, "anzahl")
         ),
         "automatik_pausiert" => pausiert_text(d, sp),
+        "access.left" if de => format!("{} hat den Zugriff abgegeben.", s(d, "name")),
+        "access.left" => format!("{} gave up the Zugriff.", s(d, "name")),
         "bank_connection.expiring" => {
             let bis = s(d, "valid_until");
             let tag = bis.parse().map_or(bis, |t| sp.tag(t));
@@ -291,6 +294,13 @@ fn anlass(e: &Event) -> Option<Anlass> {
             daten: json!({ "aspsp_name": s(p, "aspsp_name") }),
             link: Some("#/konto/unternehmen/bank".into()),
             an: An::Verwalten,
+        },
+        "access.left" => Anlass {
+            anlass: "access.left",
+            schluessel: s(p, "access_id"),
+            daten: json!({ "name": s(p, "name") }),
+            link: Some("#/konto/team".into()),
+            an: An::Inhaber,
         },
         // One message for a whole Rücknahme, not one per Storno.
         "rule.rolled_back" => Anlass {

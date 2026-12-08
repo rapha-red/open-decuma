@@ -724,6 +724,14 @@ const HUMAN_ONLY: &[(&str, &str)] = &[
         "mandant.list",
         "the Mandanten of a person's Account; a key sees its own (mandant.get)",
     ),
+    (
+        "mandant.overview",
+        "the Mandanten of a person's Account; a key sees its own (mandant.get, advisor_firm.list)",
+    ),
+    (
+        "access.leave",
+        "a person gives up their own Zugriff; a program never ends the access of the person it acts for",
+    ),
     // Credentials, rights and ownership: a program never widens its own access.
     (
         "api_key.create",

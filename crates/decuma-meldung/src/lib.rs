@@ -81,6 +81,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<pruefvermerk::Festhalten>(),
         entry::<pruefvermerk::Liste>(),
         entry::<pruefvermerk::Kanzlei>(),
+        entry::<pruefvermerk::Uebersicht>(),
         entry::<befehle::DateiLesen>(),
         entry::<eric::Status>(),
         entry::<eric::CertificateSet>(),

@@ -126,6 +126,7 @@ test('Sichtbarkeit je Mandant: nach dem Wechsel fragt die App die Seiten der Erw
   await page.reload()
   const eintrag = page.getByRole('navigation', { name: 'Navigation' }).first().getByRole('link', { name: 'Beispiele' })
   await expect(eintrag).toBeVisible()
-  await page.getByRole('combobox', { name: 'Mandant' }).selectOption({ label: 'Zwei Muster UG' })
+  await page.getByRole('button', { name: /^Mandant: / }).click()
+  await page.getByRole('option', { name: 'Zwei Muster UG' }).click()
   await expect(eintrag).toHaveCount(0)
 })

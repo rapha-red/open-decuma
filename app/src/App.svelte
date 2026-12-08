@@ -7,7 +7,7 @@
   import { onSessionEnded } from './lib/api'
   import ErweiterungSeite from './lib/ErweiterungSeite.svelte'
   import { seiteVon, seitenZaehlen, onboardingOffen } from './lib/app.svelte'
-  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa, startseiteSeite } from './lib/app.svelte'
+  import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, alleMandanten, startseiteSeite } from './lib/app.svelte'
   import { BARE, PUBLIC, umleitung, known, vollbild } from './lib/routes'
   import Icon, { isIconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
@@ -122,7 +122,8 @@
   // A household's home is the conversation where the installation provides one: Chat, Belege, Erklärung.
   const home = $derived(privat() && startseiteSeite() ? { icon: 'chat' as const, label: startseiteSeite()!.titel[lang()] } : { icon: 'start' as const, label: t('nav.startseite') })
   const nav = $derived([
-    ...((kanzleiDa() ? [['/kanzlei', 'erledigen', t('nav.kanzlei'), t('nav.kanzlei.tip')]] : []) as [string, string, string, string][]),
+    // first for whoever works for several Mandanten (on the phone: first in Mehr)
+    ...((alleMandanten() ? [['/kanzlei', 'mandanten', t('nav.kanzlei'), t('nav.kanzlei.tip')]] : []) as [string, string, string, string][]),
     ...((privat()
       ? [
           ['/startseite', home.icon, home.label, home.label],
@@ -315,7 +316,7 @@
       {/if}
       <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
       {#if privat()}<a href="#/privat/est/ergebnis" aria-current={isActive('/privat') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.est')}</span></a>{:else}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
-      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') || isActive('/lohn') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
+      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/kanzlei') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') || isActive('/lohn') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>
 {:else if verbindet || ladefehler}

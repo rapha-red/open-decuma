@@ -29,8 +29,6 @@ export const app = $state({
   /** Whether the installation's policy lets the caller run `bank_connection.start` on the active
    * Mandant (`access.commands`): otherwise no way into the bank picker. */
   bankStart: false,
-  /** The Kanzlei view: the Mandanten where the person holds a Zugriff, with what waits there. */
-  kanzlei: [] as Schemas['KanzleiZeile'][],
   /** What the installation told the app has arrived (flags, links, the pages of an extension). */
   installiert: false,
   /** Pages a build with more crates adds to the app (`installation.links.erweiterung`). */
@@ -91,11 +89,10 @@ export const inhaber = () => !app.meiner || app.meiner.kind === 'inhaber'
 export const berater = () => app.meiner?.kind === 'berater'
 /** May give the Freigabe: the Inhaber, or a team member with the switch on; a Berater never. */
 export const darfFreigeben = () => !app.meiner || app.meiner.kind === 'inhaber' || (app.meiner.kind !== 'berater' && !!app.meiner.permissions.release)
-/** The Kanzlei exists for a person who is Berater of at least one Mandant. */
-export const kanzleiDa = () => app.kanzlei.some((z) => z.kind === 'berater')
-export async function kanzleiLaden() {
-  app.kanzlei = await query('advisor_firm.list', {}).catch(() => [])
-}
+/** "Alle Mandanten" is there for whoever has more than one Mandant or a Berater Zugriff; they land
+ * there after sign-in, everyone else on the Startseite. */
+export const alleMandanten = () => app.mandanten.length > 1 || app.mandanten.some((m) => m.access === 'berater')
+export const startPfad = () => (alleMandanten() ? '/kanzlei' : '/startseite')
 
 /** A Mandant "Privat" (a household) collects Belege and prepares its Einkommensteuererklärung; a
  * Betrieb it adds shows on its Startseite. A Selbstständige (Freiberufler, Gewerbe) keeps books and
@@ -203,7 +200,6 @@ export async function laden() {
   app.mandanten = mandanten
   // The flags as they apply to this person (a hosted build switches some on for admins only).
   query('access.flags', {}).then((f) => (app.flags = Object.fromEntries(f.map((x) => [x.name, x.on]))), () => {})
-  kanzleiLaden()
   const keep = mandanten.find((m) => m.mandant_id === (app.mandant?.mandant_id ?? remembered()))
   waehlen(keep ?? mandanten[0] ?? null)
 }

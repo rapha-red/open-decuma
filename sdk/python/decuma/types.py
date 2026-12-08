@@ -2336,6 +2336,14 @@ class ChoiceOut(TypedDict):
     text: str
 
 
+class Client(TypedDict):
+    client: NotRequired[str | None]
+
+
+class ClientPayload(TypedDict):
+    client: NotRequired[str | None]
+
+
 class Code6(TypedDict):
     code: str
 
@@ -5084,8 +5092,11 @@ class Kandidat(TypedDict):
 class KanzleiZeile(TypedDict):
     access_since: str
     beruf: NotRequired[Beruf | None]
+    client: NotRequired[str | None]
     display_name: str
-    kind: Zugriffsart
+    household: bool
+    kind: MandantRolle
+    manages: bool
     mandant_id: str
     meldungen_ohne_pruefvermerk: int
     naechste_frist: NotRequired[NaechsteFrist | None]
@@ -5692,6 +5703,17 @@ class ListeInfo(TypedDict):
     page: int
     per_page: int
     rows: list[Info]
+    total: int
+
+
+class ListeKanzleiZeile(TypedDict):
+    "One page of a list."
+    all: int
+    csv: NotRequired[str | None]
+    file: NotRequired[ExportDatei | None]
+    page: int
+    per_page: int
+    rows: list[KanzleiZeile]
     total: int
 
 
@@ -6324,6 +6346,8 @@ class MandantInfo(TypedDict):
 
 
 class MandantKurz(TypedDict):
+    access: NotRequired[MandantRolle | None]
+    client: NotRequired[str | None]
     created_at: str
     display_name: str
     mandant_id: str
@@ -10501,6 +10525,7 @@ Lage = Literal["offen", "heute", "abgelaufen", "erledigt"]
 Land = Literal["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
 LandPurchase = Literal["taxed_by_option", "no_option", "whole_business", "incidental_cost"]
 LohnZahlungsgruppe = Literal["nettolohn", "lohnsteuer", "beitraege"]
+MandantRolle = Literal["inhaber", "teammitglied", "berater"]
 Mandantenart = Literal["juristische_person", "personengesellschaft", "natuerliche_person"]
 Mcp = Literal["aus", "an", "oauth"]
 MitbenutzungZuordnung = Literal["ganz", "anteilig", "keine"]
@@ -10569,6 +10594,8 @@ AbschlussbuchungAdoptPayload = UebernehmenPayload
 AbschlussbuchungAdoptOutput = AbschlussUebernommen
 AccessInvitePayload = EinladenPayload
 AccessInviteOutput = Eingeladen
+AccessLeavePayload = Leer
+AccessLeaveOutput = Entzogen
 AccessRevokePayload = ZugriffId
 AccessRevokeOutput = Entzogen
 AccessSetPermissionsPayload = RechtePayload
@@ -11013,6 +11040,8 @@ MandantExportPayload = Leer
 MandantExportOutput = Export
 MandantSetBrandsPayload = BrandsPayload
 MandantSetBrandsOutput = Brands
+MandantSetClientPayload = ClientPayload
+MandantSetClientOutput = Client
 MasterDataSetPayload = StammdatenPayload
 MasterDataSetOutput = StammdatenGesetzt
 MasterDataSetFromPayload = AbPayload
@@ -11533,6 +11562,8 @@ MandantGetPayload = Leer
 MandantGetOutput = MandantInfo
 MandantListPayload = Listenabfrage
 MandantListOutput = ListeMandantKurz
+MandantOverviewPayload = Listenabfrage
+MandantOverviewOutput = ListeKanzleiZeile
 MandantReadinessPayload = Leer
 MandantReadinessOutput = list[Bereitschaft]
 MasterDataHistoryPayload = Leer
@@ -11710,6 +11741,10 @@ class Methods:
     def access_invite(self, payload: EinladenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Eingeladen:
         "Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once."
         return self.command("access.invite", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def access_leave(self, payload: Leer | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Entzogen:
+        "Give up your own Zugriff on this Mandant (team member or Berater): you can no longer open it, your API-Schlüssel of the Mandant stop working, what you did stays in the history. The Inhaber is notified and can invite you again. The Inhaber cannot leave: transfer the ownership first (ownership.transfer)."
+        return self.command("access.leave", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def access_revoke(self, payload: ZugriffId, *, idempotency_key: str | None = None, rationale: str | None = None) -> Entzogen:
         "Revoke a Zugriff: the person's next request on the Mandant is refused and their API-Schlüssel of the Mandant stop working; what they did stays in the history."
@@ -12603,6 +12638,10 @@ class Methods:
         "Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about. An entry that is a mail domain (muster.example) is the own domain of orders: an invoice for an order of an address at it is the Mandant's too."
         return self.command("mandant.set_brands", payload, idempotency_key=idempotency_key, rationale=rationale)
 
+    def mandant_set_client(self, payload: ClientPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> Client:
+        "Set or remove the client label of the Mandant: the Kunde by which you group the Mandanten of your Account in the list of all Mandanten (mandant.overview, mandant.list). Free text; only the Inhaber in person."
+        return self.command("mandant.set_client", payload, idempotency_key=idempotency_key, rationale=rationale)
+
     def master_data_set(self, payload: StammdatenPayload | None = None, *, idempotency_key: str | None = None, rationale: str | None = None) -> StammdatenGesetzt:
         "Set master data of the Mandant: name, Anschrift, Steuernummer, USt-IdNr., Finanzamt, register data. Fields left out stay. After the first Meldung a change of name, Steuernummer or USt-IdNr. needs a Begründung. context: what the Mandant does, in the owner's words (up to 1000 characters, empty clears; never needs a Begründung); read it before judging a Beleg."
         return self.command("master_data.set", payload, idempotency_key=idempotency_key, rationale=rationale)
@@ -13156,7 +13195,7 @@ class Methods:
         return self.query("account.history.check", payload)
 
     def advisor_firm_list(self, payload: Leer | None = None) -> list[KanzleiZeile]:
-        "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only."
+        "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. Every Mandant of your Account, also those you hold, with search and filters: mandant.overview."
         return self.query("advisor_firm.list", payload)
 
     def androhung_list(self, payload: Leer | None = None) -> list[Androhung]:
@@ -13654,6 +13693,10 @@ class Methods:
     def mandant_list(self, payload: Listenabfrage | None = None) -> ListeMandantKurz:
         "List the Mandanten of your Account: filter, sort, page, or export as CSV."
         return self.query("mandant.list", payload)
+
+    def mandant_overview(self, payload: Listenabfrage | None = None) -> ListeKanzleiZeile:
+        "Every Mandant of your Account, those you hold and those you reach through a Zugriff, with its kind (household or business), its Kunde (your client label, or the Account a Mandant of a Zugriff belongs to) and what waits there (open questions; for a Zugriff also Voranmeldungen without a Prüfvermerk; the next Frist). Search over name and Kunde; filter by household, client and kind. A list only; open a Mandant to work in it."
+        return self.query("mandant.overview", payload)
 
     def mandant_readiness(self, payload: Leer | None = None) -> list[Bereitschaft]:
         "Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG)."

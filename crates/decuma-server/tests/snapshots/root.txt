@@ -35,6 +35,8 @@ Commands:
           One Zugriff with its rights and what the person did in the Mandant.
   access.invite
           Invite a person by e-mail to work on this Mandant with a set of capabilities; the link is mailed and shown once.
+  access.leave
+          Give up your own Zugriff on this Mandant (team member or Berater): you can no longer open it, your API-Schlüssel of the Mandant stop working, what you did stays in the history.
   access.mine
           Your own access to this Mandant: Inhaber or team member, with the capabilities in effect.
   access.revoke
@@ -733,10 +735,14 @@ Commands:
           Read the Mandant: master data, Personen and Betriebe.
   mandant.list
           List the Mandanten of your Account: filter, sort, page, or export as CSV.
+  mandant.overview
+          Every Mandant of your Account, those you hold and those you reach through a Zugriff, with its kind (household or business), its Kunde (your client label, or the Account a Mandant of a Zugriff belongs to) and what waits there (open questions; for a Zugriff also Voranmeldungen without a Prüfvermerk; the next Frist).
   mandant.readiness
           Per filing, which master data it still needs and the one next step (Umsatzsteuer-Voranmeldung first; the Jahresabschluss of a GmbH or UG).
   mandant.set_brands
           Set the Mandant's own brands (the whole list): an incoming invoice made out to one of them is read as made out to the Mandant where the recipient is asked about.
+  mandant.set_client
+          Set or remove the client label of the Mandant: the Kunde by which you group the Mandanten of your Account in the list of all Mandanten (mandant.overview, mandant.list).
   master_data.history
           Every value of Besteuerungsart, Voranmeldungszeitraum, Kleinunternehmer status, Wirtschaftsjahr, Dauerfristverlängerung, Land of the Finanzamt, legal_name and short_name with its valid-from date, newest first per field.
   master_data.set

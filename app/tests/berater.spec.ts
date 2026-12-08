@@ -1,7 +1,7 @@
-// Berater in the browser (#17 #31 #38): the Inhaber grants a Berater Zugriff (Beruf, no
-// Freigabe switch, the line on the Berater's responsibility); the Berater registers, sees the
-// Kanzlei list, opens the Mandant, records a Prüfvermerk on a Meldung and has Konto without Team;
-// the Inhaber sees the Prüfvermerk at the Freigabe. Runs at 390 px and at 1280 px. With SHOTS=<dir>
+// Berater in the browser (#17 #31 #38 #62): the Inhaber grants a Berater Zugriff (Beruf, no
+// Freigabe switch, the line on the Berater's responsibility); the Berater registers, lands on Alle
+// Mandanten, opens the Mandant, records a Prüfvermerk on a Meldung, has Konto without Team and
+// gives the Zugriff up; the Inhaber sees the Prüfvermerk at the Freigabe. Runs at 390 px and at 1280 px. With SHOTS=<dir>
 // it saves a screenshot of each screen there.
 import type { Browser, Page } from '@playwright/test'
 import { test as basis, expect, a11y, api, konto, link, neueAdresse, keinQuerscrollen, faktorAn, PASSWORT } from './hilfe'
@@ -72,17 +72,18 @@ test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Te
   await b.p.getByLabel('E-Mail-Adresse').fill(email)
   await b.p.getByLabel('Passwort', { exact: true }).fill(PASSWORT)
   await b.p.getByRole('button', { name: 'Anmelden', exact: true }).click()
-  await expect(b.p).toHaveURL(/#\/startseite$/)
-  await expect(b.p.locator('.als-team')).toContainText('Du arbeitest als Berater in Kanzlei Muster GmbH')
 
-  // The Kanzlei: one row with what waits, "Öffnen" leads into the Mandant.
-  await b.p.goto('/#/kanzlei')
-  const zeile = b.p.getByRole('listitem').filter({ hasText: 'Kanzlei Muster GmbH' })
+  // A Berater lands on Alle Mandanten (#62): one row with what waits and the Account the Mandant
+  // belongs to as its Kunde; "Öffnen" leads into the Mandant.
+  await expect(b.p).toHaveURL(/#\/kanzlei$/)
+  const zeile = b.p.getByRole('row', { name: /Kanzlei Muster GmbH/ })
   await expect(zeile).toContainText('Meldungen ohne Prüfvermerk')
-  await expect(zeile).toContainText('Nächste Frist')
+  await expect(zeile).toContainText('Erika Muster')
   await a11y(b.p)
   await keinQuerscrollen(b.p)
   await foto(b.p, 'kanzlei', projekt)
+  await zeile.getByRole('button', { name: /^Öffnen/ }).click()
+  await expect(b.p.locator('.als-team')).toContainText('Du arbeitest als Berater in Kanzlei Muster GmbH')
   await b.p.goto('/#/steuern/ustva-2026-03')
 
   // The Prüfvermerk: no Freigabe, one action.
@@ -103,6 +104,19 @@ test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Te
   await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Unternehmen', 'Automatisierung', 'Du'])
   await expect(b.p.getByRole('heading', { name: 'Team und Zugriffe' })).toHaveCount(0)
   await foto(b.p, 'konto', projekt)
+
+  // Zugriff abgeben (#62): only after typing the Mandant's name; then it leaves the list.
+  await b.p.goto('/#/kanzlei')
+  await b.p.getByRole('button', { name: 'Weitere Aktionen für Kanzlei Muster GmbH' }).click()
+  await b.p.getByRole('menuitem', { name: 'Zugriff abgeben' }).click()
+  const abgeben = b.p.getByRole('dialog', { name: 'Zugriff auf Kanzlei Muster GmbH abgeben?' })
+  await expect(abgeben.getByRole('button', { name: 'Zugriff abgeben' })).toBeDisabled()
+  await abgeben.getByLabel('Gib zur Bestätigung den Namen des Mandanten ein').fill('Kanzlei Muster GmbH')
+  await a11y(b.p)
+  await foto(b.p, 'abgeben', projekt)
+  await abgeben.getByRole('button', { name: 'Zugriff abgeben' }).click()
+  await expect(b.p.locator('.toast')).toContainText('Zugriff auf Kanzlei Muster GmbH abgegeben.')
+  await expect(b.p.getByRole('row', { name: /Kanzlei Muster GmbH/ })).toHaveCount(0)
   await b.close()
 
   // The Inhaber sees it at the Freigabe, with the Beruf as self-declared.

@@ -1857,6 +1857,8 @@ export const S = {
   'nt.anlass.automatik_pausiert.tip': { de: 'Regeln, wiederkehrende Rechnungen und Ausgaben und das automatische Mahnwesen wurden pausiert, zum Beispiel bei einem Tarifwechsel.', en: 'Regeln, recurring Rechnungen and expenses and the automatic Mahnwesen were paused, for example on a change of plan.' },
   'nt.anlass.regel_zurueckgenommen': { de: 'Regel zurückgenommen', en: 'Regel taken back' },
   'nt.anlass.regel_zurueckgenommen.tip': { de: 'Jemand hat alles zurückgenommen, was eine Regel gebucht hat; die Vorgänge liegen im Eingang.', en: 'Someone took back everything a Regel booked; the Vorgänge are in the Inbox.' },
+  'nt.anlass.access.left': { de: 'Zugriff abgegeben', en: 'Zugriff given up' },
+  'nt.anlass.access.left.tip': { de: 'Eine Person aus dem Team oder ein Berater hat den Zugriff auf diesen Mandanten selbst abgegeben.', en: 'A team member or a Berater gave up their Zugriff on this Mandant.' },
   'nt.anlass.bank_connection.expiring': { de: 'Bankzugang endet', en: 'Bank access ends' },
   'nt.anlass.bank_connection.expiring.tip': { de: 'Ein Bankzugang endet in 14 oder 7 Tagen; danach kommen keine Umsätze mehr, bis du die Bank neu verbindest.', en: 'A bank access ends in 14 or 7 days; after that no transactions arrive until you connect the bank again.' },
   'nt.anlass.bank_connection.failing': { de: 'Bankabruf gestört', en: 'Bank read failing' },

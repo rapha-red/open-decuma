@@ -12005,6 +12005,30 @@
         ],
         "type": "object"
       },
+      "Client": {
+        "properties": {
+          "client": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ClientPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "description": "The client label, 1 to 100 characters; none or empty removes it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Code6": {
         "additionalProperties": false,
         "properties": {
@@ -25847,6 +25871,7 @@
       "KanzleiZeile": {
         "properties": {
           "access_since": {
+            "description": "Since when: the Zugriff was granted, or the Mandant created for its Inhaber.",
             "format": "date-time",
             "type": "string"
           },
@@ -25860,18 +25885,34 @@
               }
             ]
           },
+          "client": {
+            "description": "The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach\nthrough a Zugriff, the Account it belongs to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "display_name": {
             "type": "string"
           },
+          "household": {
+            "description": "A household (Haushalt); otherwise a business (Unternehmen).",
+            "type": "boolean"
+          },
           "kind": {
-            "$ref": "#/components/schemas/Zugriffsart"
+            "$ref": "#/components/schemas/MandantRolle",
+            "description": "How you reach the Mandant: inhaber, teammitglied or berater."
+          },
+          "manages": {
+            "description": "You may manage the Mandant's team and Zugriffe page: the Inhaber, or a Zugriff with\nVerwalten that is not switched to \"Nur lesen\".",
+            "type": "boolean"
           },
           "mandant_id": {
             "format": "uuid",
             "type": "string"
           },
           "meldungen_ohne_pruefvermerk": {
-            "description": "Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.",
+            "description": "Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current\nvalues; 0 for the Inhaber.",
             "format": "int64",
             "type": "integer"
           },
@@ -25897,7 +25938,9 @@
           "kind",
           "access_since",
           "questions_open",
-          "meldungen_ohne_pruefvermerk"
+          "meldungen_ohne_pruefvermerk",
+          "household",
+          "manages"
         ],
         "type": "object"
       },
@@ -29009,6 +29052,65 @@
           "rows": {
             "items": {
               "$ref": "#/components/schemas/Info"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "Rows after the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total",
+          "all",
+          "page",
+          "per_page"
+        ],
+        "type": "object"
+      },
+      "ListeKanzleiZeile": {
+        "description": "One page of a list.",
+        "properties": {
+          "all": {
+            "description": "Rows before the filters.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "csv": {
+            "description": "With format csv: every filtered row in the sorted order, as CSV (RFC 4180).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportDatei"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With format csv, xlsx or pdf: the file of these rows, added by the command layer."
+          },
+          "page": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "per_page": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/KanzleiZeile"
             },
             "type": "array"
           },
@@ -32172,6 +32274,24 @@
       },
       "MandantKurz": {
         "properties": {
+          "access": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MandantRolle"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Your access to the Mandant; none when you hold no active one."
+          },
+          "client": {
+            "description": "The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach\nthrough a Zugriff, the Account it belongs to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -32194,6 +32314,15 @@
           "created_at"
         ],
         "type": "object"
+      },
+      "MandantRolle": {
+        "description": "How a person reaches a Mandant: as its Inhaber, or through a Zugriff as team member or Berater.",
+        "enum": [
+          "inhaber",
+          "teammitglied",
+          "berater"
+        ],
+        "type": "string"
       },
       "MandantVerlaufseintrag": {
         "properties": {
@@ -52865,6 +52994,103 @@
           "kind": "command",
           "scope": "mandant",
           "secondFactor": true
+        }
+      }
+    },
+    "/v1/commands/access.leave": {
+      "post": {
+        "operationId": "access.leave",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Leer"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entzogen"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Give up your own Zugriff on this Mandant (team member or Berater): you can no longer open it, your API-Schlüssel of the Mandant stop working, what you did stays in the history. The Inhaber is notified and can invite you again. The Inhaber cannot leave: transfer the ownership first (ownership.transfer).",
+        "tags": [
+          "access"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
         }
       }
     },
@@ -74261,6 +74487,103 @@
         }
       }
     },
+    "/v1/commands/mandant.set_client": {
+      "post": {
+        "operationId": "mandant.set_client",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ClientPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Client"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Set or remove the client label of the Mandant: the Kunde by which you group the Mandanten of your Account in the list of all Mandanten (mandant.overview, mandant.list). Free text; only the Inhaber in person.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": true,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/commands/master_data.set": {
       "post": {
         "operationId": "master_data.set",
@@ -87655,7 +87978,7 @@
             "cookie": []
           }
         ],
-        "summary": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.",
+        "summary": "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. Every Mandant of your Account, also those you hold, with search and filters: mandant.overview.",
         "tags": [
           "advisor_firm"
         ],
@@ -97908,6 +98231,78 @@
           }
         ],
         "summary": "List the Mandanten of your Account: filter, sort, page, or export as CSV.",
+        "tags": [
+          "mandant"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "account",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/mandant.overview": {
+      "post": {
+        "operationId": "mandant.overview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/Listenabfrage"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListeKanzleiZeile"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Every Mandant of your Account, those you hold and those you reach through a Zugriff, with its kind (household or business), its Kunde (your client label, or the Account a Mandant of a Zugriff belongs to) and what waits there (open questions; for a Zugriff also Voranmeldungen without a Prüfvermerk; the next Frist). Search over name and Kunde; filter by household, client and kind. A list only; open a Mandant to work in it.",
         "tags": [
           "mandant"
         ],
