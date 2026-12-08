@@ -766,7 +766,8 @@ pub struct Assigned {
 
 /// The filed Meldung a Bescheid belongs to by Steuerart and year, and the Steuernummer where both
 /// sides know it (kb verwaltung/steuerbescheid-pruefen-und-einspruch.md, Prüfliste 1). Only one
-/// candidate is proposed; the Steuernummer is compared by its digits, so its notation does not matter.
+/// candidate is proposed; the Steuernummer is compared by its digits, so its notation does not
+/// matter, and one without digits counts as unknown.
 pub fn assign(steuerart: &str, year: i32, steuernummer: Option<&str>, filed: &[Filed]) -> Assigned {
     let digits = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
     let c: Vec<&Filed> = filed
@@ -776,8 +777,9 @@ pub fn assign(steuerart: &str, year: i32, steuernummer: Option<&str>, filed: &[F
     let (outcome, proposed) = match c.as_slice() {
         [] => (Assignment::NoMatch, None),
         [f] if steuernummer
-            .zip(f.steuernummer.as_deref())
-            .is_some_and(|(a, b)| digits(a) != digits(b)) =>
+            .map(digits)
+            .zip(f.steuernummer.as_deref().map(digits))
+            .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty() && a != b) =>
         {
             (Assignment::SteuernummerDiffers, None)
         }

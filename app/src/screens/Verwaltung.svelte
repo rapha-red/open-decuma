@@ -1040,7 +1040,7 @@
     <input bind:this={bDatei} hidden type="file" multiple accept="application/pdf,image/*" data-testid="bescheid-datei" onchange={(e) => (ablegen(e.currentTarget.files), (e.currentTarget.value = ''))} />
     {#if gelesen?.reading}
       {@const g = gelesen.reading}
-      <form class="inline-form block" data-testid="bescheid-vorschlag" onsubmit={uebernehmen}>
+      <form class="inline-form vorschlag" data-testid="bescheid-vorschlag" onsubmit={uebernehmen}>
         <p class="zuordnung">
           {#if wahl}<span class="status an">{t('vw.post.vorschlag')}</span> <span data-testid="vorschlag-meldung">{zuText(wahl)}</span>{:else}<span class="status attn">{t('vw.post.keine')}</span>{/if}
         </p>
@@ -1435,6 +1435,12 @@
 </section>
 
 <style>
+  .vorschlag {
+    margin: var(--s5) 0;
+    padding: var(--s4);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+  }
   .est-angaben details {
     margin: var(--s3) 0;
   }
