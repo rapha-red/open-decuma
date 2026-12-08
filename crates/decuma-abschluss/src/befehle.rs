@@ -648,7 +648,7 @@ fn frage_fehler(ctx: &Ctx, f: Frage, j: &Jahr) -> Error {
         Frage::SelbstaendigNutzbar => err(
             Code::Validation,
             "say whether the asset can be used on its own; if not, it is written off together with the asset it belongs to",
-            "Sag, ob das Wirtschaftsgut selbständig nutzbar ist; wenn nicht, wird es zusammen mit der Anlage abgeschrieben, zu der es gehört.",
+            "Gib an, ob das Wirtschaftsgut selbständig nutzbar ist. Wenn nicht, wird es zusammen mit der Anlage abgeschrieben, zu der es gehört.",
         )
         .next("Give selbstaendig_nutzbar: true or false.")
         .next_de("Angeben, ob es selbständig nutzbar ist"),
@@ -1433,7 +1433,7 @@ impl Command for AnlageAbgangErfassen {
                     k.join(", ")
                 ),
                 format!(
-                    "Sag, wie die Abschreibung des Jahres bis zum Abgang gerechnet wird: {}",
+                    "Gib an, wie die Abschreibung des Jahres bis zum Abgang gerechnet wird: {}",
                     k.join(", ")
                 ),
             )

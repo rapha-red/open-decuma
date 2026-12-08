@@ -4448,7 +4448,7 @@ fn mitbenutzung_abgelehnt(n: usize, code: &str) -> Error {
         .next_de("Wähle den Gesellschafter, der privat nutzt"),
         "natuerliche_person" => validation(
             format!("line {n}: say whether the Gesellschafter who uses privately is a natürliche Person"),
-            format!("Zeile {n}: Sag, ob der Gesellschafter, der privat nutzt, eine natürliche Person ist."),
+            format!("Zeile {n}: Gib an, ob der Gesellschafter, der privat nutzt, eine natürliche Person ist."),
         )
         .next("Give mitbenutzung.natuerliche_person.")
         .next_de("Angeben, ob er eine natürliche Person ist"),

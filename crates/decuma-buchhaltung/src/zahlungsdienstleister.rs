@@ -956,7 +956,7 @@ pub(crate) async fn refuse_credit_day(
     if p.never_before_supply.is_none() {
         e = e
             .next("Capture the invoice as noch_offen, then link the payout to its Posten with customer_paid_on; or a person states that customers never pay there before the supply (payment_provider.set_facts, never_before_supply). Not a payout: a person unmarks it (bank_transaction.unmark_payout).")
-            .next_de("Sag, ob deine Kunden dort je vor der Leistung zahlen. Oder erfasse die Rechnung als noch offen und ordne die Auszahlung ihrem Posten mit dem Tag aus dem Bericht zu. Ist es keine Auszahlung, nimm die Markierung zurück.");
+            .next_de("Gib an, ob deine Kunden dort je vor der Leistung zahlen. Oder erfasse die Rechnung als noch offen und ordne die Auszahlung ihrem Posten mit dem Tag aus dem Bericht zu. Ist es keine Auszahlung, nimm die Markierung zurück.");
     }
     Err(e)
 }

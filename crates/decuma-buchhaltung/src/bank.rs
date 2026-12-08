@@ -2036,8 +2036,8 @@ async fn buchungstag_rueckfrage(
     let id = crate::eingang::rueckfrage_anlegen(ctx, v, "buchungstag_fehlt", &[], bezug).await?;
     ctx.warn(
         "buchungstag_fehlt",
-        &format!("{n} lines name no booking day: they count in the balance, their booking day and Buchung wait for you (bank_transaction.set_posting_date)."),
-        &format!("{n} Umsätze nennen keinen Buchungstag: Sie zählen im Kontostand, ihr Buchungstag und ihre Buchung warten auf dich, in der Rückfrage im Eingang."),
+        &format!("{n} lines name no booking day: they count in the balance; set their booking day and Buchung in the question in the inbox (bank_transaction.set_posting_date)."),
+        &format!("{n} Umsätze nennen keinen Buchungstag: Sie zählen im Kontostand. Buchungstag und Buchung trägst du in der Rückfrage im Eingang ein."),
     );
     Ok(id)
 }
@@ -2415,7 +2415,7 @@ impl Command for BankdateiImportieren {
             ctx.warn(
                 "headings_adopted",
                 "The headings of this file are saved in the mapping profile.",
-                "Die Überschriften dieser Datei sind im Zuordnungsprofil gespeichert.",
+                "Die Spaltenbezeichnungen dieser Datei sind im Zuordnungsprofil gespeichert.",
             );
         }
         let mut a = bankformat::ein_auszug(bankformat::lesen(&bytes, pr.as_ref(), p.kodierung)?)?;

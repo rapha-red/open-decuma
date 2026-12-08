@@ -72,7 +72,7 @@
     {#if !auf}
       <div class="kurz">
         <h2 id="besitz-titel">{t('besitz.titel')}</h2>
-        <p>{t(nurEingang ? 'besitz.kurz' : 'besitz.kurz.tag', { n: belege.length })}</p>
+        <p>{t('besitz.kurz', { n: belege.length })}</p>
         <p class="quiet small">{perioden.map((p) => `${zeitraumName(p)}: ${belege.filter((b) => b.period === p).length}`).join(' · ')}</p>
       </div>
       <button type="button" class="btn primary" aria-expanded="false" onclick={() => (auf = true)}>{t('besitz.ansehen')}</button>

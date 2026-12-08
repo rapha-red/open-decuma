@@ -4288,7 +4288,7 @@ impl Command for OhneBuchungErledigen {
         let Some(grund) = p.grund else {
             return Err(validation(
                 "say why the Vorgang is closed without a Buchung (reason)",
-                "Sag, warum der Vorgang ohne Buchung erledigt wird (reason).",
+                "Gib an, warum der Vorgang ohne Buchung erledigt wird (reason).",
             )
             .next("Give reason: kein_geschaeftsvorfall, privat, doppelt, kein_beleg or sonstiges with a note.")
             .next_de(
@@ -5107,7 +5107,7 @@ impl Command for RueckfrageZurueckziehen {
             )
             .de("Ein zweifelhaftes Datum des Belegs bestimmt eine Person: Diese Rückfrage zieht eine Person zurück.")
             .next("A person looks at the Beleg and answers it (question.answer).")
-            .next_de("Schau auf den Beleg und beantworte die Rückfrage selbst."));
+            .next_de("Prüfe den Beleg und beantworte die Rückfrage selbst."));
         }
         // Proposed beside the question, before the checks its answer runs.
         crate::kategorie_vorschlag::drop_beside(ctx, vorgang).await?;
