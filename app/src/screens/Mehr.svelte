@@ -52,7 +52,7 @@
 <section class="page mehr">
   <h1>{t('nav.mehr')}</h1>
   <div class="du-arbeitest">
-    <label class="label" for="mandant-mehr">{t('mehr.du_arbeitest')}</label>
+    <p class="label">{t('mehr.du_arbeitest')}</p>
     <Mandantwahl id="mandant-mehr" />
   </div>
   {#each gruppen as [titel, zeilen] (titel)}
@@ -84,6 +84,9 @@
     display: grid;
     gap: var(--s1);
     margin-bottom: var(--s5);
+  }
+  .du-arbeitest .label {
+    margin: 0;
   }
   .du-arbeitest :global(select) {
     min-height: 48px;

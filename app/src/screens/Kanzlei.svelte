@@ -40,6 +40,16 @@
   let abgeben = $state<Z | null>(null)
   let frage = $state(false)
   let name = $state('')
+  // "Kunde festlegen": the Inhaber's client label, one field
+  let kunde = $state<Z | null>(null)
+  let frageKunde = $state(false)
+  let label = $state('')
+  async function kundeSetzen() {
+    await command('mandant.set_client', { client: label.trim() || null }, { mandant: kunde!.mandant_id })
+    await laden()
+    reload++
+  }
+
   async function abgegeben() {
     const z = abgeben!
     await command('access.leave', {}, { mandant: z.mandant_id })
@@ -80,6 +90,7 @@
           <span class="menu-items" role="menu">
             <button type="button" role="menuitem" onclick={() => oeffnen(z)}>{t('kan.oeffnen')}</button>
             {#if z.manages}<button type="button" role="menuitem" onclick={() => oeffnen(z, '/konto/team')}>{t('kan.team')}</button>{/if}
+            {#if z.kind === 'inhaber'}<button type="button" role="menuitem" onclick={() => ((menu = null), (kunde = z), (label = z.client ?? ''), (frageKunde = true))}>{t('kan.kunde')}</button>{/if}
             {#if z.kind === 'berater'}<button type="button" role="menuitem" class="weg" onclick={() => ((menu = null), (abgeben = z), (name = ''), (frage = true))}>{t('kan.abgeben')}</button>{/if}
           </span>
         {/if}
@@ -91,6 +102,12 @@
 <Confirm bind:open={frage} title={t('kan.abgeben.frage', { name: abgeben?.display_name ?? '' })} action={t('kan.abgeben')} disabled={name.trim() !== abgeben?.display_name} onconfirm={abgegeben}>
   <p>{t('kan.abgeben.zeile')}</p>
   <label class="field"><span>{t('kan.abgeben.tippen')}</span><input bind:value={name} autocomplete="off" placeholder={abgeben?.display_name} /></label>
+</Confirm>
+
+<Confirm bind:open={frageKunde} title={t('kan.kunde.frage', { name: kunde?.display_name ?? '' })} action={t('aktion.speichern')} onconfirm={kundeSetzen}>
+  <p>{t('kan.kunde.zeile')}</p>
+  <label class="field"><span>{t('kan.col.kunde')}</span><input bind:value={label} autocomplete="off" maxlength="100" list="kunden-bisher" /></label>
+  <datalist id="kunden-bisher">{#each kunden as k (k)}<option value={k}></option>{/each}</datalist>
 </Confirm>
 
 <style>

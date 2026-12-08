@@ -49,6 +49,12 @@ export const BERATER = {
   'kan.abgeben.zeile': { de: 'Danach kannst du den Mandanten nicht mehr öffnen. Der Inhaber erfährt davon und kann dich wieder einladen. Was du dort getan hast, bleibt im Verlauf.', en: 'You can no longer open the Mandant afterwards. The Inhaber is told and can invite you again. What you did there stays in the history.' },
   'kan.abgeben.tippen': { de: 'Gib zur Bestätigung den Namen des Mandanten ein', en: 'Type the name of the Mandant to confirm' },
   'kan.abgegeben': { de: 'Zugriff auf {name} abgegeben.', en: 'Zugriff on {name} given up.' },
+  'kan.kunde': { de: 'Kunde festlegen', en: 'Set the Kunde' },
+  'kan.kunde.frage': { de: 'Kunde von {name}', en: 'Kunde of {name}' },
+  'kan.kunde.zeile': { de: 'Unter diesem Kunden steht der Mandant in Alle Mandanten und in der Auswahl. Leer lassen entfernt ihn.', en: 'The Mandant stands under this Kunde in All Mandanten and in the picker. Leave it empty to remove it.' },
+  // the Mandant picker of the sidebar and of Mehr (#63)
+  'wahl.suchen': { de: 'Name, Kunde oder Art suchen', en: 'Search name, Kunde or kind' },
+  'wahl.keiner': { de: 'Nichts passt zu „{q}“.', en: 'Nothing matches “{q}”.' },
   'pv.festhalten': { de: 'Prüfvermerk festhalten', en: 'Record a Prüfvermerk' },
   'pv.tip': { de: 'Ein Prüfvermerk hält fest, wer außer dir geprüft hat. Er ist freiwillig, du darfst allein freigeben.', en: 'A Prüfvermerk is the recorded sign-off of a Berater: who reviewed, and which values. It is optional; you may release on your own.' },
   'pv.nur_mandant': { de: 'Die Freigabe gibt nur {m_def_nom}.', en: 'Only {m_def_nom} gives the Freigabe.' },

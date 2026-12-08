@@ -51,10 +51,10 @@ test('Nutzung: der Nächste Schritt ohne Mandant spricht je nach Antwort von Unt
   // load the new Mandant first: the app without one leads every screen to the onboarding
   await page.reload()
   await page.goto(seite)
-  await expect(page.getByRole('combobox', { name: 'Unternehmen' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Unternehmen: / })).toBeVisible()
   await api(page.request, 'commands', 'mandant.create', { display_name: 'Zweite Muster UG', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
   await page.reload()
-  await expect(page.getByRole('combobox', { name: 'Mandant' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Mandant: / })).toBeVisible()
 })
 
 // The shell's navigation follows what the onboarding created: a natürliche Person with a Betrieb
@@ -154,9 +154,10 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
   const nachher: string[] = []
   let gewechselt = false
   page.on('request', (r) => gewechselt && nachher.push(r.headers()['decuma-mandant'] ?? ''))
-  // The phone has the switcher on Mehr; the desktop in the sidebar. Both are the select named Mandant.
+  // The phone has the picker on Mehr; the desktop in the sidebar.
   if (isMobile) await page.goto('/#/mehr')
-  await page.getByRole('combobox', { name: 'Mandant' }).selectOption({ label: 'Zweite Muster UG' })
+  await page.getByRole('button', { name: /^Mandant: / }).click()
+  await page.getByRole('option', { name: 'Zweite Muster UG' }).click()
   if (isMobile) await page.goto('/#/konto/unternehmen')
   await expect(page.locator('.card-name')).toHaveText('Zweite Muster UG')
   await a11y(page)
@@ -168,6 +169,43 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
   expect(nachher.length).toBeGreaterThan(0)
   expect(nachher.filter((h) => h === erster)).toEqual([])
   await a11y(page)
+})
+
+test('Mandant-Auswahl: der Kunde aus Alle Mandanten gruppiert, das Feld filtert nach Name, Kunde und Art, die Tastatur allein wechselt (#63)', async ({ page, isMobile }) => {
+  await konto(page, { mandant: 'Muster Handel GmbH' })
+  await api(page.request, 'commands', 'mandant.create', { display_name: 'Beispiel Bau GmbH', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
+  await api(page.request, 'commands', 'mandant.create', { display_name: 'Erika Muster', mandantenart: 'natuerliche_person', persons: [{ first_name: 'Erika', last_name: 'Muster' }], haushalt: true })
+  // the Inhaber sets the Kunde on the row menu of Alle Mandanten
+  await page.goto('/#/kanzlei')
+  await page.reload()
+  await page.getByRole('button', { name: 'Weitere Aktionen für Beispiel Bau GmbH' }).click()
+  await page.getByRole('menuitem', { name: 'Kunde festlegen' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Kunde von Beispiel Bau GmbH' })
+  await dialog.getByLabel('Kunde', { exact: true }).fill('Familie Beispiel')
+  await dialog.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByRole('row', { name: /Beispiel Bau GmbH/ })).toContainText('Familie Beispiel')
+
+  if (isMobile) await page.goto('/#/mehr')
+  const knopf = page.getByRole('button', { name: /^Mandant: / })
+  await knopf.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('combobox', { name: 'Name, Kunde oder Art suchen' })).toBeFocused()
+  await page.keyboard.type('haushalt')
+  await expect(page.getByRole('option')).toHaveText(['Erika Muster'])
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(knopf).toBeFocused()
+  // Kunden in order, those without one last; arrow keys move, Enter switches
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('gmbh')
+  await expect(page.getByRole('listbox')).toContainText('Familie Beispiel')
+  await expect(page.getByRole('option')).toHaveText(['Beispiel Bau GmbH', 'Muster Handel GmbH'])
+  await a11y(page)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await expect(knopf).toContainText('Beispiel Bau GmbH')
 })
 
 test('Alle Mandanten: mit einem Mandanten die Startseite und kein Eintrag, mit zweien nach der Anmeldung Alle Mandanten, die Suche filtert (#62)', async ({ page, isMobile }) => {
@@ -284,7 +322,11 @@ test('Löschen: der Dialog nennt den Mandanten, lehnt ein falsches Passwort ab, 
   if (isMobile) {
     await page.goto('/#/mehr')
     await expect(page.locator('.rows button', { hasText: 'Weg Muster UG' })).toHaveCount(0)
-  } else await expect(page.locator('#mandant-side option', { hasText: 'Weg Muster UG' })).toHaveCount(0)
+  } else {
+    await page.locator('#mandant-side').click()
+    await expect(page.getByRole('option', { name: 'Bleibt Muster GmbH' })).toBeVisible()
+    await expect(page.getByRole('option', { name: 'Weg Muster UG' })).toHaveCount(0)
+  }
 })
 
 test('Ohne Mandant: kein Bildschirm ruft den Server ohne Mandanten an, keiner zeigt einen technischen Fehler', async ({ page }) => {
