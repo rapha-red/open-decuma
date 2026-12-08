@@ -157,6 +157,66 @@ impl Kapital {
     }
 }
 
+/// The lines of the Anlage KAP 2025 this module fills, as printed (Jahresdokumentation E10 2025,
+/// "KAP - Felder", Drucktext).
+pub const ZEILEN: &[(&str, &str)] = &[
+    ("4", "Ich beantrage die Günstigerprüfung für sämtliche Kapitalerträge."),
+    (
+        "5",
+        "Ich beantrage eine Überprüfung des Steuereinbehalts für bestimmte Kapitalerträge.",
+    ),
+    (
+        "6",
+        "Ich bin kirchensteuerpflichtig und habe Kapitalerträge erzielt, von denen Kapitalertragsteuer, aber keine Kirchensteuer einbehalten wurde.",
+    ),
+    ("7", "Kapitalerträge"),
+    ("8", "In Zeile 7 enthaltene Gewinne aus Aktienveräußerungen"),
+    (
+        "12",
+        "Nicht ausgeglichene Verluste ohne Verluste aus der Veräußerung von Aktien",
+    ),
+    ("13", "Nicht ausgeglichene Verluste aus der Veräußerung von Aktien"),
+    ("14", "Verluste aus Termingeschäften"),
+    (
+        "15",
+        "Verluste aus der ganzen oder teilweisen Uneinbringlichkeit einer Kapitalforderung, Ausbuchung, Übertragung wertlos gewordener Wirtschaftsgüter oder aus einem sonstigen Ausfall",
+    ),
+    (
+        "16",
+        "In Anspruch genommener Sparer-Pauschbetrag, der auf die in den Zeilen 7 bis 15, 30 und 33 erklärten Kapitalerträge entfällt",
+    ),
+    (
+        "17",
+        "In Anspruch genommener Sparer-Pauschbetrag, der auf die in der Anlage KAP nicht erklärten Kapitalerträge entfällt",
+    ),
+    (
+        "19",
+        "Ausländische Kapitalerträge (ohne Beträge laut den Zeilen 26a und 52)",
+    ),
+    (
+        "20",
+        "In den Zeilen 18 und 19 enthaltene Gewinne aus Aktienveräußerungen",
+    ),
+    (
+        "22",
+        "In den Zeilen 18 und 19 enthaltene Verluste ohne Verluste aus der Veräußerung von Aktien",
+    ),
+    (
+        "23",
+        "In den Zeilen 18 und 19 enthaltene Verluste aus der Veräußerung von Aktien",
+    ),
+    ("37", "Kapitalertragsteuer"),
+    ("38", "Solidaritätszuschlag"),
+    ("39", "Kirchensteuer zur Kapitalertragsteuer"),
+    ("40", "Angerechnete ausländische Steuern"),
+    ("41", "Anrechenbare noch nicht angerechnete ausländische Steuern"),
+];
+
+/// The printed text of a line.
+pub fn zeile_text(z: &str) -> &'static str {
+    ZEILEN.iter().find(|(n, _)| *n == z).map_or("", |(_, t)| t)
+}
+
 // --- Open points --------------------------------------------------------------------------------
 
 pub const ERMAESSIGUNGSANSPRUCH: Offen = offen(

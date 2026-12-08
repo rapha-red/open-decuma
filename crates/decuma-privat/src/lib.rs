@@ -389,6 +389,24 @@ pub struct OwnEntryAngabe {
     pub amount: Decimal,
 }
 
+/// The Anlage KAP settings of a Person (`bezug`): Anträge of lines 4 and 5, the Sparer-Pauschbetrag
+/// used on income not declared (line 17), the loss carry-forwards of the last Bescheid.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct KapitalvermoegenAngabe {
+    #[serde(default)]
+    pub guenstigerpruefung: bool,
+    /// None: Decuma sets the Antrag where it lowers the tax.
+    #[serde(default)]
+    pub ueberpruefung: Option<bool>,
+    #[serde(default)]
+    pub sparer_pauschbetrag_nicht_erklaert: Decimal,
+    #[serde(default)]
+    pub verlustvortrag_aktien: Decimal,
+    #[serde(default)]
+    pub verlustvortrag_sonstige: Decimal,
+}
+
 /// A line as text or as a number.
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
@@ -653,6 +671,87 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
             };
             if o.amount < Decimal::ZERO && !l.negative {
                 return Err(feld("amount", "no negative amount", "kein negativer Betrag"));
+            }
+            Ok(())
+        }
+        "steuerbescheinigung" => {
+            let b: decuma_einkommensteuer::kapital::Steuerbescheinigung = parse(art, w)?;
+            for (name, x) in [
+                ("kapitalertraege", b.kapitalertraege),
+                ("aktiengewinne", b.aktiengewinne),
+                ("verlust_ohne_aktien", b.verlust_ohne_aktien),
+                ("verlust_aktien", b.verlust_aktien),
+                ("verlust_termingeschaefte", b.verlust_termingeschaefte),
+                ("verlust_ausfall", b.verlust_ausfall),
+                ("sparer_pauschbetrag", b.sparer_pauschbetrag),
+                ("kapitalertragsteuer", b.kapitalertragsteuer),
+                ("solidaritaetszuschlag", b.solidaritaetszuschlag),
+                ("kirchensteuer", b.kirchensteuer),
+                ("quellensteuer_nicht_angerechnet", b.quellensteuer_nicht_angerechnet),
+            ] {
+                if x < Decimal::ZERO {
+                    return Err(feld(name, "no negative amount", "kein negativer Betrag"));
+                }
+            }
+            if b.aktiengewinne > b.kapitalertraege {
+                return Err(feld(
+                    "aktiengewinne",
+                    "the gains on shares are part of the Kapitalerträge and cannot exceed them",
+                    "Die Gewinne aus Aktienveräußerungen sind in den Kapitalerträgen enthalten und können nicht höher sein.",
+                ));
+            }
+            Ok(())
+        }
+        "foreign_capital_income" => {
+            use decuma_einkommensteuer::kapital::{ForeignItem, ForeignKind};
+            let f: ForeignItem = parse(art, w)?;
+            let verkauf = matches!(f.kind, ForeignKind::ShareSale | ForeignKind::OtherSale);
+            if !verkauf && (f.acquisition.is_some() || f.amount.amount < Decimal::ZERO) {
+                return Err(feld(
+                    "kind",
+                    "acquisition and a negative amount belong to a sale (share_sale, other_sale)",
+                    "acquisition und ein negativer Betrag gehören zu einem Verkauf (share_sale, other_sale)",
+                ));
+            }
+            let kurse = [Some(&f.amount), f.acquisition.as_ref()];
+            if kurse
+                .into_iter()
+                .flatten()
+                .any(|c| c.rate.is_some_and(|r| r <= Decimal::ZERO))
+            {
+                return Err(feld(
+                    "rate",
+                    "a rate above 0 (units of the currency per euro)",
+                    "ein Kurs über 0 (Einheiten der Währung je Euro)",
+                ));
+            }
+            if f.quellensteuer.is_some_and(|q| q < Decimal::ZERO)
+                || f.ermaessigungsanspruch
+                    .is_some_and(|e| e < Decimal::ZERO || Some(e) > f.quellensteuer)
+            {
+                return Err(feld(
+                    "ermaessigungsanspruch",
+                    "no negative amount; the refundable part is at most the tax paid",
+                    "kein negativer Betrag; der erstattbare Teil ist höchstens die gezahlte Steuer",
+                ));
+            }
+            Ok(())
+        }
+        "kapitalvermoegen" => {
+            let k: KapitalvermoegenAngabe = parse(art, w)?;
+            if [
+                k.sparer_pauschbetrag_nicht_erklaert,
+                k.verlustvortrag_aktien,
+                k.verlustvortrag_sonstige,
+            ]
+            .iter()
+            .any(|x| *x < Decimal::ZERO)
+            {
+                return Err(feld(
+                    "sparer_pauschbetrag_nicht_erklaert",
+                    "no negative amount",
+                    "kein negativer Betrag",
+                ));
             }
             Ok(())
         }
@@ -928,6 +1027,20 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
                 hinzurechnungen: g.hinzurechnungen,
                 gewerbeertrag: g.gewerbeertrag,
             });
+        }
+        for a in angaben_von("steuerbescheinigung", Some(*id)) {
+            p.kapital.steuerbescheinigungen.push(parse(&a.art, &a.werte)?);
+        }
+        for a in angaben_von("foreign_capital_income", Some(*id)) {
+            p.kapital.foreign.push(parse(&a.art, &a.werte)?);
+        }
+        if let Some(a) = angaben_von("kapitalvermoegen", Some(*id)).next() {
+            let k: KapitalvermoegenAngabe = parse(&a.art, &a.werte)?;
+            p.kapital.guenstigerpruefung = k.guenstigerpruefung;
+            p.kapital.ueberpruefung = k.ueberpruefung;
+            p.kapital.sparer_pauschbetrag_nicht_erklaert = k.sparer_pauschbetrag_nicht_erklaert;
+            p.kapital.verlustvortrag_aktien = k.verlustvortrag_aktien;
+            p.kapital.verlustvortrag_sonstige = k.verlustvortrag_sonstige;
         }
         for a in angaben_von("own_entry", Some(*id)) {
             let o: OwnEntryAngabe = parse(&a.art, &a.werte)?;

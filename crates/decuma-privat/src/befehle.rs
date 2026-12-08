@@ -395,10 +395,11 @@ pub struct AngabePayload {
     #[serde(default)]
     pub id: Option<Uuid>,
     /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
-    /// own_entry (a line of a topic not computed, `result.not_computed`).
+    /// steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line
+    /// of a topic not computed, `result.not_computed`).
     #[serde(rename = "kind")]
     pub art: String,
-    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,
+    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge, the Anlage KAP kinds, own_entry), the master record (mietobjekt_jahr,
     /// rente_jahr) or the Betrieb (gewinn).
     #[serde(default)]
     pub bezug: Option<Uuid>,
@@ -424,9 +425,12 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
     erklaerung_da(ctx, p.jahr).await?;
     angabe_pruefen(&p.art, p.jahr, &p.werte)?;
     match p.art.as_str() {
-        "lohnsteuerbescheinigung" | "arbeit" | "vorsorge" => {
-            bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?
-        }
+        "lohnsteuerbescheinigung"
+        | "arbeit"
+        | "vorsorge"
+        | "steuerbescheinigung"
+        | "foreign_capital_income"
+        | "kapitalvermoegen" => bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?,
         "own_entry" => {
             bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?;
             let o: crate::OwnEntryAngabe = serde_json::from_value(p.werte.clone()).map_err(internal)?;
@@ -1511,6 +1515,7 @@ fn abschnitt_name(a: &str) -> (&'static str, &'static str) {
         "vermietung" => ("Letting", "Vermietung"),
         "renten" => ("Pensions", "Renten"),
         "betriebe" => ("Betriebe", "Betriebe"),
+        "kapital" => ("Capital income", "Kapitalvermögen"),
         _ => ("Closing check", "Abschlussprüfung"),
     }
 }
@@ -1531,7 +1536,7 @@ fn relevante_abschnitte(g: &Geladen) -> Vec<&'static str> {
     if !g.betriebe.is_empty() {
         v.push("betriebe");
     }
-    v.push("pruefung");
+    v.extend(["kapital", "pruefung"]);
     v
 }
 
@@ -1554,6 +1559,11 @@ fn belege_erwartet(g: &Geladen, sp: Sprache) -> Vec<BelegErwartet> {
                     "rentenbescheinigung",
                     "Rentenbezugsmitteilung",
                     "Rentenbezugsmitteilung",
+                ),
+                "steuerbescheinigung" => (
+                    "sonstiges",
+                    "Steuerbescheinigung of the bank",
+                    "Steuerbescheinigung der Bank",
                 ),
                 "gewinn" => (
                     "betriebsunterlage",

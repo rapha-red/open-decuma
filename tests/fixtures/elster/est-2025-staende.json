@@ -688,5 +688,64 @@
         "kap.b.z41"
       ]
     }
+  },
+  "est-2025-kap-berechnet": {
+    "quelle": "synthetic: est-bsp-006 with a computed Anlage KAP (kb anlage-kap.md, Folgen für die Software): two Steuerbescheinigungen with line 5, one with a Verlustbescheinigung, and a broker abroad with a share sale, a share loss and foreign tax; synthetic amounts on every computed line (z4 to z16, z37 to z40) and on own-entry lines, cents rounded by the writer",
+    "stand": {
+      "zeitraum": "2025",
+      "personen": [
+        "a"
+      ],
+      "werte": {
+        "est1a.z19": "Einzelveranlagung",
+        "vorsorge.a.z16": "2040",
+        "vorsorge.a.z18": "864",
+        "r.a.1.z4": "24000",
+        "r.a.1.z5": "1000",
+        "r.a.1.z6": "2023-03-01",
+        "r.a.2.z13": "3000",
+        "r.a.2.z14": "2022-04-01",
+        "kap.a.z5": "1",
+        "kap.a.z7": "2500",
+        "kap.a.z8": "800",
+        "kap.a.z12": "200",
+        "kap.a.z13": "150.40",
+        "kap.a.z16": "1000",
+        "kap.a.z17": "0",
+        "kap.a.z19": "412.60",
+        "kap.a.z20": "300.40",
+        "kap.a.z23": "50.70",
+        "kap.a.z37": "345.00",
+        "kap.a.z38": "18.97",
+        "kap.a.z40": "30.00",
+        "kap.a.z41": "24.48"
+      },
+      "declarant": {
+        "steuernummer": "STNR-LEDIG",
+        "recipient": {
+          "number": "9198"
+        },
+        "street": "Musterweg 1",
+        "postal_code": "12345",
+        "city": "Musterstadt",
+        "iban": "IBAN-MUSTER",
+        "persons": [
+          {
+            "key": "a",
+            "id_number": "IDNR-A",
+            "first_name": "Max",
+            "last_name": "Muster",
+            "birth_date": "1985-03-01",
+            "religion": "11",
+            "meeting_point": false
+          }
+        ],
+        "bic": null,
+        "account_holders": [
+          "a"
+        ],
+        "children": []
+      }
+    }
   }
 }

@@ -127,6 +127,16 @@ const ORDER: &[&str] = &[
     "N/Wk/Weitere_Wk/Sonst/E0205405",
     "N/Wk/Weitere_Wk/Sonst/E0205406",
     "N/Wk/Weitere_Wk/Sum/E0204803",
+    "KAP/Ant/E1900401",
+    "KAP/Ant/E1900501",
+    "KAP/KiSt_Pfl/E1900601",
+    "KAP/KapErt_inl_StAbz/Betr_lt_StBesch/E1900701",
+    "KAP/KapErt_inl_StAbz/Betr_lt_StBesch/E1900901",
+    "KAP/KapErt_inl_StAbz/Betr_lt_StBesch/E1901201",
+    "KAP/KapErt_inl_StAbz/Betr_lt_StBesch/E1901301",
+    "KAP/KapErt_inl_StAbz/Betr_lt_StBesch/E1901403",
+    "KAP/KapErt_inl_StAbz/Betr_lt_StBesch/E1901502",
+    "KAP/Sp_PB/E1901401",
     "KAP/Sp_PB/E1901402",
     "KAP/KapErt_kein_inl_StAbz/E1901501",
     "KAP/KapErt_kein_inl_StAbz/E1901702",
@@ -135,6 +145,10 @@ const ORDER: &[&str] = &[
     "KAP/KapErt_kein_inl_StAbz/E1901903",
     "KAP/KapErt_kein_inl_StAbz/E1902001",
     "KAP/KapErt_kein_inl_StAbz/E1902602",
+    "KAP/St_Abz_Betr_Inl_u_Inv_Ert/E1904701",
+    "KAP/St_Abz_Betr_Inl_u_Inv_Ert/E1904901",
+    "KAP/St_Abz_Betr_Inl_u_Inv_Ert/E1904801",
+    "KAP/St_Abz_Betr_Inl_u_Inv_Ert/E1905001",
     "KAP/St_Abz_Betr_Inl_u_Inv_Ert/E1905101",
     "R/Leibr_gesetzl/Einz/E1800301",
     "R/Leibr_gesetzl/Einz/E1800606",
@@ -310,6 +324,23 @@ fn ziel(anlage: &str, rest: &str) -> Option<Ziel> {
         // Jahresdokumentation E10 2025, "KAP - Felder". Rounding per kb est-erklaerung-ausfuellen-
         // und-elster-datensatz, Ergebnis 15: 17, 18, 19 and 26 down; of the lines contained in 18
         // and 19, 20 up, 22 up, 23 down (20 capped in `kap_zeile_20`); 26a down.
+        // The computed lines (decuma_einkommensteuer::kapital, kb anlage-kap.md "Steuerbescheinigung
+        // und Zeilen"): Anträge as 1; income and the Sparer-Pauschbetrag down, losses up (Ergebnis 1);
+        // the withheld and foreign taxes with cent.
+        ("kap", "z4") => Feld("KAP{P}/Ant/E1900401", One),
+        ("kap", "z5") => Feld("KAP{P}/Ant/E1900501", One),
+        ("kap", "z6") => Feld("KAP{P}/KiSt_Pfl/E1900601", One),
+        ("kap", "z7") => Feld("KAP{P}/KapErt_inl_StAbz/Betr_lt_StBesch/E1900701", Euro(Down)),
+        ("kap", "z8") => Feld("KAP{P}/KapErt_inl_StAbz/Betr_lt_StBesch/E1900901", Euro(Down)),
+        ("kap", "z12") => Feld("KAP{P}/KapErt_inl_StAbz/Betr_lt_StBesch/E1901201", Euro(Up)),
+        ("kap", "z13") => Feld("KAP{P}/KapErt_inl_StAbz/Betr_lt_StBesch/E1901301", Euro(Up)),
+        ("kap", "z14") => Feld("KAP{P}/KapErt_inl_StAbz/Betr_lt_StBesch/E1901403", Euro(Up)),
+        ("kap", "z15") => Feld("KAP{P}/KapErt_inl_StAbz/Betr_lt_StBesch/E1901502", Euro(Up)),
+        ("kap", "z16") => Feld("KAP{P}/Sp_PB/E1901401", Euro(Down)),
+        ("kap", "z37") => Feld("KAP{P}/St_Abz_Betr_Inl_u_Inv_Ert/E1904701", Cent),
+        ("kap", "z38") => Feld("KAP{P}/St_Abz_Betr_Inl_u_Inv_Ert/E1904901", Cent),
+        ("kap", "z39") => Feld("KAP{P}/St_Abz_Betr_Inl_u_Inv_Ert/E1904801", Cent),
+        ("kap", "z40") => Feld("KAP{P}/St_Abz_Betr_Inl_u_Inv_Ert/E1905001", Cent),
         ("kap", "z17") => Feld("KAP{P}/Sp_PB/E1901402", Euro(Down)),
         ("kap", "z18") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901501", Euro(Down)),
         ("kap", "z19") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901702", Euro(Down)),
@@ -1508,7 +1539,7 @@ mod tests {
     #[test]
     fn est_golden() {
         let s = staende();
-        assert_eq!(s.len(), 7);
+        assert_eq!(s.len(), 8);
         for (name, stand) in s {
             let d = est(&stand, Mode::Test).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(d.datenart, "ESt_2025");
@@ -1531,7 +1562,7 @@ mod tests {
     /// Angabe is named.
     #[test]
     fn est_refuses() {
-        let (name, base) = staende().remove(4);
+        let (name, base) = staende().remove(5);
         assert_eq!(name, "est-2025-rente");
         let refused = |f: &dyn Fn(&mut Value)| {
             let mut s = base.clone();
@@ -1622,7 +1653,7 @@ mod tests {
         }
         // Zusammenveranlagung: Anlage Sonderausgaben Zeile 4 is one line of both (E0107601 without
         // Person), so Kirchensteuer paid under either spouse needs the religion of both.
-        let (_, zv) = staende().remove(6);
+        let (_, zv) = staende().remove(7);
         for (ohne, mit, wer) in [(0, "b", "Max"), (1, "a", "Erika")] {
             let mut s = zv.clone();
             s["declarant"]["persons"][ohne]["religion"] = Value::Null;
@@ -1636,7 +1667,7 @@ mod tests {
         }
         assert!(refused(&|s| s["zeitraum"] = json!("2026")).contains("2026"));
         assert!(refused(&|s| s["personen"] = json!(["a", "b"])).contains("Personen"));
-        let (name, zv) = staende().remove(6);
+        let (name, zv) = staende().remove(7);
         assert_eq!(name, "est-2025-zusammen");
         let with = |f: &dyn Fn(&mut Value)| {
             let mut s = zv.clone();
@@ -1682,7 +1713,7 @@ mod tests {
     /// 100500001), or alone line 14 (the relation ended by death) or line 15 (whereabouts unknown).
     #[test]
     fn est_other_parent() {
-        let (name, v) = staende().remove(5);
+        let (name, v) = staende().remove(6);
         assert_eq!(name, "est-2025-varianten");
         let mit = |f: &dyn Fn(&mut Value)| {
             let mut s = v.clone();
@@ -1707,7 +1738,7 @@ mod tests {
     /// down; a sum adds its rounded items; a field with cents keeps them.
     #[test]
     fn est_rounds_in_favour() {
-        let (name, v) = staende().remove(5);
+        let (name, v) = staende().remove(6);
         assert_eq!(name, "est-2025-varianten");
         let x = est(&v, Mode::Test).unwrap().xml;
         for e in [

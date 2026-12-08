@@ -509,6 +509,40 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             "einkommensteuer/zusammenveranlagung.md",
         );
     }
+    // Anlage KAP as computed (kb anlage-kap.md, "Steuerbescheinigung und Zeilen"): per Person of the
+    // computation that files her Meldung; the Anträge as "1".
+    let rechnungen: Vec<&crate::veranlagung::Rechnung> = match e.gewaehlte() {
+        Some(r) => vec![r],
+        None => e.einzeln.iter().collect(),
+    };
+    for kp in rechnungen
+        .iter()
+        .filter_map(|r| r.kapital.as_ref())
+        .flat_map(|k| &k.personen)
+        .filter(|kp| mein(kp.person))
+    {
+        let antraege = kp
+            .antraege
+            .iter()
+            .filter(|(_, b)| **b)
+            .map(|(z, _)| (z, "1".to_string()));
+        let mut zeilen: Vec<(&String, String)> =
+            antraege.chain(kp.zeilen.iter().map(|(z, b)| (z, betrag(*b)))).collect();
+        zeilen.sort_by_key(|(z, _)| z.parse::<u32>().unwrap_or(0));
+        for (z, wert) in zeilen {
+            out.push(Formularwert {
+                schluessel: format!("kap.{}.z{z}", person_key(kp.person)),
+                anlage: "KAP",
+                person: Some(kp.person),
+                objekt: None,
+                zeile: z.parse().ok(),
+                bezeichnung: crate::kapital::zeile_text(z),
+                wert,
+                quelle: "einkommensteuer/anlage-kap.md",
+                own_entry: false,
+            });
+        }
+    }
     // Own entries of a topic answered with yes, summed per Person and line (several brokers add up).
     let mut eigene: std::collections::BTreeMap<(usize, &str, usize), (Decimal, &EntryLine)> = Default::default();
     for o in &h.own_entries {
@@ -527,6 +561,12 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
     }
     for ((pi, form, _), (b, l)) in eigene {
         let line = l.line;
+        // A line Decuma computes as well (lines 17 to 23 of the Anlage KAP) holds the sum.
+        let schluessel = format!("{form}.{}.z{line}", person_key(pi));
+        if let Some(w) = out.iter_mut().find(|w| w.schluessel == schluessel) {
+            w.wert = betrag(w.wert.parse::<Decimal>().unwrap_or_default() + b);
+            continue;
+        }
         out.push(Formularwert {
             schluessel: format!("{form}.{}.z{line}", person_key(pi)),
             anlage: match form {
