@@ -261,6 +261,10 @@ impl Build for MyBuild {
 
 This example is compiled and run by `crates/decuma-server/tests/startup.rs`.
 
+## Hidden entries
+
+An installation may keep some of its own Commands and queries out of sight of everyone but the callers it chooses: it registers `decuma_commands::HiddenEntries` with a `Hidden` hook (`hides(name)`, `admits(pool, actor)`). To a caller the hook does not admit, signed out included, REST answers such a name exactly as a name that does not exist, before reading the body; `/v1/openapi.json` leaves the entries out, and the hints of an unknown name (the names of the same area, the other kind's path) never name one. The handlers still check their own rights.
+
 ## Your own UI: the app extension
 
 A build with more crates can add screens to the app without changing it (ADR 0023, ADR 0063). The server names one ES module in `installation.links.erweiterung`; the app imports it after start-up. Its default export:
@@ -287,5 +291,6 @@ export default {
 - `k` carries the route (`pfad`, `query`), `lang`, the active Mandant, whether the caller is its Inhaber, `call(kind, name, payload)` for any Command or query with the session and the Mandant header, and `go(path)`.
 - `zeigen` is called again when the route, the language or the Mandant changes. Mount any framework into `el` (a Svelte, React or plain DOM bundle); the app's design tokens (CSS custom properties) apply inside it.
 - `visible(k)` decides per caller whether a page exists, for example from a feature flag or a right; a throw hides it. The server still decides what each call may do.
+- A `navigation` entry with `unten: true` stands below Konto in the sidebar and in the Konto group of Mehr on the phone, for every Mandant: for an area of the Account rather than of the Mandant's books.
 - On the Startseite the tabs (Scannen, Zu erledigen), the Nächster Schritt and the Fristen stay the app's. An open route is never taken over.
 - For a household (Mandant "Privat") the `startseite` page is the whole home: the module draws its own list of conversations (a column on wide screens, behind a button below 1100 px), the app keeps the panel of the Einkommensteuererklärung beside it and names the navigation entry by the page's `titel`.

@@ -41,7 +41,8 @@ export const app = $state({
  * sign-in (`oeffentlich`, shown bare with a link under the sign-in screens), the Startseite's field
  * (`startseite`: the module renders `/startseite` in place of the field of search and commands, and
  * every route under `pfad`, e.g. `startseite/c`, in place of the tab; the tabs stay the app's) or an
- * entry of the navigation (`navigation`: in the sidebar after Startseite, on the phone under Mehr). */
+ * entry of the navigation (`navigation`: in the sidebar after Startseite, on the phone under Mehr;
+ * with `unten` below Konto). */
 export type Seite = {
   pfad: string
   ort: 'konto' | 'oeffentlich' | 'startseite' | 'navigation'
@@ -50,6 +51,9 @@ export type Seite = {
   /** `navigation`: the entry's icon, a name of the app's icon set or the path data of a 24 x 24
    * stroked icon. */
   icon?: string
+  /** `navigation`: the entry stands below Konto in the sidebar and in the Konto group of Mehr on
+   * the phone (an area of the Account rather than of the Mandant's books), for every Mandant. */
+  unten?: boolean
   /** `navigation`: the count beside the entry (0 shows none); asked on every route change, a throw
    * or rejection shows none. */
   zaehler?: (k: { call: ErweiterungKontext['call'] }) => number | Promise<number>

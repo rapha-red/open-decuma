@@ -190,9 +190,12 @@ async fn nur_post(Path(name): Path<String>, headers: HeaderMap) -> Response {
 }
 
 /// A name that does not exist as this kind: the other kind's path when it exists there,
-/// otherwise the names of the same area.
-fn unbekannt(registry: &Registry, kind: Kind, name: &str) -> Error {
-    if let Some(other) = registry.get(name) {
+/// otherwise the names of the same area; never a hidden entry.
+fn unbekannt(api: &Api, kind: Kind, name: &str) -> Error {
+    let registry = &api.exec.registry;
+    let hidden = hidden(api);
+    let versteckt = |n: &str| hidden.as_ref().is_some_and(|h| h.0.hides(n));
+    if let Some(other) = registry.get(name).filter(|_| !versteckt(name)) {
         let (art, art_de) = match other.kind {
             Kind::Command => ("a Command", "ein Command"),
             Kind::Query => ("a query", "eine Abfrage"),
@@ -205,7 +208,7 @@ fn unbekannt(registry: &Registry, kind: Kind, name: &str) -> Error {
     let bereich = name.split('.').next().unwrap_or(name);
     let aehnlich: Vec<&str> = registry
         .iter()
-        .filter(|e| e.kind == kind && e.name.split('.').next() == Some(bereich))
+        .filter(|e| e.kind == kind && e.name.split('.').next() == Some(bereich) && !versteckt(e.name))
         .map(|e| e.name)
         .take(12)
         .collect();
@@ -288,7 +291,16 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
             .registry
             .get(name)
             .filter(|e| e.kind == kind)
-            .ok_or_else(|| unbekannt(&api.exec.registry, kind, name))?;
+            .ok_or_else(|| unbekannt(api, kind, name))?;
+        // A hidden entry exists only for the callers its hook admits: to anyone else, signed out
+        // included, it answers as an unknown name, before its body is read.
+        let vorab = match hidden(api) {
+            Some(h) if h.0.hides(name) => match api.auth.authenticate(headers, entry.scope, entry.public).await {
+                Ok(c) if h.0.admits(&api.exec.pool, &c.actor).await => Some(c),
+                _ => return Err(unbekannt(api, kind, name)),
+            },
+            _ => None,
+        };
         let envelope: Envelope = if body.is_empty() {
             Envelope {
                 payload: empty(),
@@ -312,7 +324,9 @@ async fn call(api: &Api, kind: Kind, name: &str, headers: &HeaderMap, body: &[u8
                 ))
             })?
         };
-        let caller = if entry.scope == Scope::Installation {
+        let caller = if let Some(c) = vorab {
+            c
+        } else if entry.scope == Scope::Installation {
             Caller {
                 actor: Actor::Anonymous,
                 target: Target::Installation,
@@ -382,7 +396,15 @@ pub fn idempotency_key_text(k: &str) -> Result<String, Error> {
 }
 
 async fn openapi_route(State(api): State<Api>) -> Json<Value> {
-    Json(openapi(&api.exec.registry))
+    let hidden = hidden(&api);
+    Json(openapi_without(&api.exec.registry, |name| {
+        hidden.as_ref().is_some_and(|h| h.0.hides(name))
+    }))
+}
+
+/// The installation's hook of hidden entries, if it has one.
+fn hidden(api: &Api) -> Option<Arc<decuma_commands::HiddenEntries>> {
+    api.exec.services.get::<decuma_commands::HiddenEntries>().ok()
 }
 
 /// The fields of a request body; a Command a signed-in caller sends also takes `dry_run`.
@@ -404,12 +426,17 @@ pub fn path(e: &Entry) -> String {
 
 /// The OpenAPI 3.1 document of a registry. Deterministic, so that the committed copy can be compared.
 pub fn openapi(registry: &Registry) -> Value {
+    openapi_without(registry, |_| false)
+}
+
+/// The OpenAPI document without the entries `skip` names (hidden ones).
+fn openapi_without(registry: &Registry, skip: impl Fn(&str) -> bool) -> Value {
     let mut g = schemars::generate::SchemaSettings::draft2020_12()
         .with(|s| s.definitions_path = "/components/schemas".into())
         .into_generator();
     let mut paths = Map::new();
     let origin = g.subschema_for::<decuma_commands::Origin>().to_value();
-    for e in registry.iter() {
+    for e in registry.iter().filter(|e| !skip(e.name)) {
         let payload = (e.payload_schema)(&mut g);
         let output = (e.output_schema)(&mut g);
         let mut parameters = vec![];

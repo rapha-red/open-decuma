@@ -133,7 +133,7 @@
       : [
           ['/startseite', 'start', t('nav.startseite'), t('nav.startseite')],
           // the entries of an extension (`Seite.ort` `navigation`); their icon may be path data
-          ...app.seiten.filter((p) => p.ort === 'navigation').map((p) => ['/' + p.pfad, p.icon ?? 'right', p.titel[lang()], (p.tip ?? p.titel)[lang()]]),
+          ...app.seiten.filter((p) => p.ort === 'navigation' && !p.unten).map((p) => ['/' + p.pfad, p.icon ?? 'right', p.titel[lang()], (p.tip ?? p.titel)[lang()]]),
           ['/eingang', 'eingang', t('nav.eingang'), t('nav.eingang.tip')],
           ['/einnahmen', 'einnahmen', t('nav.einnahmen'), t('nav.einnahmen.tip')],
           ['/ausgaben', 'ausgaben', t('nav.ausgaben'), t('nav.ausgaben.tip')],
@@ -150,6 +150,7 @@
     if (bereit && app.mandant) glocke()
     if (bereit && app.mandant) seitenZaehlen()
   })
+  const unten = $derived(app.seiten.filter((p) => p.ort === 'navigation' && p.unten))
   const medium = new MediaQuery('max-width: 1100px')
   let railPref = $state(localStorage.getItem('decuma.rail') === '1')
   let peek = $state(false)
@@ -248,6 +249,13 @@
         <a href="#/konto" aria-current={isActive('/konto') ? 'page' : undefined} aria-label={rail ? t('nav.konto') : undefined} use:tip={t('nav.konto.tip')}>
           <Icon name="konto" /><span class="lbl">{t('nav.konto')}</span>
         </a>
+        <!-- the entries of an extension below Konto (`Seite.unten`) -->
+        {#each unten as p (p.pfad)}
+          {@const icon = p.icon ?? 'right'}
+          <a href={'#/' + p.pfad} aria-current={isActive('/' + p.pfad) ? 'page' : undefined} aria-label={rail ? p.titel[lang()] : undefined} use:tip={(p.tip ?? p.titel)[lang()]}>
+            {#if isIconName(icon)}<Icon name={icon} />{:else}<Icon d={icon} />{/if}<span class="lbl">{p.titel[lang()]}</span>
+          </a>
+        {/each}
       </div>
     </nav>
 
@@ -316,7 +324,7 @@
       {/if}
       <a href="#/startseite/scannen" class="kamera" aria-current={isActive('/startseite/scannen') ? 'page' : undefined} aria-label={t('nav.kamera')}><span class="kamera-knopf"><Icon name="kamera" size={28} /></span></a>
       {#if privat()}<a href="#/privat/est/ergebnis" aria-current={isActive('/privat') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.est')}</span></a>{:else}<a href="#/steuern" aria-current={isActive('/steuern') ? 'page' : undefined}><Icon name="steuern" /><span>{t('nav.steuern')}</span></a>{/if}
-      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/kanzlei') || isActive('/konto') || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') || isActive('/lohn') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
+      <a href="#/mehr" aria-current={isActive('/mehr') || isActive('/kanzlei') || isActive('/konto') || unten.some((p) => isActive('/' + p.pfad)) || isActive('/einnahmen') || isActive('/ausgaben') || isActive('/belege') || isActive('/auswertungen') || isActive('/lohn') ? 'page' : undefined}><Icon name="mehr" /><span>{t('nav.mehr')}</span></a>
     </nav>
   </div>
 {:else if verbindet || ladefehler}

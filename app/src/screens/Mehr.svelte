@@ -23,7 +23,7 @@
     ...(privat() ? [] : ([['#/startseite/erledigen', t('start.tab.erledigen'), 'erledigen', offenGesamt()]] as Zeile[])),
     ['#/benachrichtigungen', t('nt.titel'), 'glocke', zaehler.glocke],
     // the entries of an extension (`Seite.ort` `navigation`)
-    ...(privat() ? [] : app.seiten.filter((p) => p.ort === 'navigation').map((p) => ['#/' + p.pfad, p.titel[lang()], p.icon ?? 'right', app.seitenZaehler[p.pfad]] as Zeile)),
+    ...(privat() ? [] : app.seiten.filter((p) => p.ort === 'navigation' && !p.unten).map((p) => ['#/' + p.pfad, p.titel[lang()], p.icon ?? 'right', app.seitenZaehler[p.pfad]] as Zeile)),
     ...(privat() ? [] : ([['#/verlauf', t('start.verlauf'), 'uhr']] as Zeile[])),
   ])
   const konto = $derived<Zeile[]>([
@@ -39,6 +39,8 @@
     // the Konto pages of an extension (a hosted build's Tarif), the Inhaber's like the tab
     ...(inhaber() ? app.seiten.filter((p) => p.ort === 'konto' && p.pfad.startsWith('konto/')).map((p) => ['#/' + p.pfad, p.titel[lang()], null] as Zeile) : []),
     ['#/konto/du', t('konto.tab.du'), null],
+    // the entries of an extension below Konto (`Seite.unten`)
+    ...app.seiten.filter((p) => p.ort === 'navigation' && p.unten).map((p) => ['#/' + p.pfad, p.titel[lang()], null] as Zeile),
   ])
   const gruppen = $derived<[string, Zeile[]][]>([
     // first, as at the top of the sidebar

@@ -1134,6 +1134,22 @@ pub fn commands() -> Vec<Entry> {
 #[derive(Clone, Default)]
 pub struct Services(std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>);
 
+/// Entries of the registry that exist only for the callers a hook of the installation admits, a
+/// service ([`HiddenEntries`]). To anyone else, signed out included, REST answers a hidden name
+/// exactly as a name that does not exist (before reading the body), and neither the OpenAPI
+/// document nor the hints of an unknown name ("did you mean", the other kind's path) name one.
+/// The handlers still check their own rights; this only keeps the entries out of sight.
+pub trait Hidden: Send + Sync {
+    /// Whether `name` is a hidden entry.
+    fn hides(&self, name: &str) -> bool;
+    /// Whether this Actor sees the hidden entries.
+    fn admits<'a>(&'a self, pool: &'a PgPool, actor: &'a Actor) -> BoxFuture<'a, bool>;
+}
+
+/// The installation's [`Hidden`] hook, registered in its [`Services`].
+#[derive(Clone)]
+pub struct HiddenEntries(pub Arc<dyn Hidden>);
+
 /// How the installation's services look in a dry run ([`Executor::dry_run`]): the server registers
 /// one that keeps only the services it knows to be safe and swaps mail and transmission for a form
 /// that sends nothing; every other service is absent. An installation with services of its own
