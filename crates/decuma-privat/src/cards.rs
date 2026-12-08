@@ -21,6 +21,7 @@ pub const COMMANDS: &[&str] = &[
     "tax_return.set_section",
     "notice.adopt",
     "notice.dismiss",
+    "file.store",
     "beleg.deliver",
     "prefill.adopt",
 ];
@@ -47,7 +48,7 @@ pub struct Card {
 #[derive(Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EstCardAction")]
 pub struct Action {
-    /// adopt, dismiss, answer, set, done, deliver, link.
+    /// adopt, dismiss, answer, set, done, upload, deliver, link.
     pub intent: &'static str,
     pub command: &'static str,
     /// The payload as far as the card knows it.
@@ -96,8 +97,6 @@ pub enum Body {
         belegart: String,
         angabe_id: Uuid,
         present: bool,
-        /// Upload the file to this route, deliver it (`beleg.deliver`), then link it (`input.set`).
-        upload: &'static str,
         /// What the reading recognised, as fields of the Angabe.
         read: Vec<GelesenerWert>,
     },
@@ -284,6 +283,12 @@ fn missing_document(e: &Erklaerung, b: &crate::befehle::BelegErwartet) -> Option
     };
     let mut actions = vec![
         act(
+            "upload",
+            "file.store",
+            json!({ "media_type": "application/pdf", "content": "" }),
+            Some("/content".into()),
+        ),
+        act(
             "deliver",
             "beleg.deliver",
             json!({ "channel": "app", "pages": [] }),
@@ -311,7 +316,6 @@ fn missing_document(e: &Erklaerung, b: &crate::befehle::BelegErwartet) -> Option
             belegart: b.belegart.clone(),
             angabe_id: b.angabe_id,
             present: b.da,
-            upload: "/v1/files",
             read: b.gelesen.clone(),
         },
     })
@@ -626,7 +630,6 @@ pub fn fake() -> Cards {
                     belegart: "lohnsteuerbescheinigung".into(),
                     angabe_id: id,
                     present: false,
-                    upload: "/v1/files",
                     read: vec![],
                 },
             ),

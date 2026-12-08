@@ -18520,6 +18520,21 @@
         ],
         "type": "object"
       },
+      "EstAnswerOption": {
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": true
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
       "EstBescheidErfassen": {
         "additionalProperties": false,
         "properties": {
@@ -18705,6 +18720,356 @@
             "type": "string"
           }
         ]
+      },
+      "EstCard": {
+        "properties": {
+          "actions": {
+            "description": "The Commands the card may call; none for a card that only shows.",
+            "items": {
+              "$ref": "#/components/schemas/EstCardAction"
+            },
+            "type": "array"
+          },
+          "body": {
+            "$ref": "#/components/schemas/EstCardBody"
+          },
+          "query": {
+            "description": "The query the card's data comes from; run it again to refresh the card.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "actions",
+          "body"
+        ],
+        "type": "object"
+      },
+      "EstCardAction": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "fill": {
+            "description": "Where the client adds the person's input (JSON Patch \"add\" into `payload`); none: send as is.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "intent": {
+            "description": "adopt, dismiss, answer, set, done, upload, deliver, link.",
+            "type": "string"
+          },
+          "payload": {
+            "description": "The payload as far as the card knows it."
+          }
+        },
+        "required": [
+          "intent",
+          "command",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "EstCardBody": {
+        "oneOf": [
+          {
+            "description": "A question with options: the next Merkmal of the situation.",
+            "properties": {
+              "kind": {
+                "const": "choice",
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "multiple": {
+                "type": "boolean"
+              },
+              "options": {
+                "items": {
+                  "$ref": "#/components/schemas/EstAnswerOption"
+                },
+                "type": "array"
+              },
+              "person": {
+                "description": "The Person (index in `persons` of the situation); none: the household.",
+                "format": "uint",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "question": {
+                "type": "string"
+              },
+              "suggested": {
+                "description": "The options the records already suggest (indexes into `options`).",
+                "items": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "question",
+              "label",
+              "multiple",
+              "options",
+              "suggested"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An Angabe section with its inputs; `input.set` adopts an input, `tax_return.set_section`\nmarks the section done.",
+            "properties": {
+              "done": {
+                "type": "boolean"
+              },
+              "inputs": {
+                "items": {
+                  "$ref": "#/components/schemas/EstSectionInput"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "section_form",
+                "type": "string"
+              },
+              "section": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "section",
+              "done",
+              "inputs"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Sections done and the estimate (Erstattung positive; none while an open point withholds it).",
+            "properties": {
+              "direction": {
+                "description": "erstattung, nachzahlung, null.",
+                "type": "string"
+              },
+              "estimate": {
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ]
+              },
+              "kind": {
+                "const": "progress",
+                "type": "string"
+              },
+              "label": {
+                "description": "\"Schätzung nach der Formel des Gesetzes\" or what it leaves out.",
+                "type": "string"
+              },
+              "sections": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "sections_done": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "sections_done",
+              "sections",
+              "direction",
+              "label"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A Beleg the Angaben expect: missing, or read and not yet adopted.",
+            "properties": {
+              "angabe_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "belegart": {
+                "description": "Its kind in the Belegablage.",
+                "type": "string"
+              },
+              "kind": {
+                "const": "missing_document",
+                "type": "string"
+              },
+              "label": {
+                "description": "The Beleg in words.",
+                "type": "string"
+              },
+              "present": {
+                "type": "boolean"
+              },
+              "read": {
+                "description": "What the reading recognised, as fields of the Angabe.",
+                "items": {
+                  "$ref": "#/components/schemas/GelesenerWert"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "label",
+              "belegart",
+              "angabe_id",
+              "present",
+              "read"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A Hinweis with its euro effect from the engine (outcome with its proposal minus without).",
+            "properties": {
+              "code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "effect": {
+                "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "const": "hint",
+                "type": "string"
+              },
+              "norm": {
+                "type": "string"
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EstVorschlag"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The proposed Angabe of a stored Hinweis (`tax_return.effect` takes it as `proposal`)."
+              },
+              "text": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "title",
+              "text",
+              "norm",
+              "effect"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The way to the Freigabe; the card never releases, the person does on that screen.",
+            "properties": {
+              "href": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "release_handoff",
+                "type": "string"
+              },
+              "meldungen": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "href",
+              "text",
+              "meldungen"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Values fetched from the tax administration, adopted one by one or all.",
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "kind": {
+                "const": "prefill",
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "person": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "$ref": "#/components/schemas/PrefillValueOut"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "person",
+              "label",
+              "values"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "EstCards": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/EstCard"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "type": "object"
       },
       "EstCareSetting": {
         "enum": [
@@ -19195,6 +19560,17 @@
           },
           "norm": {
             "type": "string"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstVorschlag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The proposed Angabe of a stored Hinweis."
           },
           "quelle": {
             "description": "regel, port, api.",
@@ -20531,6 +20907,44 @@
           "code",
           "text",
           "href"
+        ],
+        "type": "object"
+      },
+      "EstSectionInput": {
+        "properties": {
+          "bezug": {
+            "description": "The Person, Mietobjekt, Rente or Betrieb.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "description": "The fields of `werte` the section asks.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "The stored Angabe; none: not entered yet.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "The Angabe kind (`input.set` kind).",
+            "type": "string"
+          },
+          "werte": true
+        },
+        "required": [
+          "kind",
+          "fields",
+          "werte"
         ],
         "type": "object"
       },
@@ -52580,10 +52994,13 @@
       "WirkungOut": {
         "properties": {
           "abschnitt": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "mit": {
-            "description": "Outcome (Erstattung positive) with the Angaben of the section.",
+            "description": "Outcome (Erstattung positive) with the Angaben of the section, or with the proposal.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
               "string",
@@ -52606,7 +53023,6 @@
           }
         },
         "required": [
-          "abschnitt",
           "mit",
           "without",
           "wirkung"
@@ -52617,7 +53033,24 @@
         "additionalProperties": false,
         "properties": {
           "abschnitt": {
-            "type": "string"
+            "default": null,
+            "description": "A section: the outcome with its Angaben against without them.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstVorschlag"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An Angabe not stored (the proposal of a Hinweis): the outcome with it added against the\noutcome now. Nothing is written."
           },
           "year": {
             "format": "int32",
@@ -52625,8 +53058,7 @@
           }
         },
         "required": [
-          "year",
-          "abschnitt"
+          "year"
         ],
         "type": "object"
       },
@@ -107175,6 +107607,89 @@
         }
       }
     },
+    "/v1/queries/tax_return.cards": {
+      "post": {
+        "operationId": "tax_return.cards",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EstJahr"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstCards"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The Einkommensteuererklärung of the year as typed cards for a conversational client: choice, section_form, progress, missing_document, hint, release_handoff, prefill. Each card names its source query and the Commands it may call with their payloads; every amount is the engine's.",
+        "tags": [
+          "tax_return"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
     "/v1/queries/tax_return.effect": {
       "post": {
         "operationId": "tax_return.effect",
@@ -107243,7 +107758,7 @@
             "cookie": []
           }
         ],
-        "summary": "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).",
+        "summary": "The effect in euro of one section (the outcome with its Angaben minus without them) or of a proposed Angabe (the outcome with it added minus the outcome now), computed by the engine; writes nothing.",
         "tags": [
           "tax_return"
         ],

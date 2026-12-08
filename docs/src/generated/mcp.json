@@ -37986,6 +37986,38 @@
   },
   {
     "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "The Einkommensteuererklärung of the year as typed cards for a conversational client: choice, section_form, progress, missing_document, hint, release_handoff, prefill. Each card names its source query and the Commands it may call with their payloads; every amount is the engine's.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "year": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "year"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "tax_return_cards",
+    "title": "tax_return.cards"
+  },
+  {
+    "_meta": {
       "approval_class": "administration",
       "human_only": false
     },
@@ -38176,22 +38208,50 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).",
+    "description": "The effect in euro of one section (the outcome with its Angaben minus without them) or of a proposed Angabe (the outcome with it added minus the outcome now), computed by the engine; writes nothing.",
     "inputSchema": {
       "properties": {
         "payload": {
           "additionalProperties": false,
           "properties": {
             "abschnitt": {
-              "type": "string"
+              "description": "A section: the outcome with its Angaben against without them.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "proposal": {
+              "additionalProperties": false,
+              "description": "An Angabe not stored (the proposal of a Hinweis): the outcome with it added against the outcome now. Nothing is written.",
+              "properties": {
+                "bezug": {
+                  "format": "uuid",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "werte": true
+              },
+              "required": [
+                "kind",
+                "werte"
+              ],
+              "type": [
+                "object",
+                "null"
+              ]
             },
             "year": {
               "type": "integer"
             }
           },
           "required": [
-            "year",
-            "abschnitt"
+            "year"
           ],
           "type": "object"
         }
