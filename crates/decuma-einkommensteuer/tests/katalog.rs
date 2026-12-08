@@ -20,6 +20,8 @@ use serde_json::{Map, Value, json};
 
 #[path = "katalog_betrieb/mod.rs"]
 mod katalog_betrieb;
+#[path = "katalog_interview/mod.rs"]
+mod katalog_interview;
 
 type R = Result<Ist, String>;
 
@@ -1936,6 +1938,9 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {
+    if datei == "interview" {
+        return katalog_interview::pruefen(c);
+    }
     let ist = if datei == "beispiele" {
         beispiel(c, alle)?
     } else {
@@ -2316,7 +2321,7 @@ fn main() {
     for (datei, c) in &faelle {
         let id = c["id"].as_str().unwrap();
         let r = std::panic::catch_unwind(|| pruefen(datei, c, &alle)).unwrap_or_else(|_| Err("panicked".into()));
-        if std::env::var("DECUMA_ZEIGEN").is_ok() && c.get("erwartet").is_none() {
+        if std::env::var("DECUMA_ZEIGEN").is_ok() && c.get("erwartet").is_none() && datei != "interview" {
             let ist = if datei == "beispiele" {
                 beispiel(c, &alle)
             } else {
@@ -2353,6 +2358,8 @@ fn main() {
         abweichend.len(),
         abweichend.join(", ")
     );
+    let (k, n) = katalog_interview::ausserhalb(&faelle);
+    println!("interview map: amounts of {n} cases ({k} keys) are rules of the computation, not compared here");
     println!("own cases: einkommensteuer {n_eigen}, {eigen_ok} pass");
     println!("domain cases: {} passed, {} failed", ok + eigen_ok, fehler.len());
     if !fehler.is_empty() || !f_inv.is_empty() {

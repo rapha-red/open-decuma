@@ -1,0 +1,1579 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/interview.toml of the knowledge base
+# (decuma-plugin 8c6d6f3). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Einkommensteuererklärung 2025, Interview: welches Merkmal welche Anlage, Zeile, Frage und Unterlage öffnet oder schließt,
+# und je Berufsgruppe, nach welchen Werbungskosten gefragt wird und welche Regel gilt.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Abgeleitet aus kb/einkommensteuer/interview-merkmale-und-fragen.md (est-int-) und
+# kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md (est-wk-), ohne eine Implementierung zu lesen.
+#
+# Schlüssel in [fall.erwartet]:
+#   oeffnet     Anlagen, Zeilen oder Merkmalsblöcke, die das Merkmal öffnet (mindestens diese)
+#   schliesst   Anlagen oder Blöcke, die das Merkmal schließt oder die entfallen
+#   fragen      Fragen, die das Interview stellen muss (mindestens diese, Wortlaut frei)
+#   unterlagen  Unterlagen, nach denen gefragt wird (mindestens diese)
+#   Beträge als Dezimalzeichenkette; weitere Schlüssel benennen eine Regel des Falls.
+
+# ---------------------------------------------------------------- 1. Haushalt und Familienstand
+
+[[fall]]
+id = "est-int-001"
+klasse = "Ledig: nur Hauptvordruck, Sonderausgaben-Pauschbetrag einer Person."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „1. Haushalt und Familienstand“"
+norm = "§ 10c Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+familienstand = "ledig"
+[fall.erwartet]
+oeffnet = ["Hauptvordruck"]
+schliesst = ["Fragen zur Veranlagungsart", "Datum der Eheschließung"]
+sonderausgaben_pauschbetrag = "36.00"
+
+[[fall]]
+id = "est-int-002"
+klasse = "Verheiratet und zusammenlebend ohne Wahl: Zusammenveranlagung, je Person eine Anlage N, verdoppelte Pauschbeträge."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „1. Haushalt und Familienstand“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck Zeilen 18, 19; Anlage N; § 10c Satz 2, § 20 Abs. 9 Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+familienstand = "verheiratet"
+zusammenlebend = true
+veranlagungsart_gewaehlt = false
+arbeitnehmer = ["Person A", "Person B"]
+[fall.erwartet]
+oeffnet = ["Hauptvordruck Zeilen 18, 19", "Anlage N für Person A", "Anlage N für Person B"]
+fragen = ["Datum der Eheschließung", "Zusammen- oder Einzelveranlagung"]
+veranlagung = "Zusammenveranlagung"
+sonderausgaben_pauschbetrag = "72.00"
+sparer_pauschbetrag = "2000.00"
+
+[[fall]]
+id = "est-int-003"
+klasse = "Verheiratet, wegen auswärtiger Arbeit nur vorübergehend getrennt lebend: keine dauernde Trennung, Familienstand wie zusammenlebend."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „1. Haushalt und Familienstand“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck Zeile 18 („Leben Sie nur vorübergehend nicht zusammen ...“)"
+[fall.gegeben]
+jahr = 2025
+familienstand = "verheiratet"
+getrennte_wohnungen_grund = "auswärtige berufliche Tätigkeit einer Person"
+[fall.erwartet]
+dauernd_getrennt = false
+fragen = ["Zusammen- oder Einzelveranlagung"]
+schliesst = ["Tag der Trennung", "Unterhalt an den früheren Ehegatten"]
+
+[[fall]]
+id = "est-int-004"
+klasse = "Geschieden, zahlt Unterhalt und übernimmt die Basis-Kranken- und Pflegeversicherung des früheren Ehegatten: Sonderausgaben bis 13.805 Euro zuzüglich der übernommenen Beiträge, Anlage U."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „1. Haushalt und Familienstand“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage Sonderausgaben Zeilen 29 bis 36"
+[fall.gegeben]
+jahr = 2025
+familienstand = "geschieden"
+unterhalt_ueberwiesen = "14000.00"
+basis_kv_pv_des_frueheren_ehegatten_uebernommen = "1000.00"
+[fall.erwartet]
+oeffnet = ["Hauptvordruck Zeile 18", "Anlage Sonderausgaben Zeilen 29 bis 36"]
+fragen = ["Tag der Trennung", "Unterhalt gezahlt oder erhalten", "Zustimmung des Empfängers zum Sonderausgabenabzug", "bei wem leben die Kinder"]
+unterlagen = ["Anlage U", "Überweisungen"]
+hoechstbetrag = "14805.00"
+abziehbar = "14805.00"
+anmerkung = "Beim Empfänger öffnet derselbe Unterhalt die Anlage SO."
+
+[[fall]]
+id = "est-int-005"
+klasse = "Verwitwet: Sterbedatum; wird die Erklärung für die verstorbene Person abgegeben, Aufstellung der Erben oder Erbschein."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „1. Haushalt und Familienstand“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck Zeile 18"
+[fall.gegeben]
+jahr = 2025
+familienstand = "verwitwet"
+partner_verstorben_am = "2025-06-14"
+erklaerung_auch_fuer_verstorbene_person = true
+[fall.erwartet]
+oeffnet = ["Hauptvordruck Zeile 18"]
+fragen = ["Sterbedatum"]
+unterlagen = ["Aufstellung der Erben oder Erbschein"]
+
+# ---------------------------------------------------------------- 2. Einkunftsquellen und Beschäftigungsart
+
+[[fall]]
+id = "est-int-006"
+klasse = "Arbeitnehmer mit übermittelter Lohnsteuerbescheinigung, Zeilen 10, 18, 19, 21 bis 26 leer, Werbungskosten unter dem Pauschbetrag: Anlage N entfällt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N, Vorbemerkung; § 9a Satz 1 Nr. 1 Buchst. a EStG; § 9 Abs. 1 Satz 3 Nr. 4 EStG"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "Arbeitnehmer"
+dienstverhaeltnisse = 1
+lohnsteuerbescheinigung_uebermittelt = true
+angaben_in_zeilen_10_18_19_21_bis_26 = false
+entfernung_km = 15
+tage_erste_taetigkeitsstaette = 200
+weitere_werbungskosten = "0.00"
+[fall.erwartet]
+entfernungspauschale = "900.00"
+werbungskosten_angesetzt = "1230.00"
+schliesst = ["Anlage N"]
+fragen = ["Zahl der Dienstverhältnisse", "Arbeitsort je Dienstverhältnis (Merkmal 4)"]
+
+[[fall]]
+id = "est-int-007"
+klasse = "Arbeitnehmer mit Werbungskosten über dem Pauschbetrag: Anlage N ist abzugeben."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N, Vorbemerkung und Zeilen 27 bis 50; § 9 Abs. 1 Satz 3 Nr. 4 Satz 2, 8 EStG"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "Arbeitnehmer"
+entfernung_km = 40
+tage_erste_taetigkeitsstaette = 220
+verkehrsmittel = "eigener Pkw"
+[fall.erwartet]
+entfernungspauschale = "2992.00"
+oeffnet = ["Anlage N"]
+unterlagen = ["Lohnsteuerbescheinigung je Arbeitgeber"]
+anmerkung = "Je Tag 20 x 0,30 + 20 x 0,38 = 13,60 Euro; mit eigenem Pkw keine Kappung auf 4.500 Euro."
+
+[[fall]]
+id = "est-int-008"
+klasse = "Beamter mit Beihilfeanspruch: Anlage N und Vorsorgeaufwand, sonstige Vorsorgeaufwendungen höchstens 1.900 Euro, Höchstbetrag der Altersvorsorge gekürzt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 10 Abs. 4 Satz 1, 2, Abs. 3 Satz 3 Nr. 1 EStG"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "Beamter"
+beihilfeanspruch = true
+private_kranken_und_pflegeversicherung = true
+[fall.erwartet]
+oeffnet = ["Anlage N", "Anlage Vorsorgeaufwand"]
+fragen = ["Beihilfeanspruch", "private Kranken- und Pflegeversicherung"]
+unterlagen = ["Lohnsteuerbescheinigung", "Beitragsbescheinigung der Versicherung"]
+hoechstbetrag_sonstige_vorsorge = "1900.00"
+altersvorsorge_hoechstbetrag_gekuerzt = true
+
+[[fall]]
+id = "est-int-009"
+klasse = "Pensionär mit Versorgungsbezügen und Lohnsteuerbescheinigung: Anlage N Zeilen 4 bis 17, nicht Anlage R; Pauschbetrag 102 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 4 bis 17; § 9a Satz 1 Nr. 1 Buchst. b EStG"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "Pensionär"
+lohnsteuerbescheinigung = true
+[fall.erwartet]
+oeffnet = ["Anlage N Zeilen 4 bis 17"]
+schliesst = ["Anlage R für die Pension"]
+fragen = ["Beginn der Versorgung"]
+werbungskosten_pauschbetrag = "102.00"
+
+[[fall]]
+id = "est-int-010"
+klasse = "Rentner mit Rentenbeginn 2025: Anlage R, Besteuerungsanteil 83,5 Prozent, Pauschbetrag 102 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage R; § 22 Nr. 1 Satz 3 Buchst. a Doppelbuchst. aa EStG"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "Rentner"
+rentenart = "Altersrente aus der gesetzlichen Rentenversicherung"
+rentenbeginn = "2025-03-01"
+[fall.erwartet]
+oeffnet = ["Anlage R"]
+fragen = ["Rentenbeginn", "Art der Rente"]
+unterlagen = ["Rentenanpassungsmitteilung"]
+besteuerungsanteil_prozent = "83.5"
+werbungskosten_pauschbetrag = "102.00"
+
+[[fall]]
+id = "est-int-011"
+klasse = "Minijob, vom Arbeitgeber pauschal mit 2 Prozent versteuert: bleibt außer Ansatz, keine Anlage."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 40a Abs. 2 und 5, § 40 Abs. 3 Satz 3 EStG"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "Minijob"
+pauschal_versteuert = true
+arbeitslohn = "6000.00"
+[fall.erwartet]
+oeffnet = []
+schliesst = ["Anlage N für den Minijob"]
+fragen = ["ob der Arbeitgeber pauschal versteuert hat"]
+
+[[fall]]
+id = "est-int-012"
+klasse = "Minijob ohne Pauschalierung (Lohnsteuerabzug nach Merkmalen): Anlage N wie jeder Arbeitslohn."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 40a Abs. 2 EStG (Umkehrschluss); Anleitung zur Einkommensteuererklärung 2025, Anlage N"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "Minijob"
+pauschal_versteuert = false
+[fall.erwartet]
+oeffnet = ["Anlage N"]
+
+[[fall]]
+id = "est-int-013"
+klasse = "Arbeitslosengeld, nicht auf der Lohnsteuerbescheinigung, über 410 Euro: Hauptvordruck Zeile 35, Progressionsvorbehalt, Pflichtveranlagung; Bewerbungskosten werden erfragt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 32b Abs. 1 Satz 1 Nr. 1, § 46 Abs. 2 Nr. 1 EStG; Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck Zeile 35, Anlage N Zeilen 61 bis 64"
+[fall.gegeben]
+jahr = 2025
+lohnersatz = "Arbeitslosengeld"
+betrag = "3000.00"
+auf_lohnsteuerbescheinigung = false
+[fall.erwartet]
+oeffnet = ["Hauptvordruck Zeile 35", "Anlage N Zeilen 61 bis 64 (Bewerbungskosten)"]
+fragen = ["Art, Zeitraum und Betrag der Leistung", "Bewerbungen"]
+unterlagen = ["Bescheid der Agentur für Arbeit"]
+progressionsvorbehalt = true
+pflichtveranlagung = true
+
+[[fall]]
+id = "est-int-014"
+klasse = "Kurzarbeitergeld auf der Lohnsteuerbescheinigung: Anlage N Zeile 20, nicht Hauptvordruck Zeile 35."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeile 20"
+[fall.gegeben]
+jahr = 2025
+lohnersatz = "Kurzarbeitergeld"
+betrag = "1200.00"
+auf_lohnsteuerbescheinigung = true
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 20"]
+schliesst = ["Hauptvordruck Zeile 35 für diese Leistung"]
+progressionsvorbehalt = true
+
+[[fall]]
+id = "est-int-015"
+klasse = "Nebenberuflicher Übungsleiter als Arbeitnehmer eines gemeinnützigen Vereins über dem Freibetrag 2025: Anlage N Zeile 19, 3.000 Euro steuerfrei, der Rest steuerpflichtig."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 3 Nr. 26 Satz 1 EStG in der für 2025 geltenden Fassung (LStH 2025)"
+[fall.gegeben]
+jahr = 2025
+nebentaetigkeit = "Übungsleiter"
+auftraggeber = "gemeinnütziger Verein"
+als_arbeitnehmer = true
+einnahmen = "3200.00"
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 19"]
+unterlagen = ["Bescheinigung des Vereins"]
+steuerfrei = "3000.00"
+steuerpflichtig = "200.00"
+
+[[fall]]
+id = "est-int-016"
+klasse = "Sonstiges Ehrenamt bei einem gemeinnützigen Träger: Freibetrag 840 Euro 2025, 960 Euro ab 2026."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 3 Nr. 26a EStG in der für 2025 geltenden Fassung (LStH 2025); § 3 Nr. 26a EStG in der geltenden Fassung"
+[fall.gegeben]
+jahr = 2025
+nebentaetigkeit = "Vereinskassierer"
+auftraggeber = "gemeinnütziger Verein"
+einnahmen = "700.00"
+[fall.erwartet]
+steuerfrei = "700.00"
+freibetrag_2025 = "840.00"
+freibetrag_2026 = "960.00"
+
+[[fall]]
+id = "est-int-017"
+klasse = "Selbständig oder gewerblich tätig: Anlage S oder G mit Anlage EÜR."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§§ 15, 18 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlagen S, G, EÜR"
+[fall.gegeben]
+jahr = 2025
+nebentaetigkeit = "selbständige Tätigkeit"
+[fall.erwartet]
+oeffnet = ["Anlage S oder G", "Anlage EÜR"]
+anmerkung = "Ob S oder G, fragt das Programm je Betrieb ab und entscheidet es nicht (siehe est-fb-003)."
+
+[[fall]]
+id = "est-int-018"
+klasse = "Gelegentliche Leistung genau 256 Euro im Jahr: nicht weniger als 256 Euro, also steuerpflichtig, Anlage SO."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 22 Nr. 3 Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+leistung = "Vermietung eines Anhängers an Nachbarn"
+einnahmen = "300.00"
+kosten = "44.00"
+[fall.erwartet]
+einkuenfte = "256.00"
+steuerpflichtig = true
+oeffnet = ["Anlage SO"]
+fragen = ["Einnahmen und Kosten"]
+
+[[fall]]
+id = "est-int-019"
+klasse = "Gelegentliche Leistung unter 256 Euro im Jahr: steuerfrei."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „2. Einkunftsquellen und Beschäftigungsart“"
+norm = "§ 22 Nr. 3 Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+leistung = "Vermittlung eines Kontakts"
+einnahmen = "255.00"
+kosten = "0.00"
+[fall.erwartet]
+einkuenfte = "255.00"
+steuerpflichtig = false
+
+# ---------------------------------------------------------------- 3. Ausbildung und Studium (eigene)
+
+[[fall]]
+id = "est-int-020"
+klasse = "Erststudium ohne Dienstverhältnis: Sonderausgaben bis 6.000 Euro, Anlage Sonderausgaben Zeilen 13, 14."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „3. Ausbildung und Studium (eigene)“"
+norm = "§ 10 Abs. 1 Nr. 7 Satz 1, 3 EStG; § 9 Abs. 6 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Sonderausgaben Zeilen 13, 14"
+[fall.gegeben]
+jahr = 2025
+ausbildung = "Bachelorstudium"
+fruehere_ausbildung = "keine"
+dienstverhaeltnis_waehrend_ausbildung = false
+kosten = "7500.00"
+[fall.erwartet]
+oeffnet = ["Anlage Sonderausgaben Zeilen 13, 14"]
+schliesst = ["Anlage N Zeile 60"]
+fragen = ["Abschluss einer früheren Ausbildung", "Dienstverhältnis während der Ausbildung", "Kosten", "Erstattungen"]
+sonderausgaben = "6000.00"
+
+[[fall]]
+id = "est-int-021"
+klasse = "Ausbildung im Dienstverhältnis (Auszubildender): Werbungskosten in Anlage N Zeile 60."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „3. Ausbildung und Studium (eigene)“"
+norm = "§ 9 Abs. 6 Satz 1 EStG; H 9.2 LStH 2025 „Ausbildungsdienstverhältnis“"
+[fall.gegeben]
+jahr = 2025
+ausbildung = "Berufsausbildung zum Mechatroniker"
+dienstverhaeltnis_waehrend_ausbildung = true
+kosten = "400.00"
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 60"]
+schliesst = ["Anlage Sonderausgaben Zeilen 13, 14"]
+werbungskosten = "400.00"
+
+[[fall]]
+id = "est-int-022"
+klasse = "Masterstudium nach abgeschlossenem Bachelor, ohne Einnahmen im Jahr: Werbungskosten in Anlage N Zeile 60, BAföG-Zuschuss mindert."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „3. Ausbildung und Studium (eigene)“"
+norm = "§ 9 Abs. 6 Satz 1 EStG; R 9.1 Abs. 3 LStR; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeile 60"
+[fall.gegeben]
+jahr = 2025
+ausbildung = "Masterstudium"
+fruehere_ausbildung = { art = "Bachelorstudium", abgeschlossen = true }
+einnahmen = "0.00"
+kosten = "5000.00"
+bafoeg_zuschuss_fuer_kosten = "1000.00"
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 60"]
+werbungskosten = "4000.00"
+anmerkung = "Ohne Einnahmen entsteht ein Verlust, der vorgetragen werden kann; dessen Feststellung ist nicht Gegenstand dieses Falls."
+
+[[fall]]
+id = "est-int-023"
+klasse = "Früherer Kurs von 6 Monaten ohne Abschlussprüfung ist keine Erstausbildung: das folgende Studium bleibt Erststudium (Sonderausgaben)."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „3. Ausbildung und Studium (eigene)“"
+norm = "§ 9 Abs. 6 Satz 2 EStG (geordnete Ausbildung, mindestens 12 Monate Vollzeit, Abschlussprüfung)"
+[fall.gegeben]
+jahr = 2025
+ausbildung = "Bachelorstudium"
+fruehere_ausbildung = { art = "Kurs", dauer_monate = 6, vollzeit = true, abschlusspruefung = false }
+dienstverhaeltnis_waehrend_ausbildung = false
+kosten = "3000.00"
+[fall.erwartet]
+erstausbildung_abgeschlossen = false
+oeffnet = ["Anlage Sonderausgaben Zeilen 13, 14"]
+sonderausgaben = "3000.00"
+
+[[fall]]
+id = "est-int-024"
+klasse = "Vollzeitstudium außerhalb eines Dienstverhältnisses: die Hochschule ist erste Tätigkeitsstätte, Fahrten mit Entfernungspauschale statt Reisekosten."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „3. Ausbildung und Studium (eigene)“"
+norm = "§ 9 Abs. 4 Satz 8 EStG"
+[fall.gegeben]
+jahr = 2025
+ausbildung = "Masterstudium in Vollzeit"
+fruehere_ausbildung = { art = "Bachelorstudium", abgeschlossen = true }
+entfernung_hochschule_km = 10
+tage_an_der_hochschule = 150
+[fall.erwartet]
+fahrtkosten_art = "Entfernungspauschale"
+fahrtkosten = "450.00"
+
+# ---------------------------------------------------------------- 4. Arbeitsort je Dienstverhältnis
+
+[[fall]]
+id = "est-int-025"
+klasse = "Keine erste Tätigkeitsstätte, ständig wechselnde Einsatzstellen: alle Fahrten Reisekosten, Verpflegungspauschalen, Kürzung für gestellte Mahlzeiten, Reisekostenabrechnung."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „4. Arbeitsort je Dienstverhältnis“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 1, Abs. 4a Satz 3, 8 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 65 bis 77"
+[fall.gegeben]
+jahr = 2025
+arbeitsort = "keine erste Tätigkeitsstätte"
+gefahrene_km_privatwagen = 4000
+eintaegig_mehr_als_8_stunden = 50
+mehrtaegig = { reisen = 2, naechte_je_reise = 1 }
+fruehstueck_gestellt = 2
+[fall.erwartet]
+oeffnet = ["Anlage N Zeilen 65 bis 77"]
+schliesst = ["Anlage N Zeilen 27 bis 50 (Entfernungspauschale)"]
+fragen = ["Abwesenheitstage nach Dauer", "Übernachtungen", "gestellte Mahlzeiten", "steuerfreie Erstattungen"]
+unterlagen = ["Reisekostenabrechnung des Arbeitgebers"]
+fahrtkosten = "1200.00"
+verpflegung = "744.80"
+anmerkung = "4.000 km x 0,30 = 1.200,00; Verpflegung 50 x 14 = 700,00 plus 2 Reisen mit je einem An- und Abreisetag (4 x 14 = 56,00), kein voller Tag; Kürzung 2 x 5,60 = 11,20."
+
+[[fall]]
+id = "est-int-026"
+klasse = "Sammelpunkt nach Weisung des Arbeitgebers (dauerhaft typischerweise arbeitstäglich, ex ante), mit Tagen nur eines Weges: volle Entfernungspauschale an Tagen mit Hin- und Rückweg, halbe an Tagen mit nur einem Weg."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „4. Arbeitsort je Dienstverhältnis“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 3 EStG; BFH vom 19.04.2021, VI R 6/19; H 9.10 LStH 2025 „bei einfacher Fahrt“"
+[fall.gegeben]
+jahr = 2025
+arbeitsort = "Sammelpunkt"
+weisung_arbeitgeber = "Betrieb an jedem Arbeitstag als Treffpunkt aufsuchen"
+mehrtaegige_einsaetze_von_anfang_an_vorgesehen = false
+entfernung_km = 12
+tage_hin_und_zurueck = 180
+tage_nur_ein_weg = 10
+[fall.erwartet]
+sammelpunkt = true
+fragen = ["Weisung des Arbeitgebers zum Treffpunkt", "Ort", "Tage mit Hin- und Rückweg", "Tage mit nur einem Weg", "ob mehrtägige Einsätze von Anfang an vorgesehen waren"]
+entfernungspauschale = "666.00"
+anmerkung = "Je Tag 12 x 0,30 = 3,60; 180 x 3,60 = 648,00; 10 x 1,80 = 18,00."
+
+[[fall]]
+id = "est-int-027"
+klasse = "Treffpunkt ohne bekannte Weisung des Arbeitgebers: ob Sammelpunkt oder Reisekosten, hängt an der Weisung; das Programm fragt nach und rechnet keine Fahrtkosten."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „4. Arbeitsort je Dienstverhältnis“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 3 EStG; BFH vom 19.04.2021, VI R 6/19"
+erwartet_ablehnung = "Die Person fährt meist zum Betrieb und von dort mit Kollegen zur Baustelle, weiß aber nicht, ob der Arbeitgeber das angewiesen hat. Das Programm fragt nach der Weisung und ob mehrtägige Einsätze von Anfang an vorgesehen waren; bis dahin keine Fahrtkosten, weder Entfernungspauschale noch Reisekosten."
+[fall.gegeben]
+jahr = 2025
+arbeitsort = "keine erste Tätigkeitsstätte"
+faehrt_meist_zum_betrieb = true
+weisung_arbeitgeber = "unbekannt"
+
+[[fall]]
+id = "est-int-028"
+klasse = "Weiträumiges Tätigkeitsgebiet: Entfernungspauschale bis zum nächstgelegenen Zugang, Fahrten im Gebiet 0,30 Euro je gefahrenem Kilometer mit Pkw (Zeile 66)."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „4. Arbeitsort je Dienstverhältnis“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 3, 4 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeile 66"
+[fall.gegeben]
+jahr = 2025
+arbeitsort = "weiträumiges Tätigkeitsgebiet"
+entfernung_naechster_zugang_km = 12
+tage = 200
+km_im_gebiet_pkw = 3000
+[fall.erwartet]
+fragen = ["Zugang", "gefahrene Kilometer im Gebiet"]
+unterlagen = ["Fahrtenaufstellung"]
+entfernungspauschale = "720.00"
+fahrten_im_gebiet = "900.00"
+oeffnet = ["Anlage N Zeile 66"]
+
+[[fall]]
+id = "est-int-029"
+klasse = "Erste Tätigkeitsstätte und Dienstreisen an dieselbe auswärtige Tätigkeitsstätte: Verpflegungspauschalen nur für die ersten drei Monate; nach mindestens vier Wochen Unterbrechung beginnt die Frist neu."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „4. Arbeitsort je Dienstverhältnis“"
+norm = "§ 9 Abs. 4a Satz 6, 7 EStG"
+[fall.gegeben]
+jahr = 2025
+arbeitsort = "erste Tätigkeitsstätte"
+dienstreisen = "an jedem Montag, Dienstag und Mittwoch zum selben Kunden, jeweils mehr als 8 Stunden abwesend, vom 2025-01-06 bis 2025-06-30, Unterbrechung vom 2025-07-01 bis 2025-08-04, danach wieder ab 2025-08-05 bis Jahresende"
+[fall.erwartet]
+verpflegung_zeitraeume = ["2025-01-06 bis 2025-04-05", "2025-08-05 bis 2025-11-04"]
+fragen = ["Reisetage", "Ziele", "Dauer"]
+
+[[fall]]
+id = "est-int-030"
+klasse = "Firmenwagen bei Auswärtstätigkeit: keine Fahrtkosten als Werbungskosten für die Auswärtsfahrten; die Entfernungspauschale zur ersten Tätigkeitsstätte bleibt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „4. Arbeitsort je Dienstverhältnis“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 27 bis 50, 65 bis 71"
+[fall.gegeben]
+jahr = 2025
+arbeitsort = "erste Tätigkeitsstätte"
+fahrzeug = "Firmenwagen"
+entfernung_km = 10
+tage_erste_taetigkeitsstaette = 150
+km_auswaertsfahrten = 5000
+[fall.erwartet]
+entfernungspauschale = "450.00"
+fahrtkosten_auswaertstaetigkeit = "0.00"
+
+# ---------------------------------------------------------------- 5. Homeoffice und Arbeitszimmer
+
+[[fall]]
+id = "est-int-031"
+klasse = "Homeoffice-Tage ohne Aufsuchen der ersten Tätigkeitsstätte über 210: Tagespauschale höchstens 1.260 Euro, Zeile 58."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „5. Homeoffice und Arbeitszimmer“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c, § 9 Abs. 5 Satz 1 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeile 58"
+[fall.gegeben]
+jahr = 2025
+arbeitstage = 225
+tage_homeoffice = 220
+tage_betrieb = 5
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 58"]
+tagespauschale = "1260.00"
+
+[[fall]]
+id = "est-int-032"
+klasse = "Homeoffice-Tage und Betriebstage zusammen mehr als Arbeitstage: das Programm fragt nach und übernimmt die Zahl nicht."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „5. Homeoffice und Arbeitszimmer“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 27 bis 50 und 58"
+erwartet_ablehnung = "120 Tage im Betrieb und 130 Tage zu Hause sind mehr als die 220 Arbeitstage; Tage ohne Aufsuchen der ersten Tätigkeitsstätte zählen nicht für die Entfernungspauschale. Das Programm fragt nach, statt beide Zahlen zu übernehmen."
+[fall.gegeben]
+jahr = 2025
+arbeitstage = 220
+tage_homeoffice = 130
+tage_betrieb = 120
+
+[[fall]]
+id = "est-int-033"
+klasse = "Dauerhaft kein anderer Arbeitsplatz für einen Teil der Arbeit: Tagespauschale auch an Tagen im Betrieb, Zeile 59, neben der Entfernungspauschale."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „5. Homeoffice und Arbeitszimmer“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6c Satz 2 EStG; BMF vom 15.08.2023 Rn. 31, 37; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeile 59"
+[fall.gegeben]
+jahr = 2025
+anderer_arbeitsplatz_verfuegbar = false
+tage_mit_arbeit_zu_hause_und_im_betrieb = 150
+entfernung_km = 10
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 59"]
+fragen = ["ob ein anderer Arbeitsplatz zur Verfügung steht"]
+unterlagen = ["Bescheinigung des Arbeitgebers (Indiz)"]
+tagespauschale = "900.00"
+entfernungspauschale = "450.00"
+
+[[fall]]
+id = "est-int-034"
+klasse = "Arbeitszimmer ist Mittelpunkt der gesamten Tätigkeit das ganze Jahr: Jahrespauschale 1.260 Euro in Zeile 57, keine Tagespauschale; Arbeitsmittel daneben."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „5. Homeoffice und Arbeitszimmer“"
+norm = "§ 4 Abs. 5 Satz 1 Nr. 6b Satz 3, Nr. 6c Satz 3 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 54 bis 57"
+[fall.gegeben]
+jahr = 2025
+arbeitszimmer_mittelpunkt = "ganzes Jahr"
+wahl = "Jahrespauschale"
+schreibtisch = { preis_netto = "600.00", kaufdatum = "2025-02-01", beruflich_prozent = 100 }
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 57", "Anlage N Zeilen 54 bis 56"]
+schliesst = ["Anlage N Zeilen 58, 59"]
+arbeitszimmer = "1260.00"
+arbeitsmittel = "600.00"
+
+# ---------------------------------------------------------------- 6. Doppelte Haushaltsführung
+
+[[fall]]
+id = "est-int-035"
+klasse = "Doppelte Haushaltsführung mit eigenem Hausstand: Unterkunft höchstens 1.000 Euro im Monat, eine Familienheimfahrt je Woche mit Entfernungspauschale."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „6. Doppelte Haushaltsführung“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 5 Satz 2 bis 6, Nr. 4 Satz 2, 8 EStG"
+[fall.gegeben]
+jahr = 2025
+hauptwohnung = { art = "Miete", beteiligung_an_kosten = true, ort = "außerhalb des Beschäftigungsortes" }
+zweitwohnung_miete_monat = "1200.00"
+monate = 12
+familienheimfahrten = 46
+entfernung_heimfahrt_km = 200
+[fall.erwartet]
+oeffnet = ["Anlage N-Doppelte Haushaltsführung"]
+fragen = ["Hauptwohnung und Kostenbeteiligung", "Zweitwohnung", "Zahl der Heimfahrten", "Entfernung", "Beginn", "Erstattungen"]
+unterkunft = "12000.00"
+familienheimfahrten = "3422.40"
+tagespauschale_an_tagen_in_der_zweitwohnung = "0.00"
+anmerkung = "Je Heimfahrt 20 x 0,30 + 180 x 0,38 = 74,40 Euro."
+
+[[fall]]
+id = "est-int-036"
+klasse = "Doppelte Haushaltsführung einer alleinstehenden Person, deren Hauptwohnung im Haus der Eltern liegt: StB-Frage, nicht berechnet."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „Offene Punkte“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 5 Satz 3 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb führt die doppelte Haushaltsführung bei Alleinstehenden als StB-Frage; ob ein eigener Hausstand vorliegt, entscheidet das Programm nicht."
+[fall.gegeben]
+jahr = 2025
+familienstand = "ledig"
+hauptwohnung = { art = "Zimmer im Haus der Eltern", beteiligung_an_kosten = "monatlich 150 Euro" }
+zweitwohnung_miete_monat = "700.00"
+
+# ---------------------------------------------------------------- 7. Kinder
+
+[[fall]]
+id = "est-int-037"
+klasse = "Jedes Kind: Anlage Kind Zeilen 4 bis 15, Kindergeld und Freibeträge 2025."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 32 Abs. 6, § 66 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 4 bis 15"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kind = { alter = 6, kindschaftsverhaeltnis = "leibliches Kind beider", kindergeld_monate = 12 }
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 4 bis 15"]
+fragen = ["Identifikationsnummer", "Geburtsdatum", "Kindschaftsverhältnis", "Wohnort", "Kindergeldanspruch", "Familienkasse"]
+unterlagen = ["Kindergeldbescheid"]
+kindergeld_jahr = "3060.00"
+kinderfreibetrag = "6672.00"
+bea_freibetrag = "2928.00"
+
+[[fall]]
+id = "est-int-038"
+klasse = "Kind von 22 Jahren nach abgeschlossener Erstausbildung im Studium mit Nebenjob über 20 Wochenstunden: nicht berücksichtigt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 32 Abs. 4 Satz 1 Nr. 2 Buchst. a, Satz 2, 3 EStG"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 22, status = "Masterstudium", erstausbildung_abgeschlossen = true, erwerbstaetigkeit_wochenstunden = 25, minijob = false, ausbildungsdienstverhaeltnis = false }
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 16 bis 25"]
+fragen = ["Ausbildung oder Studium", "Erwerbstätigkeit und Wochenstunden"]
+unterlagen = ["Studienbescheinigung"]
+beruecksichtigt = false
+
+[[fall]]
+id = "est-int-039"
+klasse = "Kind von 22 Jahren nach abgeschlossener Erstausbildung im Studium mit Minijob bis 556 Euro: berücksichtigt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 32 Abs. 4 Satz 3 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 22 bis 25"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 22, status = "Masterstudium", erstausbildung_abgeschlossen = true, minijob = true, minijob_entgelt_monat = "556.00" }
+[fall.erwartet]
+beruecksichtigt = true
+
+[[fall]]
+id = "est-int-040"
+klasse = "Kind mit Behinderung über 25, Behinderung vor dem 25. Lebensjahr eingetreten: ohne Altersgrenze berücksichtigt, Pauschbetrag übertragbar."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 32 Abs. 4 Satz 1 Nr. 3 EStG; § 33b Abs. 5 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 21, 59 bis 65"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 30, grad_der_behinderung = 60, eintritt_vor_25 = true }
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeile 21", "Anlage Kind Zeilen 59 bis 65"]
+fragen = ["Grad", "Merkzeichen", "Eintritt vor 25"]
+unterlagen = ["Feststellungsbescheid"]
+beruecksichtigt = true
+behinderten_pauschbetrag_uebertragbar = "1440.00"
+
+[[fall]]
+id = "est-int-041"
+klasse = "Kinderbetreuung eines Kindes unter 14, unbar bezahlt: 80 Prozent, höchstens 4.800 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 10 Abs. 1 Nr. 5 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 67 bis 73"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 10 }
+betreuung = { art = "Hort", kosten = "3000.00", zahlung = "Überweisung" }
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 67 bis 73"]
+fragen = ["Art der Betreuung", "Kosten", "Erstattungen"]
+unterlagen = ["Rechnung", "Überweisung"]
+abziehbar = "2400.00"
+
+[[fall]]
+id = "est-int-042"
+klasse = "Kinderbetreuung bar bezahlt: nicht abziehbar."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 10 Abs. 1 Nr. 5 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 67 bis 73"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 8 }
+betreuung = { art = "Tagesmutter", kosten = "2000.00", zahlung = "bar" }
+[fall.erwartet]
+abziehbar = "0.00"
+
+[[fall]]
+id = "est-int-043"
+klasse = "Volljähriges Kind in Berufsausbildung, auswärtig untergebracht: Freibetrag 1.200 Euro, Anlage Kind Zeilen 52 bis 55."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 33a Abs. 2 Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 20, status = "Studium", auswaertig_untergebracht = true, monate = 12 }
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 52 bis 55"]
+fragen = ["Wohnort des Kindes"]
+freibetrag = "1200.00"
+
+[[fall]]
+id = "est-int-044"
+klasse = "Schulgeld einer Privatschule über der Grenze: 30 Prozent, höchstens 5.000 Euro je Kind."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 10 Abs. 1 Nr. 9 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 56 bis 58"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 12 }
+schulgeld_ohne_beherbergung_betreuung_verpflegung = "20000.00"
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 56 bis 58"]
+unterlagen = ["Bescheinigung der Schule"]
+abziehbar = "5000.00"
+
+[[fall]]
+id = "est-int-045"
+klasse = "Kranken- und Pflegeversicherung des Kindes von den Eltern getragen: Anlage Kind Zeilen 27 bis 38."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 10 Abs. 1 Nr. 3 Satz 2 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 27 bis 38"
+[fall.gegeben]
+jahr = 2025
+kind = { alter = 19, eigene_private_krankenversicherung = true, beitraege_von_eltern_getragen = true }
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 27 bis 38"]
+fragen = ["wer Versicherungsnehmer ist"]
+unterlagen = ["Beitragsbescheinigung"]
+
+[[fall]]
+id = "est-int-046"
+klasse = "Alleinerziehend mit einem Kind, ab Oktober lebt eine andere volljährige Person im Haushalt: Entlastungsbetrag für 9 Monate."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 24b Abs. 1, 2, 4 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 45 bis 51"
+[fall.gegeben]
+jahr = 2025
+familienstand = "ledig"
+kinder = 1
+andere_volljaehrige_person_im_haushalt_ab = "2025-10-01"
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 45 bis 51"]
+fragen = ["Haushaltsgemeinschaft mit anderer volljähriger Person", "Monate"]
+entlastungsbetrag = "3195.00"
+
+[[fall]]
+id = "est-int-047"
+klasse = "Getrennt lebende Eltern: Anlage Kind Zeilen 39 bis 44, Übertragung der Freibeträge nur auf Antrag."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „7. Kinder“"
+norm = "§ 32 Abs. 6 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind Zeilen 39 bis 44"
+[fall.gegeben]
+jahr = 2025
+familienstand = "geschieden"
+kind = { alter = 9, gemeldet_bei = "anderer Elternteil" }
+[fall.erwartet]
+oeffnet = ["Anlage Kind Zeilen 39 bis 44"]
+fragen = ["Unterhalt gezahlt", "Meldung des Kindes"]
+uebertragung_ohne_antrag = false
+
+# ---------------------------------------------------------------- 8. Unterhalt an andere Personen
+
+[[fall]]
+id = "est-int-048"
+klasse = "Unterhalt an einen bedürftigen Elternteil im Inland mit eigenen Bezügen: Höchstbetrag gekürzt um Bezüge nach Kostenpauschale über 624 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „8. Unterhalt an andere Personen“"
+norm = "§ 33a Abs. 1 Satz 1, 5 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Unterhalt"
+[fall.gegeben]
+jahr = 2025
+person = { verwandtschaft = "Mutter", wohnsitz = "Inland", eigene_einkuenfte = "0.00", eigene_bezuege = "2000.00" }
+zahlungen = { summe = "12000.00", art = "Überweisung" }
+[fall.erwartet]
+oeffnet = ["Anlage Unterhalt"]
+fragen = ["Person", "Verwandtschaft", "Haushalt", "eigene Einkünfte und Vermögen", "Zahlungen mit Datum"]
+anrechenbare_bezuege = "1196.00"
+hoechstbetrag_gekuerzt = "10900.00"
+abziehbar = "10900.00"
+anmerkung = "2.000 - 180 Kostenpauschale = 1.820; 1.820 - 624 = 1.196; 12.096 - 1.196 = 10.900."
+
+[[fall]]
+id = "est-int-049"
+klasse = "Unterhalt an eine Person in einem Staat der Ländergruppe 4: Unterhalt ins Ausland ist StB-Frage; das Programm berechnet keinen Abzug."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „8. Unterhalt an andere Personen“"
+norm = "§ 33a Abs. 1 Satz 6 EStG; Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck, Ländergruppeneinteilung"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb nennt Höchstbetrag und anrechnungsfreien Betrag der Ländergruppe 4 (3.024 und 156 Euro), führt Unterhalt ins Ausland aber als StB-Frage (Bedürftigkeit, Nachweise)."
+bestimmt = "Anlage Unterhalt ist zu öffnen; Höchstbetrag der Ländergruppe 4: 3.024 Euro, anrechnungsfreier Betrag 156 Euro."
+[fall.gegeben]
+jahr = 2025
+person = { verwandtschaft = "Vater", wohnsitz = "Staat der Ländergruppe 4" }
+zahlungen = { summe = "4000.00", art = "Überweisung" }
+
+# ---------------------------------------------------------------- 9. Gesundheit, Behinderung, Pflege
+
+[[fall]]
+id = "est-int-050"
+klasse = "Grad der Behinderung 80 ohne Merkzeichen: Pauschbetrag 2.120 Euro und Fahrtkostenpauschale 900 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „9. Gesundheit, Behinderung, Pflege“"
+norm = "§ 33b Abs. 3, § 33 Abs. 2a EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Außergewöhnliche Belastungen Zeilen 4 bis 9, 21, 22"
+[fall.gegeben]
+jahr = 2025
+grad_der_behinderung = 80
+merkzeichen = []
+[fall.erwartet]
+oeffnet = ["Anlage Außergewöhnliche Belastungen Zeilen 4 bis 9", "Anlage Außergewöhnliche Belastungen Zeilen 21, 22"]
+unterlagen = ["Feststellungsbescheid (bei erstmaliger Beantragung oder Änderung)"]
+behinderten_pauschbetrag = "2120.00"
+fahrtkostenpauschale = "900.00"
+
+[[fall]]
+id = "est-int-051"
+klasse = "Grad 70 mit Merkzeichen G: Fahrtkostenpauschale 900 Euro; als Arbeitnehmer tatsächliche Fahrtkosten zur Arbeit, ohne Nachweis 0,60 Euro je Entfernungskilometer."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „9. Gesundheit, Behinderung, Pflege“"
+norm = "§ 33 Abs. 2a, § 9 Abs. 2 Satz 3 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage N (Menschen mit Behinderungen)"
+[fall.gegeben]
+jahr = 2025
+grad_der_behinderung = 70
+merkzeichen = ["G"]
+beschaeftigung = "Arbeitnehmer"
+entfernung_km = 20
+tage_erste_taetigkeitsstaette = 200
+einzelnachweis_fahrtkosten = false
+[fall.erwartet]
+behinderten_pauschbetrag = "1780.00"
+fahrtkostenpauschale = "900.00"
+fahrtkosten_arbeit = "2400.00"
+
+[[fall]]
+id = "est-int-052"
+klasse = "Merkzeichen aG: Fahrtkostenpauschale 4.500 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „9. Gesundheit, Behinderung, Pflege“"
+norm = "§ 33 Abs. 2a Satz 3 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Außergewöhnliche Belastungen Zeilen 21, 22"
+[fall.gegeben]
+jahr = 2025
+grad_der_behinderung = 100
+merkzeichen = ["aG"]
+[fall.erwartet]
+behinderten_pauschbetrag = "2840.00"
+fahrtkostenpauschale = "4500.00"
+
+[[fall]]
+id = "est-int-053"
+klasse = "Grad steigt im Jahr: der Pauschbetrag richtet sich nach dem höchsten Grad im Jahr."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage Außergewöhnliche Belastungen Zeilen 4 bis 9"
+[fall.gegeben]
+jahr = 2025
+grad_der_behinderung_verlauf = [{ ab = "2025-01-01", grad = 30 }, { ab = "2025-07-01", grad = 50 }]
+[fall.erwartet]
+behinderten_pauschbetrag = "1140.00"
+
+[[fall]]
+id = "est-int-054"
+klasse = "Hinterbliebenenbezüge: Pauschbetrag 370 Euro, Zeile 10."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „9. Gesundheit, Behinderung, Pflege“"
+norm = "§ 33b Abs. 4 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Außergewöhnliche Belastungen Zeile 10"
+[fall.gegeben]
+jahr = 2025
+hinterbliebenenbezuege = "Gesetzliche Unfallversicherung"
+[fall.erwartet]
+oeffnet = ["Anlage Außergewöhnliche Belastungen Zeile 10"]
+hinterbliebenen_pauschbetrag = "370.00"
+
+[[fall]]
+id = "est-int-055"
+klasse = "Pflege eines Angehörigen mit Pflegegrad 3 durch zwei Personen ohne Einnahmen: Pflege-Pauschbetrag geteilt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „9. Gesundheit, Behinderung, Pflege“"
+norm = "§ 33b Abs. 6 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Außergewöhnliche Belastungen Zeilen 11 bis 20"
+[fall.gegeben]
+jahr = 2025
+gepflegte_person = { pflegegrad = 3 }
+pflegepersonen = 2
+einnahmen_fuer_pflege = "0.00"
+[fall.erwartet]
+oeffnet = ["Anlage Außergewöhnliche Belastungen Zeilen 11 bis 20"]
+unterlagen = ["Pflegegradbescheid", "Identifikationsnummer der gepflegten Person"]
+pflege_pauschbetrag = "550.00"
+
+[[fall]]
+id = "est-int-056"
+klasse = "Heimunterbringung mit Auflösung des Haushalts: Kosten abzüglich Haushaltsersparnis 12.096 Euro, nur über der zumutbaren Belastung."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „9. Gesundheit, Behinderung, Pflege“"
+norm = "§ 33 Abs. 1, 3 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Außergewöhnliche Belastungen Zeilen 23 bis 41"
+[fall.gegeben]
+jahr = 2025
+pflegeheim_kosten = "30000.00"
+erstattung_pflegekasse = "10000.00"
+haushalt_aufgeloest = true
+monate = 12
+[fall.erwartet]
+oeffnet = ["Anlage Außergewöhnliche Belastungen Zeilen 23 bis 41"]
+unterlagen = ["Rechnungen", "Erstattungen der Kasse"]
+aufwendungen_vor_zumutbarer_belastung = "7904.00"
+anmerkung = "30.000 - 10.000 - 12.096 = 7.904; die zumutbare Belastung (§ 33 Abs. 3 EStG) wird danach abgezogen, siehe est-sa-012 bis est-sa-017."
+
+# ---------------------------------------------------------------- 10. Wohnen und Umzug
+
+[[fall]]
+id = "est-int-057"
+klasse = "Handwerkerleistungen in der selbst genutzten Wohnung, unbar bezahlt: 20 Prozent der Arbeitskosten, höchstens 1.200 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „10. Wohnen und Umzug“"
+norm = "§ 35a Abs. 3 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Haushaltsnahe Aufwendungen"
+[fall.gegeben]
+jahr = 2025
+wohnung = "Eigentum, selbst genutzt"
+handwerker_arbeitskosten = "7000.00"
+zahlung = "Überweisung"
+[fall.erwartet]
+oeffnet = ["Anlage Haushaltsnahe Aufwendungen"]
+fragen = ["Nebenkostenabrechnung", "Handwerkerrechnungen mit Arbeitskosten", "Haushaltshilfe", "Pflegedienst"]
+steuerermaessigung = "1200.00"
+
+[[fall]]
+id = "est-int-058"
+klasse = "Energetische Sanierung der eigenen Wohnung: Anlage öffnen, Beträge sind in der kb nicht enthalten."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „10. Wohnen und Umzug“"
+norm = "§ 35c EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb nennt Anlage und Bescheinigung, wertet § 35c EStG aber nicht aus ([nicht verifiziert] in Offene Punkte); keine Steuerermäßigung berechnen."
+bestimmt = "Anlage Energetische Maßnahmen ist zu öffnen; Frage nach Maßnahme und Bescheinigung des Fachunternehmens."
+[fall.gegeben]
+jahr = 2025
+wohnung = "Eigentum, selbst genutzt"
+massnahme = "Dämmung des Dachs"
+kosten = "20000.00"
+
+[[fall]]
+id = "est-int-059"
+klasse = "Beruflich veranlasster Umzug mit drei Personen nach dem 01.03.2024: Pauschale für sonstige Auslagen 964 Euro und je weitere Person 643 Euro, Anlage N Zeilen 61 bis 64."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „10. Wohnen und Umzug“"
+norm = "§ 9 Abs. 1 Satz 1 EStG; BMF vom 28.12.2023 (LStH 2025 Anhang 29 IV.2); Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 61 bis 64"
+[fall.gegeben]
+jahr = 2025
+umzug_am = "2025-05-01"
+anlass = "Arbeitgeberwechsel"
+personen_im_haushalt = 3
+[fall.erwartet]
+oeffnet = ["Anlage N Zeilen 61 bis 64"]
+fragen = ["Anlass", "Datum", "Kosten", "Personen im Haushalt"]
+pauschale_sonstige_auslagen = "2250.00"
+
+# ---------------------------------------------------------------- 11. Kapitalvermögen und private Veräußerungen
+
+[[fall]]
+id = "est-int-060"
+klasse = "Nur inländische Kapitalerträge, Freistellungsauftrag ausgeschöpft: keine Pflicht zur Anlage KAP; nur auf Antrag."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "§ 20 Abs. 9 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage KAP, Vorbemerkung"
+[fall.gegeben]
+jahr = 2025
+kapitalertraege_inland = "1500.00"
+freistellungsauftrag = "1000.00"
+abgeltungsteuer_einbehalten = true
+[fall.erwartet]
+anlage_kap_pflicht = false
+fragen = ["Günstigerprüfung (niedriger Steuersatz)", "Freistellungsaufträge", "Kirchensteuer einbehalten"]
+
+[[fall]]
+id = "est-int-061"
+klasse = "Erträge bei einem ausländischen Broker ohne inländischen Steuerabzug: Pflichtangabe in Anlage KAP Zeilen 18 bis 26a, KAP-INV, AUS."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage KAP Zeilen 18 bis 26a"
+[fall.gegeben]
+jahr = 2025
+depot = "ausländischer Broker"
+kapitalertraege = "800.00"
+inlaendischer_steuerabzug = false
+[fall.erwartet]
+oeffnet = ["Anlage KAP Zeilen 18 bis 26a", "Anlage KAP-INV", "Anlage AUS"]
+fragen = ["Depots im Ausland", "Quellensteuer"]
+anlage_kap_pflicht = true
+
+[[fall]]
+id = "est-int-062"
+klasse = "Beteiligung an einer Kapitalgesellschaft von 25 Prozent: Antrag auf Regelbesteuerung in Anlage KAP Zeilen 31 bis 32f möglich."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage KAP Zeilen 31 bis 32f"
+[fall.gegeben]
+jahr = 2025
+beteiligung_prozent = 25
+taetigkeit_fuer_gesellschaft = false
+[fall.erwartet]
+oeffnet = ["Anlage KAP Zeilen 31 bis 32f"]
+
+[[fall]]
+id = "est-int-063"
+klasse = "Vermietetes Grundstück nach 9 Jahren verkauft: privates Veräußerungsgeschäft, Anlage SO."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "§ 23 Abs. 1 Satz 1 Nr. 1 EStG"
+[fall.gegeben]
+jahr = 2025
+verkauf = { art = "Grundstück, vermietet", angeschafft = "2016-03-01", veraeussert = "2025-03-01" }
+[fall.erwartet]
+privates_veraeusserungsgeschaeft = true
+oeffnet = ["Anlage SO"]
+fragen = ["Kauf- und Verkaufsdatum und -preis"]
+
+[[fall]]
+id = "est-int-064"
+klasse = "Vermietetes Grundstück nach mehr als 10 Jahren verkauft: kein privates Veräußerungsgeschäft."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "§ 23 Abs. 1 Satz 1 Nr. 1 EStG"
+[fall.gegeben]
+jahr = 2025
+verkauf = { art = "Grundstück, vermietet", angeschafft = "2014-03-01", veraeussert = "2025-03-02" }
+[fall.erwartet]
+privates_veraeusserungsgeschaeft = false
+schliesst = ["Anlage SO für diesen Verkauf"]
+
+[[fall]]
+id = "est-int-065"
+klasse = "Kryptowerte nach 10 Monaten verkauft, Gewinn genau 1.000 Euro: nicht unter der Freigrenze, voll steuerpflichtig."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "§ 23 Abs. 1 Satz 1 Nr. 2, Abs. 3 Satz 5 EStG"
+[fall.gegeben]
+jahr = 2025
+verkauf = { art = "Kryptowerte", angeschafft = "2024-12-01", veraeussert = "2025-10-01", gewinn = "1000.00" }
+weitere_veraeusserungsgewinne = "0.00"
+[fall.erwartet]
+oeffnet = ["Anlage SO"]
+steuerpflichtiger_gewinn = "1000.00"
+
+[[fall]]
+id = "est-int-066"
+klasse = "Kryptowerte nach 10 Monaten verkauft, Gewinn unter 1.000 Euro im Jahr: steuerfrei."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "§ 23 Abs. 3 Satz 5 EStG"
+[fall.gegeben]
+jahr = 2025
+verkauf = { art = "Kryptowerte", angeschafft = "2024-12-01", veraeussert = "2025-10-01", gewinn = "999.00" }
+weitere_veraeusserungsgewinne = "0.00"
+[fall.erwartet]
+steuerpflichtiger_gewinn = "0.00"
+
+[[fall]]
+id = "est-int-067"
+klasse = "Staking-Erträge aus Kryptowerten: Anlage SO Zeilen 14 bis 21."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „11. Kapitalvermögen und private Veräußerungen“"
+norm = "§ 22 Nr. 3 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage SO Zeilen 14 bis 21 (mit Verweis auf BMF vom 06.03.2025)"
+[fall.gegeben]
+jahr = 2025
+staking_ertraege = "400.00"
+[fall.erwartet]
+oeffnet = ["Anlage SO Zeilen 14 bis 21"]
+
+# ---------------------------------------------------------------- 12. Vermietung
+
+[[fall]]
+id = "est-int-068"
+klasse = "Eigentum, das nicht selbst bewohnt und vermietet wird: Anlage V je Objekt."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „12. Vermietung“"
+norm = "§ 21 Abs. 1 Satz 1 Nr. 1 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage V"
+[fall.gegeben]
+jahr = 2025
+objekte_vermietet = 2
+[fall.erwartet]
+oeffnet = ["Anlage V für Objekt 1", "Anlage V für Objekt 2"]
+
+[[fall]]
+id = "est-int-069"
+klasse = "Arbeitszimmer an den Arbeitgeber vermietet: Anlage V, nicht Anlage N."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „12. Vermietung“"
+norm = "H 9.14 LStH 2025 „Vermietung an den Arbeitgeber“ mit BMF vom 18.04.2019"
+[fall.gegeben]
+jahr = 2025
+arbeitszimmer_an_arbeitgeber_vermietet = true
+miete_jahr = "2400.00"
+[fall.erwartet]
+oeffnet = ["Anlage V"]
+schliesst = ["Anlage N für die Miete"]
+
+# ---------------------------------------------------------------- 13. Vorsorge, Versicherungen, Kirche, Spenden
+
+[[fall]]
+id = "est-int-070"
+klasse = "Selbständig und privat versichert ohne Zuschuss: sonstige Vorsorgeaufwendungen bis 2.800 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „13. Vorsorge, Versicherungen, Kirche, Spenden“"
+norm = "§ 10 Abs. 4 Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+beschaeftigung = "selbständig"
+krankenversicherung = "privat"
+zuschuss_oder_beihilfe = false
+[fall.erwartet]
+oeffnet = ["Anlage Vorsorgeaufwand"]
+hoechstbetrag_sonstige_vorsorge = "2800.00"
+
+[[fall]]
+id = "est-int-071"
+klasse = "Riester-Vertrag: Anlage AV; die Bescheinigung übermittelt der Anbieter."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „13. Vorsorge, Versicherungen, Kirche, Spenden“"
+norm = "§ 10a EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage AV"
+[fall.gegeben]
+jahr = 2025
+riester_vertrag = true
+[fall.erwartet]
+oeffnet = ["Anlage AV"]
+schliesst = ["Papierbescheinigung des Anbieters"]
+
+[[fall]]
+id = "est-int-072"
+klasse = "Kirchenmitglied mit Erstattung im Jahr: gezahlte minus erstattete Kirchensteuer."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „13. Vorsorge, Versicherungen, Kirche, Spenden“"
+norm = "§ 10 Abs. 1 Nr. 4 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Sonderausgaben, Hauptvordruck"
+[fall.gegeben]
+jahr = 2025
+kirchensteuer_gezahlt = "1200.00"
+kirchensteuer_erstattet = "300.00"
+[fall.erwartet]
+oeffnet = ["Anlage Sonderausgaben"]
+fragen = ["Änderung der Religionszugehörigkeit im Jahr"]
+kirchensteuer_sonderausgabe = "900.00"
+
+[[fall]]
+id = "est-int-073"
+klasse = "Spende an eine politische Partei, Einzelveranlagung: Steuerermäßigung 50 Prozent, höchstens 825 Euro."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „13. Vorsorge, Versicherungen, Kirche, Spenden“"
+norm = "§ 34g EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Sonderausgaben Zeilen 5 bis 12"
+[fall.gegeben]
+jahr = 2025
+familienstand = "ledig"
+parteispende = "2000.00"
+[fall.erwartet]
+oeffnet = ["Anlage Sonderausgaben Zeilen 5 bis 12"]
+steuerermaessigung = "825.00"
+anmerkung = "Was über die Ermäßigung hinaus als Sonderausgabe abziehbar ist, nennt die kb nicht; der Fall prüft nur die Ermäßigung."
+
+[[fall]]
+id = "est-int-074"
+klasse = "Vermögenswirksame Leistungen bei zu versteuerndem Einkommen über 40.000 Euro (ledig): keine Arbeitnehmer-Sparzulage."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „13. Vorsorge, Versicherungen, Kirche, Spenden“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck Zeile 34"
+[fall.gegeben]
+jahr = 2025
+familienstand = "ledig"
+vermoegenswirksame_leistungen = true
+zu_versteuerndes_einkommen = "45000.00"
+[fall.erwartet]
+oeffnet = ["Hauptvordruck Zeile 34"]
+sparzulage_anspruch = false
+
+# ---------------------------------------------------------------- 14. Auslandsbezug
+
+[[fall]]
+id = "est-int-075"
+klasse = "Arbeitslohn aus zwei ausländischen Staaten: Anlage N Zeilen 21 bis 24 und je Staat eine Anlage N-AUS."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „14. Auslandsbezug“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 21 bis 24, Anlage N-AUS"
+[fall.gegeben]
+jahr = 2025
+arbeitslohn_ausland_staaten = ["Staat X", "Staat Y"]
+[fall.erwartet]
+oeffnet = ["Anlage N Zeilen 21 bis 24", "Anlage N-AUS für Staat X", "Anlage N-AUS für Staat Y"]
+anmerkung = "Ob der Lohn nach DBA steuerfrei ist, ist StB-Frage; der Fall prüft nur, welche Vordrucke geöffnet werden."
+
+[[fall]]
+id = "est-int-076"
+klasse = "Grenzgänger in die Schweiz: Anlage N Zeile 26."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „14. Auslandsbezug“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeile 26"
+[fall.gegeben]
+jahr = 2025
+grenzgaenger_nach = "Schweiz"
+[fall.erwartet]
+oeffnet = ["Anlage N Zeile 26"]
+anmerkung = "Die steuerliche Würdigung ist StB-Frage; der Fall prüft nur die Zeile."
+
+# ---------------------------------------------------------------- 15. Ereignisse im Jahr
+
+[[fall]]
+id = "est-int-077"
+klasse = "Heirat im Jahr: öffnet Merkmal 1 (Veranlagungsart) und 7 (Kinder)."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "§ 26 Abs. 1 EStG; Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck Zeilen 18, 19"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "Heirat", datum = "2025-08-16" }
+[fall.erwartet]
+oeffnet = ["Merkmal 1", "Merkmal 7"]
+
+[[fall]]
+id = "est-int-078"
+klasse = "Geburt eines Kindes: öffnet Merkmal 7."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "§ 32 Abs. 1, 6 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage Kind"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "Geburt", datum = "2025-04-02" }
+[fall.erwartet]
+oeffnet = ["Merkmal 7"]
+
+[[fall]]
+id = "est-int-079"
+klasse = "Zweiter Arbeitgeber nebeneinander: öffnet Merkmale 2 und 4 je Dienstverhältnis; Pflichtveranlagung."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "§ 46 Abs. 2 Nr. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "zweites Dienstverhältnis nebeneinander", datum = "2025-05-01" }
+[fall.erwartet]
+oeffnet = ["Merkmal 2", "Merkmal 4 für jedes Dienstverhältnis"]
+pflichtveranlagung = true
+anmerkung = "Betrag und Steuerklasse der Pflichtveranlagung: est-erkl-005 bis est-erkl-007."
+
+[[fall]]
+id = "est-int-080"
+klasse = "Arbeitgeberwechsel mit Umzug: öffnet Merkmale 2, 4 und 10 (Umzug)."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 27 bis 50, 61 bis 64"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "Arbeitgeberwechsel nacheinander mit Umzug", datum = "2025-07-01" }
+[fall.erwartet]
+oeffnet = ["Merkmal 2", "Merkmal 4", "Merkmal 10"]
+
+[[fall]]
+id = "est-int-081"
+klasse = "Arbeitslosigkeit oder Elternzeit im Jahr: öffnet Merkmal 2 (Lohnersatz, Progressionsvorbehalt)."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "§ 32b EStG"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "Elternzeit mit Elterngeld", datum = "2025-02-01" }
+[fall.erwartet]
+oeffnet = ["Merkmal 2"]
+progressionsvorbehalt = true
+
+[[fall]]
+id = "est-int-082"
+klasse = "Beginn von Rente oder Pension im Jahr: öffnet Merkmal 2."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage R, Anlage N Zeilen 4 bis 17"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "Rentenbeginn", datum = "2025-09-01" }
+[fall.erwartet]
+oeffnet = ["Merkmal 2"]
+
+[[fall]]
+id = "est-int-083"
+klasse = "Privater Umzug ohne beruflichen Anlass: öffnet Merkmal 10 und Merkmal 4 (neue Entfernung)."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4 EStG"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "Umzug", datum = "2025-03-15", beruflich_veranlasst = false }
+[fall.erwartet]
+oeffnet = ["Merkmal 10", "Merkmal 4"]
+fragen = ["Entfernung vor und nach dem Umzug"]
+
+[[fall]]
+id = "est-int-084"
+klasse = "Hauskauf, Erbschaft oder Verkauf im Jahr: öffnet Merkmale 10, 11 und 12."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „15. Ereignisse im Jahr“"
+norm = "§§ 21, 23, 35a EStG"
+[fall.gegeben]
+jahr = 2025
+ereignis = { art = "Erbschaft einer Wohnung", datum = "2025-11-01" }
+[fall.erwartet]
+oeffnet = ["Merkmal 10", "Merkmal 11", "Merkmal 12"]
+
+# ---------------------------------------------------------------- Anwendung der Landkarte
+
+[[fall]]
+id = "est-int-085"
+klasse = "Beispiel der kb (Person A): welche Merkmale offen bleiben und welche mit einer Ja/Nein-Frage schließen; Fahrt- und Homeoffice-Beträge."
+quelle_kb = "kb/einkommensteuer/interview-merkmale-und-fragen.md, Abschnitt „Anwendung“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2, 8, § 9a Satz 1 Nr. 1 Buchst. a, § 4 Abs. 5 Satz 1 Nr. 6c EStG"
+[fall.gegeben]
+jahr = 2025
+familienstand = "ledig"
+beschaeftigung = "Arbeitnehmer"
+entfernung_km = 25
+tage_erste_taetigkeitsstaette = 120
+tage_homeoffice = 90
+kind = { alter = 10, betreuung = "Hort" }
+wohnung = "Miete"
+[fall.erwartet]
+offene_merkmale = [1, 2, 4, 5, 7, 10]
+mit_ja_nein_geschlossen = [3, 6, 8, 9, 11, 12, 13, 14]
+entfernungspauschale = "948.00"
+tagespauschale = "540.00"
+werbungskosten = "1488.00"
+ueber_pauschbetrag = "258.00"
+fragen = ["Identifikationsnummer des Kindes", "Hortkosten mit Rechnung und Überweisung", "ob eine andere volljährige Person im Haushalt lebt"]
+
+# ================================================================ Werbungskosten nach Berufsgruppe
+
+[[fall]]
+id = "est-wk-001"
+klasse = "Gruppe 1, Büro und IT: Computer ein Jahr Nutzungsdauer, Telefon ohne Einzelnachweis 20 Prozent höchstens 20 Euro im Monat, Bildschirmbrille nicht abziehbar."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitte „Grundkatalog 2025“ und „1. Büro, Verwaltung und IT (Innendienst, Homeoffice)“"
+norm = "H 9.12 LStH 2025 (Absetzung für Abnutzung, Medizinische Hilfsmittel); R 9.1 Abs. 5 LStR"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 1
+laptop = { preis_netto = "1500.00", kaufdatum = "2025-09-10", beruflich_prozent = 100 }
+telefon_internet_rechnung_monat = "60.00"
+bildschirmbrille = "400.00"
+[fall.erwartet]
+fragen = ["Bürotage", "Homeoffice-Tage", "Geräte mit Kaufdatum, Preis und privatem Anteil", "Internet- und Telefonkosten", "Kurse"]
+arbeitsmittel = "1500.00"
+telekommunikation = "144.00"
+bildschirmbrille_abziehbar = "0.00"
+
+[[fall]]
+id = "est-wk-002"
+klasse = "Gruppe 1: Telefonrechnung so hoch, dass 20 Prozent über 20 Euro im Monat liegen: gedeckelt."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „Grundkatalog 2025“"
+norm = "R 9.1 Abs. 5 Satz 4 LStR"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 1
+telefon_internet_rechnung_monat = "150.00"
+einzelnachweis = false
+[fall.erwartet]
+telekommunikation = "240.00"
+
+[[fall]]
+id = "est-wk-003"
+klasse = "Gruppe 2, Außendienst ohne erste Tätigkeitsstätte mit Privatwagen: 0,30 Euro je gefahrenem Kilometer; mit Firmenwagen keine Fahrtkosten der Auswärtstätigkeit."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „2. Außendienst und Vertrieb“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 1, 2 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 65 bis 71"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 2
+arbeitsort = "keine erste Tätigkeitsstätte"
+km_privatwagen = 10000
+km_firmenwagen = 20000
+[fall.erwartet]
+fragen = ["Zuordnung zu einem Betrieb", "Reisetage mit Abwesenheitsdauer", "gefahrene Kilometer im Privatwagen", "Übernachtungen", "Erstattungen", "Bewirtungsbelege", "Vergütungsform"]
+fahrtkosten = "3000.00"
+
+[[fall]]
+id = "est-wk-004"
+klasse = "Gruppe 2: Bewirtung von Kunden zu 70 Prozent, Bewirtung nur von Kollegen nicht begrenzt; Werbegeschenk über 35 Euro je Empfänger nicht abziehbar."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitte „Grundkatalog 2025“ und „2. Außendienst und Vertrieb“"
+norm = "H 9.1 LStH 2025 (Bewirtungskosten, Werbegeschenke); § 9 Abs. 5, § 4 Abs. 5 Satz 1 Nr. 1, 2 EStG"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 2
+verguetung = "mit erfolgsabhängigem Anteil"
+bewirtung_kunden = "500.00"
+geschenk_an_kunde = { empfaenger = "Kunde K", wert = "40.00" }
+[fall.erwartet]
+bewirtung_abziehbar = "350.00"
+geschenk_abziehbar = "0.00"
+
+[[fall]]
+id = "est-wk-005"
+klasse = "Gruppe 3, Bau mit Betrieb als Sammelpunkt nach Weisung, keine Fernbaustellen vorgesehen: Entfernungspauschale, An- und Abreisetage einzelner mehrtägiger Einsätze halb."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitte „3. Bau, Montage, Handwerk und Kundendienst auf wechselnden Einsatzstellen“ und „Anwendung“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 3 EStG; BFH vom 19.04.2021, VI R 6/19; H 9.10 LStH 2025 „bei einfacher Fahrt“; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeile 29"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 3
+weisung_arbeitgeber = "Betrieb dauerhaft an jedem Arbeitstag als Treffpunkt aufsuchen"
+mehrtaegige_fernbaustellen_von_anfang_an_vorgesehen = false
+entfernung_wohnung_betrieb_km = 30
+tage_hin_und_zurueck = 100
+tage_nur_ein_weg = 20
+weiterfahrt = "unentgeltliche Sammelbeförderung des Arbeitgebers"
+[fall.erwartet]
+sammelpunkt = true
+entfernungspauschale = "1078.00"
+fahrtkosten_ab_sammelpunkt = "0.00"
+fragen = ["Weisung des Arbeitgebers", "ob mehrtägige Fernbaustellen von Anfang an vorgesehen waren", "Tage mit Hin- und Rückweg", "Tage mit nur einem Weg", "Baustellen mit Zeitraum", "Erstattungen (Auslöse)"]
+anmerkung = "Je Tag 20 x 0,30 + 10 x 0,38 = 9,80; 100 x 9,80 = 980,00; 20 x 4,90 = 98,00. Die Annahme von 120 vollen Tagen wäre falsch."
+
+[[fall]]
+id = "est-wk-006"
+klasse = "Gruppe 3, Bau, mehrtägige Fernbaustellen standen von Anfang an fest: der Betrieb ist kein Sammelpunkt, die Fahrten dorthin sind Reisekosten je gefahrenem Kilometer."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitte „3. Bau, Montage, Handwerk und Kundendienst auf wechselnden Einsatzstellen“ und „Anwendung“"
+norm = "BFH vom 19.04.2021, VI R 6/19; § 9 Abs. 1 Satz 3 Nr. 4a Satz 1, 2 EStG; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 65 bis 71"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 3
+weisung_arbeitgeber = "Betrieb als Treffpunkt aufsuchen, wenn eine Baustelle angefahren wird"
+mehrtaegige_fernbaustellen_von_anfang_an_vorgesehen = true
+entfernung_wohnung_betrieb_km = 30
+tage_hin_und_zurueck = 100
+tage_nur_ein_weg = 20
+verkehrsmittel_zum_betrieb = "eigener Pkw"
+weiterfahrt = "unentgeltliche Sammelbeförderung des Arbeitgebers"
+[fall.erwartet]
+sammelpunkt = false
+fahrtkosten_reisekosten = "1980.00"
+entfernungspauschale = "0.00"
+anmerkung = "100 x 60 km x 0,30 = 1.800,00; 20 x 30 km x 0,30 = 180,00. Die Sammelbeförderung ab dem Betrieb gibt keine Fahrtkosten."
+
+[[fall]]
+id = "est-wk-007"
+klasse = "Gruppe 3: Dreimonatsfrist je Baustelle beginnt erst bei mindestens drei Tagen je Woche an derselben Baustelle."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „3. Bau, Montage, Handwerk und Kundendienst auf wechselnden Einsatzstellen“"
+norm = "§ 9 Abs. 4a Satz 6 EStG; BMF vom 25.11.2020 Rz. 53, 55, Beispiel 39"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 3
+baustelle_x = { zeitraum = "2025-01-06 bis 2025-06-27", tage_je_woche = 3, abwesenheit_mehr_als_8_stunden = true }
+baustelle_y = { zeitraum = "2025-01-06 bis 2025-06-27", tage_je_woche = 2, abwesenheit_mehr_als_8_stunden = true }
+[fall.erwartet]
+verpflegung_baustelle_x = "nur 2025-01-06 bis 2025-04-05"
+verpflegung_baustelle_y = "ganzer Zeitraum"
+
+[[fall]]
+id = "est-wk-008"
+klasse = "Gruppe 4, Lkw-Fahrer mit Übernachtung in der Schlafkabine: 9 Euro je Kalendertag mit Anspruch auf Verpflegungspauschale bei einer Übernachtung; eintägige Touren geben keine 9 Euro; keine Dreimonatsfrist."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „4. Fahrpersonal: Lkw, Bus, Seeleute“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 5b EStG; BMF vom 25.11.2020 Rz. 56; Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 65 bis 71"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 4
+mehrtaegige_touren = { reisen = 40, naechte_je_reise = 2 }
+eintaegige_touren_mehr_als_8_stunden = 60
+einzelnachweis_uebernachtung = false
+[fall.erwartet]
+uebernachtungspauschale = "1080.00"
+verpflegung = "3080.00"
+fragen = ["Depot oder Treffpunkt", "Touren mit Tagen und Übernachtungen im Fahrzeug", "Spesen des Arbeitgebers"]
+anmerkung = "Je Reise 3 Kalendertage mit Anspruch auf Verpflegungspauschale (An-, voller, Abreisetag): 120 x 9 = 1.080,00; Verpflegung 40 x (14 + 28 + 14) = 2.240,00 plus 60 x 14 = 840,00."
+
+[[fall]]
+id = "est-wk-009"
+klasse = "Gruppe 5, Flugpersonal: an Tagen mit nur einem Weg zum Flughafen als erster Tätigkeitsstätte halbe Entfernungspauschale (halbe Zahl der Tage in Zeile 29)."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „5. Flugpersonal (Piloten, Flugbegleiter)“"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Anlage N Zeilen 27 bis 50 (Zeile 29); H 9.10 LStH 2025"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 5
+entfernung_flughafen_km = 20
+tage_hin_und_zurueck = 60
+tage_nur_ein_weg = 40
+[fall.erwartet]
+tage_zeile_29 = 80
+entfernungspauschale = "480.00"
+anmerkung = "60 + 40 / 2 = 80 Tage; 80 x 20 x 0,30 = 480,00."
+
+[[fall]]
+id = "est-wk-010"
+klasse = "Gruppe 5: Verpflegung bei Umläufen ins Ausland nach den Auslandspauschalen; in der kb nicht ausgewertet."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „Offene Punkte“"
+norm = "§ 9 Abs. 4a Satz 5 EStG; BMF vom 02.12.2024"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Auslandstagegelder 2025 sind in der kb [nicht verifiziert]; keine Verpflegungspauschale für Auslandstage berechnen."
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 5
+umlauf = { land = "Staat X", tage = 3 }
+
+[[fall]]
+id = "est-wk-011"
+klasse = "Gruppe 6, ambulante Pflege mit wechselnden Patienten: keine erste Tätigkeitsstätte, Fahrten zwischen Patienten Reisekosten; selbst gekaufte Dienstkleidung und ihre Reinigung."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „6. Pflege, Rettungsdienst und Gesundheit“"
+norm = "BMF vom 25.11.2020 Beispiel 23, Rz. 42; R 3.31 Abs. 1 LStR; H 9.12 LStH 2025"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 6
+arbeitgeber = "ambulanter Pflegedienst"
+dieselben_personen_arbeitstaeglich = false
+km_privatwagen_touren = 8000
+dienstkleidung_selbst_gekauft = "200.00"
+[fall.erwartet]
+erste_taetigkeitsstaette = false
+weitraeumiges_taetigkeitsgebiet = false
+fahrtkosten = "2400.00"
+arbeitsmittel = "200.00"
+fragen = ["Arbeitgeber stationär oder ambulant", "Zuordnung", "Touren mit Kilometern", "Dienstkleidung gestellt oder selbst gekauft", "Reinigung zu Hause"]
+
+[[fall]]
+id = "est-wk-012"
+klasse = "Gruppe 7, Lehrkraft ohne Arbeitsplatz in der Schule für die Vorbereitung: kein Arbeitszimmer als Mittelpunkt, Tagespauschale auch an Unterrichtstagen neben der Entfernungspauschale."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „7. Lehrkräfte und Hochschule“"
+norm = "BMF vom 15.08.2023 Rn. 16, 31 (Beispiel); § 4 Abs. 5 Satz 1 Nr. 6c Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 7
+arbeitszimmer_vorhanden = true
+anderer_arbeitsplatz_in_der_schule = false
+unterrichtstage_mit_vorbereitung_zu_hause = 190
+ferientage_mit_arbeit_zu_hause = 20
+entfernung_km = 10
+[fall.erwartet]
+arbeitszimmer_mittelpunkt = false
+tagespauschale = "1260.00"
+entfernungspauschale = "570.00"
+fragen = ["anderer Arbeitsplatz in der Schule", "Tage mit Arbeit zu Hause", "Bücher", "Material"]
+
+[[fall]]
+id = "est-wk-013"
+klasse = "Gruppe 7: Klassenfahrt einer Lehrkraft mit teilweiser Erstattung; in der kb nicht gelesen."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „Offene Punkte“"
+norm = "§ 9 Abs. 1 Satz 1 EStG"
+erwartet_status = "nicht_berechenbar"
+grund = "Klassenfahrten von Lehrkräften sind in der kb [nicht verifiziert]; die Regel für Berufsschüler (H 9.2) gilt nicht für die Lehrkraft."
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 7
+klassenfahrt_kosten = "450.00"
+erstattung_dienstherr = "150.00"
+
+[[fall]]
+id = "est-wk-014"
+klasse = "Gruppe 8, Polizeibeamter im Streifendienst, einer Dienststelle zugeordnet: die Dienststelle ist erste Tätigkeitsstätte; Beihilfe begrenzt die sonstige Vorsorge auf 1.900 Euro."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „8. Polizei, Feuerwehr, Bundeswehr, Justiz und Verwaltung (öffentlicher Dienst)“"
+norm = "§ 9 Abs. 4 Satz 1 bis 3 EStG; BMF vom 25.11.2020 Rz. 7 mit BFH vom 04.04.2019, VI R 27/17; § 10 Abs. 4 Satz 2 EStG"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 8
+zuordnung_dienststelle = true
+taetigkeit_dort = "Dienstbeginn und -ende, sonst Streife"
+entfernung_km = 15
+tage = 200
+beihilfeanspruch = true
+[fall.erwartet]
+erste_taetigkeitsstaette = "Dienststelle"
+entfernungspauschale = "900.00"
+hoechstbetrag_sonstige_vorsorge = "1900.00"
+fragen = ["Dienststelle und Einsatzorte", "Dienstkleidung selbst beschafft", "Beihilfe"]
+
+[[fall]]
+id = "est-wk-015"
+klasse = "Gruppe 9, Forstarbeiter im weiträumigen Tätigkeitsgebiet: Entfernungspauschale bis zum nächstgelegenen Zugang, Fahrten im Gebiet je Kilometer, keine Dreimonatsfrist."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „9. Zustellung, Forst und andere weiträumige Gebiete“"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4a Satz 3, 4 EStG; BMF vom 25.11.2020 Rz. 42, 56"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 9
+entfernung_naechster_zugang_km = 25
+tage = 180
+km_im_gebiet_motorrad = 2000
+[fall.erwartet]
+entfernungspauschale = "1422.00"
+fahrten_im_gebiet = "400.00"
+dreimonatsfrist = false
+anmerkung = "Je Tag 20 x 0,30 + 5 x 0,38 = 7,90; 180 x 7,90 = 1.422,00; 2.000 km x 0,20 (anderes motorbetriebenes Fahrzeug) = 400,00."
+
+[[fall]]
+id = "est-wk-016"
+klasse = "Gruppe 10, nebenberufliche Musikerin für einen gemeinnützigen Träger: Ausgaben nur, soweit sie die steuerfreien Einnahmen übersteigen; bürgerliche Bühnenkleidung nicht abziehbar."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „10. Musik, Kunst und Medien (angestellt und nebenberuflich)“"
+norm = "§ 3 Nr. 26 Satz 1, 2 EStG in der für 2025 geltenden Fassung; H 9.1 LStH 2025"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 10
+einnahmen_nebenberuflich = "2500.00"
+ausgaben_instrument_und_noten = "2800.00"
+abendkleid_fuer_auftritte = "600.00"
+[fall.erwartet]
+steuerfrei = "2500.00"
+abziehbare_ausgaben = "300.00"
+kleidung_abziehbar = "0.00"
+
+[[fall]]
+id = "est-wk-017"
+klasse = "Gruppe 11, Gastronomie mit vom Arbeitgeber gestellter Kochkleidung: kein Abzug für die Kleidung, Reinigung in der eigenen Waschmaschine abziehbar; normale Schuhe nicht."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „11. Betriebe mit Dienst- oder Schutzkleidung (Gastronomie, Handel, Industrie, Labor)“"
+norm = "§ 3 Nr. 31 EStG; R 3.31 Abs. 1, R 9.1 Abs. 4 Satz 3 LStR; H 9.12 LStH 2025"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 11
+kleidung = "Kochjacke mit Firmenemblem, vom Arbeitgeber gestellt"
+reinigung_zu_hause_geschaetzt = "90.00"
+schuhe_normal = "80.00"
+[fall.erwartet]
+kleidung_abziehbar = "0.00"
+reinigung_abziehbar = "90.00"
+schuhe_abziehbar = "0.00"
+fragen = ["Kleidung gestellt oder selbst gekauft", "Emblem oder Schutzfunktion", "Waschen zu Hause", "Werkzeug"]
+
+[[fall]]
+id = "est-wk-018"
+klasse = "Beispiel der kb (Person B, Monteur ohne erste Tätigkeitsstätte): Verpflegung mit Frühstückskürzung, Arbeitsmittel, Summe ohne Fahrtkosten."
+quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitt „Anwendung“"
+norm = "§ 9 Abs. 4a Satz 3, 8, § 9 Abs. 1 Satz 3 Nr. 6, 7 EStG"
+[fall.gegeben]
+jahr = 2025
+berufsgruppe = 3
+eintaegig_mehr_als_8_stunden = 100
+mehrtaegig = { reisen = 10, naechte_je_reise = 3 }
+fruehstueck_gestellt = 30
+werkzeug = "300.00"
+schutzkleidung = "150.00"
+[fall.erwartet]
+verpflegung_vor_kuerzung = "2240.00"
+kuerzung = "168.00"
+verpflegung = "2072.00"
+arbeitsmittel = "450.00"
+summe_ohne_fahrtkosten = "2522.00"
