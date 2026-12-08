@@ -59,11 +59,9 @@ impl Ablage {
             std::fs::create_dir_all(dir).with_context(|| format!("DECUMA_STORAGE: cannot create {dir}"))?;
             Arc::new(object_store::local::LocalFileSystem::new_with_prefix(dir)?)
         } else if let Some(bucket) = config.strip_prefix("s3://") {
-            Arc::new(
-                object_store::aws::AmazonS3Builder::from_env()
-                    .with_bucket_name(bucket)
-                    .build()?,
-            )
+            Arc::new(s3(
+                object_store::aws::AmazonS3Builder::from_env().with_bucket_name(bucket)
+            )?)
         } else {
             bail!("DECUMA_STORAGE must be file:/absolute/path or s3://bucket, not {config:?}");
         };
@@ -145,10 +143,14 @@ impl Ablage {
             return Ok(hash);
         }
         let key = key(mandant, &hash);
-        match self.store.head(&key).await {
+        match retry(|| self.store.head(&key)).await {
             Ok(_) => {}
             Err(object_store::Error::NotFound { .. }) => {
-                self.store.put(&key, bytes.into()).await.map_err(internal)?;
+                // The key is the content's hash: writing it again is idempotent.
+                let payload = object_store::PutPayload::from(bytes);
+                retry(|| self.store.put(&key, payload.clone()))
+                    .await
+                    .map_err(internal)?;
             }
             Err(e) => return Err(internal(e)),
         }
@@ -183,12 +185,8 @@ impl Ablage {
     /// The object, verified against its hash, without a connection; only for a hash whose metadata
     /// was read for this Mandant.
     pub async fn content(&self, mandant: MandantId, hash: &Hash) -> Result<Vec<u8>, Error> {
-        let bytes = self
-            .store
-            .get(&key(mandant, hash))
-            .await
-            .map_err(internal)?
-            .bytes()
+        let key = key(mandant, hash);
+        let bytes = retry(|| async { self.store.get(&key).await?.bytes().await })
             .await
             .map_err(internal)?;
         if Sha256::digest(&bytes)[..] != hash[..] {
@@ -203,14 +201,70 @@ impl Ablage {
     /// Deletes every object of the Mandant (called when the Mandant is deleted).
     pub async fn mandant_loeschen(&self, mandant: MandantId) -> Result<(), Error> {
         let prefix = Path::from(mandant.to_string());
-        let keys = self.store.list(Some(&prefix)).map_ok(|m| m.location).boxed();
-        self.store
-            .delete_stream(keys)
-            .try_collect::<Vec<_>>()
-            .await
-            .map_err(internal)?;
+        // Listing and deleting again deletes the same objects: the whole step is idempotent.
+        retry(|| async {
+            let keys = self.store.list(Some(&prefix)).map_ok(|m| m.location).boxed();
+            self.store.delete_stream(keys).try_collect::<Vec<_>>().await
+        })
+        .await
+        .map_err(internal)?;
         Ok(())
     }
+}
+
+/// The S3 store with the client's own retry loop off: it resends the same signed request and gives
+/// up on a refusal that a fresh request would pass, so [`retry`] is the one retry policy.
+fn s3(builder: object_store::aws::AmazonS3Builder) -> object_store::Result<object_store::aws::AmazonS3> {
+    builder
+        .with_retry(object_store::RetryConfig {
+            max_retries: 0,
+            ..Default::default()
+        })
+        .build()
+}
+
+const TRIES: u32 = 3;
+
+/// Runs an idempotent storage operation (GET, HEAD, PUT of a content-addressed key, DELETE) up to
+/// [`TRIES`] times while it fails transiently; each try is a new, newly signed request. A short
+/// backoff with jitter lies between tries.
+async fn retry<T, F: Future<Output = object_store::Result<T>>>(mut op: impl FnMut() -> F) -> object_store::Result<T> {
+    let mut tried = 1;
+    loop {
+        match op().await {
+            Err(e) if tried < TRIES && transient(&e) => {
+                use std::hash::BuildHasher;
+                let jitter = std::collections::hash_map::RandomState::new().hash_one(tried) % 100;
+                tokio::time::sleep(std::time::Duration::from_millis(100 * u64::from(tried) + jitter)).await;
+                tried += 1;
+            }
+            r => return r,
+        }
+    }
+}
+
+/// A failure a new request may pass: the connection failed, or the server answered 5xx, 400 with
+/// an empty body, or 403 `SignatureDoesNotMatch` (some S3-compatible services refuse a fraction of
+/// valid requests so; a HEAD answer has no body to tell, so a 403 without one counts too). Never a
+/// 404 or any other 4xx.
+fn transient(e: &object_store::Error) -> bool {
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(e);
+    while let Some(s) = source {
+        if s.is::<object_store::client::HttpError>() {
+            return true;
+        }
+        source = s.source();
+    }
+    // ponytail: the client exposes a refused answer only as text ("... status code: <status>: <body>");
+    // the test against a fake server pins that wording, a client update that changes it fails there.
+    let text = e.to_string();
+    let Some((_, answer)) = text.rsplit_once("status code: ") else {
+        return false;
+    };
+    let (status, body) = answer.split_once(": ").unwrap_or((answer, ""));
+    status.starts_with('5')
+        || (status.starts_with("400 ") && body.trim().is_empty())
+        || (status.starts_with("403 ") && (body.contains("SignatureDoesNotMatch") || body.trim().is_empty()))
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -264,4 +318,77 @@ impl Command for Lesen {
 /// The Commands and queries of the Belegablage.
 pub fn commands() -> Vec<Entry> {
     vec![entry::<Lesen>()]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::{StatusCode, header};
+    use axum::response::IntoResponse;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// An Ablage on a fake S3 endpoint that gives `refusals` in order and then the object `body`;
+    /// with the number of requests it got.
+    async fn fake(refusals: Vec<(StatusCode, &'static str)>, body: &'static [u8]) -> (Ablage, Arc<AtomicUsize>) {
+        let requests = Arc::new(AtomicUsize::new(0));
+        let count = requests.clone();
+        let app = axum::Router::new().fallback(move || {
+            let answer = refusals.get(count.fetch_add(1, Ordering::SeqCst)).copied();
+            async move {
+                match answer {
+                    Some((status, text)) => (status, text).into_response(),
+                    None => (
+                        [
+                            (header::ETAG, "\"1\""),
+                            (header::LAST_MODIFIED, "Tue, 08 Dec 2026 12:00:00 GMT"),
+                        ],
+                        body,
+                    )
+                        .into_response(),
+                }
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let store = s3(object_store::aws::AmazonS3Builder::new()
+            .with_endpoint(format!("http://{addr}"))
+            .with_allow_http(true)
+            .with_bucket_name("belege")
+            .with_region("test")
+            .with_access_key_id("key")
+            .with_secret_access_key("secret"))
+        .unwrap();
+        (Ablage { store: Arc::new(store) }, requests)
+    }
+
+    #[tokio::test]
+    async fn a_read_refused_twice_at_random_succeeds_on_the_third_try() {
+        let body = b"beleg";
+        let (ablage, requests) = fake(
+            vec![
+                (StatusCode::BAD_REQUEST, ""),
+                (
+                    StatusCode::FORBIDDEN,
+                    "<Error><Code>SignatureDoesNotMatch</Code></Error>",
+                ),
+            ],
+            body,
+        )
+        .await;
+        let hash: Hash = Sha256::digest(body).into();
+        assert_eq!(ablage.content(MandantId::new(), &hash).await.unwrap(), body);
+        assert_eq!(requests.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn a_missing_object_is_not_retried() {
+        let (ablage, requests) = fake(
+            vec![(StatusCode::NOT_FOUND, "<Error><Code>NoSuchKey</Code></Error>")],
+            b"beleg",
+        )
+        .await;
+        assert!(ablage.content(MandantId::new(), &[0; 32]).await.is_err());
+        assert_eq!(requests.load(Ordering::SeqCst), 1);
+    }
 }
