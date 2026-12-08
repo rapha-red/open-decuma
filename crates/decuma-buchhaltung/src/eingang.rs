@@ -1189,6 +1189,68 @@ pub(crate) async fn dubletten_einstellung(ctx: &mut Ctx) -> Result<String, Error
     )
 }
 
+/// The stored files of one document, in page order, as hashes: 1 to `max_seiten` pages, each
+/// stored, each picture above the quality limits (ADR 0053) unless `skip_quality_check`.
+pub async fn checked_pages(ctx: &mut Ctx, pages: &[String], skip_quality_check: bool) -> Result<Vec<Vec<u8>>, Error> {
+    let grenzen = ctx.services.get::<Grenzen>().map(|g| (*g).clone()).unwrap_or_default();
+    if pages.is_empty() || pages.len() > grenzen.max_seiten {
+        return Err(validation(
+            format!("a Beleg has 1 to {} pages, not {}", grenzen.max_seiten, pages.len()),
+            format!(
+                "Ein Beleg hat 1 bis {} Seiten, nicht {}.",
+                grenzen.max_seiten,
+                pages.len()
+            ),
+        )
+        .next("Split the pages into several Belege.")
+        .next_de("Teile die Seiten auf mehrere Belege auf."));
+    }
+    let seiten: Vec<Vec<u8>> = pages
+        .iter()
+        .map(|h| hash_bytes(h))
+        .collect::<Option<_>>()
+        .ok_or_else(|| validation("a page is a SHA-256 in hex", "Eine Seite ist ein SHA-256 in Hex."))?;
+    let da: Vec<(Vec<u8>, Option<Value>)> = sqlx::query_as("select hash, quality from datei where hash = any($1)")
+        .bind(&seiten)
+        .fetch_all(ctx.db())
+        .await?;
+    if let Some(fehlt) = pages
+        .iter()
+        .zip(&seiten)
+        .find(|(_, s)| !da.iter().any(|(h, _)| h == *s))
+    {
+        return Err(validation(
+            format!("no stored file {}", fehlt.0),
+            format!("Keine abgelegte Datei {}.", fehlt.0),
+        )
+        .next("Upload the file first (POST /v1/files or file.store).")
+        .next_de("Lade die Datei zuerst hoch."));
+    }
+    let qualitaet: Vec<Option<Quality>> = seiten
+        .iter()
+        .map(|s| quality_of(da.iter().find(|(h, _)| h == s).and_then(|(_, q)| q.clone())))
+        .collect();
+    if !skip_quality_check && let Some((i, problem)) = gate(&grenzen.quality, &qualitaet) {
+        let (en, de) = problem.why();
+        let (en, de) = if seiten.len() == 1 {
+            (
+                format!("Please capture it again: {en}"),
+                format!("Bitte neu aufnehmen: {de}"),
+            )
+        } else {
+            (
+                format!("Please capture page {} again: {en}", i + 1),
+                format!("Bitte nimm Seite {} neu auf: {de}", i + 1),
+            )
+        };
+        return Err(validation(en, de)
+            .next("Take the picture again; or deliver it with skip_quality_check to store it unread and enter its data by hand.")
+            .next_de("Nimm das Bild neu auf, oder lege den Beleg ungelesen ab und erfasse seine Daten von Hand.")
+            .retry(json!({ "skip_quality_check": true })));
+    }
+    Ok(seiten)
+}
+
 /// Turns stored files into one Beleg: records the Einlieferung, applies the duplicates rule,
 /// opens a Vorgang (a Mandant without Betrieb has none), and asks the reading port if there is
 /// one; then the Vorgang is gelesen, vorgeschlagen, or a Rückfrage for a duplicate by content.
@@ -1201,66 +1263,7 @@ impl Command for Einliefern {
     type Payload = EinliefernPayload;
     type Output = Eingeliefert;
     async fn handle(p: EinliefernPayload, ctx: &mut Ctx) -> Result<Eingeliefert, Error> {
-        let grenzen = ctx.services.get::<Grenzen>().map(|g| (*g).clone()).unwrap_or_default();
-        if p.seiten.is_empty() || p.seiten.len() > grenzen.max_seiten {
-            return Err(validation(
-                format!("a Beleg has 1 to {} pages, not {}", grenzen.max_seiten, p.seiten.len()),
-                format!(
-                    "Ein Beleg hat 1 bis {} Seiten, nicht {}.",
-                    grenzen.max_seiten,
-                    p.seiten.len()
-                ),
-            )
-            .next("Split the pages into several Belege.")
-            .next_de("Teile die Seiten auf mehrere Belege auf."));
-        }
-        let seiten: Vec<Vec<u8>> = p
-            .seiten
-            .iter()
-            .map(|h| hash_bytes(h))
-            .collect::<Option<_>>()
-            .ok_or_else(|| validation("a page is a SHA-256 in hex", "Eine Seite ist ein SHA-256 in Hex."))?;
-        let da: Vec<(Vec<u8>, Option<Value>)> = sqlx::query_as("select hash, quality from datei where hash = any($1)")
-            .bind(&seiten)
-            .fetch_all(ctx.db())
-            .await?;
-        if let Some(fehlt) = p
-            .seiten
-            .iter()
-            .zip(&seiten)
-            .find(|(_, s)| !da.iter().any(|(h, _)| h == *s))
-        {
-            return Err(validation(
-                format!("no stored file {}", fehlt.0),
-                format!("Keine abgelegte Datei {}.", fehlt.0),
-            )
-            .next("Upload the file first (POST /v1/files or file.store).")
-            .next_de("Lade die Datei zuerst hoch."));
-        }
-        let qualitaet: Vec<Option<Quality>> = seiten
-            .iter()
-            .map(|s| quality_of(da.iter().find(|(h, _)| h == s).and_then(|(_, q)| q.clone())))
-            .collect();
-        if !p.skip_quality_check
-            && let Some((i, problem)) = gate(&grenzen.quality, &qualitaet)
-        {
-            let (en, de) = problem.why();
-            let (en, de) = if seiten.len() == 1 {
-                (
-                    format!("Please capture it again: {en}"),
-                    format!("Bitte neu aufnehmen: {de}"),
-                )
-            } else {
-                (
-                    format!("Please capture page {} again: {en}", i + 1),
-                    format!("Bitte nimm Seite {} neu auf: {de}", i + 1),
-                )
-            };
-            return Err(validation(en, de)
-                .next("Take the picture again; or deliver it with skip_quality_check to store it unread and enter its data by hand.")
-                .next_de("Nimm das Bild neu auf, oder lege den Beleg ungelesen ab und erfasse seine Daten von Hand.")
-                .retry(json!({ "skip_quality_check": true })));
-        }
+        let seiten = checked_pages(ctx, &p.seiten, p.skip_quality_check).await?;
         let betrieb = if hat_betrieb(ctx).await? {
             Some(betrieb(ctx, p.betrieb_id).await?)
         } else {

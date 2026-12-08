@@ -221,6 +221,18 @@ pub async fn lesung_liste(State(fake): State<Arc<LesungFake>>) -> Json<Vec<serde
     Json(fake.gelesen())
 }
 
+/// `PUT /dev/bescheid_reading/{hash}`: what the Bescheid reader fake answers for a Bescheid whose
+/// first page has the hash, a `BescheidReading` of the port.
+pub async fn bescheid_reading_set(
+    State(fake): State<Arc<decuma_ports::bescheid::BescheidReaderFake>>,
+    Path(hash): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, (axum::http::StatusCode, String)> {
+    let r = serde_json::from_value(body).map_err(|e| (axum::http::StatusCode::UNPROCESSABLE_ENTITY, e.to_string()))?;
+    fake.set(&hash, r);
+    Ok(Json(serde_json::json!({ "hash": hash })))
+}
+
 /// `PUT /dev/hinweisquelle/{hash}`: the Hinweise the fake proposes for a Beleg whose first page has
 /// the hash, `{hinweise: [{titel, norm, vorschlag}]}`.
 pub async fn hinweisquelle_setzen(

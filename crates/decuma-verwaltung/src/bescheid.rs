@@ -707,6 +707,83 @@ pub fn ohne_erklaerung(jahr: i32, fristende: Option<NaiveDate>) -> Error {
     .next_de("Erklärung freigeben und abgeben oder die Werte der anderswo abgegebenen Erklärung beim Bescheid eintragen")
 }
 
+/// The label of a Bescheid line by its key (the lines of Körperschaftsteuer and Gewerbesteuer);
+/// any other key in words.
+pub fn zeile_name(key: &str) -> String {
+    KST_ZEILEN
+        .iter()
+        .map(|(l, b, _)| (*l, *b))
+        .chain(GEWST_MESS_ZEILEN)
+        .chain(GEWST_GEMEINDE_ZEILEN)
+        .find(|(_, b)| *b == key)
+        .map_or_else(|| key.replace('_', " "), |(l, _)| l.to_string())
+}
+
+/// The Meldungsart of the Erklärung a Bescheid of the Steuerart answers.
+pub fn meldungsart(steuerart: &str) -> Option<&'static str> {
+    Some(match steuerart {
+        "koerperschaftsteuer" => "koerperschaftsteuererklaerung",
+        "umsatzsteuer" => "umsatzsteuererklaerung",
+        "gewerbesteuer" => "gewerbesteuererklaerung",
+        "einkommensteuer" => "einkommensteuer",
+        _ => return None,
+    })
+}
+
+/// A filed Meldung a Bescheid can belong to: transmitted, or recorded as filed elsewhere.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Filed {
+    pub meldung: String,
+    pub steuerart: String,
+    pub year: i32,
+    /// The Steuernummer it was filed under, where known.
+    pub steuernummer: Option<String>,
+    /// For an Einkommensteuererklärung of one spouse: a or b (`angaben.person` of `bescheid.record`).
+    pub person: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Assignment {
+    /// One filed Meldung of the tax and year.
+    Proposed,
+    /// No filed Meldung of the tax and year.
+    NoMatch,
+    /// More than one: the person chooses.
+    Ambiguous,
+    /// The one filed Meldung of the tax and year was filed under another Steuernummer.
+    SteuernummerDiffers,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Assigned {
+    pub outcome: Assignment,
+    pub proposed: Option<Filed>,
+}
+
+/// The filed Meldung a Bescheid belongs to by Steuerart and year, and the Steuernummer where both
+/// sides know it (kb verwaltung/steuerbescheid-pruefen-und-einspruch.md, Prüfliste 1). Only one
+/// candidate is proposed; the Steuernummer is compared by its digits, so its notation does not matter.
+pub fn assign(steuerart: &str, year: i32, steuernummer: Option<&str>, filed: &[Filed]) -> Assigned {
+    let digits = |s: &str| s.chars().filter(char::is_ascii_digit).collect::<String>();
+    let c: Vec<&Filed> = filed
+        .iter()
+        .filter(|f| f.steuerart == steuerart && f.year == year)
+        .collect();
+    let (outcome, proposed) = match c.as_slice() {
+        [] => (Assignment::NoMatch, None),
+        [f] if steuernummer
+            .zip(f.steuernummer.as_deref())
+            .is_some_and(|(a, b)| digits(a) != digits(b)) =>
+        {
+            (Assignment::SteuernummerDiffers, None)
+        }
+        [f] => (Assignment::Proposed, Some((*f).clone())),
+        _ => (Assignment::Ambiguous, None),
+    };
+    Assigned { outcome, proposed }
+}
+
 /// The ways against a Bescheid with their consequences; the product names them and chooses none.
 pub const WEGE: [&str; 3] = [
     "Einspruch (Verböserung möglich, Aussetzung der Vollziehung nur hier)",
@@ -730,6 +807,55 @@ pub fn empfehlung() -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn filed(meldung: &str, steuerart: &str, year: i32, steuernummer: Option<&str>) -> Filed {
+        Filed {
+            meldung: meldung.into(),
+            steuerart: steuerart.into(),
+            year,
+            steuernummer: steuernummer.map(Into::into),
+            person: None,
+        }
+    }
+
+    const STNR: &str = "12/345/67890"; // leakguard: allow (synthetic)
+
+    fn list() -> Vec<Filed> {
+        vec![
+            filed("kst-2025", "koerperschaftsteuer", 2025, Some(STNR)),
+            filed("gewst-2025", "gewerbesteuer", 2025, Some(STNR)),
+            filed("kst-2024", "koerperschaftsteuer", 2024, Some(STNR)),
+        ]
+    }
+
+    /// #58 assignment, unique match (kb verwaltung/steuerbescheid-pruefen-und-einspruch.md,
+    /// Prüfliste 1: Steuerart, Jahr, Steuernummer): tax and year name one filed Meldung; the same
+    /// Steuernummer in another notation still matches, another one proposes nothing.
+    #[test]
+    fn tax_and_year_name_one_filed_meldung() {
+        let a = assign("koerperschaftsteuer", 2025, Some(&STNR.replace('/', " ")), &list());
+        assert_eq!(a.proposed.as_ref().map(|f| f.meldung.as_str()), Some("kst-2025"));
+        assert_eq!(a.outcome, Assignment::Proposed);
+        let other = "98/765/43210"; // leakguard: allow (synthetic)
+        let a = assign("koerperschaftsteuer", 2025, Some(other), &list());
+        assert_eq!((a.proposed, a.outcome), (None, Assignment::SteuernummerDiffers));
+    }
+
+    #[test]
+    fn no_filed_meldung_of_the_tax_and_year_proposes_nothing() {
+        let a = assign("umsatzsteuer", 2025, None, &list());
+        assert_eq!((a.proposed, a.outcome), (None, Assignment::NoMatch));
+    }
+
+    /// Two Erklärungen of the year (spouses under Einzelveranlagung): none is guessed.
+    #[test]
+    fn two_candidates_propose_nothing() {
+        let mut l = list();
+        l.push(filed("est-2025-a", "einkommensteuer", 2025, None));
+        l.push(filed("est-2025-b", "einkommensteuer", 2025, None));
+        let a = assign("einkommensteuer", 2025, None, &l);
+        assert_eq!((a.proposed, a.outcome), (None, Assignment::Ambiguous));
+    }
 
     /// #134 AC "Comparison": with a Formulardefinition that carries formulas (synthetic), one
     /// deviating line and three dependent ones are one own difference and three that follow.

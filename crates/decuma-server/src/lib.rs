@@ -628,6 +628,23 @@ impl App {
                 "DECUMA_NOTICE_SOURCE={other:?}: this build has no such Hinweis provider; the fake runs only under decuma dev"
             ),
         };
+        // The reading port for Bescheide (#58): no provider in the open build; `decuma dev` offers the
+        // fake with DECUMA_BESCHEID_READING=fake. Without one the values of a Bescheid are typed.
+        let services = match (
+            std::env::var("DECUMA_BESCHEID_READING").unwrap_or_default().as_str(),
+            dev,
+        ) {
+            ("", _) => services,
+            ("fake", true) => {
+                let fake = Arc::new(decuma_ports::bescheid::BescheidReaderFake::default());
+                services
+                    .with(decuma_ports::bescheid::BescheidReader(fake.clone()))
+                    .with_arc(fake)
+            }
+            (other, _) => bail!(
+                "DECUMA_BESCHEID_READING={other:?}: this build has no Bescheid reader; the fake runs only under decuma dev"
+            ),
+        };
         // ERiC with the Mandant's own certificate (ADR 0055): only with the flag eric; `decuma dev`
         // has the fake and never the library.
         let eric_an = registry.flags().iter().any(|(f, on)| f.name == "eric" && *on);
@@ -712,6 +729,17 @@ impl App {
         let services = (*self.exec.services)
             .clone()
             .with(decuma_ports::Hinweisquelle(fake.clone()))
+            .with_arc(fake.clone());
+        self.exec.services = Arc::new(services);
+        (self, fake)
+    }
+
+    /// The installation with the fake as its Bescheid reader (tests).
+    pub fn mit_bescheid_reader_fake(mut self) -> (Self, Arc<decuma_ports::bescheid::BescheidReaderFake>) {
+        let fake = Arc::new(decuma_ports::bescheid::BescheidReaderFake::default());
+        let services = (*self.exec.services)
+            .clone()
+            .with(decuma_ports::bescheid::BescheidReader(fake.clone()))
             .with_arc(fake.clone());
         self.exec.services = Arc::new(services);
         (self, fake)
@@ -937,6 +965,13 @@ pub fn dev_router(app: App, clock: Arc<SettableClock>) -> Router {
         dev = dev.merge(
             Router::new()
                 .route("/dev/hinweisquelle/{hash}", put(dateien::hinweisquelle_setzen))
+                .with_state(fake),
+        );
+    }
+    if let Ok(fake) = app.exec.services.get::<decuma_ports::bescheid::BescheidReaderFake>() {
+        dev = dev.merge(
+            Router::new()
+                .route("/dev/bescheid_reading/{hash}", put(dateien::bescheid_reading_set))
                 .with_state(fake),
         );
     }

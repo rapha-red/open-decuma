@@ -1,6 +1,6 @@
 ---
 title: Ports and hooks
-description: "Plug in your own provider: the reading, decision, Hinweis, bank and agent-runtime ports, outbox consumers and services of your own build, and your own UI."
+description: "Plug in your own provider: the reading, Bescheid reading, decision, Hinweis, bank and agent-runtime ports, outbox consumers and services of your own build, and your own UI."
 ---
 
 OpenDecuma ships no AI feature: no model provider, no prompts, no agent, no chat (ADR 0049). It ships the toolbox to build them: ports with typed request and result schemas, the Events of the outbox and webhooks, the tool catalogue with dry run and Freigaberichtlinie ([SDKs](/en/docs/developers/sdks)), deterministic fakes for tests and `decuma dev`, and the SDKs. Without a provider every core workflow works by hand: a Beleg is stored unread and captured by typing its lines, a Kategorie is chosen by the person or a Kontierungsregel.
@@ -16,6 +16,7 @@ There are two ways in. Both see the same Commands, the same Freigaberichtlinie a
 | `Lesen::read_with_context(&[Seite], &MandantContext)` (default: `lesen(&[Seite])`) | `Lesung(Arc<dyn Lesen>)` | inside `beleg.deliver`, once per Beleg, with what the reader may know about the Mandant (`MandantContext`: Kleinunternehmer status today, own names, USt-IdNr.; nothing else), with all its pages; a picture as its prepared copy (ADR 0053), never one below the quality limits | `Lesergebnis { felder, verbrauch, outcome }`: `felder` in the shape of `Belegdaten.felder` ([REST](/en/docs/developers/rest)), each field `{wert, zustand}` with `zustand` `gelesen` or `bitte_pruefen`; `None` when nothing was read. `outcome` (`ReadingOutcome`, default `filled`) is what you understood beside the fields, typed and closed: `question` (one `ReadingQuestion`: kind, field, options, proposed, free_text, and `flags` to point out beside it), `not_a_beleg` (reason: the kind of document), `recapture` (page, `CaptureProblem` code), `flagged` (`ReadingFlag` codes) |
 | `Entscheiden::entscheiden(&Frage)` | `Entscheidung { port, schwelle }` | after the Regeln on `case.ready`, when a read line has no Kategorie and no Kontierungsregel acted (ADR 0045) | `Antwort { wahrscheinlichkeiten, verbrauch }`: a probability per option of `Frage.optionen`, 0 to 1 |
 | `Entscheiden::calibration()` (default: none) | the same | `auto_booking.get` and each automatic booking (ADR 0062) | `Vec<Calibration { kind, threshold, precision, wilson_lower, cases, version }>`: what you measured per question kind (`category`: the Kategorie of a line of a Beleg) at that score; the threshold of automatic booking where the Inhaber set none |
+| `ReadBescheid::read_bescheid(&[Seite])` (module `decuma_ports::bescheid`) | `BescheidReader(Arc<dyn ReadBescheid>)` | `bescheid.read`, once per uploaded Bescheid, with all its pages (a PDF, a scan or several photos of one Bescheid); pictures as their prepared copies, never one below the quality limits | `BescheidReading { steuerart, year, steuernummer, date, kind, rows, verbrauch }`; see [The Bescheid reader](#the-bescheid-reader) |
 | `HinweisQuelle::hinweise(jahr, angaben, &[Seite])` | `Hinweisquelle(Arc<dyn HinweisQuelle>)` | `notice.create_from_beleg` | `Vec<HinweisVorschlag>`: title, norm and the proposed Angabe; the effect in euro is computed by the engine |
 
 The guarantees stay above the port, whatever you implement:
@@ -99,6 +100,43 @@ for zeile in d.zeilen("inbox.list", {"filter": {"zustand": ["neu"]}}):
 ```
 
 The field names of the list and the Beleg are in the [API reference](/en/docs/reference/api) and the SDK types; meter your provider on your side.
+
+## The Bescheid reader
+
+`bescheid.read {pages, skip_quality_check?}` takes the files stored with `file.store` (one PDF, a scan, or several photos of one Bescheid, in page order), stores them as one Beleg with pages, and asks your `ReadBescheid` if one is registered. Every value you return is a `Read { value, confidence, position? }`: `confidence` your own score from 0 to 1, `position` the page (1-based) and the box as fractions of the page (`x`, `y`, `width`, `height` from the top left). All values are optional; leave out what you could not read.
+
+| Field | Value |
+|---|---|
+| `steuerart` | `koerperschaftsteuer`, `gewerbesteuer`, `umsatzsteuer` or `einkommensteuer` |
+| `year` | the year the tax is assessed for |
+| `steuernummer` | as printed; the open layer compares its digits only |
+| `date` | the date of the Bescheid (`YYYY-MM-DD`) |
+| `kind` | `jahresbescheid`, `vorauszahlungsbescheid`, `geaendert`, `gemeinde` or `zinsbescheid` |
+| `rows` | `[{key, amount}]`: `key` the key of the Bescheid line as `bescheid.record` `angaben.rows` takes it (`zu_versteuerndes_einkommen`, `koerperschaftsteuer`, `solidaritaetszuschlag`, `angerechnete_vorauszahlungen_koerperschaftsteuer`, `abschlusszahlung_koerperschaftsteuer`, ...). The labels printed on a Bescheid are not prescribed: mapping them to keys is your part |
+
+What stays above the port:
+
+- The assignment is deterministic and the open layer's: Steuerart and year name the filed Meldungen (transmitted, or recorded as filed elsewhere); exactly one is proposed (`assignment.outcome` `proposed`), none when there is no candidate (`no_match`), more than one (`ambiguous`), or the one was filed under another Steuernummer (`steuernummer_differs`). `filed` lists every filed Meldung for the person's own choice.
+- Nothing you read is recorded by `bescheid.read`. The person takes the values over ("Passt") with `bescheid.record` (`beleg_id`, the chosen Meldung's `steuerart` and `year`, `angaben.rows`); then the comparison and the Einspruchsfrist follow as for typed values.
+- An `Err` leaves the Bescheid stored and unread with the warning `not_read`; without a registered reader `reading` is `null` and the values are typed. `verbrauch` becomes the Event `reading.usage` with the `beleg_id`. In a dry run the reader is absent.
+
+```rust
+use decuma_ports::bescheid::{BescheidReader, BescheidReading, ReadBescheid};
+use decuma_ports::{BoxFuture, ReadError, Seite};
+
+struct MyBescheidReader;
+
+impl ReadBescheid for MyBescheidReader {
+    fn read_bescheid<'a>(&'a self, pages: &'a [Seite]) -> BoxFuture<'a, Result<BescheidReading, ReadError>> {
+        Box::pin(async move { todo!("read head and lines of the Bescheid") })
+    }
+}
+
+// registered like the ports above:
+// services.with(BescheidReader(Arc::new(MyBescheidReader)))
+```
+
+Test against the fake: `App::mit_bescheid_reader_fake()` answers what `BescheidReaderFake::set(hash, reading)` set for the hash of the first page (as stored or as prepared); under `decuma dev`, `DECUMA_BESCHEID_READING=fake` with `PUT /dev/bescheid_reading/{hash}` and a `BescheidReading` as body.
 
 ## The bank port
 

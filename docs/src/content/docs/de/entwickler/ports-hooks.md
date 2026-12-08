@@ -16,6 +16,7 @@ Es gibt zwei Wege hinein. Beide sehen dieselben Commands, dieselbe Freigabericht
 | `Lesen::read_with_context(&[Seite], &MandantContext)` (Standard: `lesen(&[Seite])`) | `Lesung(Arc<dyn Lesen>)` | in `beleg.deliver`, einmal pro Beleg, mit dem, was der Leser über den Mandanten wissen darf (`MandantContext`: Kleinunternehmer-Status heute, eigene Namen, USt-IdNr.; sonst nichts), mit allen Seiten; ein Bild als seine vorbereitete Kopie (ADR 0053), nie eines unter den Qualitätsgrenzen | `Lesergebnis { felder, verbrauch, outcome }`: `felder` in der Form von `Belegdaten.felder` ([REST](/docs/entwickler/rest)), jedes Feld `{wert, zustand}` mit `zustand` `gelesen` oder `bitte_pruefen`; `None`, wenn nichts gelesen wurde. `outcome` (`ReadingOutcome`, Standard `filled`) ist, was du neben den Feldern verstanden hast, typisiert und abgeschlossen: `question` (eine `ReadingQuestion`: kind, field, options, proposed, free_text, und `flags`, auf die du daneben hinweist), `not_a_beleg` (reason: die Art des Dokuments), `recapture` (page, `CaptureProblem`-Code), `flagged` (`ReadingFlag`-Codes) |
 | `Entscheiden::entscheiden(&Frage)` | `Entscheidung { port, schwelle }` | nach den Regeln bei `case.ready`, wenn eine gelesene Zeile keine Kategorie hat und keine Kontierungsregel gegriffen hat (ADR 0045) | `Antwort { wahrscheinlichkeiten, verbrauch }`: eine Wahrscheinlichkeit pro Option von `Frage.optionen`, 0 bis 1 |
 | `Entscheiden::calibration()` (Standard: keine) | derselbe | `auto_booking.get` und jede automatische Buchung (ADR 0062) | `Vec<Calibration { kind, threshold, precision, wilson_lower, cases, version }>`: was du je Fragenart (`category`: die Kategorie einer Belegzeile) bei diesem Wert gemessen hast; die Schwelle des automatischen Buchens, wo der Inhaber keine gesetzt hat |
+| `ReadBescheid::read_bescheid(&[Seite])` (Modul `decuma_ports::bescheid`) | `BescheidReader(Arc<dyn ReadBescheid>)` | `bescheid.read`, einmal je hochgeladenem Bescheid, mit allen Seiten (ein PDF, ein Scan oder mehrere Fotos eines Bescheids); Bilder als vorbereitete Kopie, nie eines unter den Qualitätsgrenzen | `BescheidReading { steuerart, year, steuernummer, date, kind, rows, verbrauch }`; siehe [Der Bescheid-Leser](#der-bescheid-leser) |
 | `HinweisQuelle::hinweise(jahr, angaben, &[Seite])` | `Hinweisquelle(Arc<dyn HinweisQuelle>)` | `notice.create_from_beleg` | `Vec<HinweisVorschlag>`: Titel, Norm und die vorgeschlagene Angabe; die Wirkung in Euro rechnet die Engine |
 
 Die Garantien bleiben über dem Port, was immer du implementierst:
@@ -98,6 +99,43 @@ for zeile in d.zeilen("inbox.list", {"filter": {"zustand": ["neu"]}}):
 ```
 
 Die Feldnamen der Liste und des Belegs stehen in der [API-Referenz](/docs/referenz/api) und den SDK-Typen; rechne deinen Anbieter auf deiner Seite ab.
+
+## Der Bescheid-Leser
+
+`bescheid.read {pages, skip_quality_check?}` nimmt die mit `file.store` abgelegten Dateien (ein PDF, ein Scan oder mehrere Fotos eines Bescheids, in Seitenfolge), legt sie als einen Beleg mit Seiten ab und fragt deinen `ReadBescheid`, wenn einer registriert ist. Jeder Wert, den du lieferst, ist ein `Read { value, confidence, position? }`: `confidence` deine eigene Bewertung von 0 bis 1, `position` die Seite (ab 1) und der Rahmen als Anteile der Seite (`x`, `y`, `width`, `height` von links oben). Alle Werte sind optional; lass weg, was du nicht lesen konntest.
+
+| Feld | Wert |
+|---|---|
+| `steuerart` | `koerperschaftsteuer`, `gewerbesteuer`, `umsatzsteuer` oder `einkommensteuer` |
+| `year` | das Jahr, für das die Steuer festgesetzt wird |
+| `steuernummer` | wie gedruckt; die offene Schicht vergleicht nur ihre Ziffern |
+| `date` | das Datum des Bescheids (`YYYY-MM-DD`) |
+| `kind` | `jahresbescheid`, `vorauszahlungsbescheid`, `geaendert`, `gemeinde` oder `zinsbescheid` |
+| `rows` | `[{key, amount}]`: `key` der Schlüssel der Bescheidzeile, wie `bescheid.record` `angaben.rows` ihn nimmt (`zu_versteuerndes_einkommen`, `koerperschaftsteuer`, `solidaritaetszuschlag`, `angerechnete_vorauszahlungen_koerperschaftsteuer`, `abschlusszahlung_koerperschaftsteuer`, ...). Die Beschriftung im Bescheid ist nicht vorgegeben: sie den Schlüsseln zuzuordnen ist dein Teil |
+
+Was über dem Port bleibt:
+
+- Die Zuordnung ist deterministisch und gehört der offenen Schicht: Steuerart und Jahr nennen die abgegebenen Meldungen (übermittelt oder als anderswo abgegeben erfasst); genau eine wird vorgeschlagen (`assignment.outcome` `proposed`), keine, wenn es keine Kandidatin gibt (`no_match`), mehr als eine (`ambiguous`) oder die eine unter einer anderen Steuernummer abgegeben wurde (`steuernummer_differs`). `filed` listet jede abgegebene Meldung zur eigenen Wahl.
+- `bescheid.read` erfasst nichts von dem, was du liest. Die Person übernimmt die Werte ("Passt") mit `bescheid.record` (`beleg_id`, `steuerart` und `year` der gewählten Meldung, `angaben.rows`); dann folgen Vergleich und Einspruchsfrist wie bei getippten Werten.
+- Ein `Err` lässt den Bescheid abgelegt und ungelesen, mit der Warnung `not_read`; ohne registrierten Leser ist `reading` `null` und die Werte werden getippt. `verbrauch` wird zum Event `reading.usage` mit der `beleg_id`. Im Probelauf fehlt der Leser.
+
+```rust
+use decuma_ports::bescheid::{BescheidReader, BescheidReading, ReadBescheid};
+use decuma_ports::{BoxFuture, ReadError, Seite};
+
+struct MeinBescheidLeser;
+
+impl ReadBescheid for MeinBescheidLeser {
+    fn read_bescheid<'a>(&'a self, pages: &'a [Seite]) -> BoxFuture<'a, Result<BescheidReading, ReadError>> {
+        Box::pin(async move { todo!("Kopf und Zeilen des Bescheids lesen") })
+    }
+}
+
+// registriert wie die Ports oben:
+// services.with(BescheidReader(Arc::new(MeinBescheidLeser)))
+```
+
+Teste gegen den Fake: `App::mit_bescheid_reader_fake()` antwortet, was `BescheidReaderFake::set(hash, reading)` für den Hash der ersten Seite (wie abgelegt oder vorbereitet) gesetzt hat; unter `decuma dev` `DECUMA_BESCHEID_READING=fake` mit `PUT /dev/bescheid_reading/{hash}` und einem `BescheidReading` als Body.
 
 ## Der Bank-Port
 

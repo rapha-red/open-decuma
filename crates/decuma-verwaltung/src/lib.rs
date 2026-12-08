@@ -50,6 +50,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<einreichung::Lesen>(),
         entry::<einreichung::Liste>(),
         entry::<bescheide::Erfassen>(),
+        entry::<bescheide::BescheidLesen>(),
         entry::<bescheide::Lesen>(),
         entry::<bescheide::VergleichLesen>(),
         entry::<bescheide::Liste>(),

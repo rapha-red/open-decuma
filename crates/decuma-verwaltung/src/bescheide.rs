@@ -464,11 +464,8 @@ struct Erklaerung {
 /// Körperschaftsteuererklärung by the lines of the kb checklist, the Umsatzsteuererklärung by the
 /// fields of its Formulardefinition (the Bescheid lines typed by their keys) with its formulas.
 async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32, art: &str) -> Result<Option<Erklaerung>, Error> {
-    let meldungsart = match steuerart {
-        "koerperschaftsteuer" => "koerperschaftsteuererklaerung",
-        "umsatzsteuer" => "umsatzsteuererklaerung",
-        "gewerbesteuer" => "gewerbesteuererklaerung",
-        _ => return Ok(None),
+    let Some(meldungsart) = bs::meldungsart(steuerart).filter(|_| steuerart != EST) else {
+        return Ok(None);
     };
     let r: Option<(String, String, Value)> = sqlx::query_as(
         "select t.meldung, u.weg, u.stand from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
@@ -764,6 +761,166 @@ impl Command for Erfassen {
         let b = laden(ctx, id).await?;
         warnungen(ctx, &b);
         Ok(b)
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReadPayload {
+    /// The SHA-256 of the stored files (`file.store`), in page order: a PDF, a scan, or several
+    /// photos of one Bescheid.
+    pub pages: Vec<String>,
+    /// Store pictures below the quality limits anyway: the Bescheid is not read, its values are typed.
+    #[serde(default)]
+    pub skip_quality_check: bool,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct BescheidRead {
+    /// The document in the Belegablage, one Beleg with its pages (`bescheid.record` `beleg_id`).
+    pub beleg_id: Uuid,
+    pub pages: usize,
+    /// What the installation's Bescheid reader read; None without one or when it failed: the
+    /// values are typed. Nothing read is recorded before `bescheid.record`.
+    pub reading: Option<decuma_ports::bescheid::BescheidReading>,
+    /// The label of each read line by its key.
+    pub row_names: BTreeMap<String, String>,
+    /// The filed Meldung the reading belongs to; None without a read Steuerart and year.
+    pub assignment: Option<bs::Assigned>,
+    /// Every filed Meldung, newest year first: the choice when the proposal is not the right one.
+    pub filed: Vec<bs::Filed>,
+}
+
+/// Every transmitted or externally filed Meldung a Bescheid can answer, newest year first.
+async fn filed(ctx: &mut Ctx) -> Result<Vec<bs::Filed>, Error> {
+    let arten: Vec<&str> = ["koerperschaftsteuer", "umsatzsteuer", "gewerbesteuer", EST]
+        .iter()
+        .filter_map(|s| bs::meldungsart(s))
+        .collect();
+    let rows: Vec<(String, String, i32, Option<String>)> = sqlx::query_as(
+        "select distinct on (t.meldung) t.meldung, u.meldungsart, extract(year from u.von)::int,
+                coalesce(u.stand ->> 'steuernummer', (select steuernummer from mandant))
+           from uebermittelt t join uebermittlung u on u.id = t.uebermittlung_id
+          where u.meldungsart = any($1) order by t.meldung, t.version desc",
+    )
+    .bind(&arten)
+    .fetch_all(ctx.db())
+    .await?;
+    let mut v: Vec<bs::Filed> = rows
+        .into_iter()
+        .filter_map(|(meldung, art, year, steuernummer)| {
+            let steuerart = ["koerperschaftsteuer", "umsatzsteuer", "gewerbesteuer", EST]
+                .into_iter()
+                .find(|s| bs::meldungsart(s) == Some(art.as_str()))?;
+            let person = meldung
+                .strip_prefix(&format!("est-{year}-"))
+                .filter(|p| matches!(*p, "a" | "b"))
+                .map(String::from);
+            Some(bs::Filed {
+                meldung,
+                steuerart: steuerart.into(),
+                year,
+                steuernummer,
+                person,
+            })
+        })
+        .collect();
+    v.sort_by(|a, b| b.year.cmp(&a.year).then(a.meldung.cmp(&b.meldung)));
+    Ok(v)
+}
+
+pub struct BescheidLesen;
+
+impl Command for BescheidLesen {
+    const NAME: &'static str = "bescheid.read";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> = Some(decuma_commands::Freigabeklasse::LedgerWrite);
+    const DESCRIPTION: &'static str = "Step 2 of capturing a Bescheid: stores the uploaded files (file.store; a PDF, a scan or several photos) as one document with pages, has the installation's Bescheid reader read it if one is configured, and proposes the filed Meldung it belongs to by Steuerart, year and Steuernummer. Records nothing: the read values are taken over with bescheid.record (beleg_id, the chosen Meldung's steuerart and year, angaben.rows). Without a reader the values are typed.";
+    type Payload = ReadPayload;
+    type Output = BescheidRead;
+    async fn handle(p: ReadPayload, ctx: &mut Ctx) -> Result<BescheidRead, Error> {
+        use sha2::Digest;
+        let seiten = decuma_buchhaltung::eingang::checked_pages(ctx, &p.pages, p.skip_quality_check).await?;
+        let identitaet = sha2::Sha256::digest(seiten.concat()).to_vec();
+        let da: Option<Uuid> = sqlx::query_scalar(
+            "select id from beleg where identitaet = $1 and dublette_von is null order by nummer limit 1",
+        )
+        .bind(&identitaet)
+        .fetch_optional(ctx.db())
+        .await?;
+        let beleg_id = match da {
+            Some(id) => id,
+            None => decuma_buchhaltung::journal::neuer_beleg(ctx, &seiten, None, None, None, &[], None).await?,
+        };
+        let mut reading = None;
+        // Pictures below the quality limits stored anyway are never read (ADR 0053).
+        if let (Ok(port), false) = (
+            ctx.services.get::<decuma_ports::bescheid::BescheidReader>(),
+            p.skip_quality_check,
+        ) {
+            let ablage = ctx.services.get::<decuma_belege::Ablage>()?;
+            let decuma_commands::Target::Mandant(m) = ctx.target else {
+                return Err(internal("a Bescheid belongs to a Mandant"));
+            };
+            let mut pages = vec![];
+            for h in &seiten {
+                // A picture is read as its prepared copy (deskewed, cropped, contrast).
+                let prepared: Option<Vec<u8>> = sqlx::query_scalar("select prepared_hash from datei where hash = $1")
+                    .bind(h)
+                    .fetch_one(ctx.db())
+                    .await?;
+                let l = prepared.unwrap_or_else(|| h.clone());
+                let hash: [u8; 32] = l.as_slice().try_into().map_err(internal)?;
+                let (d, inhalt) = ablage.lesen(ctx.db(), m, &hash).await?;
+                pages.push(decuma_ports::Seite {
+                    hash: hex::encode(&l),
+                    stored_hash: hex::encode(h),
+                    medientyp: d.medientyp,
+                    inhalt,
+                });
+            }
+            // ponytail: the provider is asked inside the Command's transaction, as the Hinweis port is.
+            match port.0.read_bescheid(&pages).await {
+                Ok(r) => {
+                    if let Some(v) = &r.verbrauch {
+                        ctx.emit(
+                            "reading.usage",
+                            json!({ "beleg_id": beleg_id, "einheiten": v.einheiten, "kosten": v.kosten, "modell": v.modell }),
+                        );
+                    }
+                    reading = Some(r);
+                }
+                Err(_) => {
+                    ctx.warn(
+                        "not_read",
+                        "The Bescheid could not be read; enter its values.",
+                        "Der Bescheid ließ sich nicht lesen; trag seine Werte ein.",
+                    );
+                }
+            }
+        }
+        let filed = filed(ctx).await?;
+        let assignment = reading.as_ref().and_then(|r| {
+            let (s, y) = (r.steuerart.as_ref()?, r.year.as_ref()?);
+            Some(bs::assign(
+                &s.value,
+                y.value,
+                r.steuernummer.as_ref().map(|n| n.value.as_str()),
+                &filed,
+            ))
+        });
+        let row_names = reading
+            .iter()
+            .flat_map(|r| &r.rows)
+            .map(|z| (z.key.clone(), bs::zeile_name(&z.key)))
+            .collect();
+        Ok(BescheidRead {
+            beleg_id,
+            pages: seiten.len(),
+            reading,
+            row_names,
+            assignment,
+            filed,
+        })
     }
 }
 
