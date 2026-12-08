@@ -49,8 +49,8 @@ pub trait Ruf: Sync {
     }
     /// Whether `name` is an entry the installation hides from this caller (`HiddenEntries`): it
     /// answers as an unknown tool, before any argument is checked.
-    fn hides<'a>(&'a self, name: &'a str) -> BoxFuture<'a, bool> {
-        let _ = name;
+    fn hides<'a>(&'a self, kind: Kind, name: &'a str) -> BoxFuture<'a, bool> {
+        let _ = (kind, name);
         Box::pin(async { false })
     }
 }
@@ -71,6 +71,9 @@ impl Ruf for Client {
     }
     fn may_be_person(&self) -> bool {
         !self.token.as_deref().is_some_and(|t| t.starts_with("dk."))
+    }
+    fn hides<'a>(&'a self, kind: Kind, name: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(self.hidden(kind, name))
     }
 }
 
@@ -427,7 +430,7 @@ async fn call(registry: &Registry, ruf: &(impl Ruf + ?Sized), params: &Value) ->
         // The Command's own name (with a dot) is accepted too.
         .find(|e| tool_name(e.name) == tool_name(name) && reachable(e));
     let entry = match entry {
-        Some(e) if !ruf.hides(e.name).await => e,
+        Some(e) if !ruf.hides(e.kind, e.name).await => e,
         _ => return tool_error(json!({ "code": "unknown_command", "detail": format!("unknown tool {name}") })),
     };
     // Through MCP a person never gives a Freigabe (ADR 0046), also not one a standing approval opens.

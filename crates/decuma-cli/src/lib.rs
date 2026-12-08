@@ -184,6 +184,17 @@ impl Client {
         }
     }
 
+    /// Whether the instance hides the entry from this caller (`HiddenEntries`): REST answers a hidden
+    /// name as unknown before it reads the body, and a body that is no envelope runs nothing.
+    pub async fn hidden(&self, kind: Kind, name: &str) -> bool {
+        let path = if kind == Kind::Command { "commands" } else { "queries" };
+        let req = self.send(self.http.post(format!("{}/v1/{path}/{name}", self.url)).json(&"x"));
+        match req.send().await {
+            Ok(r) => r.json::<Value>().await.is_ok_and(|b| b["code"] == "unknown_command"),
+            Err(_) => false,
+        }
+    }
+
     /// Names of the flags that are on, asked from the instance; empty when it is not reachable.
     pub async fn flags_on(&self) -> Vec<String> {
         match self

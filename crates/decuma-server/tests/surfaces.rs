@@ -337,20 +337,26 @@ impl decuma_commands::Hidden for Verborgen {
     }
 }
 
-#[tokio::test]
-async fn a_hidden_entry_answers_lists_and_suggests_like_an_unknown_name_to_whom_the_hook_does_not_admit() {
-    let i = start(None, &[]).await;
+/// A second server on the instance's database, with [`Verborgen`] and `policy`; its URL.
+async fn with_hidden(i: &Instance, policy: Arc<dyn decuma_commands::Policy>) -> String {
     let app = App::with(
         i.pool.clone(),
         Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap())),
         registry(&[]),
         Arc::new(TestAuth),
-        Arc::new(decuma_commands::HumansOnly),
+        policy,
         decuma_commands::Services::default().with(decuma_commands::HiddenEntries(Arc::new(Verborgen))),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, decuma_server::router(app)).await.unwrap() });
+    url
+}
+
+#[tokio::test]
+async fn a_hidden_entry_answers_lists_and_suggests_like_an_unknown_name_to_whom_the_hook_does_not_admit() {
+    let i = start(None, &[]).await;
+    let url = with_hidden(&i, Arc::new(decuma_commands::HumansOnly)).await;
     let client = reqwest::Client::new();
     // The raw answer, status and body, with the name asked for replaced by X.
     let roh = async |path: &str, token: Option<String>, body: Value| {
@@ -404,6 +410,101 @@ async fn a_hidden_entry_answers_lists_and_suggests_like_an_unknown_name_to_whom_
     // The admitted caller uses them as any entry.
     let (s, r) = post(&url, "/v1/queries/beispiel.lesen", &neun, json!({}), None).await;
     assert_eq!((s, r["read"].as_bool()), (200, Some(true)), "{r}");
+    i.db.drop().await.unwrap();
+}
+
+/// Over `decuma mcp` (stdio, through REST) a hidden tool answers as an unknown one whatever its
+/// arguments, before the bridge checks any (#68).
+#[tokio::test]
+async fn a_hidden_tool_over_stdio_answers_like_an_unknown_one() {
+    let i = start(None, &[]).await;
+    let url = with_hidden(&i, Arc::new(decuma_commands::HumansOnly)).await;
+    let r = registry(&[]);
+    let call = async |wer: String, name: &str, arguments: Value| {
+        let res = decuma_mcp::handle(
+            &r,
+            &Client::new(&url, Some(wer), None),
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": arguments } }),
+        )
+        .await
+        .unwrap();
+        res["result"].to_string().replace(name, "X")
+    };
+    let voll = json!({ "payload": { "amount": "10.00", "text": "Stift" }, "rationale": "Test" });
+    for arguments in [json!({}), json!({ "wrong": 1 }), voll.clone()] {
+        let unbekannt = call(human(), "beispiel_nichtda", arguments.clone()).await;
+        assert!(unbekannt.contains("unknown_command"), "{unbekannt}");
+        assert_eq!(call(human(), "beispiel_buchen", arguments).await, unbekannt);
+    }
+    let neun = token(Actor::Human {
+        account_id: AccountId(Uuid::from_u128(9)),
+    });
+    let r9 = call(neun, "beispiel_buchen", voll).await;
+    assert!(r9.contains(r#""isError":false"#), "{r9}");
+    i.db.drop().await.unwrap();
+}
+
+/// A policy that refuses every Command, `command.batch` included.
+struct Refuses;
+impl decuma_commands::Policy for Refuses {
+    fn admit<'a>(
+        &'a self,
+        db: &'a mut sqlx::PgConnection,
+        actor: &'a Actor,
+        target: Target,
+    ) -> BoxFuture<'a, Result<decuma_commands::Access, Error>> {
+        decuma_commands::HumansOnly.admit(db, actor, target)
+    }
+    fn decide<'a>(
+        &'a self,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a Value,
+        _: Option<&'a decuma_commands::Origin>,
+    ) -> BoxFuture<'a, Result<decuma_commands::Decision, Error>> {
+        Box::pin(async { Err(Error::new(Code::NotAllowed, "refused")) })
+    }
+    fn event_visible<'a>(
+        &'a self,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Value,
+    ) -> BoxFuture<'a, Result<bool, Error>> {
+        Box::pin(async { Ok(true) })
+    }
+    fn limit<'a>(
+        &'a self,
+        _: &'a mut sqlx::PgConnection,
+        _: &'a Actor,
+        _: Target,
+        _: &'a Entry,
+        _: &'a Value,
+    ) -> BoxFuture<'a, Result<(), Error>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// A refused batch records a hidden Command as it records an unknown name (#68).
+#[tokio::test]
+async fn a_refused_batch_records_a_hidden_command_like_an_unknown_one() {
+    let i = start(None, &[]).await;
+    let url = with_hidden(&i, Arc::new(Refuses)).await;
+    for name in ["beispiel.nichtda", "beispiel.buchen"] {
+        let batch = json!({ "payload": { "command": name, "items": [{ "payload": {} }] }, "rationale": "Test" });
+        let (s, b) = post(&url, "/v1/commands/command.batch", &human(), batch, None).await;
+        assert_eq!((s, b["code"].as_str()), (403, Some("not_allowed")), "{b}");
+    }
+    let mut tx = decuma_store::begin_mandant(&i.pool, MUSTER).await.unwrap();
+    let tried: Vec<Value> = sqlx::query_scalar("select payload from command_attempt")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    let leer = json!({ "command": null, "items": 1 });
+    assert_eq!(tried, [leer.clone(), leer]);
+    drop(tx);
     i.db.drop().await.unwrap();
 }
 

@@ -257,7 +257,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
             .map_err(problem)
         })
     }
-    fn hides<'a>(&'a self, name: &'a str) -> BoxFuture<'a, bool> {
+    fn hides<'a>(&'a self, _: Kind, name: &'a str) -> BoxFuture<'a, bool> {
         Box::pin(async move {
             let Ok(h) = self.app.exec.services.get::<decuma_commands::HiddenEntries>() else {
                 return false;

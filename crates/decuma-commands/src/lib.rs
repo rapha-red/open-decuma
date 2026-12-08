@@ -1147,6 +1147,14 @@ pub trait Hidden: Send + Sync {
     fn admits<'a>(&'a self, pool: &'a PgPool, actor: &'a Actor) -> BoxFuture<'a, bool>;
 }
 
+/// Whether the installation's hook ([`HiddenEntries`]) hides `name` from `actor`.
+async fn hidden_from(services: &Services, pool: &PgPool, actor: &Actor, name: &str) -> bool {
+    match services.get::<HiddenEntries>() {
+        Ok(h) if h.0.hides(name) => !h.0.admits(pool, actor).await,
+        _ => false,
+    }
+}
+
 /// The installation's [`Hidden`] hook, registered in its [`Services`].
 #[derive(Clone)]
 pub struct HiddenEntries(pub Arc<dyn Hidden>);
@@ -1414,10 +1422,7 @@ impl Ctx {
     /// Whether the installation's hook ([`HiddenEntries`]) hides `name` from this caller: to them it
     /// does not exist.
     pub async fn hides(&self, name: &str) -> bool {
-        match self.services.get::<HiddenEntries>() {
-            Ok(h) if h.0.hides(name) => !h.0.admits(&self.pool, &self.actor).await,
-            _ => false,
-        }
+        hidden_from(&self.services, &self.pool, &self.actor, name).await
     }
     /// What a decision of this handler concerns (a Beleg's or case's line and its whole gross amount
     /// in euro, None when not known): named in the audit of a delegated decision and compared with

@@ -259,6 +259,12 @@ impl Executor {
         // The policy refuses the batch as a whole here; what it would ask a person, it asks per item.
         // The payload stays out: the rows of an item are judged with the item.
         let own = self.lookup(&call, Kind::Command)?;
+        // A name hidden from the sender is recorded and answered as one that does not exist.
+        let asked = call.payload.get("command").and_then(Value::as_str);
+        let hidden = match asked {
+            Some(c) => crate::hidden_from(&self.services, &self.pool, &call.actor, c).await,
+            None => false,
+        };
         let decided = self
             .policy
             .decide(
@@ -281,7 +287,7 @@ impl Executor {
                 );
                 // What was tried and how much of it; not the items, which hold what their own Commands keep secret.
                 let payload = json!({
-                    "command": call.payload.get("command").and_then(Value::as_str).filter(|c| self.registry.get(c).is_some()),
+                    "command": asked.filter(|c| !hidden && self.registry.get(c).is_some()),
                     "items": call.payload.get("items").and_then(Value::as_array).map_or(0, Vec::len),
                 });
                 let short = Call {
@@ -309,7 +315,7 @@ impl Executor {
         let entry = self
             .registry
             .get(&p.command)
-            .filter(|e| e.kind == Kind::Command && e.batch.is_some());
+            .filter(|e| !hidden && e.kind == Kind::Command && e.batch.is_some());
         if entry.is_none() {
             return Err(excluded(&p.command, &p.command));
         }
