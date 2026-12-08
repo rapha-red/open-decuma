@@ -1180,6 +1180,7 @@ fn the_mcp_tool_list_stays_small() {
     // the Einkommensteuererklärung on the way eric (est.release_document, weg): 668,486 together.
     // With the person's own entries for a topic not computed (input.set own_entry, result.not_computed): 668,564.
     // With tax_return.questions, whose payload is the typed situation of 15 Merkmale (13,600): 682,200.
+    // Measured again with the interview showing every Merkmal and the storage retries: 682,220, no new tool.
     assert!(total <= 682_500, "{total}");
     assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
