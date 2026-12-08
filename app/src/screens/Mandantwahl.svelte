@@ -26,7 +26,7 @@
   const eintraege = $derived.by((): Eintrag[] => {
     const n = q.trim().toLowerCase()
     const passt = (...s: string[]) => !n || s.some((x) => x.toLowerCase().includes(n))
-    const art = (id: string) => t(haushalte.has(id) ? 'kan.art.haushalt' : 'kan.art.unternehmen')
+    const art = (mid: string) => t(haushalte.has(mid) ? 'kan.art.haushalt' : 'kan.art.unternehmen')
     // Kunden in order, those without one last; headings only once some Mandant has a Kunde
     const mitKunde = app.mandanten.some((m) => m.client)
     const ms = app.mandanten
