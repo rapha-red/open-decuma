@@ -134,6 +134,7 @@ const ORDER: &[&str] = &[
     "KAP/KapErt_kein_inl_StAbz/E1901802",
     "KAP/KapErt_kein_inl_StAbz/E1901903",
     "KAP/KapErt_kein_inl_StAbz/E1902001",
+    "KAP/KapErt_kein_inl_StAbz/E1902602",
     "KAP/St_Abz_Betr_Inl_u_Inv_Ert/E1905101",
     "R/Leibr_gesetzl/Einz/E1800301",
     "R/Leibr_gesetzl/Einz/E1800606",
@@ -308,7 +309,7 @@ fn ziel(anlage: &str, rest: &str) -> Option<Ziel> {
         // Anlage KAP, the lines of the person's own entries (veranlagung::NOT_COMPUTED, D-425):
         // Jahresdokumentation E10 2025, "KAP - Felder". Rounding per kb est-erklaerung-ausfuellen-
         // und-elster-datensatz, Ergebnis 15: 17, 18, 19 and 26 down; of the lines contained in 18
-        // and 19, 20 up, 22 up, 23 down (20 capped in `kap_zeile_20`).
+        // and 19, 20 up, 22 up, 23 down (20 capped in `kap_zeile_20`); 26a down.
         ("kap", "z17") => Feld("KAP{P}/Sp_PB/E1901402", Euro(Down)),
         ("kap", "z18") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901501", Euro(Down)),
         ("kap", "z19") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901702", Euro(Down)),
@@ -316,6 +317,7 @@ fn ziel(anlage: &str, rest: &str) -> Option<Ziel> {
         ("kap", "z22") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901802", Euro(Up)),
         ("kap", "z23") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901903", Euro(Down)),
         ("kap", "z26") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1902001", Euro(Down)),
+        ("kap", "z26a") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1902602", Euro(Down)),
         ("kap", "z41") => Feld("KAP{P}/St_Abz_Betr_Inl_u_Inv_Ert/E1905101", Cent),
         _ => return None,
     })
@@ -603,6 +605,15 @@ fn kap_zeile_20(s: &mut Satz, werte: &BTreeMap<String, String>, p: &str, pp: &st
         return Ok(());
     }
     let (z18, z19, z22, z23) = (b("z18"), b("z19"), b("z22"), b("z23"));
+    let summe = z18.floor() + z19.floor() + z22.ceil() + z23.floor();
+    // A loss in line 18 that rounds the sum below zero leaves no room for any gain in line 20.
+    if summe < Decimal::ZERO {
+        return Err(nein(
+            Wo::Eigene,
+            "Anlage KAP, line 20: after rounding, the loss in line 18 leaves lines 18, 19, 22 and 23 below zero together, so line 20 cannot hold a gain; check lines 18 and 20",
+            "Anlage KAP, Zeile 20: Nach dem Runden lässt der Verlust in Zeile 18 die Zeilen 18, 19, 22 und 23 zusammen unter null, Zeile 20 kann dann keinen Gewinn enthalten. Prüf die Zeilen 18 und 20",
+        ));
+    }
     if b("z20") > z18 + z19 + z22 + z23 {
         return Err(nein(
             Wo::Eigene,
@@ -610,14 +621,8 @@ fn kap_zeile_20(s: &mut Satz, werte: &BTreeMap<String, String>, p: &str, pp: &st
             "Anlage KAP, Zeile 20: Die Gewinne aus Aktienveräußerungen sind höher als die Zeilen 18, 19, 22 und 23 zusammen, in denen sie enthalten sind",
         ));
     }
-    let summe = z18.floor() + z19.floor() + z22.ceil() + z23.floor();
     if b("z20").ceil() > summe {
-        // ponytail: a sum below zero after rounding (cents of a loss in 18) writes 0, which ERiC
-        // still rejects; split the loss differently if that case ever occurs.
-        s.put(
-            format!("KAP{pp}/KapErt_kein_inl_StAbz/E1901701"),
-            euro(summe.max(Decimal::ZERO), R::Down),
-        );
+        s.put(format!("KAP{pp}/KapErt_kein_inl_StAbz/E1901701"), euro(summe, R::Down));
     }
     Ok(())
 }
@@ -1568,6 +1573,24 @@ mod tests {
                 s["werte"]["kap.a.z20"] = json!("300.41");
             })
             .contains("line 20")
+        );
+        // A loss in line 18 that rounds lines 18, 19, 22 and 23 below zero: line 20 is refused, never
+        // written as 0 (ERiC would reject it under rule 101900007).
+        let r = est(
+            &{
+                let mut s = base.clone();
+                s["werte"]["kap.a.z18"] = json!("-0.40");
+                s["werte"]["kap.a.z19"] = json!("0.50");
+                s["werte"]["kap.a.z20"] = json!("0.10");
+                s
+            },
+            Mode::Test,
+        )
+        .unwrap_err();
+        assert!(
+            r.de.starts_with("Anlage KAP, Zeile 20:") && r.de.contains("Zeilen 18 und 20"),
+            "{}",
+            r.de
         );
         // Without a religion: 11 only where no Kirchensteuer appears; Kirchensteuer on the
         // Lohnsteuerbescheinigung, paid in Sonderausgaben Zeile 4 or a church member is refused.

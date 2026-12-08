@@ -15523,8 +15523,8 @@ export interface components {
             form: string;
             /** @description The wording of the line on the form. */
             label: string;
-            /** Format: uint32 */
-            line: number;
+            /** @description The line as printed: `19`, `26a`. */
+            line: string;
             /** @description The line takes a negative amount (a loss or a refund). */
             negative: boolean;
         };

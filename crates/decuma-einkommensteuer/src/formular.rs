@@ -510,16 +510,23 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         );
     }
     // Own entries of a topic answered with yes, summed per Person and line (several brokers add up).
-    let mut eigene: std::collections::BTreeMap<(usize, &str, u32), (Decimal, &EntryLine)> = Default::default();
+    let mut eigene: std::collections::BTreeMap<(usize, &str, usize), (Decimal, &EntryLine)> = Default::default();
     for o in &h.own_entries {
-        let Some((n, l)) = entry_line(&o.form, o.line) else {
+        let Some((n, l)) = entry_line(&o.form, &o.line) else {
             continue;
         };
         if mein(o.person) && h.ausserhalb.iter().any(|a| a == n.topic) {
-            eigene.entry((o.person, l.form, l.line)).or_insert((Decimal::ZERO, l)).0 += o.amount;
+            // In the order of the topic's line list (26a after 26).
+            let i = n
+                .entry_lines
+                .iter()
+                .position(|x| std::ptr::eq(x, l))
+                .unwrap_or_default();
+            eigene.entry((o.person, l.form, i)).or_insert((Decimal::ZERO, l)).0 += o.amount;
         }
     }
-    for ((pi, form, line), (b, l)) in eigene {
+    for ((pi, form, _), (b, l)) in eigene {
+        let line = l.line;
         out.push(Formularwert {
             schluessel: format!("{form}.{}.z{line}", person_key(pi)),
             anlage: match form {
@@ -530,7 +537,7 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             },
             person: Some(pi),
             objekt: None,
-            zeile: Some(line),
+            zeile: line.parse().ok(),
             bezeichnung: l.label,
             wert: betrag(b),
             quelle: if form == "kap" {

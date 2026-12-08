@@ -102,7 +102,7 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
         .iter()
         .filter(|n| {
             !g.haushalt.own_entries.iter().any(|o| {
-                decuma_einkommensteuer::veranlagung::entry_line(&o.form, o.line)
+                decuma_einkommensteuer::veranlagung::entry_line(&o.form, &o.line)
                     .is_some_and(|(t, _)| t.topic == n.topic)
             })
         })

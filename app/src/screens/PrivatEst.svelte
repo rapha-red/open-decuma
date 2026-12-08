@@ -77,17 +77,18 @@
 
   // A topic Decuma does not compute (D-425): its own entries, typed on the lines it names.
   type Offen = NonNullable<typeof e>['result']['not_computed'][number]
-  type Eigen = { form: string; line: number; amount: string }
+  // `line` is text ("26a"); entries stored before it was may hold a number.
+  type Eigen = { form: string; line: string | number; amount: string }
   const FORM: Record<string, string> = { kap: 'Anlage KAP', n: 'Anlage N', est1a: 'Hauptvordruck', rav: 'Anlage R-AV/bAV' }
-  const eigene = (n: Offen) => (e?.angaben ?? []).filter((a) => a.kind === 'own_entry' && n.entry_lines.some((l) => l.form === (a.werte as Eigen).form && l.line === (a.werte as Eigen).line))
-  const zeileVon = (n: Offen, w: Eigen) => n.entry_lines.find((l) => l.form === w.form && l.line === w.line)
+  const eigene = (n: Offen) => (e?.angaben ?? []).filter((a) => a.kind === 'own_entry' && n.entry_lines.some((l) => l.form === (a.werte as Eigen).form && l.line === String((a.werte as Eigen).line)))
+  const zeileVon = (n: Offen, w: Eigen) => n.entry_lines.find((l) => l.form === w.form && l.line === String(w.line))
   // Inside the step's own form, so a div with its own button (and Enter) instead of a nested form.
   async function eintragen(box: HTMLElement) {
     const v = (name: string) => (box.querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLSelectElement | null)?.value
     const [form, line] = String(v('zeile')).split(':')
     const c = cent(v('betrag'))
     if (c === null) return
-    const r = await tun(() => command('input.set', { year: JAHR, kind: 'own_entry', bezug: v('person') ?? e!.persons[0].id, werte: { form, line: Number(line), amount: dezimal(c) } }))
+    const r = await tun(() => command('input.set', { year: JAHR, kind: 'own_entry', bezug: v('person') ?? e!.persons[0].id, werte: { form, line, amount: dezimal(c) } }))
     const betrag = box.querySelector('[name="betrag"]') as HTMLInputElement | null
     if (r && betrag) betrag.value = ''
   }

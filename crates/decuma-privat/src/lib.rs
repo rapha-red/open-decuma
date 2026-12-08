@@ -381,8 +381,27 @@ pub struct AufwandAngabe {
 pub struct OwnEntryAngabe {
     /// kap, n, est1a or rav.
     pub form: String,
-    pub line: u32,
+    /// The line as printed, one of the topic's `entry_lines`: `"19"`, `"26a"`; a JSON number is
+    /// taken as well (`19`).
+    #[serde(deserialize_with = "zeile_text")]
+    #[schemars(with = "ZeileEingabe")]
+    pub line: String,
     pub amount: Decimal,
+}
+
+/// A line as text or as a number.
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+enum ZeileEingabe {
+    Number(u32),
+    Text(String),
+}
+
+fn zeile_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(match ZeileEingabe::deserialize(d)? {
+        ZeileEingabe::Number(n) => n.to_string(),
+        ZeileEingabe::Text(t) => t,
+    })
 }
 
 fn gemeinsam() -> Traeger {
@@ -619,7 +638,7 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
         }
         "own_entry" => {
             let o: OwnEntryAngabe = parse(art, w)?;
-            let Some((_, l)) = v::entry_line(&o.form, o.line) else {
+            let Some((_, l)) = v::entry_line(&o.form, &o.line) else {
                 return Err(feld(
                     "line",
                     &format!(
@@ -1142,6 +1161,25 @@ pub(crate) type Werte = BTreeMap<String, String>;
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// An own entry's line is text or a number (26 and "26" alike, "26a" as printed), checked
+    /// against the topic's line list.
+    #[test]
+    fn own_entry_line_text_or_number() {
+        let z = |line: Value| {
+            feld_von(angabe_pruefen(
+                "own_entry",
+                2025,
+                &json!({ "form": "kap", "line": line, "amount": "10.50" }),
+            ))
+        };
+        for ok in [json!(26), json!("26"), json!("26a")] {
+            assert_eq!(z(ok.clone()), "ok", "{ok}");
+        }
+        for nein in [json!(27), json!("26b"), json!(" 26")] {
+            assert_eq!(z(nein.clone()), "line", "{nein}");
+        }
+    }
 
     /// The field a refusal names, or "ok".
     fn feld_von(r: Result<(), Error>) -> String {

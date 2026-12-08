@@ -67,7 +67,8 @@ pub struct Haushalt {
 pub struct OwnEntry {
     /// Key of the form (`EntryLine::form`).
     pub form: String,
-    pub line: u32,
+    /// The line as printed: `19`, `26a`.
+    pub line: String,
     pub amount: Decimal,
     /// The Person (index, A first).
     pub person: usize,
@@ -470,7 +471,8 @@ pub const AUSSERHALB: &[(&str, &str)] = &[
 pub struct EntryLine {
     /// Key of the form in the values of the Erklärung: `kap`, `n`, `est1a`, `rav`.
     pub form: &'static str,
-    pub line: u32,
+    /// The line as printed: `19`, `26a`.
+    pub line: &'static str,
     /// The wording of the line on the form.
     pub label: &'static str,
     /// The line takes a negative amount (a loss or a refund).
@@ -496,7 +498,7 @@ pub struct NotComputed {
     pub entry_lines: &'static [EntryLine],
 }
 
-const fn el(form: &'static str, line: u32, label: &'static str, negative: bool) -> EntryLine {
+const fn el(form: &'static str, line: &'static str, label: &'static str, negative: bool) -> EntryLine {
     EntryLine {
         form,
         line,
@@ -515,49 +517,52 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
         entry_lines: &[
             el(
                 "kap",
-                17,
+                "17",
                 "In Anspruch genommener Sparer-Pauschbetrag auf die in der Anlage KAP nicht erklärten Kapitalerträge",
                 false,
             ),
             el(
                 "kap",
-                18,
+                "18",
                 "Inländische Kapitalerträge ohne Steuerabzug (ohne Zeilen 26 und 26a)",
                 true,
             ),
             el(
                 "kap",
-                19,
+                "19",
                 "Ausländische Kapitalerträge ohne inländischen Steuerabzug (ohne Zeilen 26a und 52)",
                 true,
             ),
             el(
                 "kap",
-                20,
+                "20",
                 "In den Zeilen 18 und 19 enthaltene Gewinne aus Aktienveräußerungen",
                 false,
             ),
             el(
                 "kap",
-                22,
+                "22",
                 "In den Zeilen 18 und 19 enthaltene Verluste ohne Verluste aus der Veräußerung von Aktien",
                 false,
             ),
             el(
                 "kap",
-                23,
+                "23",
                 "In den Zeilen 18 und 19 enthaltene Verluste aus der Veräußerung von Aktien",
                 false,
             ),
             el(
                 "kap",
-                26,
+                "26",
                 "Zinsen, die vom Finanzamt für Steuererstattungen gezahlt wurden",
                 false,
             ),
+            // Jahresdokumentation E10 2025, "KAP - Felder", E1902602, Vordruckzeile 26a. A line with a
+            // letter names itself: the values of the Erklärung number lines with digits only.
+            el("kap", "26a", "Prozess- und Verzugszinsen (Zeile 26a)", false),
             el(
                 "kap",
-                41,
+                "41",
                 "Anrechenbare noch nicht angerechnete ausländische Steuern",
                 true,
             ),
@@ -572,13 +577,13 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
         entry_lines: &[
             el(
                 "est1a",
-                35,
+                "35",
                 "Einkommensersatzleistungen, die dem Progressionsvorbehalt unterliegen, z. B. Arbeitslosengeld, Elterngeld, Krankengeld",
                 false,
             ),
             el(
                 "n",
-                20,
+                "20",
                 "Kurzarbeitergeld, Zuschuss zum Mutterschaftsgeld und andere Leistungen laut Nr. 15 der Lohnsteuerbescheinigung",
                 false,
             ),
@@ -593,25 +598,25 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
         entry_lines: &[
             el(
                 "n",
-                11,
+                "11",
                 "Steuerbegünstigte Versorgungsbezüge laut Nr. 8 der Lohnsteuerbescheinigung (im Bruttoarbeitslohn laut Zeile 5 enthalten)",
                 false,
             ),
             el(
                 "n",
-                12,
+                "12",
                 "Bemessungsgrundlage für den Versorgungsfreibetrag laut Nr. 29 der Lohnsteuerbescheinigung",
                 false,
             ),
             el(
                 "n",
-                15,
+                "15",
                 "Sterbegeld, Kapitalauszahlungen, Abfindungen und Nachzahlungen von Versorgungsbezügen laut Nr. 32 der Lohnsteuerbescheinigung",
                 false,
             ),
             el(
                 "n",
-                16,
+                "16",
                 "Versorgungsbezüge für mehrere Kalenderjahre laut Nr. 9 der Lohnsteuerbescheinigung",
                 false,
             ),
@@ -626,19 +631,19 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
         entry_lines: &[
             el(
                 "rav",
-                4,
+                "4",
                 "Leistungen aus einem Altersvorsorgevertrag, einem Pensionsfonds, einer Pensionskasse oder aus einer Direktversicherung laut Nummer 1 der Leistungsmitteilung",
                 false,
             ),
             el(
                 "rav",
-                9,
+                "9",
                 "Leistungen zur Abfindung einer Kleinbetragsrente laut Nummer 3 der Leistungsmitteilung",
                 false,
             ),
             el(
                 "rav",
-                26,
+                "26",
                 "Nachzahlungen für mehrere vorangegangene Jahre laut Nummer 11 der Leistungsmitteilung",
                 false,
             ),
@@ -669,14 +674,19 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
         entry_lines: &[
             el(
                 "n",
-                21,
+                "21",
                 "Steuerfreier Arbeitslohn nach Doppelbesteuerungsabkommen oder sonstigen zwischenstaatlichen Übereinkommen",
                 false,
             ),
-            el("n", 22, "Steuerfreier Arbeitslohn nach Auslandstätigkeitserlass", false),
             el(
                 "n",
-                23,
+                "22",
+                "Steuerfreier Arbeitslohn nach Auslandstätigkeitserlass",
+                false,
+            ),
+            el(
+                "n",
+                "23",
                 "Steuerfreie Einkünfte (besondere Lohnbestandteile) nach Doppelbesteuerungsabkommen, zwischenstaatlichen Übereinkommen oder Auslandstätigkeitserlass",
                 false,
             ),
@@ -717,7 +727,7 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
 ];
 
 /// The topic a line belongs to, and the line.
-pub fn entry_line(form: &str, line: u32) -> Option<(&'static NotComputed, &'static EntryLine)> {
+pub fn entry_line(form: &str, line: &str) -> Option<(&'static NotComputed, &'static EntryLine)> {
     NOT_COMPUTED.iter().find_map(|n| {
         n.entry_lines
             .iter()

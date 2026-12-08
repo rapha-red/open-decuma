@@ -5801,7 +5801,8 @@ pub struct EntryLine {
     pub form: String,
     /// The wording of the line on the form.
     pub label: String,
-    pub line: u32,
+    /// The line as printed: `19`, `26a`.
+    pub line: String,
     /// The line takes a negative amount (a loss or a refund).
     pub negative: bool,
 }

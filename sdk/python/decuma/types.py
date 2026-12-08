@@ -3223,7 +3223,7 @@ class EntryLine(TypedDict):
     "A line that takes the person's own entry for a topic Decuma does not compute yet."
     form: str
     label: str
-    line: int
+    line: str
     negative: bool
 
 
