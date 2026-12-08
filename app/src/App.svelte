@@ -57,7 +57,10 @@
   const oeffentlich = $derived(seiteVon(route.path)?.ort === 'oeffentlich')
   const bare = $derived(BARE.includes(s[0]) || vollbild(s) || oeffentlich)
   const offen = $derived(PUBLIC.includes(s[0]) || oeffentlich)
-  let bereit = $state(false)
+  // Ready while the Account loaded for this session is there: every sign-out (Abmelden, Überall
+  // abmelden, a deleted Account) clears it, so the next route loads again and finds no session.
+  let geladen = $state(false)
+  const bereit = $derived(geladen && app.account !== null)
 
   /** Leads to the sign-in and back to this route afterwards. */
   function zurAnmeldung() {
@@ -67,7 +70,7 @@
     if (PUBLIC.includes(ziel.split(/[/?]/).filter(Boolean)[0]) || seiteVon(ziel.split('?')[0])?.ort === 'oeffentlich') return
     const zurueck = ziel
     abgemeldet()
-    bereit = false
+    geladen = false
     go('/anmelden', { zurueck })
   }
   onSessionEnded.fn = zurAnmeldung
@@ -90,7 +93,7 @@
     naechster = undefined
     try {
       await laden()
-      bereit = true
+      geladen = true
       ;[verbindet, ladefehler, versuche] = [false, null, 0]
     } catch (e) {
       if (istProblem(e) && e.code === 'not_authenticated') zurAnmeldung()

@@ -37,6 +37,7 @@ All notable changes to OpenDecuma are recorded here. The format follows [Keep a 
 
 ### Fixed
 
+- Web app: after Abmelden, a deep link opened in the same tab (such as `#/privat/est/kapital`) leads to the sign-in; before, it showed an empty screen of the ended session (no data).
 - A bank line linked to a Buchung (`bank_transaction.assign` with `zahlung_buchung_id`) no longer holds the Freigabe: the list of open bank lines reads only open questions of lines not linked in full; the link ends the line's question on a booked case; withdrawing a question of a booked case leaves it booked.
 - A bank line answered `beleg_folgt` with `prepayment_for` (booked as a geleistete Anzahlung until the invoice comes) no longer holds the Freigabe of a Voranmeldung, as a payment booked gross with its invoice to follow does not.
 - A § 13b Abs. 2 invoice (Kennzahlen 73/74, 84/85) paid after its issue but before the end of its section keeps its tax in the period of the invoice; only a payment before the invoice moves the paid part to the payment's period.

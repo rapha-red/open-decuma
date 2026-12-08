@@ -61,3 +61,17 @@ eigene('a marked Command 16 minutes after the last code asks for a code, then go
   await expect(stufe).toBeHidden()
   await expect(page.getByTestId('geheimnis')).toContainText('dk.')
 })
+
+// Signed out in the app, a deep link opened in the same tab leads to the sign-in, not to an empty
+// screen of the session that ended (the app's state of the session goes with it).
+test('after Abmelden a deep link in the same tab shows the sign-in @desktop', async ({ page }) => {
+  const r = await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' }) // synthetic seed password, leakguard: allow
+  expect(r.status).toBe(200)
+  await page.goto('/#/konto/du')
+  await page.getByRole('button', { name: 'Abmelden' }).click()
+  await expect(page).toHaveURL(/#\/anmelden/)
+  await page.evaluate(() => (location.hash = '#/privat/est/kapital'))
+  await expect(page).toHaveURL(/#\/anmelden/)
+  await expect(page.getByRole('heading', { name: 'Anmelden', level: 1 })).toBeVisible()
+  await expect(page.getByText('Leg dein Unternehmen an')).toHaveCount(0)
+})
