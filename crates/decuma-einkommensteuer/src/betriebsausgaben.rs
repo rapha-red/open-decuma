@@ -1241,6 +1241,33 @@ mod cut_tests {
         Parameter::aus_inhalt(2026, &serde_json::to_value(&t["eintrag"]).unwrap())
     }
 
+    /// Werbegeschenke (est-wk-004; § 4 Abs. 5 Satz 1 Nr. 1 EStG, through § 9 Abs. 5 EStG for an
+    /// Arbeitnehmer): the gifts of the year passed are summed per recipient, the name compared
+    /// without case and outer blanks; up to the Freigrenze of 50 Euro all count, above it none.
+    #[test]
+    fn gifts_are_summed_per_recipient_against_the_freigrenze() {
+        let w = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../regelwerk/einkommensteuer-betriebsausgaben-2025-01-01.toml");
+        let t: toml::Table = std::fs::read_to_string(w).unwrap().parse().unwrap();
+        let p = Parameter::aus_inhalt(2025, &serde_json::to_value(&t["eintrag"]).unwrap());
+        let g = |r: &str, a: i64| Gift {
+            recipient: r.into(),
+            amount: Decimal::from(a),
+            separately_booked: true,
+            scatter_items: false,
+        };
+        let r = gifts(
+            &p,
+            &[g("Kunde K", 30), g("Kunde L", 50), g(" kunde k", 25), g("Kunde M", 40)],
+        )
+        .unwrap();
+        assert_eq!((r.deductible, r.not_deductible), (Decimal::from(90), Decimal::from(55)));
+        assert_eq!(
+            r.per_gift.iter().map(|x| x.deductible).collect::<Vec<_>>(),
+            [false, true, false, true]
+        );
+    }
+
     /// The answer to the question of est-az-014 Nr. 2 (kb arbeitszimmer-und-tagespauschale.md, "Folgen für die
     /// Software": the person names the side on which the cap is cut; § 4 Abs. 5 Satz 1 Nr. 6c Satz 1 EStG):
     /// 110 + 110 days are 10 days above 210, cut on the side named.

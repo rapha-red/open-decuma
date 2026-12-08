@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/interview.toml of the knowledge base
-# (decuma-plugin 8c6d6f3). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 840fc4c). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Einkommensteuererklärung 2025, Interview: welches Merkmal welche Anlage, Zeile, Frage und Unterlage öffnet oder schließt,
 # und je Berufsgruppe, nach welchen Werbungskosten gefragt wird und welche Regel gilt.
@@ -1324,9 +1324,9 @@ fahrtkosten = "3000.00"
 
 [[fall]]
 id = "est-wk-004"
-klasse = "Gruppe 2: Bewirtung von Kunden zu 70 Prozent, Bewirtung nur von Kollegen nicht begrenzt; Werbegeschenk über 35 Euro je Empfänger nicht abziehbar."
+klasse = "Gruppe 2: Bewirtung von Kunden zu 70 Prozent, Bewirtung nur von Kollegen nicht begrenzt; Werbegeschenk bis 50 Euro je Empfänger und Kalenderjahr abziehbar (§ 4 Abs. 5 Satz 1 Nr. 1 EStG ab VZ 2024, nicht die 35 Euro aus H 9.1 LStH 2025); 40 Euro trennt die beiden Beträge."
 quelle_kb = "kb/einkommensteuer/werbungskosten-nach-berufsgruppe.md, Abschnitte „Grundkatalog 2025“ und „2. Außendienst und Vertrieb“"
-norm = "H 9.1 LStH 2025 (Bewirtungskosten, Werbegeschenke); § 9 Abs. 5, § 4 Abs. 5 Satz 1 Nr. 1, 2 EStG"
+norm = "H 9.1 LStH 2025 (Bewirtungskosten, Werbegeschenke); § 9 Abs. 5, § 4 Abs. 5 Satz 1 Nr. 1, 2 EStG; § 52 Abs. 6 Satz 10 EStG; BGBl. 2024 I Nr. 108 Art. 2 Nr. 1"
 [fall.gegeben]
 jahr = 2025
 berufsgruppe = 2
@@ -1335,7 +1335,7 @@ bewirtung_kunden = "500.00"
 geschenk_an_kunde = { empfaenger = "Kunde K", wert = "40.00" }
 [fall.erwartet]
 bewirtung_abziehbar = "350.00"
-geschenk_abziehbar = "0.00"
+geschenk_abziehbar = "40.00"
 
 [[fall]]
 id = "est-wk-005"
