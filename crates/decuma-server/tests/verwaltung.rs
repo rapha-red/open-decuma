@@ -4626,6 +4626,27 @@ async fn slow_einkommensteuer_schaetzung() {
             .any(|n| n["code"] == "estimate_joint"),
         "{e}"
     );
+    // One spouse a church member: no Kirchensteuer estimated; the amount of the last Bescheid
+    // answers the Rückfrage and stands beside the estimate, outside the total.
+    i.ok(
+        &t,
+        &m2,
+        "tax_payment.set_estimate_input",
+        json!({ "year": 2026, "kind": "spouse", "value": { "income": { "in_tariff": "60000" }, "church_member": true, "church_tax_last_bescheid": "300" } }),
+    )
+    .await;
+    let o = i.q(&t, &m2, "tax_payment.outlook", json!({ "year": 2026 })).await;
+    let e = &o["income_tax"];
+    assert_eq!(zahl(&e["church_tax_last_bescheid"]), 300.0, "{e}");
+    assert_eq!(zahl(&e["total"]), 8412.0, "{e}");
+    assert!(
+        e["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["code"] == "estimate_church_last_bescheid"),
+        "{e}"
+    );
     i.ende().await;
 }
 

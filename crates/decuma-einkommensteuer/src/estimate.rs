@@ -81,6 +81,10 @@ pub struct Spouse {
     /// Both spouses belong to the same church; otherwise no Kirchensteuer is estimated.
     #[serde(default)]
     pub same_church: bool,
+    /// The Kirchensteuer of the couple's last Bescheid, the answer to the Rückfrage when no
+    /// Kirchensteuer is estimated: shown beside the estimate, not counted in it.
+    #[serde(default)]
+    pub church_tax_last_bescheid: Option<Decimal>,
 }
 
 /// Income outside the books (kb einkommensteuer/steuerschaetzung-und-ruecklage.md, "Andere
@@ -190,10 +194,20 @@ pub struct Step {
     pub amount: Decimal,
 }
 
+/// Tax withheld from wages, each credited only against its own tax.
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct Withheld {
+    pub lohnsteuer: Decimal,
+    pub solidaritaetszuschlag: Decimal,
+    pub kirchensteuer: Decimal,
+}
+
 /// What the Vorsorge adds to the Sonderausgaben (§ 10 Abs. 3, 4 EStG).
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
 pub struct VorsorgeAbzug {
     pub hoechstbetrag_nr_3_und_3a: Decimal,
+    /// The Basisbeiträge of both spouses together, counted in full.
+    pub basisbeitraege: Decimal,
     pub kranken_und_pflege: Decimal,
     pub altersvorsorge: Decimal,
     pub total: Decimal,
@@ -214,9 +228,15 @@ pub struct Estimate {
     /// The tariff tax on the income minus the Freibeträge for children, before § 35 EStG.
     pub kirchensteuer_bemessung: Decimal,
     pub kirchensteuer: Decimal,
+    /// Spouses without an estimated Kirchensteuer: the amount of their last Bescheid as stated, not
+    /// in `total`.
+    pub church_tax_last_bescheid: Option<Decimal>,
     pub gewerbesteuer: Decimal,
-    /// Lohnsteuer, Solidaritätszuschlag and (for a member) Kirchensteuer withheld from wages.
+    /// Lohnsteuer, Solidaritätszuschlag and (beside an estimated Kirchensteuer) Kirchensteuer
+    /// withheld from wages, the sum of `withheld`.
     pub tax_withheld: Decimal,
+    /// The tax withheld per tax it is credited against.
+    pub withheld: Withheld,
     /// Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer of the year.
     pub total: Decimal,
     pub steps: Vec<Step>,
@@ -239,8 +259,8 @@ pub const HEBESATZ: Offen = offen(
 pub const MARRIED: Offen = offen(
     "estimate_married",
     OffenArt::Rueckfrage,
-    "Ihr seid zwei Personen im Haushalt: Die Schätzung rechnet mit Zusammenveranlagung, sobald du die Einkünfte, Beiträge und Kirchenmitgliedschaft deines Ehegatten für das Jahr angibst. Werdet ihr einzeln veranlagt, rechne die Erklärung des Jahres mit beiden Personen.",
-    "There are two persons in the household: the estimate computes a joint assessment once you state your spouse's income, contributions and church membership for the year. If you are assessed separately, compute the return of the year with both persons.",
+    "Ihr seid zwei Personen im Haushalt: Die Schätzung rechnet mit Zusammenveranlagung, sobald eure Ehe in den persönlichen Daten eingetragen ist und du die Einkünfte, Beiträge und Kirchenmitgliedschaft deines Ehegatten für das Jahr angibst. Werdet ihr einzeln veranlagt, rechne die Erklärung des Jahres mit beiden Personen.",
+    "There are two persons in the household: the estimate computes a joint assessment once your marriage is recorded in the personal data and you state your spouse's income, contributions and church membership for the year. If you are assessed separately, compute the return of the year with both persons.",
 );
 pub const NEGATIVE_INCOME: Offen = offen(
     "estimate_negative_income",
@@ -351,6 +371,12 @@ pub const NOTE_SINGLE: Offen = offen(
     OffenArt::Fachlich,
     "Eine Person allein (Grundtarif), ohne Verlustvortrag und ohne Sonderausgaben über die Vorsorge und den Pauschbetrag hinaus.",
     "One person alone (Grundtarif), without loss carried forward and without Sonderausgaben beyond the Vorsorge and the Pauschbetrag.",
+);
+pub const NOTE_CHURCH_JOINT_STATED: Offen = offen(
+    "estimate_church_last_bescheid",
+    OffenArt::Fachlich,
+    "Ihr gehört nicht beide derselben Kirche an: das besondere Kirchgeld und die Aufteilung regelt das Land. Die Schätzung zeigt keine Kirchensteuer; daneben steht der Betrag eures letzten Bescheids, er ist in der Summe und der Rücklage nicht enthalten.",
+    "You do not both belong to the same church: the Land rules the special church levy and the split. The estimate shows no Kirchensteuer; the amount of your last Bescheid stands beside it and is not in the total or the reserve.",
 );
 pub const NOTE_JOINT: Offen = offen(
     "estimate_joint",
@@ -511,6 +537,7 @@ pub fn vorsorge_household(
     };
     Ok(VorsorgeAbzug {
         hoechstbetrag_nr_3_und_3a: hb,
+        basisbeitraege: basis,
         kranken_und_pflege: kp,
         altersvorsorge: av,
         total: kp + av,
@@ -712,12 +739,19 @@ pub fn estimate(p: &Parameter, e: &EstimateInput) -> Result<Result<Estimate, Off
                 ..
             }),
         ) => c.clone(),
-        _ => {
-            notes.push(CHURCH_JOINT);
+        (_, Some(s)) => {
+            notes.push(if s.church_tax_last_bescheid.is_some() {
+                NOTE_CHURCH_JOINT_STATED
+            } else {
+                CHURCH_JOINT
+            });
             Church::NoMember
         }
     };
-    let (kist_bem, kist, mitglied) = match &church {
+    let church_tax_last_bescheid = spouse
+        .filter(|_| !matches!(church, Church::Member { .. }))
+        .and_then(|s| s.church_tax_last_bescheid);
+    let (kist_bem, kist, kist_geschaetzt) = match &church {
         Church::Member {
             land,
             roman_catholic,
@@ -747,12 +781,20 @@ pub fn estimate(p: &Parameter, e: &EstimateInput) -> Result<Result<Estimate, Off
         notes.push(NOTE_CHILDREN);
     }
     let gewst: Decimal = gew.iter().map(|g| g.1).sum();
-    // Kirchensteuer withheld is credited only against an estimated Kirchensteuer.
-    let einbehalten: Decimal = incomes
-        .iter()
-        .filter_map(|o| o.wages.as_ref())
-        .map(|w| w.lohnsteuer + w.solidaritaetszuschlag + if mitglied { w.kirchensteuer } else { Z })
-        .sum();
+    // Each tax withheld is credited only against its own tax (§ 36 Abs. 2 Satz 1 Nr. 2, § 51a Abs. 1
+    // EStG; § 1 Abs. 2 SolzG; kb "Andere Einkünfte der Person"): Kirchensteuer withheld only beside
+    // an estimated Kirchensteuer.
+    let wages = || incomes.iter().filter_map(|o| o.wages.as_ref());
+    let withheld = Withheld {
+        lohnsteuer: wages().map(|w| w.lohnsteuer).sum(),
+        solidaritaetszuschlag: wages().map(|w| w.solidaritaetszuschlag).sum(),
+        kirchensteuer: if kist_geschaetzt {
+            wages().map(|w| w.kirchensteuer).sum()
+        } else {
+            Z
+        },
+    };
+    let einbehalten = withheld.lohnsteuer + withheld.solidaritaetszuschlag + withheld.kirchensteuer;
     let total = fest + solz + kist + gewst;
     let steps = vec![
         step(
@@ -856,8 +898,10 @@ pub fn estimate(p: &Parameter, e: &EstimateInput) -> Result<Result<Estimate, Off
         solidaritaetszuschlag: solz,
         kirchensteuer_bemessung: kist_bem,
         kirchensteuer: kist,
+        church_tax_last_bescheid,
         gewerbesteuer: gewst,
         tax_withheld: einbehalten,
+        withheld,
         total,
         steps,
         notes,
@@ -932,89 +976,4 @@ pub fn reserve(
         }),
         hold: (today.year() > year).then_some(positiv),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Zusammenveranlagung (#32; kb einkommensteuer/steuerschaetzung-und-ruecklage.md, "Ergebnis"):
-    /// the sonstige Vorsorge up to the sum of both Höchstbeträge, 2.800 + 1.900 for a spouse without
-    /// stated contributions (§ 10 Abs. 4 Satz 3 EStG); 72 Euro Pauschbetrag (§ 10c); the
-    /// Splitting-Verfahren, 2 x 6.727 on half of 76.928 (§ 32a Abs. 5); Lohnsteuer of the spouse credited.
-    #[test]
-    fn spouses_are_assessed_together() {
-        let mut e = vec![];
-        for f in [
-            "einkommensteuer-veranlagung-2026-01-01.toml",
-            "einkommensteuer-veranlagung_nachtrag_1-2026-01-01.toml",
-        ] {
-            let pfad = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../regelwerk")
-                .join(f);
-            let t: toml::Table = std::fs::read_to_string(pfad).unwrap().parse().unwrap();
-            e.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
-        }
-        let p = Parameter::aus_inhalt(2026, &serde_json::Value::Array(e));
-        let r = estimate(
-            &p,
-            &EstimateInput {
-                year: 2026,
-                betriebe: vec![Betrieb {
-                    einkunftsart: Some(Einkunftsart::SelbstaendigeArbeit),
-                    gewinn: Decimal::from(60000),
-                    ..Default::default()
-                }],
-                vorsorge: Some(VorsorgeInput {
-                    sonstige: Decimal::from(3000),
-                    ..Default::default()
-                }),
-                church: Church::NoMember,
-                joint: true,
-                spouse: Some(Spouse {
-                    income: OtherIncome {
-                        wages: Some(Wages {
-                            income: Decimal::from(20000),
-                            lohnsteuer: Decimal::from(1000),
-                            pension_cap_reduced: Some(false),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    },
-                    church_member: Some(false),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-        )
-        .unwrap()
-        .unwrap();
-        assert_eq!(
-            (
-                r.summe_der_einkuenfte,
-                r.vorsorge.hoechstbetrag_nr_3_und_3a,
-                r.vorsorge.total,
-                r.sonderausgaben_pauschbetrag,
-                r.zu_versteuerndes_einkommen,
-                r.tarifliche_einkommensteuer,
-                r.solidaritaetszuschlag,
-                r.tax_withheld,
-            ),
-            (
-                Decimal::from(80000),
-                Decimal::from(4700),
-                Decimal::from(3000),
-                Decimal::from(72),
-                Decimal::from(76928),
-                Decimal::from(13454),
-                Z,
-                Decimal::from(1000),
-            )
-        );
-        let codes: Vec<&str> = r.notes.iter().map(|n| n.code).collect();
-        assert!(
-            codes.contains(&NOTE_JOINT.code) && codes.contains(&NOTE_VORSORGE.code),
-            "{codes:?}"
-        );
-    }
 }

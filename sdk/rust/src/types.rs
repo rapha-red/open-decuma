@@ -9452,6 +9452,10 @@ pub struct IncomeTaxEstimate {
     /// "Schätzung, kein Bescheid", in one sentence.
     pub basis: String,
     pub betriebe: Vec<BetriebProfit>,
+    /// Spouses without an estimated Kirchensteuer: the amount of their last Bescheid as stated, not
+    /// in `total` or the reserve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub church_tax_last_bescheid: Option<rust_decimal::Decimal>,
     /// The statements read, each with the day it was made.
     pub inputs: Vec<StoredInput>,
     /// Always true: an estimate from the books, never a Bescheid.

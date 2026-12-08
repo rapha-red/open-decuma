@@ -169,3 +169,24 @@ quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte �
 norm = "§ 10 Abs. 1 Nr. 2 Satz 6, Abs. 3 Satz 1, 3 und 5 EStG"
 gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", arbeitslohn_neben_dem_betrieb = true, kuerzung_nach_10_abs_3_satz_3 = "nein, rentenversicherungspflichtig beschäftigt (Antwort der Person)", rentenversicherung_arbeitnehmeranteil = "9000.00", steuerfreier_arbeitgeberanteil_3_nr_62 = "9000.00", eingaben = [{ nr = 1, basisrente = "15000.00" }, { nr = 2, basisrente = "5000.00" }] }
 erwartet = { ergebnisse = [{ nr = 1, altersvorsorge_vor_kappung = "33000.00", nach_kappung = "30826.00", altersvorsorge_angesetzt = "21826.00" }, { nr = 2, altersvorsorge_vor_kappung = "23000.00", nach_kappung = "23000.00", altersvorsorge_angesetzt = "14000.00" }] }
+
+[[fall]]
+id = "vw-sch-025"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ (Andere Einkünfte) und „Andere Einkünfte der Person“; kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Tarif, § 32a EStG“ (Tarif 2026, Testwert 50.000) und Solidaritätszuschlag (Freigrenze 2026)"
+norm = "§ 26 Abs. 2 Satz 2, § 26b, § 32a Abs. 1 und 5, § 36 Abs. 2 Satz 1 Nr. 2 Buchst. a EStG; § 3 Abs. 3 SolzG"
+gegeben = { jahr = 2026, veranlagung = "Zusammenveranlagung (Angabe beider Ehegatten)", person_a = { gewinn_freier_beruf = "70000.00", kirchenmitglied = false }, person_b = { arbeitslohn_einkuenfte = "34000.00", lohnsteuer_einbehalten = "5000.00", solidaritaetszuschlag_einbehalten = "0.00", kirchenmitglied = false }, sonderausgaben_gesamt = "4000.00", kinder = 0 }
+erwartet = { rueckfrage = false, summe_der_einkuenfte = "104000.00", zu_versteuerndes_einkommen = "100000", tarifliche_einkommensteuer = "21096", solidaritaetszuschlag = "0.00", anzurechnende_lohnsteuer = "5000.00", einkommensteuer_nach_anrechnung = "16096.00" }
+
+[[fall]]
+id = "vw-sch-026"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ (Vorsorgeaufwendungen) und „Andere Einkünfte der Person“ (Zusammenveranlagung); kb/einkommensteuer/sonderausgaben-vorsorge-kinder.md, Abschnitt zu § 10 Abs. 4 EStG (Rechenregel)"
+norm = "§ 10 Abs. 1 Nr. 3, 3a, Abs. 4 Satz 1 bis 4 EStG"
+gegeben = { jahr = 2026, veranlagung = "Zusammenveranlagung (Angabe beider Ehegatten)", person_a = { krankenversicherung = "privat", basisbeitraege_kranken_und_pflege = "1800.00", sonstige_vorsorge = "400.00", zuschuss_oder_beihilfe = false }, person_b = { krankenversicherung = "privat, Arbeitnehmerin", basisbeitraege_kranken_und_pflege = "1600.00", sonstige_vorsorge = "1000.00", zuschuss_oder_beihilfe = true } }
+erwartet = { hoechstbetrag_nr_3_und_3a = "4700.00", basisbeitraege_gemeinsam = "3400.00", kranken_und_pflege_angesetzt = "4700.00" }
+
+[[fall]]
+id = "vw-sch-027"
+quelle_kb = "kb/einkommensteuer/steuerschaetzung-und-ruecklage.md, Abschnitte „Ergebnis“ (Andere Einkünfte) und „Andere Einkünfte der Person“; kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitte „Tarif, § 32a EStG“ (Testwert 80.000) und Solidaritätszuschlag (Testwert 80.000 im Jahr 2026)"
+norm = "§ 36 Abs. 2 Satz 1 Nr. 2 Buchst. a EStG; § 51a Abs. 1 Satz 1, Abs. 2 Satz 1, Abs. 6 EStG; § 1 Abs. 2 Satz 1, § 3 Abs. 3, § 4 SolzG; § 4 Abs. 1 Nr. 1 Buchst. a KiStG NRW (keine abweichende Anrechnungsregel)"
+gegeben = { jahr = 2026, veranlagung = "Einzelveranlagung", kinder = 0, kirchenmitglied = true, wohnsitz_land = "Nordrhein-Westfalen", gewinn_freier_beruf = "60000.00", andere_einkuenfte = { arbeitslohn_einkuenfte = "24000.00", lohnsteuer_einbehalten = "5000.00", solidaritaetszuschlag_einbehalten = "0.00", kirchensteuer_einbehalten = "450.00", uebrige_einkuenfte_im_tarif = "0.00" }, sonderausgaben_gesamt = "4000.00" }
+erwartet = { zu_versteuerndes_einkommen = "80000", anrechnung_je_steuer = [{ steuer = "Einkommensteuer", geschaetzt = "22464.00", angerechnet = "5000.00", verbleibend = "17464.00" }, { steuer = "Solidaritätszuschlag", geschaetzt = "251.56", angerechnet = "0.00", verbleibend = "251.56" }, { steuer = "Kirchensteuer", geschaetzt = "2021.76", angerechnet = "450.00", verbleibend = "1571.76" }], verbleibend_finanzamt = "19287.32" }

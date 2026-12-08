@@ -5177,6 +5177,7 @@ class ImportZeile(TypedDict):
 class IncomeTaxEstimate(TypedDict):
     basis: str
     betriebe: list[BetriebProfit]
+    church_tax_last_bescheid: NotRequired[Decimal | str | None]
     inputs: list[StoredInput]
     is_estimate: bool
     notes: list[EstimateNote]

@@ -3642,6 +3642,113 @@ fn schaetzung(f: &Value) -> Result<(), String> {
                 diff.push("no Rückfrage on the Kirchensteuer".into());
             }
         }
+        // Zusammenveranlagung with both spouses' incomes (vw-sch-025) and an Einzelveranlagung with
+        // wages (vw-sch-027): the given Sonderausgaben as Basisbeiträge, counted in full, beside the
+        // Pauschbetrag; each tax withheld credited against its own tax.
+        "vw-sch-025" | "vw-sch-027" => {
+            let joint = id == "vw-sch-025";
+            let (a, w) = if joint {
+                (at(g, "person_a"), at(g, "person_b"))
+            } else {
+                (g.clone(), at(g, "andere_einkuenfte"))
+            };
+            let wages = OtherIncome {
+                wages: Some(Wages {
+                    income: z(&w, "arbeitslohn_einkuenfte"),
+                    lohnsteuer: z(&w, "lohnsteuer_einbehalten"),
+                    solidaritaetszuschlag: z(&w, "solidaritaetszuschlag_einbehalten"),
+                    kirchensteuer: z(&w, "kirchensteuer_einbehalten"),
+                    pension_cap_reduced: Some(false),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let pausch = decuma_einkommensteuer::abzuege::sonderausgaben_pauschbetrag(&p, joint).map_err(fehlt)?;
+            let church = if ja(g, "kirchenmitglied") {
+                Church::Member {
+                    land: land_code(s(g, &["wohnsitz_land"]).unwrap_or_default())
+                        .ok_or("land")?
+                        .into(),
+                    roman_catholic: None,
+                    postcode: None,
+                }
+            } else {
+                Church::NoMember
+            };
+            let r = rechne(&es::EstimateInput {
+                year: 2026,
+                betriebe: vec![frei(z(&a, "gewinn_freier_beruf"))],
+                vorsorge: Some(VorsorgeInput {
+                    kv: z(g, "sonderausgaben_gesamt") - pausch,
+                    ..Default::default()
+                }),
+                church,
+                children: g.get("kinder").and_then(Value::as_integer).unwrap_or(0) as u32,
+                joint,
+                spouse: joint.then(|| es::Spouse {
+                    income: wages.clone(),
+                    church_member: Some(false),
+                    ..Default::default()
+                }),
+                other_income: if joint { OtherIncome::default() } else { wages },
+                ..Default::default()
+            })?;
+            // A figure, no Rückfrage, when every statement is there.
+            let r = r.map_err(|o| format!("asked: {}", o.code))?;
+            if r.sonderausgaben != z(g, "sonderausgaben_gesamt") {
+                diff.push(format!("sonderausgaben {}", r.sonderausgaben));
+            }
+            soll(e, "summe_der_einkuenfte", r.summe_der_einkuenfte, &mut diff);
+            soll(e, "zu_versteuerndes_einkommen", r.zu_versteuerndes_einkommen, &mut diff);
+            soll(e, "tarifliche_einkommensteuer", r.tarifliche_einkommensteuer, &mut diff);
+            soll(e, "solidaritaetszuschlag", r.solidaritaetszuschlag, &mut diff);
+            soll(e, "anzurechnende_lohnsteuer", r.withheld.lohnsteuer, &mut diff);
+            soll(
+                e,
+                "einkommensteuer_nach_anrechnung",
+                r.festzusetzende_einkommensteuer - r.withheld.lohnsteuer,
+                &mut diff,
+            );
+            for x in liste(e, "anrechnung_je_steuer") {
+                let (geschaetzt, angerechnet) = match s(&x, &["steuer"]) {
+                    Some("Einkommensteuer") => (r.festzusetzende_einkommensteuer, r.withheld.lohnsteuer),
+                    Some("Solidaritätszuschlag") => (r.solidaritaetszuschlag, r.withheld.solidaritaetszuschlag),
+                    Some("Kirchensteuer") => (r.kirchensteuer, r.withheld.kirchensteuer),
+                    t => return Err(format!("tax {t:?}")),
+                };
+                soll(&x, "geschaetzt", geschaetzt, &mut diff);
+                soll(&x, "angerechnet", angerechnet, &mut diff);
+                soll(&x, "verbleibend", geschaetzt - angerechnet, &mut diff);
+            }
+            soll(
+                e,
+                "verbleibend_finanzamt",
+                r.festzusetzende_einkommensteuer + r.solidaritaetszuschlag + r.kirchensteuer - r.tax_withheld,
+                &mut diff,
+            );
+        }
+        // The joint Höchstbetrag of Kranken-, Pflege- and sonstige Vorsorge: the sum of both.
+        "vw-sch-026" => {
+            let v = |x: &Value| VorsorgeInput {
+                kv: z(x, "basisbeitraege_kranken_und_pflege"),
+                sonstige: z(x, "sonstige_vorsorge"),
+                zuschuss: ja(x, "zuschuss_oder_beihilfe"),
+                ..Default::default()
+            };
+            let (va, vb) = (v(&at(g, "person_a")), v(&at(g, "person_b")));
+            let x = es::vorsorge_household(
+                &p,
+                &[
+                    (Some(&va), Betrag::ZERO, Betrag::ZERO),
+                    (Some(&vb), Betrag::ZERO, Betrag::ZERO),
+                ],
+                true,
+            )
+            .map_err(fehlt)?;
+            soll(e, "hoechstbetrag_nr_3_und_3a", x.hoechstbetrag_nr_3_und_3a, &mut diff);
+            soll(e, "basisbeitraege_gemeinsam", x.basisbeitraege, &mut diff);
+            soll(e, "kranken_und_pflege_angesetzt", x.kranken_und_pflege, &mut diff);
+        }
         "vw-sch-013" | "vw-sch-015" => {
             let gewinn = bt(g, "steuerpflichtiger_gewinn").ok_or("gewinn")?;
             for x in liste(g, "eingaben") {

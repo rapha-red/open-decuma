@@ -19122,6 +19122,11 @@ export interface components {
             /** @description "Schätzung, kein Bescheid", in one sentence. */
             basis: string;
             betriebe: components["schemas"]["BetriebProfit"][];
+            /**
+             * @description Spouses without an estimated Kirchensteuer: the amount of their last Bescheid as stated, not
+             *     in `total` or the reserve.
+             */
+            church_tax_last_bescheid?: string | number | null;
             /** @description The statements read, each with the day it was made. */
             inputs: components["schemas"]["StoredInput"][];
             /** @description Always true: an estimate from the books, never a Bescheid. */

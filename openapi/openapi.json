@@ -26764,6 +26764,15 @@
             },
             "type": "array"
           },
+          "church_tax_last_bescheid": {
+            "description": "Spouses without an estimated Kirchensteuer: the amount of their last Bescheid as stated, not\nin `total` or the reserve.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "inputs": {
             "description": "The statements read, each with the day it was made.",
             "items": {
@@ -26998,7 +27007,7 @@
           },
           {
             "const": "spouse",
-            "description": "The spouse under Zusammenveranlagung: income outside these books, contributions, church\nmembership and whether both belong to the same church (`income`, `vorsorge`,\n`church_member`, `same_church`). The Betriebe of the books count for the couple.",
+            "description": "The spouse under Zusammenveranlagung: income outside these books, contributions, church\nmembership, whether both belong to the same church, and the Kirchensteuer of the last\nBescheid when no Kirchensteuer is estimated (`income`, `vorsorge`, `church_member`,\n`same_church`, `church_tax_last_bescheid`). The Betriebe of the books count for the couple.",
             "type": "string"
           },
           {

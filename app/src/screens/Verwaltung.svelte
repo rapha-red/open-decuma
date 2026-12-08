@@ -166,7 +166,7 @@
   let weitere = $state('')
   let estStand = $state(0)
   const dez = (s: string) => s.replace(/\./g, '').replace(',', '.')
-  const estSetzen = (kind: Schemas['InputKind'], value: Record<string, string | boolean | null> | null, betrieb_id?: string) =>
+  const estSetzen = (kind: Schemas['InputKind'], value: Record<string, unknown> | null, betrieb_id?: string) =>
     tun(() => command('tax_payment.set_estimate_input', { year: jahr, kind, value, ...(betrieb_id ? { betrieb_id } : {}) }).then(() => estStand++), t('toast.gespeichert'))
   // The further statements (#228), as typed: amounts in the notation of the UI language, empty is
   // not stated. A form with nothing stated takes the statement back.
@@ -178,6 +178,10 @@
   let vorsorgeJa = $state({ krankengeld: false, zuschuss: false })
   let kirche = $state({ member: '', land: '', rk: '', postcode: '' })
   let gewerbe = $state<Record<string, { financing_costs: string; holdings: boolean; real_estate: boolean }>>({})
+  // The spouse under Zusammenveranlagung (#32): income, contributions, church, as typed.
+  let egLohn = $state<Record<string, string>>({})
+  let egVorsorge = $state<Record<string, string>>({})
+  let eg = $state({ in_tariff: '', church_member: '', same_church: false, church_tax: '', krankengeld: false, zuschuss: false })
   const gewerbeBetriebe = $derived((app.info?.betriebe ?? []).filter((b) => b.taetigkeitsart === 'gewerbebetrieb'))
   function estLaden(inputs: Schemas['StoredInput'][]) {
     const v = (k: string, b?: string) => (inputs.find((x) => x.kind === k && (x.betrieb_id ?? undefined) === b)?.value ?? null) as Record<string, string | boolean | null> | null
@@ -192,6 +196,11 @@
     vorsorgeJa = { krankengeld: !!o?.krankengeld, zuschuss: !!o?.zuschuss }
     const c = v('church')
     kirche = { member: c ? String(c.member) : '', land: String(c?.land ?? ''), rk: c?.roman_catholic == null ? '' : String(c.roman_catholic), postcode: String(c?.postcode ?? '') }
+    const s = v('spouse') as { income?: { wages?: Record<string, string | boolean | null>; in_tariff?: string }; vorsorge?: Record<string, string | boolean>; church_member?: boolean | null; same_church?: boolean; church_tax_last_bescheid?: string | null } | null
+    const sl = s?.income?.wages
+    egLohn = Object.fromEntries([...LOHN.map((k) => [k, zahl_(sl?.[k])]), ['pension_cap_reduced', sl?.pension_cap_reduced == null ? '' : String(sl.pension_cap_reduced)]])
+    egVorsorge = Object.fromEntries(VORSORGE.map((k) => [k, zahl_(s?.vorsorge?.[k])]))
+    eg = { in_tariff: zahl_(s?.income?.in_tariff), church_member: s?.church_member == null ? '' : String(s.church_member), same_church: !!s?.same_church, church_tax: zahl_(s?.church_tax_last_bescheid), krankengeld: !!s?.vorsorge?.krankengeld, zuschuss: !!s?.vorsorge?.zuschuss }
     estInputs = inputs
   }
   let estInputs = $state<Schemas['StoredInput'][]>([])
@@ -217,6 +226,22 @@
       ...(kirche.land === 'BW' && kirche.rk ? { roman_catholic: kirche.rk === 'true' } : {}),
       ...(kirche.land === 'BW' && kirche.postcode ? { postcode: kirche.postcode.trim() } : {}),
     })
+  // A spouse without income is a statement too: the form always saves; "Zurücknehmen" takes it back.
+  const ehegatteSpeichern = () => {
+    const l = betraege(LOHN, egLohn)
+    const vb = betraege(VORSORGE, egVorsorge)
+    estSetzen('spouse', {
+      income: {
+        ...(l.income ? { wages: { ...l, ...(egLohn.pension_cap_reduced ? { pension_cap_reduced: egLohn.pension_cap_reduced === 'true' } : {}) } } : {}),
+        ...(eg.in_tariff ? { in_tariff: typedNumber(eg.in_tariff) } : {}),
+      },
+      ...(Object.keys(vb).length ? { vorsorge: { ...vb, krankengeld: eg.krankengeld, zuschuss: eg.zuschuss } } : {}),
+      ...(eg.church_member ? { church_member: eg.church_member === 'true' } : {}),
+      same_church: eg.church_member === 'true' && eg.same_church,
+      ...(eg.church_tax ? { church_tax_last_bescheid: typedNumber(eg.church_tax) } : {}),
+    })
+  }
+  const EG_CODES = ['estimate_married', 'estimate_church_joint', 'estimate_church_last_bescheid']
   const gewerbeSpeichern = (id: string) => {
     const g = gewerbe[id]
     estSetzen('business', g.financing_costs || g.holdings || g.real_estate ? { ...(g.financing_costs ? { financing_costs: typedNumber(g.financing_costs) } : {}), holdings: g.holdings, real_estate: g.real_estate } : null, id)
@@ -1241,6 +1266,7 @@
             <li><div class="was"><span>{s.label}</span><p class="quiet">{s.norm}</p></div><span class="amount">{geld(s.amount)}</span></li>
           {/each}
           <li><span class="strong">{t('vw.est.summe')}</span><span class="amount strong" data-testid="est-summe">{geld(e.total)}</span></li>
+          {#if e.church_tax_last_bescheid}<li><div class="was"><span>{t('vw.est.eg.kist.zeile')}</span><p class="quiet">{t('vw.est.eg.kist.nicht')}</p></div><span class="amount" data-testid="est-kist-bescheid">{geld(e.church_tax_last_bescheid)}</span></li>{/if}
           {#if r}
             <li><span>{t('vw.est.gezahlt')}</span><span class="amount">{geld(r.paid)}</span></li>
             {#each r.due as v (v.due + v.tax)}
@@ -1262,6 +1288,7 @@
       {/if}
       {#if o.income_tax || o.income_tax_question}
         {@const b0 = app.info?.betriebe[0]}
+        {@const egFrage = EG_CODES.includes(o.income_tax_question?.code ?? '') || !!o.income_tax?.notes.some((n) => EG_CODES.includes(n.code))}
         <h4>{t('vw.est.angaben')}</h4>
         <p class="quiet">{t('vw.est.angaben.lead')}</p>
         <div class="est-angaben" data-testid="est-angaben">
@@ -1306,6 +1333,26 @@
               <button class="btn" disabled={busy}>{t('vw.est.speichern')}</button>
             </form>
           </details>
+          {#if egFrage || estInputs.some((x) => x.kind === 'spouse')}
+            <details data-testid="est-ehegatte" open={egFrage}>
+              <summary>{t('vw.est.eg')}</summary>
+              <p class="quiet">{t('vw.est.eg.lead')} <a href="#/privat/est/personen">{t('vw.est.eg.ehe')}</a></p>
+              <form class="inline-form" onsubmit={(ev) => (ev.preventDefault(), ehegatteSpeichern())}>
+                <label class="field"><span>{t('vw.est.eg.weitere')}</span><input inputmode="decimal" bind:value={eg.in_tariff} data-testid="eg-weitere" /></label>
+                {#each LOHN as k (k)}<label class="field"><span>{t(`vw.est.eg.lohn.${k}` as Key)}</span><input inputmode="decimal" bind:value={egLohn[k]} /></label>{/each}
+                <label class="field"><span>{t('vw.est.lohn.pension_cap_reduced')}</span><select bind:value={egLohn.pension_cap_reduced}><option value="">{t('vw.est.offen')}</option><option value="true">{t('vw.est.ja')}</option><option value="false">{t('vw.est.nein')}</option></select></label>
+                {#each VORSORGE as k (k)}<label class="field"><span>{t(`vw.est.eg.vorsorge.${k}` as Key)}</span><input inputmode="decimal" bind:value={egVorsorge[k]} /></label>{/each}
+                <label class="check"><input type="checkbox" bind:checked={eg.krankengeld} /> <span>{t('vw.est.vorsorge.krankengeld')}</span></label>
+                <label class="check"><input type="checkbox" bind:checked={eg.zuschuss} /> <span>{t('vw.est.eg.zuschuss')}</span></label>
+                <label class="field"><span>{t('vw.est.eg.kirche')}</span><select bind:value={eg.church_member} data-testid="eg-kirche"><option value="">{t('vw.est.offen')}</option><option value="true">{t('vw.est.ja')}</option><option value="false">{t('vw.est.nein')}</option></select></label>
+                {#if eg.church_member === 'true'}<label class="check"><input type="checkbox" bind:checked={eg.same_church} /> <span>{t('vw.est.eg.gleiche')}</span></label>{/if}
+                {#if eg.church_member !== '' && !(eg.church_member === 'true' && eg.same_church && kirche.member === 'true')}
+                  <label class="field"><span>{t('vw.est.eg.kist')}</span><input inputmode="decimal" bind:value={eg.church_tax} data-testid="eg-kist" /></label>
+                {/if}
+                <p class="actions left"><button class="btn primary" disabled={busy} data-testid="eg-speichern">{t('vw.est.speichern')}</button> {#if estInputs.some((x) => x.kind === 'spouse')}<button type="button" class="btn" disabled={busy} onclick={() => estSetzen('spouse', null)}>{t('vw.est.eg.zurueck')}</button>{/if}</p>
+              </form>
+            </details>
+          {/if}
           {#each gewerbeBetriebe as b (b.id)}
             {#if gewerbe[b.id]}
               <details data-testid="est-gewerbe">

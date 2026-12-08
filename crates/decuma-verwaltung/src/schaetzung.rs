@@ -36,8 +36,9 @@ pub enum InputKind {
     /// Church membership, Land of residence, and in Baden-Württemberg denomination and postcode.
     Church,
     /// The spouse under Zusammenveranlagung: income outside these books, contributions, church
-    /// membership and whether both belong to the same church (`income`, `vorsorge`,
-    /// `church_member`, `same_church`). The Betriebe of the books count for the couple.
+    /// membership, whether both belong to the same church, and the Kirchensteuer of the last
+    /// Bescheid when no Kirchensteuer is estimated (`income`, `vorsorge`, `church_member`,
+    /// `same_church`, `church_tax_last_bescheid`). The Betriebe of the books count for the couple.
     Spouse,
     /// No Vorauszahlungsbescheid exists because none were fixed: `{ "fixed": false }`. Without it
     /// and without a Bescheid there is no monthly reserve ("already paid" would be a guess).
@@ -335,6 +336,9 @@ pub struct IncomeTaxEstimate {
     /// Einkommensteuer, Solidaritätszuschlag, Kirchensteuer and Gewerbesteuer of the year.
     pub total: Betrag,
     pub tax_withheld: Betrag,
+    /// Spouses without an estimated Kirchensteuer: the amount of their last Bescheid as stated, not
+    /// in `total` or the reserve.
+    pub church_tax_last_bescheid: Option<Betrag>,
     /// The reserve beside the Vorauszahlungen, or why there is none.
     pub reserve: Option<es::Reserve>,
     pub reserve_question: Option<EstimateQuestion>,
@@ -641,6 +645,7 @@ pub async fn schaetzung(
             .collect(),
         total: e.total,
         tax_withheld: e.tax_withheld,
+        church_tax_last_bescheid: e.church_tax_last_bescheid,
         reserve,
         reserve_question,
         notes: notes

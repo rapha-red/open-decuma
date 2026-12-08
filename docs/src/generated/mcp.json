@@ -37838,7 +37838,7 @@
                 },
                 {
                   "const": "spouse",
-                  "description": "The spouse under Zusammenveranlagung: income outside these books, contributions, church membership and whether both belong to the same church (`income`, `vorsorge`, `church_member`, `same_church`). The Betriebe of the books count for the couple."
+                  "description": "The spouse under Zusammenveranlagung: income outside these books, contributions, church membership, whether both belong to the same church, and the Kirchensteuer of the last Bescheid when no Kirchensteuer is estimated (`income`, `vorsorge`, `church_member`, `same_church`, `church_tax_last_bescheid`). The Betriebe of the books count for the couple."
                 },
                 {
                   "const": "prepayments",
