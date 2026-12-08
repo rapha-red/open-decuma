@@ -261,6 +261,10 @@ impl Build for MyBuild {
 
 This example is compiled and run by `crates/decuma-server/tests/startup.rs`.
 
+## Hidden entries
+
+An installation may keep some of its own Commands and queries out of sight of everyone but the callers it chooses: it registers `decuma_commands::HiddenEntries` with a `Hidden` hook (`hides(name)`, `admits(pool, actor)`). To a caller the hook does not admit, signed out included, REST answers such a name exactly as a name that does not exist, before reading the body; `/v1/openapi.json` leaves the entries out, and the hints of an unknown name (the names of the same area, the other kind's path) never name one. The handlers still check their own rights.
+
 ## Your own UI: the app extension
 
 A build with more crates can add screens to the app without changing it (ADR 0023, ADR 0063). The server names one ES module in `installation.links.erweiterung`; the app imports it after start-up. Its default export:

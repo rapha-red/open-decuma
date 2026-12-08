@@ -324,6 +324,89 @@ async fn every_registry_entry_exists_on_every_surface_and_a_flag_removes_it_ever
     on.db.drop().await.unwrap();
 }
 
+/// An installation's hidden entries: here every `beispiel.lesen` and `beispiel.buchen`, seen by the
+/// Account 9 only.
+struct Verborgen;
+impl decuma_commands::Hidden for Verborgen {
+    fn hides(&self, name: &str) -> bool {
+        matches!(name, "beispiel.lesen" | "beispiel.buchen")
+    }
+    fn admits<'a>(&'a self, _: &'a sqlx::PgPool, actor: &'a Actor) -> BoxFuture<'a, bool> {
+        let ja = matches!(actor, Actor::Human { account_id } if account_id.0 == Uuid::from_u128(9));
+        Box::pin(async move { ja })
+    }
+}
+
+#[tokio::test]
+async fn a_hidden_entry_answers_lists_and_suggests_like_an_unknown_name_to_whom_the_hook_does_not_admit() {
+    let i = start(None, &[]).await;
+    let app = App::with(
+        i.pool.clone(),
+        Arc::new(SettableClock::new("2026-01-10T09:00:00Z".parse().unwrap())),
+        registry(&[]),
+        Arc::new(TestAuth),
+        Arc::new(decuma_commands::HumansOnly),
+        decuma_commands::Services::default().with(decuma_commands::HiddenEntries(Arc::new(Verborgen))),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, decuma_server::router(app)).await.unwrap() });
+    let client = reqwest::Client::new();
+    // The raw answer, status and body, with the name asked for replaced by X.
+    let roh = async |path: &str, token: Option<String>, body: Value| {
+        let mut r = client.post(format!("{url}{path}")).json(&body);
+        if let Some(t) = token {
+            r = r.bearer_auth(t);
+        }
+        let r = r.send().await.unwrap();
+        let name = path.rsplit('/').next().unwrap().to_string();
+        (r.status().as_u16(), r.text().await.unwrap().replace(&name, "X"))
+    };
+    let neun = token(Actor::Human {
+        account_id: AccountId(Uuid::from_u128(9)),
+    });
+    for wer in [Some(human()), None] {
+        // Signed in but not admitted, or signed out; a body that is no envelope is not even read.
+        for body in [json!({}), json!("x")] {
+            let unbekannt = roh("/v1/queries/beispiel.nichtda", wer.clone(), body.clone()).await;
+            assert_eq!(unbekannt.0, 404, "{unbekannt:?}");
+            assert_eq!(
+                roh("/v1/queries/beispiel.lesen", wer.clone(), body.clone()).await,
+                unbekannt
+            );
+            // Nor does the other kind's path name it.
+            assert_eq!(
+                roh("/v1/commands/beispiel.lesen", wer.clone(), body.clone()).await,
+                unbekannt
+            );
+        }
+    }
+    // "Did you mean" names the same area without the hidden entries.
+    let (_, r) = post(&url, "/v1/commands/beispiel.nichtda", &human(), json!({}), None).await;
+    assert!(
+        !r.to_string().contains("beispiel.buchen") && !r.to_string().contains("beispiel.lesen"),
+        "{r}"
+    );
+    // The OpenAPI document leaves them out.
+    let doc: Value = reqwest::get(format!("{url}/v1/openapi.json"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let paths = doc["paths"].as_object().unwrap();
+    assert!(paths.len() > 10);
+    assert!(
+        paths
+            .keys()
+            .all(|p| !p.ends_with("beispiel.lesen") && !p.ends_with("beispiel.buchen"))
+    );
+    // The admitted caller uses them as any entry.
+    let (s, r) = post(&url, "/v1/queries/beispiel.lesen", &neun, json!({}), None).await;
+    assert_eq!((s, r["read"].as_bool()), (200, Some(true)), "{r}");
+    i.db.drop().await.unwrap();
+}
+
 #[tokio::test]
 async fn unknown_flag_stops_the_start() {
     let err = decuma_server::registry("eric,nonsense").err().unwrap().to_string();

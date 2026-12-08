@@ -260,6 +260,10 @@ impl Build for MyBuild {
 
 Dieses Beispiel wird von `crates/decuma-server/tests/startup.rs` kompiliert und ausgeführt.
 
+## Verborgene Einträge
+
+Eine Installation kann eigene Commands und Queries vor allen außer den Aufrufern verbergen, die sie wählt: Sie registriert `decuma_commands::HiddenEntries` mit einem `Hidden`-Hook (`hides(name)`, `admits(pool, actor)`). Einem Aufrufer, den der Hook nicht zulässt, auch ohne Anmeldung, antwortet REST auf einen solchen Namen genau wie auf einen Namen, den es nicht gibt, bevor der Body gelesen wird; `/v1/openapi.json` lässt die Einträge weg, und die Hinweise zu einem unbekannten Namen (die Namen desselben Bereichs, der Pfad der anderen Art) nennen nie einen. Die Handler prüfen ihre Rechte weiterhin selbst.
+
 ## Eine eigene Oberfläche: die Erweiterung der App
 
 Ein Build mit mehr Crates kann der App Screens hinzufügen, ohne sie zu ändern (ADR 0023, ADR 0063). Der Server nennt in `installation.links.erweiterung` ein ES-Modul; die App importiert es nach dem Start. Sein Default-Export:
