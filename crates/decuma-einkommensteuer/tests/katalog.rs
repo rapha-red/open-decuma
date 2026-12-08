@@ -49,8 +49,12 @@ fn parameter(jahr: i32) -> Parameter {
     for f in [
         format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"),
         format!("regelwerk/einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"),
+        format!("regelwerk/einkommensteuer-veranlagung_nachtrag_2-{jahr}-01-01.toml"),
     ] {
-        let t: toml::Table = std::fs::read_to_string(wurzel().join(f)).unwrap().parse().unwrap();
+        let Ok(t) = std::fs::read_to_string(wurzel().join(f)) else {
+            continue;
+        };
+        let t: toml::Table = t.parse().unwrap();
         inhalt.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
     }
     Parameter::aus_inhalt(jahr, &Value::Array(inhalt))
@@ -1186,7 +1190,212 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
             }
         }
         "freier-beruf" => return freier_beruf(c),
+        "kap" => return kap_fall(c, &p, alle),
         _ => return haushalt_fall(c, &p, alle),
+    }
+    Ok(ist)
+}
+
+// --- Anlage KAP -------------------------------------------------------------------------------
+
+/// The Kapitalerträge of a Person from the catalog's keys (`gv`: the given facts or `person_a`).
+fn kapital_aus(gv: &Value, id: &str) -> Person {
+    use decuma_einkommensteuer::kapital::*;
+    let d = |v: &Value, k: &str| v.get(k).map(dz).unwrap_or_default();
+    let mut steuerbescheinigungen: Vec<Steuerbescheinigung> = gv["steuerbescheinigungen"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|b| Steuerbescheinigung {
+            issuer: b["aussteller"].as_str().unwrap_or("").into(),
+            kapitalertraege: d(b, "kapitalertraege"),
+            aktiengewinne: d(b, "davon_aktiengewinne"),
+            verlust_ohne_aktien: d(b, "verlust_ohne_aktien"),
+            verlust_aktien: d(b, "verlust_aktien"),
+            verlustbescheinigung: b["verlustbescheinigung"].as_bool().unwrap_or(false),
+            verlust_termingeschaefte: d(b, "verlust_termingeschaefte"),
+            verlust_ausfall: Decimal::ZERO,
+            sparer_pauschbetrag: d(b, "sparer_pauschbetrag"),
+            kapitalertragsteuer: d(b, "kapitalertragsteuer"),
+            solidaritaetszuschlag: d(b, "solidaritaetszuschlag"),
+            kirchensteuer: d(b, "kirchensteuer"),
+            quellensteuer_angerechnet: d(b, "quellensteuer_angerechnet"),
+            quellensteuer_nicht_angerechnet: d(b, "quellensteuer_nicht_angerechnet"),
+        })
+        .collect();
+    // est-kap-017 states the loss at the other bank in words (angabe_der_person): a loss of 1.500
+    // Euro without Verlustbescheinigung.
+    if id == "est-kap-017" {
+        steuerbescheinigungen.push(Steuerbescheinigung {
+            issuer: "Bank B".into(),
+            verlust_ohne_aktien: Decimal::new(1500, 0),
+            ..Default::default()
+        });
+    }
+    let usd = |v: &Value| Converted {
+        amount: dz(&v["betrag_usd"]),
+        rate: Some(dz(&v["kurs_usd_je_eur"])),
+    };
+    let foreign = gv["auslaendischer_broker"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|f| ForeignItem {
+            kind: match f["art"].as_str().unwrap() {
+                "Zinsen" => ForeignKind::Interest,
+                "Dividende" => ForeignKind::Dividend,
+                "Veräußerung Aktie" => ForeignKind::ShareSale,
+                "Veräußerung Anleihe" | "Termingeschäft" => ForeignKind::OtherSale,
+                "Ausschüttung Investmentfonds" => ForeignKind::InvestmentFund,
+                a => panic!("art {a}"),
+            },
+            amount: if f.get("veraeusserung").is_some() {
+                usd(&f["veraeusserung"])
+            } else {
+                Converted {
+                    amount: d(f, "betrag"),
+                    rate: None,
+                }
+            },
+            acquisition: f.get("anschaffung").map(usd),
+            quellensteuer: f.get("quellensteuer").map(dz),
+            ermaessigungsanspruch: f.get("ermaessigungsanspruch").map(dz),
+        })
+        .collect();
+    let satz = gv["kirchensteuersatz"].as_str();
+    Person {
+        kirchensteuerpflichtig: satz.is_some(),
+        // The Land of the rate: 8 Prozent in Bayern and Baden-Württemberg, 9 elsewhere.
+        land: Some(if satz == Some("8") { "BY" } else { "NW" }.into()),
+        kapital: Kapital {
+            steuerbescheinigungen,
+            foreign,
+            guenstigerpruefung: gv["antrag_guenstigerpruefung"].as_bool().unwrap_or(false),
+            ueberpruefung: gv["antrag_ueberpruefung"].as_bool(),
+            sparer_pauschbetrag_nicht_erklaert: d(gv, "sparer_pauschbetrag_zeile_17"),
+            verlustvortrag_aktien: d(&gv["verlustvortrag_vorjahr"], "aktien"),
+            verlustvortrag_sonstige: d(&gv["verlustvortrag_vorjahr"], "sonstige"),
+        },
+        ..Default::default()
+    }
+}
+
+fn kap_person(ist: &mut Map<String, Value>, kp: &decuma_einkommensteuer::kapital::KapPerson) {
+    use decuma_einkommensteuer::kapital::Anlass;
+    let mut put = |k: &str, v: Value| {
+        ist.insert(k.into(), v);
+    };
+    put(
+        "anlage_kap",
+        match kp.anlass {
+            Anlass::NichtNoetig => "nicht nötig",
+            Anlass::Pflicht => "Pflicht",
+            Anlass::AntragLohnt => "Antrag lohnt",
+            Anlass::Antrag => "Antrag",
+        }
+        .into(),
+    );
+    put("abgegolten", (kp.anlass == Anlass::NichtNoetig).into());
+    for (z, b) in &kp.antraege {
+        put(&format!("zeile_{z}"), (*b).into());
+    }
+    for (z, b) in &kp.zeilen {
+        put(&format!("zeile_{z}"), b.to_string().into());
+    }
+    put("zeile_12_leer", (!kp.zeilen.contains_key("12")).into());
+    put("sparer_pauschbetrag", kp.sparer_pauschbetrag.to_string().into());
+    put("einkuenfte_kapitalvermoegen", kp.einkuenfte.to_string().into());
+    put("kapitalertragsteuer_neu_berechnet", kp.neu_berechnet.into());
+    put(
+        "verlustvortrag",
+        json!({ "aktien": kp.verlustvortrag_aktien.to_string(), "sonstige": kp.verlustvortrag_sonstige.to_string() }),
+    );
+}
+
+/// A case of kap.toml: the household's Veranlagung, the Anlage KAP of the chosen computation.
+fn kap_fall(c: &Value, p: &Parameter, alle: &BTreeMap<String, Value>) -> R {
+    let id = c["id"].as_str().unwrap();
+    let mut gv = g(c, "basis")
+        .as_str()
+        .and_then(|b| alle.get(b.trim_start_matches("Eingaben wie ")))
+        .map(|b| b["gegeben"].clone())
+        .unwrap_or_else(|| c["gegeben"].clone());
+    if let Some(z) = c["gegeben"]["zusaetzlich"].as_object() {
+        for (k, v) in z {
+            gv[k] = v.clone();
+        }
+    }
+    let personen = if zusammen(c) {
+        vec![kapital_aus(&gv["person_a"], id), kapital_aus(&gv["person_b"], id)]
+    } else {
+        vec![kapital_aus(&gv, id)]
+    };
+    let mut h = einfacher_haushalt(2025, personen);
+    h.veranlagungsart = Some(if zusammen(c) {
+        Veranlagungsart::Zusammenveranlagung
+    } else {
+        Veranlagungsart::Einzelveranlagung
+    });
+    // The income besides: a zu versteuerndes Einkommen is a profit plus the Sonderausgaben-Pauschbetrag
+    // it loses; a Summe der Einkünfte is the profit itself.
+    let gewinn = if let Some(z) = gv.get("zu_versteuerndes_einkommen_ohne_kapitalvermoegen") {
+        Some(dz(z) + e(p.d("sonderausgaben", "pauschbetrag"))?)
+    } else {
+        gv.get("summe_der_einkuenfte_ohne_kapitalvermoegen").map(dz)
+    };
+    if let Some(gw) = gewinn {
+        h.personen[0]
+            .betriebe
+            .push(betrieb(Einkunftsart::SelbstaendigeArbeit, gw));
+    }
+    let mut ist = Ist::default();
+    // A foreign sale in currency: its gain in euro.
+    if let Some(f) = h.personen[0].kapital.foreign.first()
+        && f.acquisition.is_some()
+    {
+        ist.d("gewinn_eur", decuma_einkommensteuer::cent(f.eur()));
+    }
+    let erg = e(veranlagen(p, &h))?;
+    ist.offen = erg.offen.clone();
+    let r = erg.gewaehlte().ok_or("no computation")?;
+    let Some(k) = &r.kapital else {
+        return Ok(ist);
+    };
+    if zusammen(c) {
+        for (kp, name) in k.personen.iter().zip(["person_a", "person_b"]) {
+            let mut m = Map::new();
+            kap_person(&mut m, kp);
+            ist.set(name, Value::Object(m));
+        }
+    } else {
+        kap_person(&mut ist.werte, &k.personen[0]);
+    }
+    ist.d("einkommensteuer_32d", k.einkommensteuer)
+        .d("solidaritaetszuschlag_32d", k.solidaritaetszuschlag)
+        .d("kirchensteuer_32d", k.kirchensteuer)
+        .d("angerechnete_quellensteuer", k.quellensteuer)
+        .d("anzurechnende_kapitalertragsteuer", k.anrechnung_kapitalertragsteuer)
+        .d(
+            "anzurechnender_solidaritaetszuschlag",
+            k.anrechnung_solidaritaetszuschlag,
+        )
+        .d("zu_versteuerndes_einkommen", r.zu_versteuerndes_einkommen)
+        .d("tarifliche_einkommensteuer", r.tarifliche_einkommensteuer)
+        .d("solidaritaetszuschlag", r.solidaritaetszuschlag);
+    if let Some(gp) = &r.kapital_guenstigerpruefung {
+        ist.d("tariflich_gesamt", gp.tariflich_gesamt)
+            .d("abgeltend_gesamt", gp.abgeltend_gesamt)
+            .set("ergebnis", if gp.tariflich { "tariflich" } else { "abgeltend" })
+            .d("anrechnungshoechstbetrag_quellensteuer", gp.hoechstbetrag_quellensteuer);
+        if gp.tariflich {
+            ist.d("angerechnete_quellensteuer", gp.angerechnete_quellensteuer);
+        }
+    }
+    if ist.offen.iter().any(|o| o.code == "kap_verlust_bei_der_bank") {
+        ist.set(
+            "hinweis",
+            "Verlust bleibt bei der Bank und wird dort ins Folgejahr übertragen.",
+        );
     }
     Ok(ist)
 }
@@ -1690,6 +1899,13 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-024", "expense_reasonableness"),
     ("est-offen-025", "per_diem_abroad"),
     ("est-offen-026", "car_battery_deduction"),
+    ("est-kap-023", "kap_ermaessigungsanspruch"),
+    ("est-kap-032", "kap_investmentfonds"),
+    ("est-kap-037", "kap_guenstigerpruefung_beide"),
+    ("est-kap-038", "kap_zeile_17_guenstigerpruefung"),
+    ("est-kap-039", "kap_guenstigerpruefung_kirchensteuer"),
+    ("est-kap-040", "kap_verlust_ehegatten"),
+    ("est-kap-041", "kap_verlust_zuordnung"),
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {
@@ -1747,7 +1963,13 @@ fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(),
             "est-rund-003" => "hoechstbetrag_35",
             _ => "vorauszahlung",
         };
-        let regel = e(decuma_einkommensteuer::regel(&parameter(jahr(c)), punkt))?;
+        let regel = if c["id"] == "est-kap-010" {
+            e(parameter(2025)
+                .wert("kapital_rundung", "steuer")
+                .map(|v| v.as_str().unwrap_or("").to_string()))?
+        } else {
+            e(decuma_einkommensteuer::regel(&parameter(jahr(c)), punkt))?
+        };
         soll = soll
             .get(&format!("variante_{regel}"))
             .and_then(|v| v.as_object().cloned())

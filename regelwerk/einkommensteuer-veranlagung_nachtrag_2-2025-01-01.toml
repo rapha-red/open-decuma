@@ -1,0 +1,43 @@
+# Nachtrag 2 to einkommensteuer veranlagung 2025 (regelwerk/README.md, "Nachtrag"): the values of the
+# Anlage KAP (issue #53), read by decuma_einkommensteuer::kapital. Source: kb
+# einkommensteuer/anlage-kap.md, sections "Steuersatz, Kirchensteuer und Solidaritätszuschlag",
+# "Sparer-Pauschbetrag" and "Anrechnung ausländischer Quellensteuer", and the norms they quote.
+# internal (ADR 0039, not shown): entries with verifiziert = false are on the reservation list
+# crates/decuma-regelwerk/tests/vorbehalte.rs with how they ship.
+art = "einkommensteuer"
+kennung = "veranlagung_nachtrag_2"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32d.html"
+abgerufen_am = 2026-12-07
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # testfaelle/einkommensteuer/kap.toml
+golden_tests = false
+
+# Sparer-Pauschbetrag 1.000 Euro, jointly assessed spouses 2.000 Euro (§ 20 Abs. 9 Satz 1 und 2);
+# Abgeltungsteuer 25 Prozent (§ 32d Abs. 1 Satz 1); foreign tax at most 25 Prozent of the single
+# Kapitalertrag (§ 32d Abs. 5 Satz 1); Solidaritätszuschlag on the tax of § 32d Abs. 3 and 4 always
+# 5,5 Prozent (§ 3 Abs. 3 Satz 2, § 4 Satz 4 SolZG).
+[[eintrag]]
+schluessel = "kapital"
+norm = "§ 20 Abs. 9, § 32d Abs. 1 und 5 EStG; § 3 Abs. 3, § 4 Satz 4 SolZG"
+wert = { sparer_pauschbetrag = "1000", sparer_pauschbetrag_zusammen = "2000", satz = "0.25", quellensteuer_hoechstens = "0.25", solz_satz = "0.055" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__20.html"
+abgerufen_am = 2026-12-07
+
+# The cent of the tax (e - 4q) / (4 + k) with Kirchensteuer; the statute does not round it.
+[[eintrag]]
+schluessel = "kapital_rundung"
+norm = "§ 32d Abs. 1 Satz 4 EStG"
+# internal (ADR 0039, not shown): not settled (kb anlage-kap.md, "Offene Punkte"); cent_abgeschnitten
+# is one variant of case est-kap-010 (the other cent_kaufmaennisch), worst case one cent.
+verifiziert = false
+wert = { steuer = "cent_abgeschnitten" }
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/estg/__32d.html"
+abgerufen_am = 2026-12-07

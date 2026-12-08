@@ -20,3 +20,13 @@ herleitung = "A Storno is a Command against the database: buchung.storno of an e
 id = "est-kfz-018"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible in the Einkommensteuer runner, which has no Meldung engine: the monthly Buchung of car.post_private_use carries the Steuerschlüssel UST_19_WERTABGABE on 4645 and none on 4639. The case is run with the Meldung engine by the Jahreserklärung runner of decuma-meldung (katalog_jahreserklaerung.rs, together with its Meldung counterpart ja-ust-016): Kennzahl 81 of each Voranmeldung, Zeile 26 / Kz 179, Zeilen 24, 25 and 32 without the use."
+
+[[abweichung]]
+id = "est-kap-042"
+urteil = "nicht_vergleichbar"
+herleitung = "The engine takes one rate per foreign amount, the one the person states for the day of receipt (kapital::Converted); two rate sources for one day are not an input it has, so it cannot choose between them. Which source the Veranlagung uses stays an open question of the kb; the protective step is that the person names the rate she used."
+
+[[abweichung]]
+id = "est-kap-043"
+urteil = "nicht_vergleichbar"
+herleitung = "A foreign sale is entered with its own acquisition costs (kapital::ForeignItem::acquisition); the engine holds no purchase lots of a depot, so it neither applies nor refuses first in, first out. Whether § 20 Abs. 4 Satz 7 EStG holds for a depot abroad stays an open question of the kb; the person states the acquisition costs of the units sold."

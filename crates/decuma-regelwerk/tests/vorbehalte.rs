@@ -77,6 +77,10 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "rounding, settled: the credited Solidaritätszuschlag and Kirchensteuer rounded up to full euro (aufgerundet), confirmed by the kb on 27.11.2026 (§ 1 Abs. 2 SolzG with § 36 Abs. 3 EStG); the loaded entry keeps its mark; est-bescheid-010",
     ),
     (
+        "einkommensteuer-veranlagung_nachtrag_2-2025-01-01/kapital_rundung",
+        "rounding: the cent of the tax of § 32d Abs. 1 Satz 4 EStG with Kirchensteuer cut (cent_abgeschnitten), the other variant of est-kap-010 kaufmaennisch; one cent at most",
+    ),
+    (
         "einkommensteuer-veranlagung-2025-01-01/rundung",
         "rounding: configured variants of the case catalog (centgenau), at most one euro per amount",
     ),

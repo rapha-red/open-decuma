@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::abzuege::{self as ab, Guenstigerpruefung};
 use crate::anlagen::{self as an, Massnahme};
+use crate::kapital as kap;
 use crate::{Fehlt, Offen, OffenArt, Parameter, cent, cent_ab, dec, euro_ab, offen, tarif};
 
 const Z: Decimal = Decimal::ZERO;
@@ -128,6 +129,9 @@ pub struct Person {
     /// Lives with another adult who is no child of the household (§ 24b Abs. 3 EStG).
     #[serde(default)]
     pub haushaltsgemeinschaft: bool,
+    /// Kapitalerträge: Steuerbescheinigungen, income abroad, Anträge of the Anlage KAP.
+    #[serde(default)]
+    pub kapital: kap::Kapital,
     /// Questions of her Angaben outside this engine (the home-office days shared with a Betrieb).
     #[serde(skip)]
     pub offen: Vec<Offen>,
@@ -945,17 +949,21 @@ pub struct Einkuenfte {
     pub gewerbe: Decimal,
     pub vermietung: Decimal,
     pub sonstige: Decimal,
+    /// Einkünfte aus Kapitalvermögen in the tariff: only when the Günstigerprüfung applies them
+    /// (§ 32d Abs. 6 EStG); else they stay outside the Summe der Einkünfte (§ 2 Abs. 5b EStG).
+    pub kapital: Decimal,
     pub summe: Decimal,
 }
 
 impl Einkuenfte {
-    fn arten(&self) -> [Decimal; 5] {
+    fn arten(&self) -> [Decimal; 6] {
         [
             self.nichtselbstaendig,
             self.selbstaendig,
             self.gewerbe,
             self.vermietung,
             self.sonstige,
+            self.kapital,
         ]
     }
 }
@@ -1007,7 +1015,24 @@ pub struct Rechnung {
     pub kirchensteuer_einbehalten: Decimal,
     /// Credited minus assessed: positive is an Erstattung, negative a Nachzahlung.
     pub erstattung: Decimal,
+    /// The Anlage KAP of the Personen; none without Kapitalerträge.
+    pub kapital: Option<kap::KapErgebnis>,
+    /// The Günstigerprüfung of § 32d Abs. 6 EStG, when applied for.
+    pub kapital_guenstigerpruefung: Option<KapGuenstiger>,
     pub offen: Vec<Offen>,
+}
+
+/// The Günstigerprüfung of § 32d Abs. 6 EStG: Einkommensteuer with Solidaritätszuschlag with the
+/// Kapitaleinkünfte in the tariff and with the tax of § 32d Abs. 1 EStG; the lower applies.
+#[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+pub struct KapGuenstiger {
+    pub tariflich_gesamt: Decimal,
+    pub abgeltend_gesamt: Decimal,
+    /// The tariff is lower: the Kapitaleinkünfte are taxed in it.
+    pub tariflich: bool,
+    /// Foreign tax credited on the tariff: at most the additional tariff tax (§ 32d Abs. 6 Satz 2).
+    pub hoechstbetrag_quellensteuer: Decimal,
+    pub angerechnete_quellensteuer: Decimal,
 }
 
 impl Rechnung {
@@ -1324,6 +1349,7 @@ pub fn zusammen_moeglich(h: &Haushalt) -> bool {
             .is_some_and(|e| e.verheiratet_am <= ende && e.dauernd_getrennt_seit.is_none_or(|g| g > anfang))
 }
 
+#[derive(Clone)]
 struct Personenwerte {
     einkuenfte: Einkuenfte,
     lohn: Decimal,
@@ -1618,6 +1644,23 @@ fn anteil(t: Traeger, personen: &[usize], zwei: bool) -> Decimal {
     }
 }
 
+/// The Kirchensteuer rate of a Person as a fraction; zero without Kirchensteuerpflicht.
+pub fn kirchensteuersatz(p: &Parameter, x: &Person) -> Result<Decimal, Fehlt> {
+    if !x.kirchensteuerpflichtig {
+        return Ok(Z);
+    }
+    p.d(
+        "kirchensteuer",
+        if x.land.as_deref().is_some_and(|l| l == "BY" || l == "BW") {
+            "satz_by_bw"
+        } else {
+            "satz"
+        },
+    )
+}
+
+/// One computation with the Anlage KAP (kb anlage-kap.md): the tax of § 32d Abs. 1 EStG added to
+/// the tariff, or with the Günstigerprüfung the lower of that and the Kapitaleinkünfte in the tariff.
 fn rechnung(
     p: &Parameter,
     h: &Haushalt,
@@ -1625,6 +1668,87 @@ fn rechnung(
     betriebe: &[BetriebErgebnis],
     personen: &[usize],
     splitting: bool,
+) -> Result<Rechnung, Fehlt> {
+    let ks: Vec<&kap::Kapital> = personen.iter().map(|i| &h.personen[*i].kapital).collect();
+    if ks.iter().all(|k| k.leer()) {
+        return rechnung_tarif(p, h, werte, betriebe, personen, splitting, Z);
+    }
+    let saetze = personen
+        .iter()
+        .map(|i| kirchensteuersatz(p, &h.personen[*i]))
+        .collect::<Result<Vec<_>, _>>()?;
+    let k = kap::rechnen(p, &ks, personen, &saetze, splitting)?;
+    let mut abg = rechnung_tarif(p, h, werte, betriebe, personen, splitting, Z)?;
+    let kist = abg.kirchensteuer.map(|_| k.kirchensteuer).unwrap_or(Z);
+    abg.festzusetzende_einkommensteuer += k.einkommensteuer;
+    abg.solidaritaetszuschlag += k.solidaritaetszuschlag;
+    abg.kirchensteuer = abg.kirchensteuer.map(|x| x + kist);
+    abg.erstattung += k.anrechnung() - k.einkommensteuer - k.solidaritaetszuschlag - kist;
+    for o in &k.offen {
+        push(&mut abg.offen, o.clone());
+    }
+    if !k.guenstigerpruefung || saetze.iter().any(|s| *s > Z) {
+        if k.guenstigerpruefung {
+            push(&mut abg.offen, kap::GUENSTIGER_KIRCHENSTEUER);
+        }
+        abg.kapital = Some(k);
+        return Ok(abg);
+    }
+    // § 32d Abs. 6 EStG: the Kapitaleinkünfte added to the Einkünfte; the foreign tax credited on
+    // the tariff tax they add (BMF vom 14.05.2025 Rn. 151).
+    let mut w = werte.to_vec();
+    for kp in &k.personen {
+        let e = &mut w[kp.person].einkuenfte;
+        e.kapital = kp.einkuenfte;
+        e.summe = e.arten().iter().sum();
+    }
+    let ohne_anrechnung = rechnung_tarif(p, h, &w, betriebe, personen, splitting, Z)?;
+    let hoechst = (ohne_anrechnung.tarifliche_einkommensteuer - abg.tarifliche_einkommensteuer).max(Z);
+    let angerechnet = k.quellensteuer_anrechenbar.min(hoechst);
+    let mut tar = rechnung_tarif(p, h, &w, betriebe, personen, splitting, angerechnet)?;
+    tar.erstattung += k.anrechnung();
+    for o in &k.offen {
+        push(&mut tar.offen, o.clone());
+    }
+    let g = KapGuenstiger {
+        tariflich_gesamt: tar.festzusetzende_einkommensteuer + tar.solidaritaetszuschlag,
+        abgeltend_gesamt: abg.festzusetzende_einkommensteuer + abg.solidaritaetszuschlag,
+        tariflich: false,
+        hoechstbetrag_quellensteuer: hoechst,
+        angerechnete_quellensteuer: angerechnet,
+    };
+    // "wenn dies zu einer niedrigeren Einkommensteuer einschließlich Zuschlagsteuern führt";
+    // otherwise the Antrag counts as not made (BMF vom 14.05.2025 Rn. 150).
+    let mut r = if g.tariflich_gesamt < g.abgeltend_gesamt {
+        let mut kt = k;
+        for kp in kt.personen.iter_mut() {
+            kp.einkommensteuer = Z;
+            kp.solidaritaetszuschlag = Z;
+            kp.kirchensteuer = Z;
+        }
+        kt.einkommensteuer = Z;
+        kt.solidaritaetszuschlag = Z;
+        kt.kirchensteuer = Z;
+        tar.kapital = Some(kt);
+        tar.kapital_guenstigerpruefung = Some(KapGuenstiger { tariflich: true, ..g });
+        return Ok(tar);
+    } else {
+        abg
+    };
+    r.kapital = Some(k);
+    r.kapital_guenstigerpruefung = Some(g);
+    Ok(r)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rechnung_tarif(
+    p: &Parameter,
+    h: &Haushalt,
+    werte: &[Personenwerte],
+    betriebe: &[BetriebErgebnis],
+    personen: &[usize],
+    splitting: bool,
+    quellensteuer: Decimal,
 ) -> Result<Rechnung, Fehlt> {
     let zwei = h.personen.len() == 2;
     let mut r = Rechnung {
@@ -1882,13 +2006,15 @@ fn rechnung(
     r.ermaessigung_35a = e35a;
     r.festzusetzende_einkommensteuer =
         festzusetzende(r.tarifliche_einkommensteuer, erm35, e35a, r.hinzurechnung_kindergeld);
+    // Foreign tax on Kapitaleinkünfte in the tariff (§ 32d Abs. 6 Satz 2 EStG).
+    r.festzusetzende_einkommensteuer = (r.festzusetzende_einkommensteuer - quellensteuer).max(Z);
 
     // Zuschlagsteuern: with the Freibeträge in every case (§ 3 Abs. 2 SolZG, § 51a Abs. 2 EStG).
     let mit_fb = r
         .guenstigerpruefung
         .as_ref()
         .map_or(r.tarifliche_einkommensteuer, |g| g.steuer_b);
-    r.bemessungsgrundlage_solz = (mit_fb - erm35 - e35a).max(Z);
+    r.bemessungsgrundlage_solz = (mit_fb - erm35 - e35a - quellensteuer).max(Z);
     r.solidaritaetszuschlag = tarif::solz(p, r.bemessungsgrundlage_solz, splitting)?;
     let mitglieder = ps.iter().filter(|x| x.kirchensteuerpflichtig).count();
     r.kirchensteuer = if mitglieder == 0 {
@@ -2029,6 +2155,21 @@ fn pflicht(
             };
         if gde > grenze {
             fall = Some("§ 56 Satz 1 EStDV");
+        }
+    }
+    // Anlage KAP (kb anlage-kap.md, "Ergebnis"): income without withholding obliges whatever § 46
+    // says (§ 32d Abs. 3 Satz 3), so does Kirchensteuer not withheld (§ 51a Abs. 2e Satz 3 EStG).
+    for (_, x) in h.personen.iter().enumerate().filter(|(i, _)| eigene(*i)) {
+        let k = &x.kapital;
+        if k.foreign.iter().any(|f| f.kind != kap::ForeignKind::InvestmentFund) {
+            fall = fall.or(Some("§ 32d Abs. 3 EStG"));
+        }
+        if x.kirchensteuerpflichtig
+            && k.steuerbescheinigungen
+                .iter()
+                .any(|b| b.kapitalertragsteuer > Z && b.kirchensteuer.is_zero())
+        {
+            fall = fall.or(Some("§ 51a Abs. 2e Satz 3 EStG"));
         }
     }
     let art = match (fall, nicht_bestimmbar, frage_arbeitgeber) {
@@ -2241,6 +2382,7 @@ pub const ABSCHNITTE: &[&str] = &[
     "vermietung",
     "renten",
     "betriebe",
+    "kapital",
     "pruefung",
 ];
 
@@ -2281,6 +2423,7 @@ pub fn ohne(h: &Haushalt, abschnitt: &str) -> Haushalt {
         "vermietung" => h.mietobjekte.clear(),
         "renten" => h.personen.iter_mut().for_each(|p| p.renten.clear()),
         "betriebe" => h.personen.iter_mut().for_each(|p| p.betriebe.clear()),
+        "kapital" => h.personen.iter_mut().for_each(|p| p.kapital = kap::Kapital::default()),
         _ => {}
     }
     h

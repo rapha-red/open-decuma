@@ -18,6 +18,7 @@ pub mod anlagen;
 pub mod betriebsausgaben;
 pub mod estimate;
 pub mod formular;
+pub mod kapital;
 pub mod taetigkeit;
 pub mod tarif;
 pub mod veranlagung;

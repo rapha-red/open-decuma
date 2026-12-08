@@ -1,0 +1,841 @@
+# Ported unchanged from the independent case catalog testfaelle/einkommensteuer/kap.toml of the knowledge base
+# (decuma-plugin 7e16bd1). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
+# Anlage KAP 2025: Einkünfte aus Kapitalvermögen, erster Umfang der Software.
+# Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
+# Abgeleitet aus kb/einkommensteuer/anlage-kap.md und den dort zitierten Normen, ohne eine Implementierung zu lesen.
+# Beträge der Zeilen und Einkünfte in vollen Euro ohne Nachkommastellen, Steuern mit zwei Nachkommastellen.
+# zeile_<n> ist die Zeile der Anlage KAP 2025 (Jahresdokumentation E10 2025). Eine nicht genannte Zeile bleibt leer.
+# steuerbescheinigungen: Felder des Musters I (Fassung BMF vom 23.05.2022); auslaendischer_broker: Vorgänge ohne inländischen Steuerabzug, Beträge schon in Euro, wenn nicht anders angegeben.
+# einkommensteuer_32d, solidaritaetszuschlag_32d, kirchensteuer_32d: Steuer nach § 32d Abs. 1, 3, 4 EStG und ihre Zuschläge.
+# anzurechnende_*: Anrechnung nach § 36 Abs. 2 Nr. 2 EStG, je Abzugsteuer als Summe auf volle Euro aufgerundet.
+
+# --- Pflicht und Anlass ---
+
+[[fall]]
+id = "est-kap-001"
+klasse = "Nur Erträge bei einer deutschen Bank, Kapitalertragsteuer einbehalten, Sparer-Pauschbetrag ausgeschöpft, keine Kirchensteuerpflicht, Grenzsteuersatz über 25 Prozent: die Steuer ist abgegolten, keine Anlage KAP."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Ergebnis“ (Tabelle) und „Abgeltung und Pflicht zur Erklärung“"
+norm = "§ 43 Abs. 5 Satz 1, § 32d Abs. 4 und 6 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+zu_versteuerndes_einkommen_ohne_kapitalvermoegen = "60000"
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "3000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "500.00", solidaritaetszuschlag = "27.50" }]
+[fall.erwartet]
+anlage_kap = "nicht nötig"
+abgegolten = true
+
+[[fall]]
+id = "est-kap-002"
+klasse = "Erträge bei einem ausländischen Broker unter dem Sparer-Pauschbetrag: Erklärung ist Pflicht, die Einkünfte sind 0, der Pauschbetrag erzeugt keinen Verlust."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Abgeltung und Pflicht zur Erklärung“ und „Sparer-Pauschbetrag“"
+norm = "§ 32d Abs. 3 Satz 1 und 3, § 20 Abs. 9 Satz 1 und 4 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Zinsen", betrag = "300" }]
+[fall.erwartet]
+anlage_kap = "Pflicht"
+zeile_17 = "0"
+zeile_19 = "300"
+einkuenfte_kapitalvermoegen = "0"
+einkommensteuer_32d = "0.00"
+solidaritaetszuschlag_32d = "0.00"
+
+[[fall]]
+id = "est-kap-003"
+klasse = "Kirchensteuerpflichtig mit Sperrvermerk, Kapitalertragsteuer ohne Kirchensteuer einbehalten, nur Zeile 6: Pflicht zur Erklärung; die Kirchensteuer wird nach der Formel des § 32d Abs. 1 Satz 4 veranlagt, die Kapitalertragsteuer bleibt abgegolten."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Abgeltung und Pflicht zur Erklärung“ (Kirchensteuer) und „Überprüfung des Steuereinbehalts“ (Zeile 6 allein)"
+norm = "§ 51a Abs. 2d Satz 1, Abs. 2e Satz 3, § 32d Abs. 1 Satz 4 und 5 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuersatz = "9"
+sperrvermerk = true
+antrag_ueberpruefung = false
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "5090", sparer_pauschbetrag = "1000", kapitalertragsteuer = "1022.50", solidaritaetszuschlag = "56.23", kirchensteuer = "0.00" }]
+[fall.erwartet]
+anlage_kap = "Pflicht"
+zeile_6 = true
+zeile_7 = "5090"
+zeile_16 = "1000"
+zeile_37 = "1022.50"
+zeile_38 = "56.23"
+kirchensteuer_32d = "90.00"
+kapitalertragsteuer_neu_berechnet = false
+
+[[fall]]
+id = "est-kap-004"
+klasse = "Wie est-kap-003, zusätzlich Zeile 5: die Steuer wird mit der Kirchensteuerformel neu festgesetzt und die einbehaltene Kapitalertragsteuer angerechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Steuersatz, Kirchensteuer und Solidaritätszuschlag“ und „Überprüfung des Steuereinbehalts“"
+norm = "§ 32d Abs. 1 Satz 3 bis 5, Abs. 4, § 36 Abs. 2 Nr. 2, Abs. 3 EStG; § 3 Abs. 3, § 4 SolzG"
+[fall.gegeben]
+basis = "Eingaben wie est-kap-003"
+zusaetzlich = { antrag_ueberpruefung = true }
+[fall.erwartet]
+zeile_5 = true
+zeile_6 = true
+einkuenfte_kapitalvermoegen = "4090"
+einkommensteuer_32d = "1000.00"
+solidaritaetszuschlag_32d = "55.00"
+kirchensteuer_32d = "90.00"
+anzurechnende_kapitalertragsteuer = "1023.00"
+anzurechnender_solidaritaetszuschlag = "57.00"
+
+# --- Abgeltungsteuer und Sparer-Pauschbetrag ---
+
+[[fall]]
+id = "est-kap-005"
+klasse = "Ausländischer Broker, Zinsen über dem Sparer-Pauschbetrag, keine Kirchensteuer: 25 Prozent der Einkünfte, Solidaritätszuschlag 5,5 Prozent ohne Freigrenze."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Steuersatz, Kirchensteuer und Solidaritätszuschlag“"
+norm = "§ 32d Abs. 1 Satz 1, Abs. 3 Satz 2, § 20 Abs. 9 EStG; § 3 Abs. 3 Satz 2, § 4 Satz 4 SolzG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Zinsen", betrag = "2000" }]
+[fall.erwartet]
+zeile_17 = "0"
+zeile_19 = "2000"
+einkuenfte_kapitalvermoegen = "1000"
+einkommensteuer_32d = "250.00"
+solidaritaetszuschlag_32d = "13.75"
+
+[[fall]]
+id = "est-kap-006"
+klasse = "Sparer-Pauschbetrag teilweise von einer Bank auf nicht erklärte Erträge verbraucht (Zeile 17): nur der Rest mindert die ausländischen Erträge."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Sparer-Pauschbetrag“ (Zeilen 16 und 17)"
+norm = "§ 20 Abs. 9 Satz 1 EStG; Anleitung zur Anlage KAP 2025, Zeilen 16 und 17"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "600"
+auslaendischer_broker = [{ art = "Zinsen", betrag = "2000" }]
+[fall.erwartet]
+zeile_17 = "600"
+zeile_19 = "2000"
+einkuenfte_kapitalvermoegen = "1600"
+einkommensteuer_32d = "400.00"
+solidaritaetszuschlag_32d = "22.00"
+
+[[fall]]
+id = "est-kap-007"
+klasse = "Zusammenveranlagung: gemeinsamer Sparer-Pauschbetrag 2.000 Euro, je Hälfte, der nicht ausgeschöpfte Teil des Ehegatten mit Erträgen unter 1.000 Euro geht auf den anderen über."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Sparer-Pauschbetrag“"
+norm = "§ 20 Abs. 9 Satz 2 und 3 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kirchensteuer = "keine"
+person_a = { sparer_pauschbetrag_zeile_17 = "0", auslaendischer_broker = [{ art = "Zinsen", betrag = "3000" }] }
+person_b = { sparer_pauschbetrag_zeile_17 = "0", auslaendischer_broker = [{ art = "Zinsen", betrag = "200" }] }
+[fall.erwartet]
+person_a = { zeile_19 = "3000", sparer_pauschbetrag = "1800", einkuenfte_kapitalvermoegen = "1200" }
+person_b = { zeile_19 = "200", sparer_pauschbetrag = "200", einkuenfte_kapitalvermoegen = "0" }
+einkommensteuer_32d = "300.00"
+solidaritaetszuschlag_32d = "16.50"
+
+[[fall]]
+id = "est-kap-008"
+klasse = "Kirchensteuer 9 Prozent auf Erträge ohne Steuerabzug: Einkommensteuer e / (4 + k), Kirchensteuer k mal diese Steuer, Solidaritätszuschlag auf die ermäßigte Steuer."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Steuersatz, Kirchensteuer und Solidaritätszuschlag“; Anwendung Nr. 2"
+norm = "§ 32d Abs. 1 Satz 3 bis 5, § 51a Abs. 2b EStG; § 4 Satz 4 SolzG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuersatz = "9"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Zinsen", betrag = "5090" }]
+[fall.erwartet]
+zeile_19 = "5090"
+einkuenfte_kapitalvermoegen = "4090"
+einkommensteuer_32d = "1000.00"
+kirchensteuer_32d = "90.00"
+solidaritaetszuschlag_32d = "55.00"
+
+[[fall]]
+id = "est-kap-009"
+klasse = "Kirchensteuer 8 Prozent (Baden-Württemberg, Bayern): k = 0,08 in derselben Formel."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Steuersatz, Kirchensteuer und Solidaritätszuschlag“"
+norm = "§ 32d Abs. 1 Satz 4 und 5 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuersatz = "8"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Zinsen", betrag = "5080" }]
+[fall.erwartet]
+einkuenfte_kapitalvermoegen = "4080"
+einkommensteuer_32d = "1000.00"
+kirchensteuer_32d = "80.00"
+solidaritaetszuschlag_32d = "55.00"
+
+[[fall]]
+id = "est-kap-010"
+klasse = "Kirchensteuerformel mit Bruchteil eines Cents: die Rundung auf Cent ist offen, zwei Lesarten."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (Rundung der Steuer nach § 32d Abs. 1 Satz 4 EStG)"
+norm = "§ 32d Abs. 1 Satz 4 EStG; § 4 Satz 3 SolzG"
+anmerkung = "Rundung allein, unter einem Euro: Varianten nach README, Abschnitt „Open points: refusal or variants“. 2.000 / 4,09 = 488,9975...; Bruchteile eines Cents des Solidaritätszuschlags entfallen in beiden Lesarten."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuersatz = "9"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Zinsen", betrag = "3000" }]
+[fall.erwartet.variante_cent_abgeschnitten]
+einkuenfte_kapitalvermoegen = "2000"
+einkommensteuer_32d = "488.99"
+kirchensteuer_32d = "44.00"
+solidaritaetszuschlag_32d = "26.89"
+[fall.erwartet.variante_cent_kaufmaennisch]
+einkuenfte_kapitalvermoegen = "2000"
+einkommensteuer_32d = "489.00"
+kirchensteuer_32d = "44.01"
+solidaritaetszuschlag_32d = "26.89"
+
+# --- Verlustverrechnung ---
+
+[[fall]]
+id = "est-kap-011"
+klasse = "Aktienverlust ohne Aktiengewinn: mindert die Dividenden nicht und wird als Aktienverlust vorgetragen."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Verlustverrechnung“"
+norm = "§ 20 Abs. 6 Satz 4 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Dividende", betrag = "2000" }, { art = "Veräußerung Aktie", betrag = "-1500" }]
+[fall.erwartet]
+zeile_19 = "500"
+zeile_23 = "1500"
+einkuenfte_kapitalvermoegen = "1000"
+einkommensteuer_32d = "250.00"
+solidaritaetszuschlag_32d = "13.75"
+verlustvortrag = { aktien = "1500", sonstige = "0" }
+
+[[fall]]
+id = "est-kap-012"
+klasse = "Sonstiger Verlust (Anleihe) mindert die Dividenden; der Sparer-Pauschbetrag ist auf die verrechneten Erträge begrenzt."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ und „Sparer-Pauschbetrag“"
+norm = "§ 20 Abs. 6 Satz 1, Abs. 9 Satz 4 EStG; BMF vom 14.05.2025 Rn. 118, 119b"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Dividende", betrag = "2000" }, { art = "Veräußerung Anleihe", betrag = "-1500" }]
+[fall.erwartet]
+zeile_19 = "500"
+zeile_22 = "1500"
+sparer_pauschbetrag = "500"
+einkuenfte_kapitalvermoegen = "0"
+einkommensteuer_32d = "0.00"
+verlustvortrag = { aktien = "0", sonstige = "0" }
+
+[[fall]]
+id = "est-kap-013"
+klasse = "Aktiengewinn und höherer Aktienverlust im Jahr: Saldo im Aktientopf negativ und vorgetragen, Zeile 19 negativ, die Dividenden bleiben steuerpflichtig."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ und „Erträge bei einem ausländischen Broker“"
+norm = "§ 20 Abs. 6 Satz 4 EStG; Anleitung zur Anlage KAP 2025, Zeilen 19, 20 und 23"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Veräußerung Aktie", betrag = "1000" }, { art = "Veräußerung Aktie", betrag = "-3000" }, { art = "Dividende", betrag = "1500" }]
+[fall.erwartet]
+zeile_19 = "-500"
+zeile_20 = "1000"
+zeile_23 = "3000"
+einkuenfte_kapitalvermoegen = "500"
+einkommensteuer_32d = "125.00"
+solidaritaetszuschlag_32d = "6.87"
+verlustvortrag = { aktien = "2000", sonstige = "0" }
+
+[[fall]]
+id = "est-kap-014"
+klasse = "Sonstiger Verlustvortrag aus dem Vorjahr mindert die Erträge vor dem Sparer-Pauschbetrag."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ (Reihenfolge) und „Sparer-Pauschbetrag“ (Reihenfolge)"
+norm = "§ 20 Abs. 6 Satz 2 und 3 EStG; BMF vom 14.05.2025 Rn. 118, 119b"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+verlustvortrag_vorjahr = { aktien = "0", sonstige = "800" }
+auslaendischer_broker = [{ art = "Zinsen", betrag = "3000" }]
+[fall.erwartet]
+zeile_19 = "3000"
+einkuenfte_kapitalvermoegen = "1200"
+einkommensteuer_32d = "300.00"
+solidaritaetszuschlag_32d = "16.50"
+verlustvortrag = { aktien = "0", sonstige = "0" }
+
+[[fall]]
+id = "est-kap-015"
+klasse = "Aktienverlustvortrag nur mit Aktiengewinnen des Jahres; der Rest bleibt vorgetragen, die Dividenden mindert er nicht."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Verlustverrechnung“ (Reihenfolge)"
+norm = "§ 20 Abs. 6 Satz 4 EStG; BMF vom 14.05.2025 Rn. 118"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+verlustvortrag_vorjahr = { aktien = "1000", sonstige = "0" }
+auslaendischer_broker = [{ art = "Veräußerung Aktie", betrag = "600" }, { art = "Dividende", betrag = "2000" }]
+[fall.erwartet]
+zeile_19 = "2600"
+zeile_20 = "600"
+einkuenfte_kapitalvermoegen = "1000"
+einkommensteuer_32d = "250.00"
+solidaritaetszuschlag_32d = "13.75"
+verlustvortrag = { aktien = "400", sonstige = "0" }
+
+[[fall]]
+id = "est-kap-016"
+klasse = "Steuerbescheinigung 2025 weist Verluste aus Termingeschäften noch gesondert aus (Zeile 14): übernommen und mit allen positiven Kapitalerträgen verrechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Verlustverrechnung“ (Termingeschäfte und Forderungsausfälle)"
+norm = "§ 20 Abs. 6 EStG in der für 2025 geltenden Fassung; § 32d Abs. 4 EStG; Anleitung zur Anlage KAP 2025, Zeilen 14 und 15"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_ueberpruefung = true
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "5000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "1000.00", solidaritaetszuschlag = "55.00" }, { aussteller = "Bank B", kapitalertraege = "0", verlust_termingeschaefte = "3000" }]
+[fall.erwartet]
+zeile_5 = true
+zeile_7 = "5000"
+zeile_14 = "3000"
+zeile_16 = "1000"
+zeile_37 = "1000.00"
+zeile_38 = "55.00"
+einkuenfte_kapitalvermoegen = "1000"
+einkommensteuer_32d = "250.00"
+solidaritaetszuschlag_32d = "13.75"
+anzurechnende_kapitalertragsteuer = "1000.00"
+anzurechnender_solidaritaetszuschlag = "55.00"
+
+[[fall]]
+id = "est-kap-017"
+klasse = "Verlust bei einer deutschen Bank ohne Verlustbescheinigung: nicht in Zeile 12, nicht verrechnet; er bleibt im Verlusttopf der Bank."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ (Satz 5) und „Steuerbescheinigung und Zeilen“"
+norm = "§ 20 Abs. 6 Satz 5, § 43a Abs. 3 Satz 3 bis 5 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_ueberpruefung = true
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "3000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "500.00", solidaritaetszuschlag = "27.50" }]
+angabe_der_person = "Bei Bank B steht ein nicht ausgeglichener Verlust von 1.500 Euro; eine Verlustbescheinigung wurde nicht beantragt."
+[fall.erwartet]
+zeile_7 = "3000"
+zeile_16 = "1000"
+zeile_12_leer = true
+einkuenfte_kapitalvermoegen = "2000"
+einkommensteuer_32d = "500.00"
+solidaritaetszuschlag_32d = "27.50"
+hinweis = "Verlust bleibt bei der Bank und wird dort ins Folgejahr übertragen."
+
+# --- Ausländische Quellensteuer ---
+
+[[fall]]
+id = "est-kap-018"
+klasse = "Quellensteuer unter 25 Prozent ohne Ermäßigungsanspruch: voll angerechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Anrechnung ausländischer Quellensteuer“"
+norm = "§ 32d Abs. 1 Satz 2, Abs. 5 Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "1000"
+auslaendischer_broker = [{ art = "Dividende", betrag = "1000", quellensteuer = "150.00", ermaessigungsanspruch = "0.00" }]
+[fall.erwartet]
+zeile_19 = "1000"
+zeile_41 = "150.00"
+einkuenfte_kapitalvermoegen = "1000"
+angerechnete_quellensteuer = "150.00"
+einkommensteuer_32d = "100.00"
+solidaritaetszuschlag_32d = "5.50"
+
+[[fall]]
+id = "est-kap-019"
+klasse = "Quellensteuer mit Ermäßigungsanspruch nach einem Abkommen: angerechnet wird nur der Teil nach Abzug des Anspruchs."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Anrechnung ausländischer Quellensteuer“ (Beispiel Rn. 148)"
+norm = "§ 32d Abs. 5 Satz 1 EStG; BMF vom 14.05.2025 Rn. 148"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "1000"
+auslaendischer_broker = [{ art = "Dividende", betrag = "1000", quellensteuer = "300.00", ermaessigungsanspruch = "150.00" }]
+[fall.erwartet]
+zeile_41 = "150.00"
+angerechnete_quellensteuer = "150.00"
+einkommensteuer_32d = "100.00"
+solidaritaetszuschlag_32d = "5.50"
+
+[[fall]]
+id = "est-kap-020"
+klasse = "Quellensteuer über 25 Prozent ohne Ermäßigungsanspruch: angerechnet höchstens 25 Prozent des Ertrags."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Anrechnung ausländischer Quellensteuer“"
+norm = "§ 32d Abs. 5 Satz 1 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "1000"
+auslaendischer_broker = [{ art = "Dividende", betrag = "1000", quellensteuer = "300.00", ermaessigungsanspruch = "0.00" }]
+[fall.erwartet]
+angerechnete_quellensteuer = "250.00"
+einkommensteuer_32d = "0.00"
+solidaritaetszuschlag_32d = "0.00"
+
+[[fall]]
+id = "est-kap-021"
+klasse = "Institutsübergreifend: Verlustbescheinigung und Sparer-Pauschbetrag mindern die deutsche Steuer, auf die Quellensteuer angerechnet wird; der Rest der Quellensteuer verfällt, die Kapitalertragsteuer wird angerechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Anrechnung ausländischer Quellensteuer“ (Beispiel Rn. 122)"
+norm = "§ 32d Abs. 4, Abs. 5 Satz 3, § 36 Abs. 2 Nr. 2 EStG; BMF vom 14.05.2025 Rn. 122"
+anmerkung = "Zahlen des Beispiels der Verwaltung in Rn. 122."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_ueberpruefung = true
+steuerbescheinigungen = [{ aussteller = "Bank X", kapitalertraege = "0", verlust_ohne_aktien = "200", verlustbescheinigung = true, quellensteuer_nicht_angerechnet = "15.00" }, { aussteller = "Bank Y", kapitalertraege = "700", sparer_pauschbetrag = "700", quellensteuer_nicht_angerechnet = "70.00" }, { aussteller = "Bank Z", kapitalertraege = "624", kapitalertragsteuer = "156.00", solidaritaetszuschlag = "8.58" }]
+[fall.erwartet]
+zeile_7 = "1324"
+zeile_12 = "200"
+zeile_16 = "700"
+zeile_37 = "156.00"
+zeile_38 = "8.58"
+zeile_41 = "85.00"
+einkuenfte_kapitalvermoegen = "124"
+angerechnete_quellensteuer = "31.00"
+einkommensteuer_32d = "0.00"
+solidaritaetszuschlag_32d = "0.00"
+anzurechnende_kapitalertragsteuer = "156.00"
+anzurechnender_solidaritaetszuschlag = "9.00"
+
+[[fall]]
+id = "est-kap-022"
+klasse = "Quellensteuer und Kirchensteuer zusammen: (e - 4q) / (4 + k)."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Steuersatz, Kirchensteuer und Solidaritätszuschlag“; Anwendung Nr. 2"
+norm = "§ 32d Abs. 1 Satz 2 bis 5, Abs. 5 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuersatz = "9"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Dividende", betrag = "5090", quellensteuer = "409.00", ermaessigungsanspruch = "0.00" }]
+[fall.erwartet]
+einkuenfte_kapitalvermoegen = "4090"
+angerechnete_quellensteuer = "409.00"
+einkommensteuer_32d = "600.00"
+kirchensteuer_32d = "54.00"
+solidaritaetszuschlag_32d = "33.00"
+
+[[fall]]
+id = "est-kap-023"
+klasse = "Quellensteuer ohne Angabe, ob ein Ermäßigungsanspruch besteht: Rückfrage statt Rechnung."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Folgen für die Software“ (Rückfrage) und „Offene Punkte“ (Abkommen)"
+norm = "§ 32d Abs. 5 Satz 1 EStG"
+erwartet_ablehnung = "Der anrechenbare Betrag ist die gezahlte Steuer minus Ermäßigungsanspruch; ohne diese Angabe fragt die Software nach dem Anspruch, statt die gezahlte Steuer anzurechnen."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "1000"
+auslaendischer_broker = [{ art = "Dividende", betrag = "1000", quellensteuer = "200.00" }]
+
+# --- Überprüfung des Steuereinbehalts (Zeile 5) ---
+
+[[fall]]
+id = "est-kap-024"
+klasse = "Sparer-Pauschbetrag nicht ausgeschöpft (kein Freistellungsauftrag): Antrag in Zeile 5 lohnt, die einbehaltene Steuer wird angerechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Ergebnis“ (Tabelle) und „Überprüfung des Steuereinbehalts“; Anwendung Nr. 3"
+norm = "§ 32d Abs. 4, § 20 Abs. 9, § 36 Abs. 2 Nr. 2 EStG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "800", sparer_pauschbetrag = "0", kapitalertragsteuer = "200.00", solidaritaetszuschlag = "11.00" }]
+sparer_pauschbetrag_zeile_17 = "0"
+[fall.erwartet]
+anlage_kap = "Antrag lohnt"
+zeile_5 = true
+zeile_7 = "800"
+zeile_16 = "0"
+zeile_17 = "0"
+zeile_37 = "200.00"
+zeile_38 = "11.00"
+einkuenfte_kapitalvermoegen = "0"
+einkommensteuer_32d = "0.00"
+solidaritaetszuschlag_32d = "0.00"
+anzurechnende_kapitalertragsteuer = "200.00"
+anzurechnender_solidaritaetszuschlag = "11.00"
+
+[[fall]]
+id = "est-kap-025"
+klasse = "Verlustbescheinigung (sonstige Verluste) einer Bank gegen Erträge einer anderen Bank: institutsübergreifend verrechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ und „Überprüfung des Steuereinbehalts“"
+norm = "§ 32d Abs. 4, § 20 Abs. 6 Satz 5, § 43a Abs. 3 Satz 4 EStG; BMF vom 14.05.2025 Rn. 118"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_ueberpruefung = true
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "0", verlust_ohne_aktien = "1500", verlustbescheinigung = true }, { aussteller = "Bank B", kapitalertraege = "4000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "750.00", solidaritaetszuschlag = "41.25" }]
+[fall.erwartet]
+zeile_7 = "4000"
+zeile_12 = "1500"
+zeile_16 = "1000"
+zeile_37 = "750.00"
+zeile_38 = "41.25"
+einkuenfte_kapitalvermoegen = "1500"
+einkommensteuer_32d = "375.00"
+solidaritaetszuschlag_32d = "20.62"
+anzurechnende_kapitalertragsteuer = "750.00"
+anzurechnender_solidaritaetszuschlag = "42.00"
+
+[[fall]]
+id = "est-kap-026"
+klasse = "Aktienverlust laut Verlustbescheinigung gegen Aktiengewinne einer anderen Bank: nur im Aktientopf verrechnet, der Rest vorgetragen."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ und „Steuerbescheinigung und Zeilen“"
+norm = "§ 20 Abs. 6 Satz 4 und 5, § 32d Abs. 4 EStG; BMF vom 14.05.2025 Rn. 118, 119"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_ueberpruefung = true
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "0", verlust_aktien = "2000", verlustbescheinigung = true }, { aussteller = "Bank B", kapitalertraege = "5000", davon_aktiengewinne = "1500", sparer_pauschbetrag = "1000", kapitalertragsteuer = "1000.00", solidaritaetszuschlag = "55.00" }]
+[fall.erwartet]
+zeile_7 = "5000"
+zeile_8 = "1500"
+zeile_13 = "2000"
+zeile_16 = "1000"
+einkuenfte_kapitalvermoegen = "2500"
+einkommensteuer_32d = "625.00"
+solidaritaetszuschlag_32d = "34.37"
+verlustvortrag = { aktien = "500", sonstige = "0" }
+anzurechnende_kapitalertragsteuer = "1000.00"
+anzurechnender_solidaritaetszuschlag = "55.00"
+
+[[fall]]
+id = "est-kap-027"
+klasse = "Zwei Steuerbescheinigungen mit Cent: Zeilen als Summe, die Anrechnung je Abzugsteuer als Summe auf volle Euro aufgerundet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Steuerbescheinigung und Zeilen“ und „Überprüfung des Steuereinbehalts“ (Anrechnung)"
+norm = "§ 36 Abs. 2 Nr. 2, Abs. 3 EStG; § 1 Abs. 2 SolzG"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_ueberpruefung = true
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "1401", sparer_pauschbetrag = "1000", kapitalertragsteuer = "100.25", solidaritaetszuschlag = "5.51" }, { aussteller = "Bank B", kapitalertraege = "202", sparer_pauschbetrag = "0", kapitalertragsteuer = "50.50", solidaritaetszuschlag = "2.77" }]
+[fall.erwartet]
+zeile_7 = "1603"
+zeile_16 = "1000"
+zeile_37 = "150.75"
+zeile_38 = "8.28"
+einkuenfte_kapitalvermoegen = "603"
+einkommensteuer_32d = "150.75"
+solidaritaetszuschlag_32d = "8.29"
+anzurechnende_kapitalertragsteuer = "151.00"
+anzurechnender_solidaritaetszuschlag = "9.00"
+
+# --- Zuordnung zu den Zeilen ---
+
+[[fall]]
+id = "est-kap-028"
+klasse = "Felder einer Steuerbescheinigung (Muster I, Fassung 2022) in die Zeilen der Anlage KAP 2025, mit von der Bank angerechneter Quellensteuer."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Steuerbescheinigung und Zeilen“ (Tabelle)"
+norm = "§ 45a Abs. 2 EStG; BMF vom 23.05.2022, Muster I; BMF vom 16.05.2025 Abschnitt VI"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_ueberpruefung = true
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "2500", davon_aktiengewinne = "800", sparer_pauschbetrag = "1000", kapitalertragsteuer = "345.00", solidaritaetszuschlag = "18.97", quellensteuer_angerechnet = "30.00", quellensteuer_nicht_angerechnet = "0.00" }]
+[fall.erwartet]
+zeile_7 = "2500"
+zeile_8 = "800"
+zeile_16 = "1000"
+zeile_37 = "345.00"
+zeile_38 = "18.97"
+zeile_40 = "30.00"
+
+[[fall]]
+id = "est-kap-029"
+klasse = "Ausländischer Broker mit Dividenden, Zinsen, Aktiengewinn und Aktienverlust: Zeile 19 ist der Saldo, Zeilen 20 und 23 die enthaltenen Aktiengewinne und -verluste."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Erträge bei einem ausländischen Broker“; Anwendung Nr. 1"
+norm = "§ 32d Abs. 3, § 20 Abs. 6 Satz 4, Abs. 9 EStG; Anleitung zur Anlage KAP 2025, Zeilen 19 bis 23"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Dividende", betrag = "800" }, { art = "Zinsen", betrag = "200" }, { art = "Veräußerung Aktie", betrag = "1500" }, { art = "Veräußerung Aktie", betrag = "-500" }]
+[fall.erwartet]
+zeile_19 = "2000"
+zeile_20 = "1500"
+zeile_23 = "500"
+einkuenfte_kapitalvermoegen = "1000"
+einkommensteuer_32d = "250.00"
+solidaritaetszuschlag_32d = "13.75"
+
+[[fall]]
+id = "est-kap-030"
+klasse = "Verlust aus einem Termingeschäft beim ausländischen Broker: in Zeile 19 enthalten und in Zeile 22, keine eigene Zeile 24 mehr."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ (Termingeschäfte, gelöschte Zeilen) und „Offene Punkte“ (Widerspruch in der Anleitung)"
+norm = "§ 20 Abs. 6 Satz 1 EStG; Jahresdokumentation ESt 2025, Anlage KAP (E1902403 gelöscht)"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Zinsen", betrag = "3000" }, { art = "Termingeschäft", betrag = "-1000" }]
+[fall.erwartet]
+zeile_19 = "2000"
+zeile_22 = "1000"
+einkuenfte_kapitalvermoegen = "1000"
+einkommensteuer_32d = "250.00"
+solidaritaetszuschlag_32d = "13.75"
+
+[[fall]]
+id = "est-kap-031"
+klasse = "Veräußerung in Fremdwährung: Anschaffungskosten zum Kurs am Tag der Anschaffung, Erlös zum Kurs am Tag der Veräußerung umgerechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Erträge bei einem ausländischen Broker“"
+norm = "§ 20 Abs. 4 Satz 1 EStG"
+anmerkung = "Mit dem Kurs der Veräußerung für beide Beträge wären es 283,33 Euro; das ist falsch."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "1000"
+auslaendischer_broker = [{ art = "Veräußerung Aktie", anschaffung = { betrag_usd = "1100.00", kurs_usd_je_eur = "1.10" }, veraeusserung = { betrag_usd = "1440.00", kurs_usd_je_eur = "1.20" } }]
+[fall.erwartet]
+gewinn_eur = "200.00"
+zeile_19 = "200"
+zeile_20 = "200"
+einkuenfte_kapitalvermoegen = "200"
+einkommensteuer_32d = "50.00"
+solidaritaetszuschlag_32d = "2.75"
+
+[[fall]]
+id = "est-kap-032"
+klasse = "Ausschüttung eines Investmentfonds (ETF) beim ausländischen Broker: gehört in die Anlage KAP-INV, die die Software noch nicht rechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Anlage KAP 2025, Zeilen“ (weitere Anlagen) und „Folgen für die Software“ (noch nicht berechnet)"
+norm = "§ 16 InvStG; Anleitung zur Anlage KAP 2025 und KAP-INV"
+erwartet_ablehnung = "Investmenterträge ohne inländischen Steuerabzug gehören in die Anlage KAP-INV, nicht in Zeile 19; die Software meldet den Fall als noch nicht berechnet, statt ihn in Zeile 19 zu buchen."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+auslaendischer_broker = [{ art = "Ausschüttung Investmentfonds", betrag = "500" }]
+
+# --- Günstigerprüfung (Zeile 4) ---
+
+[[fall]]
+id = "est-kap-033"
+klasse = "Günstigerprüfung, niedriges Einkommen: Tarif günstiger als 25 Prozent, die Kapitaleinkünfte werden tariflich besteuert."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Günstigerprüfung, § 32d Abs. 6 EStG“; Anwendung Nr. 4"
+norm = "§ 32d Abs. 6 Satz 1, § 32a Abs. 1, § 36 Abs. 2 Nr. 2, Abs. 3 EStG; § 3 Abs. 3, § 4 SolzG"
+anmerkung = "Ersetzt est-offen-017. Der Fall setzt voraus, dass kein Abzug vom Gesamtbetrag der Einkünfte abhängt."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_guenstigerpruefung = true
+zu_versteuerndes_einkommen_ohne_kapitalvermoegen = "8000"
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "6000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "1250.00", solidaritaetszuschlag = "68.75" }]
+[fall.erwartet]
+zeile_4 = true
+zeile_7 = "6000"
+zeile_16 = "1000"
+einkuenfte_kapitalvermoegen = "5000"
+tariflich_gesamt = "134.00"
+abgeltend_gesamt = "1318.75"
+ergebnis = "tariflich"
+zu_versteuerndes_einkommen = "13000"
+tarifliche_einkommensteuer = "134"
+solidaritaetszuschlag = "0.00"
+anzurechnende_kapitalertragsteuer = "1250.00"
+anzurechnender_solidaritaetszuschlag = "69.00"
+
+[[fall]]
+id = "est-kap-034"
+klasse = "Günstigerprüfung, hohes Einkommen: Tarif ungünstiger, der Antrag gilt als nicht gestellt."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Günstigerprüfung, § 32d Abs. 6 EStG“; Anwendung Nr. 5"
+norm = "§ 32d Abs. 6 Satz 1 EStG; BMF vom 14.05.2025 Rn. 150"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_guenstigerpruefung = true
+zu_versteuerndes_einkommen_ohne_kapitalvermoegen = "60000"
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "6000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "1250.00", solidaritaetszuschlag = "68.75" }]
+[fall.erwartet]
+tariflich_gesamt = "16409.00"
+abgeltend_gesamt = "15733.75"
+ergebnis = "abgeltend"
+tarifliche_einkommensteuer = "14415"
+einkommensteuer_32d = "1250.00"
+
+[[fall]]
+id = "est-kap-035"
+klasse = "Günstigerprüfung mit ausländischer Quellensteuer: angerechnet höchstens die zusätzliche tarifliche Steuer auf die Kapitaleinkünfte."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Günstigerprüfung, § 32d Abs. 6 EStG“ (Anrechnungshöchstbetrag)"
+norm = "§ 32d Abs. 6 Satz 2, Abs. 5 EStG; BMF vom 14.05.2025 Rn. 151"
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_guenstigerpruefung = true
+zu_versteuerndes_einkommen_ohne_kapitalvermoegen = "12096"
+auslaendischer_broker = [{ art = "Dividende", betrag = "2000", quellensteuer = "100.00", ermaessigungsanspruch = "0.00" }]
+[fall.erwartet]
+zeile_4 = true
+zeile_19 = "2000"
+zeile_41 = "100.00"
+einkuenfte_kapitalvermoegen = "1000"
+tarifliche_einkommensteuer = "149"
+anrechnungshoechstbetrag_quellensteuer = "149.00"
+angerechnete_quellensteuer = "100.00"
+tariflich_gesamt = "49.00"
+abgeltend_gesamt = "158.25"
+ergebnis = "tariflich"
+
+[[fall]]
+id = "est-kap-036"
+klasse = "Günstigerprüfung bei Verlust aus einer anderen Einkunftsart: tariflich wird der Verlust mit den Kapitaleinkünften ausgeglichen, Steuer 0, die Kapitalertragsteuer wird angerechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Günstigerprüfung, § 32d Abs. 6 EStG“ (Beispiel Rn. 150)"
+norm = "§ 32d Abs. 6 Satz 1, § 20 Abs. 6 Satz 1 EStG; BMF vom 14.05.2025 Rn. 146, 150"
+anmerkung = "Zahlen des Beispiels der Verwaltung in Rn. 150 (Verlust aus Gewerbebetrieb 20.000 Euro, Einkünfte aus Kapitalvermögen 25.000 Euro). Ohne Antrag bliebe der Verlust nach § 10d EStG erhalten; die Prüfung vergleicht nur die Steuer des Jahres."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_guenstigerpruefung = true
+summe_der_einkuenfte_ohne_kapitalvermoegen = "-20000"
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "26000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "6250.00", solidaritaetszuschlag = "343.75" }]
+[fall.erwartet]
+einkuenfte_kapitalvermoegen = "25000"
+tarifliche_einkommensteuer = "0"
+tariflich_gesamt = "0.00"
+abgeltend_gesamt = "6593.75"
+ergebnis = "tariflich"
+anzurechnende_kapitalertragsteuer = "6250.00"
+anzurechnender_solidaritaetszuschlag = "344.00"
+
+[[fall]]
+id = "est-kap-037"
+klasse = "Zusammenveranlagung, Günstigerprüfung nur bei einer Person beantragt: Rückfrage, der Antrag gilt nur für beide."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Günstigerprüfung, § 32d Abs. 6 EStG“ (Formularregeln)"
+norm = "§ 32d Abs. 6 Satz 4 EStG; Jahresdokumentation ESt 2025, Regeln 192035, 193035"
+erwartet_ablehnung = "Bei Zusammenveranlagung kann der Antrag nur für sämtliche Kapitalerträge beider Ehegatten gestellt werden; die Software fragt, ob er für beide gelten soll, und übermittelt nicht mit nur einem Häkchen."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kirchensteuer = "keine"
+person_a = { antrag_guenstigerpruefung = true }
+person_b = { antrag_guenstigerpruefung = false }
+
+[[fall]]
+id = "est-kap-038"
+klasse = "Günstigerprüfung zusammen mit einem Sparer-Pauschbetrag auf nicht erklärte Erträge (Zeile 17): Widerspruch, Rückfrage."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Sparer-Pauschbetrag“ (Zeile 17) und „Günstigerprüfung, § 32d Abs. 6 EStG“ (alle Erträge, Formularregeln)"
+norm = "§ 32d Abs. 6 Satz 3 EStG; BMF vom 14.05.2025 Rn. 150; Jahresdokumentation ESt 2025, Regel 192052"
+erwartet_ablehnung = "Mit der Günstigerprüfung sind sämtliche Kapitalerträge zu erklären; ein Pauschbetrag auf nicht erklärte Erträge zeigt, dass Erträge fehlen. Die Software fragt nach der fehlenden Steuerbescheinigung."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+antrag_guenstigerpruefung = true
+sparer_pauschbetrag_zeile_17 = "400"
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "2000", sparer_pauschbetrag = "600", kapitalertragsteuer = "350.00", solidaritaetszuschlag = "19.25" }]
+
+# --- Offene Punkte der kb ---
+
+[[fall]]
+id = "est-kap-039"
+klasse = "Günstigerprüfung bei Kirchensteuerpflicht."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (Günstigerprüfung bei Kirchensteuerpflicht)"
+norm = "§ 32d Abs. 6 Satz 1, § 10 Abs. 1 Nr. 4, § 51a EStG; BMF vom 14.05.2025 Rn. 150"
+erwartet_status = "nicht_berechenbar"
+grund = "Der Vergleich schließt die Kirchensteuer ein; ihre Höhe hängt vom Landesrecht ab, und bei tariflicher Besteuerung wird sie Sonderausgabe. Die kb leitet die Rechnung nicht ab."
+bestimmt = "Einkünfte aus Kapitalvermögen 5.000 Euro; ohne Tarif wäre die Steuer 5.000 / 4,09 Euro nach § 32d Abs. 1 Satz 4 EStG und die Kirchensteuer 9 Prozent davon."
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuersatz = "9"
+antrag_guenstigerpruefung = true
+zu_versteuerndes_einkommen_ohne_kapitalvermoegen = "8000"
+steuerbescheinigungen = [{ aussteller = "Bank A", kapitalertraege = "6000", sparer_pauschbetrag = "1000", kapitalertragsteuer = "1222.49", solidaritaetszuschlag = "67.23", kirchensteuer = "110.02" }]
+
+[[fall]]
+id = "est-kap-040"
+klasse = "Zusammenveranlagung, ein Ehegatte mit Verlust aus Kapitalvermögen, der andere mit Erträgen: Verlustausgleich zwischen den Ehegatten und gemeinsamer Sparer-Pauschbetrag."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (Verlustverrechnung zwischen Ehegatten)"
+norm = "§ 20 Abs. 6 Satz 3, Abs. 9 Satz 3 und 4 EStG; BMF vom 14.05.2025 Rn. 274"
+erwartet_status = "nicht_berechenbar"
+grund = "Die Reihenfolge von gemeinsamem Verlustausgleich und gemeinsamem Sparer-Pauschbetrag ist in der kb nicht abgeleitet."
+kandidaten = ["erst Verlustausgleich zwischen den Ehegatten: 2.000 minus 3.000, Einkünfte 0, sonstiger Verlustvortrag 1.000 Euro", "erst gemeinsamer Sparer-Pauschbetrag bei Person A (Rn. 274), dann Verlustausgleich: Einkünfte 0, sonstiger Verlustvortrag 3.000 Euro"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Zusammenveranlagung"
+kirchensteuer = "keine"
+person_a = { sparer_pauschbetrag_zeile_17 = "0", auslaendischer_broker = [{ art = "Zinsen", betrag = "2000" }] }
+person_b = { sparer_pauschbetrag_zeile_17 = "0", auslaendischer_broker = [{ art = "Veräußerung Anleihe", betrag = "-3000" }] }
+
+[[fall]]
+id = "est-kap-041"
+klasse = "Sonstiger Verlust des Jahres neben Aktiengewinn, Dividenden und Aktienverlustvortrag: welche Erträge der sonstige Verlust zuerst mindert."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (Zuordnung innerhalb von Schritt 2 der Rn. 118)"
+norm = "§ 20 Abs. 6 Satz 1 bis 4 EStG; BMF vom 14.05.2025 Rn. 118"
+erwartet_status = "nicht_berechenbar"
+grund = "Rn. 118 nennt die Reihenfolge der Töpfe, aber nicht, ob ein sonstiger Verlust zuerst Aktiengewinne oder zuerst andere Erträge mindert; davon hängen Steuer und Vortrag ab."
+kandidaten = ["Verlust gegen Dividenden: Aktiengewinn 2.000 gegen Vortrag 2.000, Einkünfte 1.000, Steuer 250,00 Euro, Aktienvortrag 0", "Verlust gegen Aktiengewinn: Aktiengewinn 1.000 gegen Vortrag, Einkünfte 2.000, Steuer 500,00 Euro, Aktienvortrag 1.000"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+sparer_pauschbetrag_zeile_17 = "0"
+verlustvortrag_vorjahr = { aktien = "2000", sonstige = "0" }
+auslaendischer_broker = [{ art = "Veräußerung Aktie", betrag = "2000" }, { art = "Veräußerung Anleihe", betrag = "-1000" }, { art = "Dividende", betrag = "3000" }]
+
+[[fall]]
+id = "est-kap-042"
+klasse = "Umrechnung bei einem ausländischen Broker, wenn zwei Kursquellen für denselben Tag verschiedene Kurse liefern."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (Kurs für die Umrechnung)"
+norm = "§ 20 Abs. 4 Satz 1 EStG; BMF vom 14.05.2025 Rn. 247"
+erwartet_status = "nicht_berechenbar"
+grund = "Die kb belegt die Zeitpunkte der Umrechnung, nicht die Kursquelle für die Veranlagung."
+bestimmt = "Umgerechnet wird der Ertrag am Tag des Zuflusses."
+kandidaten = ["Devisenbriefkurs am Tag des Zuflusses (wie beim inländischen Steuerabzug, Rn. 247)", "anderer amtlicher Tageskurs"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+auslaendischer_broker = [{ art = "Dividende", betrag_usd = "1000.00", kurse_am_zuflusstag = [{ quelle = "Devisenbriefkurs", usd_je_eur = "1.10" }, { quelle = "Referenzkurs", usd_je_eur = "1.08" }] }]
+
+[[fall]]
+id = "est-kap-043"
+klasse = "Teilverkauf aus zwei Kaufposten in einem Depot bei einem ausländischen Verwahrer."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (zuerst angeschafft, zuerst veräußert im ausländischen Depot)"
+norm = "§ 20 Abs. 4 Satz 7 EStG; BMF vom 14.05.2025 Rn. 97"
+erwartet_status = "nicht_berechenbar"
+grund = "Ob § 20 Abs. 4 Satz 7 EStG für ein Depot bei einem ausländischen Verwahrer gilt, ist in der kb offen."
+bestimmt = "Anschaffungskosten jedes Postens in Euro zum Kurs seines Anschaffungstags."
+kandidaten = ["zuerst angeschafft, zuerst veräußert: Gewinn 500,00 Euro", "Zuordnung des Brokers zum zweiten Posten: Gewinn 0,00 Euro"]
+[fall.gegeben]
+jahr = 2025
+veranlagung = "Einzelveranlagung"
+kirchensteuer = "keine"
+kaufposten = [{ datum = "2024-02-01", stueck = 10, anschaffungskosten_eur = "1000.00" }, { datum = "2024-09-01", stueck = 10, anschaffungskosten_eur = "1500.00" }]
+veraeusserung = { datum = "2025-05-02", stueck = 10, erloes_eur = "1500.00", zuordnung_des_brokers = "Posten vom 2024-09-01" }
