@@ -286,5 +286,6 @@ export default {
 - `k` enthält die Route (`pfad`, `query`), `lang`, den aktiven Mandanten, ob der Aufrufer sein Inhaber ist, `call(kind, name, payload)` für jeden Command und jede Query mit Sitzung und Mandanten-Header, und `go(path)`.
 - `zeigen` wird erneut aufgerufen, wenn Route, Sprache oder Mandant wechseln. In `el` lässt sich jedes Framework mounten (ein Svelte-, React- oder reines DOM-Bundle); die Design-Tokens der App (CSS Custom Properties) gelten darin.
 - `visible(k)` entscheidet je Aufrufer, ob es eine Seite gibt, etwa nach Feature-Flag oder Recht; ein Fehler blendet sie aus. Was jeder Aufruf darf, entscheidet weiter der Server.
+- Ein `navigation`-Eintrag mit `unten: true` steht in der Sidebar unter Konto und auf dem Phone in der Gruppe Konto von Mehr, für jeden Mandanten: für einen Bereich des Accounts statt der Bücher des Mandanten.
 - Auf der Startseite bleiben die Tabs (Scannen, Zu erledigen), der Nächste Schritt und die Fristen die der App. Eine Route der App wird nie übernommen.
 - Für einen Haushalt (Mandant „Privat“) ist die `startseite`-Seite die ganze Startseite: Das Modul zeichnet seine Liste der Gespräche selbst (eine Spalte auf breiten Bildschirmen, unter 1100 px hinter einem Knopf), die App behält das Panel der Einkommensteuererklärung daneben und benennt den Eintrag der Navigation nach dem `titel` der Seite.
