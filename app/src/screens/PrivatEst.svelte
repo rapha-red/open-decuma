@@ -85,7 +85,7 @@
   // Inside the step's own form, so a div with its own button (and Enter) instead of a nested form.
   async function eintragen(box: HTMLElement) {
     const v = (name: string) => (box.querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLSelectElement | null)?.value
-    const [form, line] = String(v('zeile')).split(':')
+    const [form, line] = String((box.querySelector('input[type=radio]:checked') as HTMLInputElement | null)?.value).split(':')
     const c = cent(v('betrag'))
     if (c === null) return
     const r = await tun(() => command('input.set', { year: JAHR, kind: 'own_entry', bezug: v('person') ?? e!.persons[0].id, werte: { form, line, amount: dezimal(c) } }))
@@ -158,6 +158,10 @@
   const neu = (art: string, p: string, werte: Record<string, unknown>) => tun(() => command('input.set', { year: JAHR, kind: art, bezug: p, werte }))
   const andern = (a: Angabe, patch: Record<string, unknown>) => tun(() => command('input.set', { year: JAHR, id: a.id, kind: a.kind, bezug: a.bezug, werte: { ...(a.werte as object), ...patch }, beleg_ids: a.beleg_ids }))
   const kurs = (s: string) => (s.trim() ? betrag(s) : null)
+  /** A rate keeps its decimals (1,0834 or 1.0834); not a number: none. */
+  const rate = (s: string) => (/^\d+([.,]\d+)?$/.test(s.trim()) ? s.trim().replace(',', '.') : null)
+  const zahlText = (v: string | null | undefined) => (v ? feld({ werte: { v } } as unknown as Angabe, 'v') : '')
+  const rateText = (v: string | null | undefined) => (v ? (lang() === 'de' ? String(v).replace('.', ',') : String(v)) : '')
   type Umger = { amount: string; rate?: string | null }
   const z5 = (a: Angabe | undefined) => ({ true: 'ja', false: 'nein' })[roh(a, 'ueberpruefung') as 'true' | 'false'] ?? 'auto'
 </script>
@@ -281,7 +285,7 @@
                   {/if}
                   <div class="eigen-neu" role="group" aria-label={n.form}>
                     {#if ihr}<label class="field"><span>{t('es.eigen.person')}</span><select name="person">{#each e.persons as p (p.id)}<option value={p.id}>{vorname(p.name)}</option>{/each}</select></label>{/if}
-                    <label class="field"><span>{t('es.eigen.zeile')}</span><select name="zeile">{#each n.entry_lines as l (l.form + l.line)}<option value={l.form + ':' + l.line}>{FORM[l.form]}, {t('anl.zeile', { n: l.line })}: {l.label}</option>{/each}</select></label>
+                    <fieldset class="zeile"><legend>{t('es.eigen.zeile')}</legend>{#each n.entry_lines as l, i (l.form + l.line)}<label class="check"><input type="radio" name={'zeile-' + n.topic} value={l.form + ':' + l.line} checked={i === 0} /> <span><span class="mono quiet">{FORM[l.form]}, {t('anl.zeile', { n: l.line })}</span> {l.label}</span></label>{/each}</fieldset>
                     <label class="field"><span>{t('es.eigen.betrag')}</span><input name="betrag" inputmode="decimal" autocomplete="off" onkeydown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); eintragen(ev.currentTarget.closest('.eigen-neu')!) } }} /></label>
                     <button type="button" class="btn" onclick={(ev) => eintragen(ev.currentTarget.closest('.eigen-neu')!)}>{t('es.eigen.eintragen')}</button>
                   </div>
@@ -475,13 +479,13 @@
                   <fieldset class="karte">
                     {@render wahl('art-' + a.id, t('es.ka.art'), AUSLAND, 'es.ka.art', w.kind, (v) => andern(a, { kind: v, ...(v === 'share_sale' || v === 'other_sale' ? {} : { acquisition: null }) }))}
                     <label class="field" for={kid('amt-' + a.id)}><span>{t(verkauf ? 'es.ka.erloes' : 'es.ka.betrag')}</span><input id={kid('amt-' + a.id)} inputmode="decimal" autocomplete="off" value={feld(a, 'amount')} onchange={(ev) => andern(a, { amount: betrag(ev.currentTarget.value) })} /></label>
-                    <label class="field" for={kid('rate-' + a.id)}><span><span class="term" use:tip={t('es.ka.kurs.tip')}>{t('es.ka.kurs')}</span></span><input id={kid('rate-' + a.id)} inputmode="decimal" autocomplete="off" value={w.rate ?? ''} onchange={(ev) => andern(a, { rate: kurs(ev.currentTarget.value) })} /></label>
+                    <label class="field" for={kid('rate-' + a.id)}><span><span class="term" use:tip={t('es.ka.kurs.tip')}>{t('es.ka.kurs')}</span></span><input id={kid('rate-' + a.id)} inputmode="decimal" autocomplete="off" value={rateText(w.rate)} onchange={(ev) => andern(a, { rate: rate(ev.currentTarget.value) })} /></label>
                     {#if verkauf}
-                      <label class="field" for={kid('acq-' + a.id)}><span>{t('es.ka.anschaffung')}</span><input id={kid('acq-' + a.id)} inputmode="decimal" autocomplete="off" value={w.acquisition?.amount ?? ''} onchange={(ev) => andern(a, { acquisition: ev.currentTarget.value.trim() ? { amount: betrag(ev.currentTarget.value), rate: w.acquisition?.rate ?? null } : null })} /></label>
-                      {#if w.acquisition}<label class="field" for={kid('acqr-' + a.id)}><span>{t('es.ka.anschaffung.kurs')}</span><input id={kid('acqr-' + a.id)} inputmode="decimal" autocomplete="off" value={w.acquisition.rate ?? ''} onchange={(ev) => andern(a, { acquisition: { ...w.acquisition, rate: kurs(ev.currentTarget.value) } })} /></label>{/if}
+                      <label class="field" for={kid('acq-' + a.id)}><span>{t('es.ka.anschaffung')}</span><input id={kid('acq-' + a.id)} inputmode="decimal" autocomplete="off" value={zahlText(w.acquisition?.amount)} onchange={(ev) => andern(a, { acquisition: ev.currentTarget.value.trim() ? { amount: betrag(ev.currentTarget.value), rate: w.acquisition?.rate ?? null } : null })} /></label>
+                      {#if w.acquisition}<label class="field" for={kid('acqr-' + a.id)}><span>{t('es.ka.anschaffung.kurs')}</span><input id={kid('acqr-' + a.id)} inputmode="decimal" autocomplete="off" value={rateText(w.acquisition.rate)} onchange={(ev) => andern(a, { acquisition: { ...w.acquisition, rate: rate(ev.currentTarget.value) } })} /></label>{/if}
                     {:else}
-                      <label class="field" for={kid('qst-' + a.id)}><span>{t('es.ka.qst')}</span><input id={kid('qst-' + a.id)} inputmode="decimal" autocomplete="off" value={w.quellensteuer ?? ''} onchange={(ev) => andern(a, { quellensteuer: kurs(ev.currentTarget.value) })} /></label>
-                      {#if w.quellensteuer}<label class="field" for={kid('erm-' + a.id)}><span>{t('es.ka.erm')}</span><input id={kid('erm-' + a.id)} inputmode="decimal" autocomplete="off" value={w.ermaessigungsanspruch ?? ''} onchange={(ev) => andern(a, { ermaessigungsanspruch: kurs(ev.currentTarget.value) })} /></label>{/if}
+                      <label class="field" for={kid('qst-' + a.id)}><span>{t('es.ka.qst')}</span><input id={kid('qst-' + a.id)} inputmode="decimal" autocomplete="off" value={zahlText(w.quellensteuer)} onchange={(ev) => andern(a, { quellensteuer: kurs(ev.currentTarget.value) })} /></label>
+                      {#if w.quellensteuer}<label class="field" for={kid('erm-' + a.id)}><span>{t('es.ka.erm')}</span><input id={kid('erm-' + a.id)} inputmode="decimal" autocomplete="off" value={zahlText(w.ermaessigungsanspruch)} onchange={(ev) => andern(a, { ermaessigungsanspruch: kurs(ev.currentTarget.value) })} /></label>{/if}
                     {/if}
                     <button type="button" class="btn" onclick={() => tun(() => command('input.remove', { id: a.id }))}>{t('es.ka.entfernen')}<span class="sr"> {t(`es.ka.art.${w.kind}` as Key)}</span></button>
                   </fieldset>
@@ -496,6 +500,7 @@
                 {/each}
               </section>
             {/each}
+            {#each e.offene_punkte.filter((x) => x.code.startsWith('kap_')) as x (x.code + (x.person ?? ''))}<p class="note attn" data-frage={x.code}><span class="status attn">{t('es.frage')}</span> {x.text}</p>{/each}
             {@const r = gewaehlt(e)}
             {#if r?.kapital_guenstigerpruefung}
               {@const g = r.kapital_guenstigerpruefung}
@@ -634,6 +639,9 @@
     display: grid;
     gap: var(--s3);
     align-content: start;
+    /* Its fields fit the column: a wide one (the date input) may not widen it. */
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
   }
   .person h2 {
     margin: 0;
@@ -777,6 +785,15 @@
   }
   .eigen-neu select {
     max-width: 100%;
+  }
+  /* The line names are long: the lines as a list over the whole row, each label wrapping. */
+  .eigen-neu .zeile {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--s2);
+    border: 0;
+    padding: 0;
+    margin: 0;
   }
   /* The fields' bottom margin would lift them above the button that aligns to the row's end. */
   .eigen-neu .field {

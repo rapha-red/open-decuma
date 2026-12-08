@@ -79,6 +79,8 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   await feld(page, /^Krankheitskosten/, '1500')
   await expect(page.getByTestId('dieser')).toBeVisible()
   await page.getByRole('button', { name: 'Weiter' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hattet ihr Zinsen, Dividenden oder Gewinne aus Wertpapieren?')
+  await page.getByRole('button', { name: 'Weiter' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Stimmt alles?')
   // the estimate beside the fields: the Erstattung of the worked example (kb beispiel-muster-haushalt-2025.md)
   await expect(page.getByTestId('schaetzung')).toHaveText('2.904,00 €')

@@ -510,7 +510,7 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         );
     }
     // Anlage KAP as computed (kb anlage-kap.md, "Steuerbescheinigung und Zeilen"): per Person of the
-    // computation that files her Meldung; the Anträge as "1".
+    // computation that files her Meldung; the Anträge as "Ja" (the data set writes the field as 1).
     let rechnungen: Vec<&crate::veranlagung::Rechnung> = match e.gewaehlte() {
         Some(r) => vec![r],
         None => e.einzeln.iter().collect(),
@@ -525,7 +525,7 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             .antraege
             .iter()
             .filter(|(_, b)| **b)
-            .map(|(z, _)| (z, "1".to_string()));
+            .map(|(z, _)| (z, "Ja".to_string()));
         let mut zeilen: Vec<(&String, String)> =
             antraege.chain(kp.zeilen.iter().map(|(z, b)| (z, betrag(*b)))).collect();
         zeilen.sort_by_key(|(z, _)| z.parse::<u32>().unwrap_or(0));
@@ -578,7 +578,12 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             person: Some(pi),
             objekt: None,
             zeile: line.parse().ok(),
-            bezeichnung: l.label,
+            // `zeile` holds numbers only: a line such as 26a names itself in the wording.
+            // ponytail: one such line today; a `line` text field when a second comes.
+            bezeichnung: match (form, line) {
+                ("kap", "26a") => "Prozess- und Verzugszinsen (Zeile 26a)",
+                _ => l.label,
+            },
             wert: betrag(b),
             quelle: if form == "kap" {
                 "einkommensteuer/anlage-kap.md"

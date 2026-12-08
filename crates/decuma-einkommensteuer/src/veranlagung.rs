@@ -441,7 +441,7 @@ pub struct Vergleichsmiete {
 pub const AUSSERHALB: &[(&str, &str)] = &[
     (
         "kapitalertraege",
-        "Kapitalerträge außerhalb der Steuerbescheinigung und des Brokers im Ausland: Fonds im Ausland, Erträge im Inland ohne Steuerabzug, Prozess- und Verzugszinsen",
+        "Andere Kapitalerträge: Fonds im Ausland, Erträge im Inland ohne Steuerabzug, Prozess- und Verzugszinsen",
     ),
     (
         "lohnersatzleistungen",
@@ -566,7 +566,7 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
             ),
             // Jahresdokumentation E10 2025, "KAP - Felder", E1902602, Vordruckzeile 26a. A line with a
             // letter names itself: the values of the Erklärung number lines with digits only.
-            el("kap", "26a", "Prozess- und Verzugszinsen (Zeile 26a)", false),
+            el("kap", "26a", "Prozess- und Verzugszinsen", false),
             el(
                 "kap",
                 "41",

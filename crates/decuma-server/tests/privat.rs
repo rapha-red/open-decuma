@@ -1181,7 +1181,7 @@ async fn the_anlage_kap_angaben_round_trip_into_computed_lines() {
             .unwrap_or_else(|| panic!("{k}: {l}"))
     };
     // Line 5 lowers the tax: the Sparer-Pauschbetrag the bank did not grant. Line 19: 110 / 1.1.
-    assert_eq!(zeile("kap.a.z5")["wert"], "1");
+    assert_eq!(zeile("kap.a.z5")["wert"], "Ja");
     assert_eq!(n(&zeile("kap.a.z7")["wert"]), "500");
     assert_eq!(n(&zeile("kap.a.z19")["wert"]), "100");
     assert_eq!(zeile("kap.a.z37")["own_entry"], json!(false));
