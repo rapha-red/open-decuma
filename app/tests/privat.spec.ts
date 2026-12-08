@@ -193,6 +193,7 @@ test('Situation bei 390 px: eine Frage nach der anderen ohne Querscrollen; Forts
   const stand = await page.getByRole('progressbar').getAttribute('aria-label')
   await page.goto('/#/startseite')
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-label', stand!)
+  await expect(page.locator('ul.fehlt a[href^="#/privat/est/"]')).toHaveCount(Number(await page.getByRole('progressbar').getAttribute('aria-valuemax')) - Number(await page.getByRole('progressbar').getAttribute('aria-valuenow')))
 })
 
 test('Privat-Startseite: Chat, Belege, Erklärung; das Panel schätzt aus derselben Abfrage wie das Ergebnis @desktop', async ({ page }) => {

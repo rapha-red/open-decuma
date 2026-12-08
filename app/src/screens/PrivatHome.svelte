@@ -9,7 +9,7 @@
   import { app, startseiteSeite } from '../lib/app.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, eur, naechster, meldungenLesen, pfad, vorname, ERGEBNIS, JAHR, SCHRITTE, schritteVon, erledigt, type EstMeldung } from '../lib/est.svelte'
+  import { est, laden, eur, naechster, meldungenLesen, pfad, vorname, ERGEBNIS, JAHR, schritteVon, erledigt, type EstMeldung } from '../lib/est.svelte'
   import ErweiterungSeite from '../lib/ErweiterungSeite.svelte'
   import Icon from '../lib/Icon.svelte'
   import Naechster from '../lib/Naechster.svelte'
@@ -27,12 +27,11 @@
   /** Counted as the interview's step bar counts: its steps, ticked alike. */
   const schritte = $derived(schritteVon(e))
   const fertig = $derived(schritte.filter((x) => erledigt(e, x)).length)
-  const offen = $derived(e?.abschnitte.filter((a) => !a.done) ?? [])
+  const offen = $derived(schritte.filter((x) => !erledigt(e, x)))
   const belegeFehlen = $derived([...new Set(e?.belege.filter((b) => !b.da).map((b) => b.kind) ?? [])])
   // After the Freigabe (or with nothing left to do) the next step says what follows, not what is missing.
   const nachFreigabe = $derived(ms.some((m) => m.state === 'freigegeben' || m.state === 'uebermittelt'))
   const betrag = $derived(e?.einfach.amount == null ? null : eur(String(e.einfach.amount).replace('-', '')))
-  const ziel = (a: string) => ((SCHRITTE as readonly string[]).includes(a) ? pfad(a) : pfad('anlagen'))
   const name = $derived(app.account?.display_name?.split(' ')[0])
 </script>
 
@@ -61,7 +60,7 @@
       <div class="block">
         <h3 class="small">{t('pp.fehlt')}</h3>
         <ul class="small fehlt">
-          {#each offen as a (a.abschnitt)}<li><a href={ziel(a.abschnitt)}>{t(`es.s.${a.abschnitt}` as Key)}</a></li>{/each}
+          {#each offen as x (x)}<li><a href={pfad(x)}>{t(`es.s.${x}` as Key)}</a></li>{/each}
           {#each belegeFehlen as k (k)}<li><a href="#/belege">{k}</a></li>{/each}
         </ul>
       </div>
