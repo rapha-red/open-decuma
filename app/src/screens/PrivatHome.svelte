@@ -38,7 +38,9 @@
   const belegeFehlen = $derived([...new Set(e?.belege.filter((b) => !b.da).map((b) => b.kind) ?? [])])
   // After the Freigabe (or with nothing left to do) the next step says what follows, not what is missing.
   const nachFreigabe = $derived(ms.some((m) => m.state === 'freigegeben' || m.state === 'uebermittelt'))
-  const betrag = $derived(e?.einfach.amount == null ? null : eur(String(e.einfach.amount).replace('-', '')))
+  // Only a refund or an additional payment is a figure; with nothing to estimate yet (direction
+  // `null`, e.g. no income entered) the panel shows the instance's sentence, never "0,00 €".
+  const betrag = $derived(e?.einfach.amount == null || e.einfach.direction === 'null' ? null : eur(String(e.einfach.amount).replace('-', '')))
   const name = $derived(app.account?.display_name?.split(' ')[0])
 </script>
 
