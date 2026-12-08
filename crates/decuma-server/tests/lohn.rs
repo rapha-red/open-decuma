@@ -5278,6 +5278,14 @@ const NOT_REACHED: &[(&str, &str)] = &[
         "the household of a natural person, no Betrieb with payroll",
     ),
     (
+        "tax_return.questions",
+        "a plan from the typed situation and the rule data, else the stored one of a natural person's household",
+    ),
+    (
+        "bank_file.recognize",
+        "the caller's own file read back and the saved column profile, no rows of the books",
+    ),
+    (
         "tax_return.get",
         "the household of a natural person, no Betrieb with payroll",
     ),
