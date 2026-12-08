@@ -1436,6 +1436,8 @@ fn the_route_table_has_no_route_that_retrieves_from_the_finanzamt() {
         "/dev/bank_consent/logo",
         "/dev/bank_consent/page",
         "/dev/bank_consent/prepare",
+        // The fake Bescheid reader of `decuma dev` (#58): an upload is read, nothing is fetched.
+        "/dev/bescheid_reading/{hash}",
         "/dev/clock",
         "/dev/einrichtungslink",
         "/dev/email",
