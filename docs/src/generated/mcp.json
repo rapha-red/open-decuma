@@ -4462,6 +4462,84 @@
   {
     "_meta": {
       "approval_class": "ledger_write",
+      "human_only": true
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Retires one Bankumsatz stored a second time for the same payment (for example after the Rückfrage bankumsatz_doppelt was answered dieselbe_zahlung), with the line it repeats (same Bankkonto and amount) and the reason: the line leaves balances, lists and matching, and its open Vorgänge are closed with reason bankumsatz_doppelt. Nothing is deleted: the line stays in the data access export with its mark and the reason. Refused while a Buchung, an assignment, a tax payment or a payout names the line (reverse it first). Taken back with bank_transaction.unmark_duplicate. A decision of the person: run by the Inhaber alone (not Verwalten), or by an API-Schlüssel the Inhaber granted the class decision, with a rationale.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "bank_transaction_id": {
+              "description": "The line stored a second time.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "original_id": {
+              "description": "The line it repeats: same Bankkonto and amount; it stays and counts.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why both lines are one payment; kept with the mark.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bank_transaction_id",
+            "original_id",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_transaction_retire_duplicate",
+    "title": "bank_transaction.retire_duplicate"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
       "human_only": false
     },
     "annotations": {

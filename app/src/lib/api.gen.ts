@@ -1024,6 +1024,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bank_transaction.retire_duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retires one Bankumsatz stored a second time for the same payment (for example after the Rückfrage bankumsatz_doppelt was answered dieselbe_zahlung), with the line it repeats (same Bankkonto and amount) and the reason: the line leaves balances, lists and matching, and its open Vorgänge are closed with reason bankumsatz_doppelt. Nothing is deleted: the line stays in the data access export with its mark and the reason. Refused while a Buchung, an assignment, a tax payment or a payout names the line (reverse it first). Taken back with bank_transaction.unmark_duplicate. A decision of the person: run by the Inhaber alone (not Verwalten), or by an API-Schlüssel the Inhaber granted the class decision, with a rationale. */
+        post: operations["bank_transaction.retire_duplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bank_transaction.set_not_paid_until": {
         parameters: {
             query?: never;
@@ -15211,7 +15228,10 @@ export interface components {
             warning?: string | null;
         };
         EingangSchritt: {
-            /** @description erfassen, pruefen, buchen, beantworten, korrigieren or keiner. */
+            /**
+             * @description erfassen, pruefen, buchen, beantworten, korrigieren, retire_duplicate (case.get: the
+             *     Vorgang's line was read twice, `duplicate_of`) or keiner.
+             */
             code: string;
             text: string;
         };
@@ -24758,6 +24778,26 @@ export interface components {
             /** @description arrived or not_arrived. */
             outcome: string;
         };
+        RetireDuplicate: {
+            /**
+             * Format: uuid
+             * @description The line stored a second time.
+             */
+            bank_transaction_id: string;
+            /**
+             * Format: uuid
+             * @description The line it repeats: same Bankkonto and amount; it stays and counts.
+             */
+            original_id: string;
+            /** @description Why both lines are one payment; kept with the mark. */
+            reason: string;
+        };
+        Retired: {
+            /** Format: uuid */
+            bank_transaction_id: string;
+            /** @description The Vorgänge of the line closed with reason `bankumsatz_doppelt`. */
+            closed_case_ids: string[];
+        };
         Retrieval: {
             changed: boolean;
             lohnsteuer: unknown;
@@ -27513,6 +27553,12 @@ export interface components {
             created_at: string;
             created_by: unknown;
             done?: components["schemas"]["Erledigt"] | null;
+            /**
+             * Format: uuid
+             * @description With next step `retire_duplicate`: the line `bank_transaction_id` repeats (the Rückfrage
+             *     `bankumsatz_doppelt` answered `dieselbe_zahlung`), for bank_transaction.retire_duplicate.
+             */
+            duplicate_of?: string | null;
             /**
              * @description Whether the case waits for the person after its reading, and why; null when its reading
              *     released it (`case.ready`) or it is booked or closed.
@@ -31732,6 +31778,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KategorieVorschlagEntschieden"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_transaction.retire_duplicate": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["RetireDuplicate"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retired"];
                 };
             };
             /** @description Problem */
