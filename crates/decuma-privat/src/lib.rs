@@ -14,6 +14,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+pub mod abruf;
 pub mod befehle;
 pub mod bescheid;
 pub mod home_office;
@@ -49,6 +50,9 @@ pub fn commands() -> Vec<Entry> {
         entry::<bescheid::Bestaetigen>(),
         entry::<bescheid::Einspruch>(),
         entry::<bescheid::Zeilen>(),
+        entry::<abruf::Fetch>(),
+        entry::<abruf::List>(),
+        entry::<abruf::Adopt>(),
     ]
 }
 

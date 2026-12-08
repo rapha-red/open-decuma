@@ -1137,6 +1137,94 @@ pub async fn begun_by_hand(ctx: &mut Ctx, meldung: &str, version: i32) -> Result
 /// lock of the Mandant is held and before anything that outlives this Command starts; the result is
 /// committed by the task that sends. So neither a caller who hangs up, nor a crash, nor
 /// a failing Command loses it, and no second Command finds the Meldung untouched.
+/// The Belegabruf (ElsterVaStDaten) with the Mandant's own certificate: each Beleg the tax
+/// administration holds for `idnr` and `year`, decoded (its XML). Nothing is filed and nothing is
+/// stored here; the custody is a transmission's: a person starts it, the slot, the minimum release,
+/// the stored certificate and PIN read only for the call, the lock of the certificate. In test mode
+/// the request carries the Testmerker; the official test data only answer to it.
+pub async fn fetch_vast(ctx: &mut Ctx, idnr: &str, year: i32, name: &str) -> Result<Vec<String>, Error> {
+    if let Some(e) = guard(ctx).await? {
+        return Err(e);
+    }
+    if !matches!(ctx.actor, Actor::Human { .. }) || ctx.nested {
+        return Err(Error::new(
+            Code::NeedsHuman,
+            "a person fetches her data from the tax administration herself, with her certificate",
+        )
+        .de("Die Daten vom Finanzamt ruft die Person selbst ab, mit ihrem Zertifikat.")
+        .next("Nothing was fetched. The person starts it on the screen of the Erklärung.")
+        .next_de("Nichts wurde abgerufen. Die Person startet den Abruf in der Erklärung"));
+    }
+    let installed = ctx.services.get::<Installed>()?;
+    let _slot = tokio::time::timeout(Duration::from_secs(1), installed.slots.clone().acquire_owned())
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or_else(|| {
+            Error::new(Code::Busy, "too many transmissions at once; nothing was fetched")
+                .de("Gerade laufen zu viele Übermittlungen; es wurde nichts abgerufen.")
+        })?;
+    if !release(&installed.worker).await.as_deref().is_some_and(new_enough) {
+        return Err(conflict(
+            "the official library is missing or older than the minimum release",
+            "Die amtliche Bibliothek fehlt oder ist älter als die Mindestversion.",
+            "Ask the operator of the installation to update it.",
+            "Bitte den Betreiber der Installation, sie zu aktualisieren.",
+        ));
+    }
+    let stored = certificate(ctx).await?.ok_or_else(no_certificate)?;
+    if let Some(e) = expired(stored.valid_until, ctx.now) {
+        return Err(e);
+    }
+    if ctx.dry_run {
+        return Ok(vec![]);
+    }
+    let pkcs12 = secret_store::read_ctx(ctx, PKCS12, stored.id)
+        .await?
+        .ok_or_else(no_certificate)?;
+    let pin = secret_store::read_ctx(ctx, PIN, stored.id)
+        .await?
+        .ok_or_else(no_certificate)?;
+    // The lock of the certificate, as a transmission holds it, until the answer is in.
+    let mut held = connection(&ctx.pool, MandantId(ctx.target.id())).await?;
+    sqlx::query("select pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("elster_certificate:{}", hex::encode(&stored.fingerprint)))
+        .execute(&mut held)
+        .await?;
+    let worker = installed.worker.clone();
+    let request = Request::Fetch {
+        mode: worker.mode(),
+        not_after: decuma_ports::eric::unix_now() + decuma_ports::eric::BEGIN,
+        idnr: idnr.into(),
+        year,
+        name: name.into(),
+        certificate: pkcs12,
+        pin,
+    };
+    let answer = tokio::spawn(async move { worker.call(request).await })
+        .await
+        .map_err(internal)?;
+    let _ = held.close().await;
+    match answer.outcome {
+        Outcome::Accepted => Ok(answer.documents),
+        Outcome::Setup => Err(not_answering()),
+        _ => {
+            let why: Vec<String> = answer
+                .findings
+                .iter()
+                .map(|f| format!("{}: {}", f.code, f.text))
+                .collect();
+            let why = why.join("; ");
+            Err(conflict(
+                format!("the tax administration did not hand out the data: {why}"),
+                format!("Das Finanzamt hat die Daten nicht herausgegeben: {why}"),
+                "Check the IdNr and the certificate (it must be registered with this IdNr) and try again.",
+                "IdNr und Zertifikat prüfen (es muss mit dieser IdNr registriert sein) und erneut abrufen",
+            ))
+        }
+    }
+}
+
 pub async fn transmit(ctx: &mut Ctx, weg: Arc<dyn Uebermittlungsweg>, job: Job) -> Result<Done, Error> {
     if let Some(e) = guard(ctx).await? {
         return Err(e);

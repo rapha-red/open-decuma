@@ -1,0 +1,234 @@
+# Where each value of a fetched Lohnsteuerbescheinigung (VaSt_LStB, schema 202501) goes in the
+# Einkommensteuererklärung 2025 (issue #54), read by decuma-privat (prefill.list, prefill.adopt).
+# Every entry is a rule "Berechne_<Kennung>" of the tax administration's
+# Jahresdokumentation_VAST_Vorberechnungen_2025.ods (sheets "VaSt_LStB - Regeln" and
+# "VaSt_LStB_Gesamt - Regeln"); the Zeile is the column "Vordruckzeile" of
+# Jahresdokumentation_E10_2025.ods (sheets "N - Felder", "VOR - Felder"). Both in the ERiC
+# documentation package 45.2.6.0 (URL below). kb einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md.
+# Case catalog: tests/cases/einkommensteuer/vast-lstb.toml.
+#
+# Per entry:
+#   schluessel  the Kennung of the field of the Erklärung
+#   belegart    the Belegart of the Beleg
+#   felder      the elements of the Beleg (below Besteuerungsgrund) whose sum is the value;
+#               "Klasse": the Steuerklasse of the first ELStAM of the Beleg
+#   nummer      the number on the paper Lohnsteuerbescheinigung
+#   klassen     only for a Beleg whose first ELStAM has one of these Steuerklassen
+#               (Klasse_1_5_Hilf, Klasse_6_Hilf); absent: any
+#   anlage, zeile
+#   rundung     aufrunden / abrunden of the sum over all Belege of the Person (the rule names it);
+#               a Beleg on its own keeps its cents, the Erklärung rounds the sum
+#   angabe      the field of the Angabe lohnsteuerbescheinigung it is adopted into; absent: listed,
+#               not adopted (the Erklärung has no field for it yet)
+#   regel       the rule of the documentation
+# VAST_Vorberechnungen 2025 names Zeile 54 for E0204103 and E0203901; E10 2025 and the kb name 51,
+# the line of the form 2025: 51 here.
+art = "einkommensteuer"
+kennung = "vast_lstb"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://download.elster.de/download/eric/eric_45/ERiC-45.2.6.0-Dokumentation.zip"
+abgerufen_am = 2026-12-08
+
+[verifikation]
+quelle = true # every entry from the rule of the documentation named in regel
+zweite_ableitung = false
+golden_tests = false
+
+[[eintrag]]
+schluessel = "E0200002"
+belegart = "VaSt_LStB"
+felder = ["Klasse"]
+nummer = ""
+klassen = ["1", "2", "3", "4", "5"]
+anlage = "N"
+zeile = 4
+angabe = "steuerklasse"
+regel = "Berechne_E0200002"
+
+[[eintrag]]
+schluessel = "E0200204"
+belegart = "VaSt_LStB"
+felder = ["BruttoArbLohn"]
+nummer = "3"
+klassen = ["1", "2", "3", "4", "5"]
+anlage = "N"
+zeile = 5
+angabe = "bruttoarbeitslohn"
+regel = "Berechne_E0200204"
+
+[[eintrag]]
+schluessel = "E0200202"
+belegart = "VaSt_LStB"
+felder = ["BruttoArbLohn"]
+nummer = "3"
+klassen = ["0", "6"]
+anlage = "N"
+zeile = 5
+angabe = "bruttoarbeitslohn"
+regel = "Berechne_E0200202"
+
+[[eintrag]]
+schluessel = "E0200304"
+belegart = "VaSt_LStB"
+felder = ["LSteuer"]
+nummer = "4"
+klassen = ["1", "2", "3", "4", "5"]
+anlage = "N"
+zeile = 6
+angabe = "lohnsteuer"
+regel = "Berechne_E0200304"
+
+[[eintrag]]
+schluessel = "E0200302"
+belegart = "VaSt_LStB"
+felder = ["LSteuer"]
+nummer = "4"
+klassen = ["0", "6"]
+anlage = "N"
+zeile = 6
+angabe = "lohnsteuer"
+regel = "Berechne_E0200302"
+
+[[eintrag]]
+schluessel = "E0200404"
+belegart = "VaSt_LStB"
+felder = ["Soli"]
+nummer = "5"
+klassen = ["1", "2", "3", "4", "5"]
+anlage = "N"
+zeile = 7
+angabe = "solidaritaetszuschlag"
+regel = "Berechne_E0200404"
+
+[[eintrag]]
+schluessel = "E0200402"
+belegart = "VaSt_LStB"
+felder = ["Soli"]
+nummer = "5"
+klassen = ["0", "6"]
+anlage = "N"
+zeile = 7
+angabe = "solidaritaetszuschlag"
+regel = "Berechne_E0200402"
+
+[[eintrag]]
+schluessel = "E0200504"
+belegart = "VaSt_LStB"
+felder = ["ArbnKiSteuer"]
+nummer = "6"
+klassen = ["1", "2", "3", "4", "5"]
+anlage = "N"
+zeile = 8
+angabe = "kirchensteuer"
+regel = "Berechne_E0200504"
+
+[[eintrag]]
+schluessel = "E0200502"
+belegart = "VaSt_LStB"
+felder = ["ArbnKiSteuer"]
+nummer = "6"
+klassen = ["0", "6"]
+anlage = "N"
+zeile = 8
+angabe = "kirchensteuer"
+regel = "Berechne_E0200502"
+
+[[eintrag]]
+schluessel = "E0200604"
+belegart = "VaSt_LStB"
+felder = ["EhegKiSteuer"]
+nummer = "7"
+klassen = ["1", "2", "3", "4", "5"]
+anlage = "N"
+zeile = 9
+regel = "Berechne_E0200604"
+
+[[eintrag]]
+schluessel = "E0200602"
+belegart = "VaSt_LStB"
+felder = ["EhegKiSteuer"]
+nummer = "7"
+klassen = ["0", "6"]
+anlage = "N"
+zeile = 9
+regel = "Berechne_E0200602"
+
+[[eintrag]]
+schluessel = "E0204103"
+belegart = "VaSt_LStB"
+felder = ["StFreiArbgLeistg"]
+nummer = "17"
+anlage = "N"
+zeile = 51
+rundung = "abrunden"
+angabe = "arbeitgeber_fahrten"
+regel = "Berechne_E0204103"
+
+[[eintrag]]
+schluessel = "E0203901"
+belegart = "VaSt_LStB"
+felder = ["PauschArbgLeistg"]
+nummer = "18"
+anlage = "N"
+zeile = 51
+rundung = "abrunden"
+angabe = "arbeitgeber_fahrten"
+regel = "Berechne_E0203901"
+
+[[eintrag]]
+schluessel = "E2000401"
+belegart = "VaSt_LStB"
+felder = ["ArbnAnteilRenVers", "ArbnAnteilBerufsVers"]
+nummer = "23"
+anlage = "Vorsorgeaufwand"
+zeile = 4
+rundung = "aufrunden"
+angabe = "rv_arbeitnehmer"
+regel = "Berechne_E2000401"
+
+[[eintrag]]
+schluessel = "E2000801"
+belegart = "VaSt_LStB"
+felder = ["ArbgAnteilRenVers", "ArbgAnteilBerufsVers"]
+nummer = "22"
+anlage = "Vorsorgeaufwand"
+zeile = 9
+rundung = "abrunden"
+angabe = "rv_arbeitgeber"
+regel = "Berechne_E2000801"
+
+[[eintrag]]
+schluessel = "E2001203"
+belegart = "VaSt_LStB"
+felder = ["ArbnAnteilKrankVers"]
+nummer = "25"
+anlage = "Vorsorgeaufwand"
+zeile = 11
+rundung = "aufrunden"
+angabe = "kv"
+regel = "Berechne_E2001203"
+
+[[eintrag]]
+schluessel = "E2001505"
+belegart = "VaSt_LStB"
+felder = ["ArbnAnteilPflegVers"]
+nummer = "26"
+anlage = "Vorsorgeaufwand"
+zeile = 13
+rundung = "aufrunden"
+angabe = "pv"
+regel = "Berechne_E2001505"
+
+[[eintrag]]
+schluessel = "E2004403"
+belegart = "VaSt_LStB"
+felder = ["ArbnAnteilArblVers"]
+nummer = "27"
+anlage = "Vorsorgeaufwand"
+zeile = 43
+rundung = "aufrunden"
+angabe = "av"
+regel = "Berechne_E2004403"

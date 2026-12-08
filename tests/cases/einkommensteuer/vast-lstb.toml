@@ -1,0 +1,194 @@
+# Cases of the Belegabruf (#54): where a value of a fetched Lohnsteuerbescheinigung (VaSt_LStB 202501)
+# goes in the Einkommensteuererklärung 2025, one case per class of rule. Derived from the rules of
+# Jahresdokumentation_VAST_Vorberechnungen_2025.ods (ERiC 45.2.6.0) and the lines of
+# Jahresdokumentation_E10_2025.ods, not from the implementation. Values of the official test data
+# (Testszenarien_2025.ods, sheet VaSt_LStB_202501) where a case has them, else synthetic.
+# Run by crates/decuma-privat/tests/vast.rs against the rule data einkommensteuer vast_lstb.
+#
+#   gegeben.klassen  the Steuerklassen of the ELStAM elements of the Beleg, in order
+#   gegeben.felder   the elements below Besteuerungsgrund
+#   erwartet.werte   every placed value by Kennung (none other); a Beleg keeps its cents
+#   erwartet.angabe  the fields of the Angabe lohnsteuerbescheinigung that "Alle übernehmen" sets
+#   erwartet.nur_angezeigt  Kennungen listed without a field to go into
+
+[[fall]]
+id = "est-vast-001"
+titel = "Steuerklasse 1: Block Steuerklasse 1-5, Steuerklasse, Vorsorgeaufwand"
+klasse = "Klasse 1 bis 5 des ersten ELStAM"
+quelle = "Testszenarien_2025.ods, VaSt_LStB_202501, Szenario_1 LStB Testfall1; VAST_Vorberechnungen 2025, Berechne_Klasse_1_5_Hilf, Berechne_E0200204, E0200304, E0200404, E0200504, E0200002, E2000401, E2000801, E2001203, E2001505, E2004403"
+quelle_kb = "einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md#Lohnsteuerbescheinigung"
+norm = "§ 150 Abs. 7 Satz 2 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__150.html"
+[fall.gegeben]
+klassen = ["1"]
+[fall.gegeben.felder]
+BruttoArbLohn = "6007.98"
+LSteuer = "836.26"
+Soli = "45.77"
+ArbnKiSteuer = "66.71"
+ArbgAnteilRenVers = "588.78"
+ArbnAnteilRenVers = "588.78"
+ArbnAnteilKrankVers = "492.65"
+ArbnAnteilPflegVers = "73.59"
+ArbnAnteilArblVers = "90.12"
+[fall.erwartet.werte]
+E0200002 = "I"
+E0200204 = "6007.98"
+E0200304 = "836.26"
+E0200404 = "45.77"
+E0200504 = "66.71"
+E2000401 = "588.78"
+E2000801 = "588.78"
+E2001203 = "492.65"
+E2001505 = "73.59"
+E2004403 = "90.12"
+[fall.erwartet.angabe]
+steuerklasse = "I"
+bruttoarbeitslohn = "6007.98"
+lohnsteuer = "836.26"
+solidaritaetszuschlag = "45.77"
+kirchensteuer = "66.71"
+rv_arbeitnehmer = "588.78"
+rv_arbeitgeber = "588.78"
+kv = "492.65"
+pv = "73.59"
+av = "90.12"
+
+[[fall]]
+id = "est-vast-002"
+titel = "Steuerklasse 6: Block Steuerklasse 6, keine Steuerklasse in Zeile 4"
+klasse = "Klasse 6 des ersten ELStAM"
+quelle = "VAST_Vorberechnungen 2025, Berechne_Klasse_6_Hilf, Berechne_E0200202, E0200302, E0200402, E0200502; Berechne_E0200002 nur Klasse 1 bis 5"
+quelle_kb = "einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md#Lohnsteuerbescheinigung"
+norm = "§ 150 Abs. 7 Satz 2 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__150.html"
+[fall.gegeben]
+klassen = ["6"]
+[fall.gegeben.felder]
+BruttoArbLohn = "4800.00"
+LSteuer = "912.40"
+Soli = "0.00"
+ArbnKiSteuer = "0.00"
+[fall.erwartet.werte]
+E0200202 = "4800.00"
+E0200302 = "912.40"
+E0200402 = "0.00"
+E0200502 = "0.00"
+[fall.erwartet.angabe]
+bruttoarbeitslohn = "4800.00"
+lohnsteuer = "912.40"
+solidaritaetszuschlag = "0.00"
+kirchensteuer = "0.00"
+
+[[fall]]
+id = "est-vast-003"
+titel = "Steuerklasse 0 (Urlaubskasse): Block Steuerklasse 6"
+klasse = "Klasse 0 des ersten ELStAM"
+quelle = "VAST_Vorberechnungen 2025, Berechne_Klasse_6_Hilf (FeldWertInWerteListe(Klasse, \"0\", \"6\")), Berechne_E0200202"
+quelle_kb = "einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md#Lohnsteuerbescheinigung"
+norm = "§ 150 Abs. 7 Satz 2 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__150.html"
+[fall.gegeben]
+klassen = ["0"]
+[fall.gegeben.felder]
+BruttoArbLohn = "1250.50"
+[fall.erwartet.werte]
+E0200202 = "1250.50"
+[fall.erwartet.angabe]
+bruttoarbeitslohn = "1250.50"
+
+[[fall]]
+id = "est-vast-004"
+titel = "Zwei ELStAM (I, dann VI): das erste entscheidet"
+klasse = "mehrere ELStAM im Jahr"
+quelle = "Testszenarien_2025.ods, Testfall10 (Steuerklassen I und VI); VAST_Vorberechnungen 2025, Berechne_Klasse_1_5_Hilf (AktuelleWiederholung(ELStAM) == 1)"
+quelle_kb = "einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md#Lohnsteuerbescheinigung"
+norm = "§ 150 Abs. 7 Satz 2 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__150.html"
+[fall.gegeben]
+klassen = ["1", "6"]
+[fall.gegeben.felder]
+BruttoArbLohn = "30000.00"
+[fall.erwartet.werte]
+E0200002 = "I"
+E0200204 = "30000.00"
+[fall.erwartet.angabe]
+steuerklasse = "I"
+bruttoarbeitslohn = "30000.00"
+
+[[fall]]
+id = "est-vast-005"
+titel = "Zwei Belegfelder in einem Feld: Rentenversicherung und berufsständisches Versorgungswerk"
+klasse = "Summe mehrerer Belegfelder (Nr. 22 a und b, 23 a und b)"
+quelle = "VAST_Vorberechnungen 2025, Berechne_E2000401 (ArbnAnteilRenVers + ArbnAnteilBerufsVers), Berechne_E2000801 (ArbgAnteilRenVers + ArbgAnteilBerufsVers)"
+quelle_kb = "einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md#Lohnsteuerbescheinigung"
+norm = "§ 10 Abs. 1 Nr. 2 Buchst. a EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__10.html"
+[fall.gegeben]
+klassen = ["3"]
+[fall.gegeben.felder]
+BruttoArbLohn = "52000.00"
+ArbnAnteilRenVers = "1000.10"
+ArbnAnteilBerufsVers = "2000.20"
+ArbgAnteilRenVers = "1000.10"
+ArbgAnteilBerufsVers = "2000.20"
+[fall.erwartet.werte]
+E0200002 = "III"
+E0200204 = "52000.00"
+E2000401 = "3000.30"
+E2000801 = "3000.30"
+[fall.erwartet.angabe]
+steuerklasse = "III"
+bruttoarbeitslohn = "52000.00"
+rv_arbeitnehmer = "3000.30"
+rv_arbeitgeber = "3000.30"
+
+[[fall]]
+id = "est-vast-006"
+titel = "Nr. 17 und 18 in Zeile 51, zusammen eine Angabe"
+klasse = "zwei Felder der Erklärung, ein Feld der Angabe"
+quelle = "VAST_Vorberechnungen 2025, Berechne_E0204103 (StFreiArbgLeistg), Berechne_E0203901 (PauschArbgLeistg); E10 2025, N - Felder, Zeile 51"
+quelle_kb = "einkommensteuer/anlage-n-arbeitnehmer.md"
+norm = "§ 9 Abs. 1 Satz 3 Nr. 4 Satz 5, § 40 Abs. 2 Satz 3 EStG"
+norm_url = "https://www.gesetze-im-internet.de/estg/__9.html"
+[fall.gegeben]
+klassen = ["4"]
+[fall.gegeben.felder]
+BruttoArbLohn = "38000.00"
+StFreiArbgLeistg = "348.00"
+PauschArbgLeistg = "600.50"
+[fall.erwartet.werte]
+E0200002 = "IV"
+E0200204 = "38000.00"
+E0204103 = "348.00"
+E0203901 = "600.50"
+[fall.erwartet.angabe]
+steuerklasse = "IV"
+bruttoarbeitslohn = "38000.00"
+arbeitgeber_fahrten = "948.50"
+
+[[fall]]
+id = "est-vast-007"
+titel = "Kirchensteuer des Ehegatten: angezeigt, ohne Feld der Angabe"
+klasse = "Wert ohne Feld der Angabe"
+quelle = "VAST_Vorberechnungen 2025, Berechne_E0200604; E10 2025, N - Felder, Zeile 9"
+quelle_kb = "einkommensteuer/belegabruf-vorausgefuellte-steuererklaerung.md#Lohnsteuerbescheinigung"
+norm = "§ 150 Abs. 7 Satz 2 AO"
+norm_url = "https://www.gesetze-im-internet.de/ao_1977/__150.html"
+[fall.gegeben]
+klassen = ["2"]
+[fall.gegeben.felder]
+BruttoArbLohn = "21000.00"
+ArbnKiSteuer = "50.00"
+EhegKiSteuer = "50.00"
+[fall.erwartet]
+nur_angezeigt = ["E0200604"]
+[fall.erwartet.werte]
+E0200002 = "II"
+E0200204 = "21000.00"
+E0200504 = "50.00"
+E0200604 = "50.00"
+[fall.erwartet.angabe]
+steuerklasse = "II"
+bruttoarbeitslohn = "21000.00"
+kirchensteuer = "50.00"

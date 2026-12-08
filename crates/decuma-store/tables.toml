@@ -177,6 +177,7 @@ est_erklaerung = "only a natürliche Person files an Einkommensteuererklärung; 
 est_stamm = "only a natürliche Person has records of the Privatsphäre; the reference seed is a GmbH"
 est_angabe = "only a natürliche Person has records of the Privatsphäre; the reference seed is a GmbH"
 est_hinweis = "only a provider or the API writes it; the reference seed is a GmbH"
+est_abruf = "only a fetch from ELSTER writes it; the reference seed is a GmbH"
 krankenkasse = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
 arbeitnehmer = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
 arbeitnehmer_stand = "payroll is not part of the reference seed yet (Lohn 1 screens follow)"
@@ -324,6 +325,7 @@ tables = [
   "eric_attempt_result",
   "eric_journal",
   "eric_journal_resolution",
+  "est_abruf",
   "est_angabe",
   "est_erklaerung",
   "est_hinweis",

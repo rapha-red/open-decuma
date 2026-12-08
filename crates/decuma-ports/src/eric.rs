@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use base64::Engine;
 pub use decuma_eric_worker::{
-    Answer, Call, Finding, HERSTELLER_ID, HOME, MODE, Mode, Outcome, PLACEHOLDER, Request, SECONDS, sendable, texts,
+    Answer, Call, Finding, HERSTELLER_ID, HOME, MODE, Mode, Outcome, PLACEHOLDER, Request, SECONDS, attributes, blocks,
+    sendable, texts, unix_now,
 };
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -143,7 +144,7 @@ impl Journal {
 const COMPARED: &str = "compared";
 
 /// How long after it was asked a worker may still begin to send.
-const BEGIN: u64 = 90;
+pub const BEGIN: u64 = 90;
 
 /// Transmissions at once.
 const SENDING: usize = 2;

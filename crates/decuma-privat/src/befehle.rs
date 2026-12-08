@@ -534,7 +534,8 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
         }
         _ => {}
     }
-    if !["getippt", "beleg", "hinweis", "api"].contains(&herkunft) {
+    // elster: written only by prefill.adopt, from a value fetched from the tax administration.
+    if !["getippt", "beleg", "hinweis", "api", "elster"].contains(&herkunft) {
         return Err(validation(
             "herkunft is getippt, beleg, hinweis or api",
             "herkunft ist getippt, beleg, hinweis oder api",
@@ -579,6 +580,12 @@ impl Command for AngabeSetzen {
     async fn handle(p: AngabePayload, ctx: &mut Ctx) -> Result<AngabeOut, Error> {
         let vorher = berechnen(ctx, p.jahr).await.ok().map(|x| x.1);
         let herkunft = p.herkunft.clone().unwrap_or_else(|| "getippt".into());
+        if herkunft == "elster" {
+            return Err(validation(
+                "herkunft is getippt, beleg, hinweis or api",
+                "herkunft ist getippt, beleg, hinweis oder api",
+            ));
+        }
         let id = angabe_schreiben(ctx, &p, &herkunft).await?;
         if p.art == "rente_jahr" {
             steuerfreien_teil_festschreiben(ctx, &p).await?;
