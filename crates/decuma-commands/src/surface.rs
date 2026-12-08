@@ -100,7 +100,15 @@ async fn sichtbar(ctx: &mut Ctx) -> Vec<&'static str> {
                 || (schluessel && crate::KONTO_MIT_SCHLUESSEL.contains(&e.name))
         })
         .collect();
-    policy.visible(ctx.db(), &actor, target, entries).await
+    let mut names = policy.visible(ctx.db(), &actor, target, entries).await;
+    // Hidden entries only for the callers the installation's hook admits.
+    if let Ok(h) = ctx.services.get::<crate::HiddenEntries>()
+        && names.iter().any(|n| h.0.hides(n))
+        && !h.0.admits(&ctx.pool, &actor).await
+    {
+        names.retain(|n| !h.0.hides(n));
+    }
+    names
 }
 
 /// One tool of the catalogue: a Command or query with its schemas and marks.

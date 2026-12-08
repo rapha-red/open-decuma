@@ -87,6 +87,11 @@ struct I {
 }
 
 async fn start(mcp: Mcp) -> I {
+    start_mit(mcp, |a| a).await
+}
+
+/// As [`start`], with the app changed by `f` before it serves.
+async fn start_mit(mcp: Mcp, f: impl FnOnce(App) -> App) -> I {
     let db = DevDatabase::create(&std::env::var("DECUMA_DEV_POSTGRES_URL").unwrap())
         .await
         .unwrap();
@@ -108,9 +113,9 @@ async fn start(mcp: Mcp) -> I {
             .display()
     ))
     .unwrap();
-    let app = App::open(pool, clock.clone(), registry, ablage, true)
+    let app = f(App::open(pool, clock.clone(), registry, ablage, true)
         .unwrap()
-        .mit_mcp(mcp);
+        .mit_mcp(mcp));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     app.listening_on(addr);
@@ -408,6 +413,61 @@ async fn areas_filter_the_tool_list_and_no_right() {
     }
     // Without a credential the answer is the challenge, whatever the query says.
     assert_eq!(i.rpc(None, "tools/list", json!({}), true).await.0, 401);
+    i.db.drop().await.unwrap();
+}
+
+/// Hides `beispiel.buchen`; admits the one key set in it.
+#[derive(Default)]
+struct NurEiner(std::sync::Mutex<Option<Uuid>>);
+impl decuma_commands::Hidden for NurEiner {
+    fn hides(&self, name: &str) -> bool {
+        name == "beispiel.buchen"
+    }
+    fn admits<'a>(
+        &'a self,
+        _: &'a sqlx::PgPool,
+        actor: &'a decuma_commands::Actor,
+    ) -> decuma_commands::BoxFuture<'a, bool> {
+        let ja = matches!(actor, decuma_commands::Actor::ApiSchluessel { id } if Some(*id) == *self.0.lock().unwrap());
+        Box::pin(async move { ja })
+    }
+}
+
+/// Existence-leak guard: to a key the hook does not admit, a hidden tool answers exactly as an
+/// unknown one, with and without arguments (before any argument check), and is not listed.
+#[tokio::test]
+async fn a_hidden_tool_answers_like_an_unknown_one_to_whom_the_hook_does_not_admit() {
+    let nur = Arc::new(NurEiner::default());
+    let hook = nur.clone();
+    let i = start_mit(Mcp::An, move |mut a| {
+        let s = (*a.exec.services).clone().with(decuma_commands::HiddenEntries(hook));
+        a.exec.services = Arc::new(s);
+        a
+    })
+    .await;
+    let s = i.account("a@example.com").await;
+    let m = i.gmbh(&s, "A GmbH").await;
+    i.zweiter_faktor(&s).await;
+    let (_, fremd) = i.key(&s, &m, json!(["ledger_write"])).await;
+    let (id, eigen) = i.key(&s, &m, json!(["ledger_write"])).await;
+    *nur.0.lock().unwrap() = Some(id.parse().unwrap());
+    for args in [
+        json!({}),
+        json!({ "x": 1 }),
+        json!({ "payload": {}, "rationale": "Test" }),
+    ] {
+        let antwort = async |name: &str| i.tool(&fremd, name, args.clone()).await.to_string().replace(name, "X");
+        let unbekannt = antwort("beispiel_nichtda").await;
+        assert!(unbekannt.contains("unknown_command"), "{unbekannt}");
+        assert_eq!(antwort("beispiel_buchen").await, unbekannt);
+    }
+    assert!(!i.tools(&fremd).await.contains(&"beispiel_buchen".to_string()));
+    // The admitted key uses it as any tool.
+    assert!(i.tools(&eigen).await.contains(&"beispiel_buchen".to_string()));
+    let r = i
+        .tool(&eigen, "beispiel_buchen", json!({ "payload": {}, "rationale": "Test" }))
+        .await;
+    assert_eq!(r["isError"], false, "{r}");
     i.db.drop().await.unwrap();
 }
 

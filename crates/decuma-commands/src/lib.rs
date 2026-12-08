@@ -1135,9 +1135,10 @@ pub fn commands() -> Vec<Entry> {
 pub struct Services(std::collections::HashMap<std::any::TypeId, Arc<dyn std::any::Any + Send + Sync>>);
 
 /// Entries of the registry that exist only for the callers a hook of the installation admits, a
-/// service ([`HiddenEntries`]). To anyone else, signed out included, REST answers a hidden name
-/// exactly as a name that does not exist (before reading the body), and neither the OpenAPI
-/// document nor the hints of an unknown name ("did you mean", the other kind's path) name one.
+/// service ([`HiddenEntries`]). To anyone else, signed out included, REST and MCP answer a hidden
+/// name exactly as a name that does not exist (before reading the body or the arguments), and
+/// neither the OpenAPI document, `access.commands` (the MCP tool list) nor the hints of an unknown
+/// name ("did you mean", the other kind's path) name one.
 /// The handlers still check their own rights; this only keeps the entries out of sight.
 pub trait Hidden: Send + Sync {
     /// Whether `name` is a hidden entry.

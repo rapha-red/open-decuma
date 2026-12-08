@@ -251,4 +251,21 @@ impl decuma_mcp::Ruf for InProzess<'_> {
             .map_err(problem)
         })
     }
+    fn hides<'a>(&'a self, name: &'a str) -> BoxFuture<'a, bool> {
+        Box::pin(async move {
+            let Ok(h) = self.app.exec.services.get::<decuma_commands::HiddenEntries>() else {
+                return false;
+            };
+            if !h.0.hides(name) {
+                return false;
+            }
+            match zugang(self.app)
+                .mcp(self.headers, decuma_commands::Scope::Mandant)
+                .await
+            {
+                Ok(c) => !h.0.admits(&self.app.exec.pool, &c.actor).await,
+                Err(_) => true,
+            }
+        })
+    }
 }
