@@ -69,7 +69,7 @@ export const BANKZUGANG = {
   'bzg.r.weiter': { de: 'Neue Umsätze kommen ab jetzt jeden Tag automatisch in den Eingang.', en: 'From now on new transactions arrive in the Eingang every day.' },
   'bzg.r.nicht_gelesen': { de: '{konto}: nicht gelesen. {grund}', en: '{konto}: not read. {grund}' },
   'bzg.r.grund.bound_elsewhere': { de: 'Dieses Konto liest schon ein anderer Bankzugang.', en: 'Another bank access reads this account already.' },
-  'bzg.r.grund.iban_mismatch': { de: 'Die IBAN passt nicht zu dem Bankkonto, das Decuma kennt. Prüf das Bankkonto unter Konto > Unternehmen > Bank.', en: 'The IBAN does not match the bank account Decuma knows. Check the bank account under Account > Company > Bank.' },
+  'bzg.r.grund.iban_mismatch': { de: 'Die IBAN passt nicht zu dem Bankkonto, das Decuma kennt. Prüf das Bankkonto unter Konto > Automatisierung > Schnittstellen > Bankkonto.', en: 'The IBAN does not match the bank account Decuma knows. Check the bank account under Account > Automation > Interfaces > Bank account.' },
   'bzg.r.abbruch': { de: 'Abgebrochen bei der Bank', en: 'Cancelled at the bank' },
   'bzg.r.nicht': { de: 'Der Bankzugang wurde nicht eingerichtet', en: 'The bank access was not set up' },
   'bzg.r.nicht.zeile': { de: 'Es ist nichts verbunden. Du kannst es gleich noch einmal versuchen oder einen Kontoauszug als Datei einlesen.', en: 'Nothing is connected. You can try again right away or import a statement file.' },
