@@ -707,17 +707,342 @@ pub fn ohne_erklaerung(jahr: i32, fristende: Option<NaiveDate>) -> Error {
     .next_de("Erklärung freigeben und abgeben oder die Werte der anderswo abgegebenen Erklärung beim Bescheid eintragen")
 }
 
-/// The label of a Bescheid line by its key (the lines of Körperschaftsteuer and Gewerbesteuer);
-/// any other key in words.
-pub fn zeile_name(key: &str) -> String {
-    KST_ZEILEN
-        .iter()
-        .map(|(l, b, _)| (*l, *b))
-        .chain(GEWST_MESS_ZEILEN)
-        .chain(GEWST_GEMEINDE_ZEILEN)
-        .find(|(_, b)| *b == key)
-        .map_or_else(|| key.replace('_', " "), |(l, _)| l.to_string())
+/// The lines of one Bescheid kind with their German labels: (Steuerart, valid from, key, label).
+type Zeilen = Vec<(&'static str, NaiveDate, Vec<(String, String)>)>;
+
+/// The labels of every Bescheid kind, newest version first: Körperschaftsteuer and Gewerbesteuer
+/// by the lines above (kb, "Vergleichszeilen je Steuerart"), the Einkommensteuer by its rule data
+/// `einkommensteuer bescheidvergleich`, the Umsatzsteuer by the fields of the Formulardefinition
+/// USt 2 A in the wording of the form (`bezeichnung`). Read once from the rule files of the build.
+fn alle_zeilen() -> &'static Zeilen {
+    static Z: std::sync::LazyLock<Zeilen> = std::sync::LazyLock::new(|| {
+        let feste = |l: &[(&str, &str)]| l.iter().map(|(l, k)| (k.to_string(), l.to_string())).collect();
+        let kst: Vec<(&str, &str)> = KST_ZEILEN.iter().map(|(l, b, _)| (*l, *b)).collect();
+        let gewst: Vec<(&str, &str)> = GEWST_MESS_ZEILEN
+            .iter()
+            .chain(&GEWST_GEMEINDE_ZEILEN)
+            .copied()
+            .collect();
+        let mut v: Zeilen = vec![
+            ("koerperschaftsteuer", NaiveDate::MIN, feste(&kst)),
+            ("gewerbesteuer", NaiveDate::MIN, feste(&gewst)),
+        ];
+        for (art, kennung, ab, inhalt) in decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut()) {
+            match (art.as_str(), kennung.as_str()) {
+                ("einkommensteuer", "bescheidvergleich") => {
+                    if let Some(est) = Est::aus(&inhalt) {
+                        let z = est.erweitert().into_iter().map(|(l, k, _)| (k, l)).collect();
+                        v.push(("einkommensteuer", ab, z));
+                    }
+                }
+                ("formulardefinition", "ust2a") => {
+                    let felder = inhalt
+                        .as_array()
+                        .and_then(|a| decuma_meldung::formular::Definition::aus_eintraegen("ust2a", ab, a).ok());
+                    if let Some(d) = felder {
+                        let z = d.felder.into_iter().map(|f| (f.schluessel, f.bezeichnung)).collect();
+                        v.push(("umsatzsteuer", ab, z));
+                    }
+                }
+                _ => {}
+            }
+        }
+        v.sort_by(|a, b| b.1.cmp(&a.1));
+        v
+    });
+    &Z
 }
+
+/// The German label of a Bescheid line by its key, of the Steuerart where known: the version of the
+/// year, else the newest version holding the key (the values of a return filed elsewhere stand by
+/// Kennzahl, and the Kennzahlen stay between years). None for a key no Bescheid kind has.
+pub fn zeile_de(steuerart: Option<&str>, jahr: Option<i32>, key: &str) -> Option<String> {
+    let ende = jahr
+        .and_then(|j| NaiveDate::from_ymd_opt(j, 12, 31))
+        .unwrap_or(NaiveDate::MAX);
+    let passt = |(s, _, _): &&(&str, NaiveDate, Vec<(String, String)>)| steuerart.is_none_or(|x| x == *s);
+    let finde =
+        |z: &(&str, NaiveDate, Vec<(String, String)>)| z.2.iter().find(|(k, _)| k == key).map(|(_, l)| l.clone());
+    let alle = alle_zeilen();
+    alle.iter()
+        .filter(passt)
+        .filter(|z| z.1 <= ende)
+        .find_map(finde)
+        .or_else(|| alle.iter().filter(passt).find_map(finde))
+}
+
+/// A German line label in the caller's language: English from [`ZEILEN_EN`], a line per Person
+/// with its suffix; the German label where none is listed (the check below fails then).
+pub fn zeile_lokal(de: &str, sp: decuma_commands::Sprache) -> String {
+    if sp == decuma_commands::Sprache::De {
+        return de.into();
+    }
+    let (basis, person) = [(" Person A", ", person A"), (" Person B", ", person B")]
+        .iter()
+        .find_map(|(d, e)| Some((de.strip_suffix(d)?, *e)))
+        .unwrap_or((de, ""));
+    ZEILEN_EN
+        .iter()
+        .find(|(d, _)| *d == basis)
+        .map_or_else(|| de.to_string(), |(_, e)| format!("{e}{person}"))
+}
+
+/// The label of a Bescheid line by its key in the caller's language; a key no Bescheid kind has in
+/// words.
+pub fn zeile_name(steuerart: Option<&str>, jahr: Option<i32>, key: &str, sp: decuma_commands::Sprache) -> String {
+    zeile_de(steuerart, jahr, key).map_or_else(|| key.replace('_', " "), |de| zeile_lokal(&de, sp))
+}
+
+/// The English labels of the Bescheid lines by their German label (the wording of the form or of
+/// the kb table); terms of German tax law stay German (ADR 0048).
+pub const ZEILEN_EN: &[(&str, &str)] = &[
+    // Körperschaftsteuer
+    (
+        "zu versteuerndes Einkommen",
+        "Taxable income (zu versteuerndes Einkommen)",
+    ),
+    ("Körperschaftsteuer", "Körperschaftsteuer"),
+    ("Solidaritätszuschlag", "Solidaritätszuschlag"),
+    (
+        "angerechnete Vorauszahlungen Körperschaftsteuer",
+        "Credited Vorauszahlungen of Körperschaftsteuer",
+    ),
+    (
+        "angerechnete Vorauszahlungen Solidaritätszuschlag",
+        "Credited Vorauszahlungen of Solidaritätszuschlag",
+    ),
+    (
+        "Abschlusszahlung Körperschaftsteuer",
+        "Final payment of Körperschaftsteuer",
+    ),
+    (
+        "Abschlusszahlung Solidaritätszuschlag",
+        "Final payment of Solidaritätszuschlag",
+    ),
+    // Gewerbesteuer
+    ("Gewinn aus Gewerbebetrieb", "Profit from the Gewerbebetrieb"),
+    ("Hinzurechnungen", "Hinzurechnungen (additions)"),
+    ("Kürzungen", "Kürzungen (reductions)"),
+    ("Gewerbeertrag, abgerundet", "Gewerbeertrag, rounded down"),
+    ("Steuermessbetrag", "Steuermessbetrag"),
+    (
+        "Steuermessbetrag des Messbescheids",
+        "Steuermessbetrag of the Messbescheid",
+    ),
+    ("Hebesatz", "Hebesatz (municipal rate)"),
+    ("Gewerbesteuer", "Gewerbesteuer"),
+    // Einkommensteuer
+    ("Einkünfte aus nichtselbständiger Arbeit", "Income from employment"),
+    ("Einkünfte aus selbständiger Arbeit", "Income from self-employment"),
+    ("Einkünfte aus Gewerbebetrieb", "Income from a Gewerbebetrieb"),
+    ("Einkünfte aus Kapitalvermögen", "Income from capital"),
+    (
+        "Einkünfte aus Vermietung und Verpachtung",
+        "Income from letting and leasing",
+    ),
+    ("sonstige Einkünfte", "Other income (sonstige Einkünfte)"),
+    ("Altersentlastungsbetrag", "Altersentlastungsbetrag (old-age relief)"),
+    (
+        "Entlastungsbetrag für Alleinerziehende",
+        "Entlastungsbetrag for single parents",
+    ),
+    ("Sonderausgaben", "Sonderausgaben (special expenses)"),
+    (
+        "außergewöhnliche Belastungen",
+        "Extraordinary burdens (außergewöhnliche Belastungen)",
+    ),
+    ("Verlustabzug", "Loss deduction (Verlustabzug)"),
+    ("Freibeträge für Kinder", "Allowances for children"),
+    (
+        "nach § 3 Nr. 40 EStG steuerfreie Teile",
+        "Parts tax-free under § 3 Nr. 40 EStG",
+    ),
+    ("tarifliche Einkommensteuer", "Einkommensteuer by the tariff"),
+    (
+        "Steuerermäßigung bei Einkünften aus Gewerbebetrieb",
+        "Tax reduction for income from a Gewerbebetrieb",
+    ),
+    ("weitere Steuerermäßigungen", "Further tax reductions"),
+    (
+        "Steuer nach § 32d Abs. 3 und 4 EStG",
+        "Tax under § 32d Abs. 3 and 4 EStG",
+    ),
+    ("Hinzurechnung Kindergeld", "Kindergeld added back"),
+    ("festzusetzende Einkommensteuer", "Einkommensteuer to be assessed"),
+    (
+        "Bemessungsgrundlage Solidaritätszuschlag",
+        "Bemessungsgrundlage of the Solidaritätszuschlag",
+    ),
+    (
+        "Bemessungsgrundlage Kirchensteuer",
+        "Bemessungsgrundlage of the Kirchensteuer",
+    ),
+    ("Kirchensteuer", "Kirchensteuer"),
+    ("anzurechnende Lohnsteuer", "Lohnsteuer to be credited"),
+    (
+        "anzurechnender Solidaritätszuschlag zur Lohnsteuer",
+        "Solidaritätszuschlag on the Lohnsteuer to be credited",
+    ),
+    (
+        "anzurechnende Kirchensteuer zur Lohnsteuer",
+        "Kirchensteuer on the Lohnsteuer to be credited",
+    ),
+    (
+        "anzurechnende Kapitalertragsteuer",
+        "Kapitalertragsteuer to be credited",
+    ),
+    (
+        "anzurechnender Solidaritätszuschlag zur Kapitalertragsteuer",
+        "Solidaritätszuschlag on the Kapitalertragsteuer to be credited",
+    ),
+    (
+        "anzurechnende Kirchensteuer zur Kapitalertragsteuer",
+        "Kirchensteuer on the Kapitalertragsteuer to be credited",
+    ),
+    (
+        "angerechnete Vorauszahlungen Einkommensteuer",
+        "Credited Vorauszahlungen of Einkommensteuer",
+    ),
+    (
+        "angerechnete Vorauszahlungen Kirchensteuer",
+        "Credited Vorauszahlungen of Kirchensteuer",
+    ),
+    (
+        "Abschlusszahlung oder Erstattung Einkommensteuer",
+        "Final payment or refund of Einkommensteuer",
+    ),
+    (
+        "Abschlusszahlung oder Erstattung Solidaritätszuschlag",
+        "Final payment or refund of Solidaritätszuschlag",
+    ),
+    (
+        "Abschlusszahlung oder Erstattung Kirchensteuer",
+        "Final payment or refund of Kirchensteuer",
+    ),
+    ("Zinsen nach § 233a AO", "Interest under § 233a AO"),
+    ("Verspätungszuschlag", "Late filing surcharge (Verspätungszuschlag)"),
+    // Umsatzsteuer, Vordruck USt 2 A
+    ("Berichtigte Steuererklärung (1 = Ja)", "Corrected return (1 = yes)"),
+    (
+        "Besteuerung der Entgelte: 1 vereinbarte, 2 vereinnahmte Entgelte",
+        "Taxation of the Entgelte: 1 agreed, 2 received Entgelte",
+    ),
+    (
+        "Lieferungen und sonstige Leistungen zu 19 Prozent, Bemessungsgrundlage",
+        "Supplies and other services at 19 percent, Bemessungsgrundlage",
+    ),
+    (
+        "Lieferungen und sonstige Leistungen zu 7 Prozent, Bemessungsgrundlage",
+        "Supplies and other services at 7 percent, Bemessungsgrundlage",
+    ),
+    (
+        "Sonstige Leistungen nach § 3 Absatz 9a UStG zu 19 Prozent, Bemessungsgrundlage",
+        "Other services under § 3 Absatz 9a UStG at 19 percent, Bemessungsgrundlage",
+    ),
+    (
+        "Sonstige Leistungen nach § 3 Absatz 9a UStG zu 7 Prozent, Bemessungsgrundlage",
+        "Other services under § 3 Absatz 9a UStG at 7 percent, Bemessungsgrundlage",
+    ),
+    ("Steuer zu Kennzahl 177", "Tax on Kennzahl 177"),
+    ("Steuer zu Kennzahl 275", "Tax on Kennzahl 275"),
+    ("Steuer zu Kennzahl 179", "Tax on Kennzahl 179"),
+    ("Steuer zu Kennzahl 196", "Tax on Kennzahl 196"),
+    ("Steuer zu Kennzahl 781", "Tax on Kennzahl 781"),
+    ("Steuer zu Kennzahl 793", "Tax on Kennzahl 793"),
+    ("Steuer zu Kennzahl 846", "Tax on Kennzahl 846"),
+    ("Steuer zu Kennzahl 873", "Tax on Kennzahl 873"),
+    ("Steuer zu Kennzahl 877", "Tax on Kennzahl 877"),
+    (
+        "Nachsteuer auf versteuerte Anzahlungen und ähnliche Beträge, Steuer infolge Wechsels der Besteuerungsform",
+        "Additional tax on taxed prepayments and similar amounts, tax from a change of the form of taxation",
+    ),
+    ("Summe der Steuer Abschnitt B", "Total tax of section B"),
+    ("Summe der Steuer Abschnitt D", "Total tax of section D"),
+    ("Summe der Steuer Abschnitt G", "Total tax of section G"),
+    (
+        "Steuerfreie innergemeinschaftliche Lieferungen",
+        "Tax-free intra-Community supplies",
+    ),
+    ("Umsätze nach § 19 Abs. 1 UStG", "Sales under § 19 Abs. 1 UStG"),
+    (
+        "Innergemeinschaftliche Erwerbe zu 19 Prozent, Bemessungsgrundlage",
+        "Intra-Community acquisitions at 19 percent, Bemessungsgrundlage",
+    ),
+    (
+        "Innergemeinschaftliche Erwerbe zu 7 Prozent, Bemessungsgrundlage",
+        "Intra-Community acquisitions at 7 percent, Bemessungsgrundlage",
+    ),
+    (
+        "Sonstige Leistungen eines im übrigen Gemeinschaftsgebiet ansässigen Unternehmers (§ 13b Abs. 1 UStG), Bemessungsgrundlage",
+        "Other services of a business established elsewhere in the Community (§ 13b Abs. 1 UStG), Bemessungsgrundlage",
+    ),
+    (
+        "Umsätze, die unter das Grunderwerbsteuergesetz fallen, Bemessungsgrundlage",
+        "Sales under the Grunderwerbsteuergesetz, Bemessungsgrundlage",
+    ),
+    (
+        "Andere Leistungen (§ 13b Abs. 2 UStG), Bemessungsgrundlage",
+        "Other services (§ 13b Abs. 2 UStG), Bemessungsgrundlage",
+    ),
+    (
+        "Steuerpflichtige Umsätze, für die der Leistungsempfänger die Steuer schuldet",
+        "Taxable sales for which the recipient owes the tax",
+    ),
+    (
+        "Nicht steuerbare sonstige Leistungen (§ 18b Satz 1 Nr. 2 UStG)",
+        "Other services not taxable in Germany (§ 18b Satz 1 Nr. 2 UStG)",
+    ),
+    (
+        "Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)",
+        "Other sales not taxable in Germany (place of supply abroad)",
+    ),
+    (
+        "Vorsteuerbeträge aus Rechnungen von anderen Unternehmern",
+        "Input VAT from invoices of other businesses",
+    ),
+    (
+        "Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen",
+        "Input VAT from intra-Community acquisitions of goods",
+    ),
+    (
+        "Entstandene Einfuhrumsatzsteuer",
+        "Einfuhrumsatzsteuer incurred (import VAT)",
+    ),
+    (
+        "Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG",
+        "Input VAT from services under § 13b UStG",
+    ),
+    ("Summe der Vorsteuerbeträge", "Total input VAT"),
+    ("Umsatzsteuer aus Zeile 41", "Umsatzsteuer from line 41"),
+    ("Umsatzsteuer aus Zeile 62", "Umsatzsteuer from line 62"),
+    (
+        "Umsatzsteuer nach § 13b UStG aus Zeile 74",
+        "Umsatzsteuer under § 13b UStG from line 74",
+    ),
+    ("Zwischensumme", "Subtotal"),
+    (
+        "Abziehbare Vorsteuerbeträge aus Zeile 93",
+        "Deductible input VAT from line 93",
+    ),
+    ("Verbleibender Betrag", "Remaining amount"),
+    (
+        "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuerbeträge (§ 14c UStG)",
+        "Tax amounts shown wrongly or without entitlement in invoices (§ 14c UStG)",
+    ),
+    ("Umsatzsteuer", "Umsatzsteuer"),
+    (
+        "Verbleibende Umsatzsteuer oder verbleibender Überschuss",
+        "Remaining Umsatzsteuer or remaining surplus",
+    ),
+    (
+        "Vorauszahlungssoll (in einer berichtigten Erklärung: die bisher festgesetzte Umsatzsteuer)",
+        "Vorauszahlungssoll (in a corrected return: the Umsatzsteuer assessed so far)",
+    ),
+    (
+        "Abschlusszahlung oder Erstattungsanspruch",
+        "Final payment or refund claim",
+    ),
+];
 
 /// The Meldungsart of the Erklärung a Bescheid of the Steuerart answers.
 pub fn meldungsart(steuerart: &str) -> Option<&'static str> {
@@ -812,6 +1137,55 @@ pub fn empfehlung() -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every line of every Bescheid kind has a label in German and English, and every English
+    /// label belongs to a line (#69): a key without one fails here.
+    #[test]
+    fn every_bescheid_line_has_a_german_and_an_english_label() {
+        let mut fehlt = vec![];
+        let mut benutzt = std::collections::BTreeSet::new();
+        for (steuerart, ab, zeilen) in alle_zeilen() {
+            for (k, de) in zeilen {
+                let basis = de.trim_end_matches(" Person A").trim_end_matches(" Person B");
+                match ZEILEN_EN.iter().find(|(d, _)| *d == basis) {
+                    _ if de.trim().is_empty() || k == de => {
+                        fehlt.push(format!("{steuerart} {ab} {k}: no German label"))
+                    }
+                    Some((d, e)) if !e.trim().is_empty() && !e.contains(['—', '!']) => {
+                        benutzt.insert(*d);
+                    }
+                    _ => fehlt.push(format!("{steuerart} {ab} {k}: no English label for \"{de}\"")),
+                }
+            }
+        }
+        for (d, _) in ZEILEN_EN.iter().filter(|(d, _)| !benutzt.contains(d)) {
+            fehlt.push(format!("English label of no line: {d}"));
+        }
+        assert!(
+            [
+                "koerperschaftsteuer",
+                "gewerbesteuer",
+                "einkommensteuer",
+                "umsatzsteuer"
+            ]
+            .iter()
+            .all(|s| alle_zeilen().iter().any(|z| z.0 == *s))
+        );
+        assert!(fehlt.is_empty(), "{}", fehlt.join("\n"));
+        let sp = decuma_commands::Sprache::En;
+        assert_eq!(
+            zeile_name(Some("umsatzsteuer"), Some(2025), "820", sp),
+            "Final payment or refund claim"
+        );
+        assert_eq!(
+            zeile_name(Some("umsatzsteuer"), Some(2026), "z93", decuma_commands::Sprache::De),
+            "Summe der Vorsteuerbeträge"
+        );
+        assert_eq!(
+            zeile_name(None, None, "kirchensteuer_person_b", sp),
+            "Kirchensteuer, person B"
+        );
+    }
 
     fn filed(meldung: &str, steuerart: &str, year: i32, steuernummer: Option<&str>) -> Filed {
         Filed {

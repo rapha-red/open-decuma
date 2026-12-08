@@ -257,12 +257,18 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
                 "eingegeben".to_string(),
                 None,
             ),
-            // Without documented lines of the Steuerart: the typed lines compared by their keys.
+            // Without a filed Meldung: the typed lines compared by their keys, labelled as the form.
             None => {
                 let z: Vec<(String, String, String)> = angaben
                     .erklaert
                     .keys()
-                    .map(|k| (k.clone(), k.clone(), k.clone()))
+                    .map(|k| {
+                        (
+                            bs::zeile_de(Some(&steuerart), Some(jahr), k).unwrap_or_else(|| k.clone()),
+                            k.clone(),
+                            k.clone(),
+                        )
+                    })
                     .collect();
                 (
                     bs::vergleich_zeilen(&z, &|k| angaben.erklaert.get(k).copied(), &bescheid_wert),
@@ -272,6 +278,18 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
             }
         },
     };
+    // The labels in the caller's language, the marks "folgt aus" with them (#69).
+    let sp = ctx.sprache;
+    let mut verglichen = verglichen;
+    for z in &mut verglichen {
+        z.bezeichnung = bs::zeile_lokal(&z.bezeichnung, sp);
+        for f in &mut z.folgt_aus {
+            *f = bs::zeile_lokal(f, sp);
+        }
+    }
+    for z in &mut shown_only {
+        z.name = bs::zeile_lokal(&z.name, sp);
+    }
     let abweichungen: Vec<Line> = verglichen.iter().filter(|z| !z.abweichung.is_zero()).cloned().collect();
     // Abschlusszahlungen: one month after the Bekanntgabe (§ 36 Abs. 4 EStG over § 31 KStG).
     let faellig = match (k, l) {
@@ -308,7 +326,6 @@ pub async fn laden(ctx: &mut Ctx, id: Uuid) -> Result<Bescheid, Error> {
     .bind(id.to_string())
     .fetch_optional(ctx.db())
     .await?;
-    let sp = ctx.sprache;
     let naechster_schritt = if erklaert_herkunft == "keine" {
         let e = bs::ohne_erklaerung(jahr, frist_bis);
         match sp {
@@ -603,11 +620,8 @@ async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32, art: &str) -> Res
     let def = v.and_then(|v| {
         decuma_meldung::formular::Definition::aus_eintraegen("ust2a", v.gueltig_ab, v.inhalt.as_array()?).ok()
     });
-    let label = |k: &str| {
-        def.as_ref()
-            .and_then(|d| d.felder.iter().find(|f| f.schluessel == k))
-            .map_or_else(|| k.to_string(), |f| f.label.clone())
-    };
+    // The wording of the form (#69); German here, in the caller's language in `laden`.
+    let label = |k: &str| bs::zeile_de(Some(steuerart), Some(jahr), k).unwrap_or_else(|| k.to_string());
     let zeilen = werte.keys().map(|k| (label(k), k.clone(), k.clone())).collect();
     let formeln = def
         .iter()
@@ -909,10 +923,16 @@ impl Command for BescheidLesen {
                 &filed,
             ))
         });
+        let sp = ctx.sprache;
         let row_names = reading
             .iter()
-            .flat_map(|r| &r.rows)
-            .map(|z| (z.key.clone(), bs::zeile_name(&z.key)))
+            .flat_map(|r| {
+                let steuerart = r.steuerart.as_ref().map(|s| s.value.as_str());
+                let jahr = r.year.as_ref().map(|y| y.value);
+                r.rows
+                    .iter()
+                    .map(move |z| (z.key.clone(), bs::zeile_name(steuerart, jahr, &z.key, sp)))
+            })
             .collect();
         Ok(BescheidRead {
             beleg_id,
