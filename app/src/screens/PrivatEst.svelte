@@ -702,6 +702,13 @@
   .eigen-neu select {
     max-width: 100%;
   }
+  /* The fields' bottom margin would lift them above the button that aligns to the row's end. */
+  .eigen-neu .field {
+    margin-bottom: 0;
+  }
+  .eigen-neu .btn {
+    min-height: 38px;
+  }
   @media (max-width: 860px) {
     .cols {
       grid-template-columns: minmax(0, 1fr);
