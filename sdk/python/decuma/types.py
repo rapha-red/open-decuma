@@ -3654,6 +3654,11 @@ class EstAbweichung(TypedDict):
     transmitted: NotRequired[str | None]
 
 
+class EstAnswerOption(TypedDict):
+    description: NotRequired[str | None]
+    value: Any
+
+
 class EstBescheidErfassen(TypedDict):
     angaben: NotRequired[BescheideAngaben]
     bekanntgabeweg: Bekanntgabeweg
@@ -3683,6 +3688,91 @@ class EstCapital(TypedDict):
     asset: NotRequired[EstSaleAsset | None]
     kind: EstCapitalKind
     sold: NotRequired[str | None]
+
+
+class EstCard(TypedDict):
+    actions: list[EstCardAction]
+    body: EstCardBody
+    query: str
+
+
+class EstCardAction(TypedDict):
+    command: str
+    fill: NotRequired[str | None]
+    intent: str
+    payload: Any
+
+
+class EstCardBodyChoice(TypedDict):
+    "A question with options: the next Merkmal of the situation."
+    kind: Literal["choice"]
+    label: str
+    multiple: bool
+    options: list[EstAnswerOption]
+    person: NotRequired[int | None]
+    question: str
+    suggested: list[int]
+
+
+class EstCardBodySectionForm(TypedDict):
+    "An Angabe section with its inputs; `input.set` adopts an input, `tax_return.set_section`\nmarks the section done."
+    done: bool
+    inputs: list[EstSectionInput]
+    kind: Literal["section_form"]
+    section: str
+
+
+class EstCardBodyProgress(TypedDict):
+    "Sections done and the estimate (Erstattung positive; none while an open point withholds it)."
+    direction: str
+    estimate: NotRequired[Decimal | str | None]
+    kind: Literal["progress"]
+    label: str
+    sections: int
+    sections_done: int
+
+
+class EstCardBodyMissingDocument(TypedDict):
+    "A Beleg the Angaben expect: missing, or read and not yet adopted."
+    angabe_id: str
+    belegart: str
+    kind: Literal["missing_document"]
+    label: str
+    present: bool
+    read: list[GelesenerWert]
+
+
+class EstCardBodyHint(TypedDict):
+    "A Hinweis with its euro effect from the engine (outcome with its proposal minus without)."
+    code: NotRequired[str | None]
+    effect: Decimal | str
+    id: NotRequired[str | None]
+    kind: Literal["hint"]
+    norm: str
+    proposal: NotRequired[EstVorschlag | None]
+    text: str
+    title: str
+
+
+class EstCardBodyReleaseHandoff(TypedDict):
+    "The way to the Freigabe; the card never releases, the person does on that screen."
+    href: str
+    kind: Literal["release_handoff"]
+    meldungen: list[str]
+    text: str
+
+
+class EstCardBodyPrefill(TypedDict):
+    "Values fetched from the tax administration, adopted one by one or all."
+    id: str
+    kind: Literal["prefill"]
+    label: str
+    person: str
+    values: list[PrefillValueOut]
+
+
+class EstCards(TypedDict):
+    cards: list[EstCard]
 
 
 class EstChild(TypedDict):
@@ -3779,6 +3869,7 @@ class EstHinweis(TypedDict):
     code: NotRequired[str | None]
     id: NotRequired[str | None]
     norm: str
+    proposal: NotRequired[EstVorschlag | None]
     quelle: str
     state: str
     text: str
@@ -3974,6 +4065,14 @@ class EstSchritt(TypedDict):
     code: str
     href: str
     text: str
+
+
+class EstSectionInput(TypedDict):
+    bezug: NotRequired[str | None]
+    fields: list[str]
+    id: NotRequired[str | None]
+    kind: str
+    werte: Any
 
 
 class EstSituation(TypedDict):
@@ -10325,14 +10424,15 @@ class Wirkung(TypedDict):
 
 
 class WirkungOut(TypedDict):
-    abschnitt: str
+    abschnitt: NotRequired[str | None]
     mit: Decimal | str
     wirkung: Decimal | str
     without: Decimal | str
 
 
 class WirkungPayload(TypedDict):
-    abschnitt: str
+    abschnitt: NotRequired[str | None]
+    proposal: NotRequired[EstVorschlag | None]
     year: int
 
 
@@ -10907,6 +11007,7 @@ Ersatz = ErsatzBuchung | ErsatzErfassung
 ErtragsteuerHerkunft = Literal["berechnet", "angabe", "markierung", "rechenschritt"]
 EstAbroadKind = Literal["wages_abroad", "cross_border_commuter"]
 EstCapitalKind = Literal["sale", "domestic_withheld", "without_deduction", "holding", "crypto_yield"]
+EstCardBody = EstCardBodyChoice | EstCardBodySectionForm | EstCardBodyProgress | EstCardBodyMissingDocument | EstCardBodyHint | EstCardBodyReleaseHandoff | EstCardBodyPrefill
 EstCareSetting = Literal["stationary", "ambulant"]
 EstEvent = Literal["marriage", "separation", "divorce", "death_of_partner", "birth", "move", "child_milestone", "job_change", "job_change_with_move", "second_job_concurrent", "wage_replacement", "retirement_start", "property_change", "disability_established"]
 EstHealthKind = Literal["disability", "survivor", "care_of_relative", "costs"]
@@ -12143,6 +12244,8 @@ TaxPaymentOutlookPayload = AusblickPayload
 TaxPaymentOutlookOutput = Ausblick
 TaxPaymentPlanPayload = ZahlungsplanJahrPayload
 TaxPaymentPlanOutput = Plan
+TaxReturnCardsPayload = EstJahr
+TaxReturnCardsOutput = EstCards
 TaxReturnEffectPayload = WirkungPayload
 TaxReturnEffectOutput = WirkungOut
 TaxReturnGetPayload = EstJahr
@@ -14445,8 +14548,12 @@ class Methods:
         "The payments of a year, one row each: Steuerart, kind, statutory and due day, recipient, amount, reference for the transfer and state. Computed on every read."
         return self.query("tax_payment.plan", payload)
 
+    def tax_return_cards(self, payload: EstJahr) -> EstCards:
+        "The Einkommensteuererklärung of the year as typed cards for a conversational client: choice, section_form, progress, missing_document, hint, release_handoff, prefill. Each card names its source query and the Commands it may call with their payloads; every amount is the engine's."
+        return self.query("tax_return.cards", payload)
+
     def tax_return_effect(self, payload: WirkungPayload) -> WirkungOut:
-        "The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations)."
+        "The effect in euro of one section (the outcome with its Angaben minus without them) or of a proposed Angabe (the outcome with it added minus the outcome now), computed by the engine; writes nothing."
         return self.query("tax_return.effect", payload)
 
     def tax_return_get(self, payload: EstJahr) -> PrivatErklaerung:

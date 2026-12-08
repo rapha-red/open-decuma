@@ -351,7 +351,7 @@ impl Command for List {
     }
 }
 
-async fn liste(ctx: &mut Ctx, jahr: i32) -> Result<PrefillList, Error> {
+pub(crate) async fn liste(ctx: &mut Ctx, jahr: i32) -> Result<PrefillList, Error> {
     let sp = ctx.sprache;
     let mut documents = vec![];
     for r in rows(ctx, jahr).await? {

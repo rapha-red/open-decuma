@@ -9678,6 +9678,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/tax_return.cards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Einkommensteuererklärung of the year as typed cards for a conversational client: choice, section_form, progress, missing_document, hint, release_handoff, prefill. Each card names its source query and the Commands it may call with their payloads; every amount is the engine's. */
+        post: operations["tax_return.cards"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/tax_return.effect": {
         parameters: {
             query?: never;
@@ -9687,7 +9704,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations). */
+        /** The effect in euro of one section (the outcome with its Angaben minus without them) or of a proposed Angabe (the outcome with it added minus the outcome now), computed by the engine; writes nothing. */
         post: operations["tax_return.effect"];
         delete?: never;
         options?: never;
@@ -16394,6 +16411,10 @@ export interface components {
             schluessel: string;
             transmitted?: string | null;
         };
+        EstAnswerOption: {
+            description?: string | null;
+            value: unknown;
+        };
         EstBescheidErfassen: {
             /**
              * @description rows by the keys of `est.bescheid_lines`; erklaert for an Erklärung filed elsewhere; person
@@ -16462,6 +16483,97 @@ export interface components {
             sold?: string | null;
         };
         EstCapitalKind: "sale" | "domestic_withheld" | "without_deduction" | "holding" | "crypto_yield";
+        EstCard: {
+            /** @description The Commands the card may call; none for a card that only shows. */
+            actions: components["schemas"]["EstCardAction"][];
+            body: components["schemas"]["EstCardBody"];
+            /** @description The query the card's data comes from; run it again to refresh the card. */
+            query: string;
+        };
+        EstCardAction: {
+            command: string;
+            /** @description Where the client adds the person's input (JSON Patch "add" into `payload`); none: send as is. */
+            fill?: string | null;
+            /** @description adopt, dismiss, answer, set, done, upload, deliver, link. */
+            intent: string;
+            /** @description The payload as far as the card knows it. */
+            payload: unknown;
+        };
+        EstCardBody: {
+            /** @constant */
+            kind: "choice";
+            label: string;
+            multiple: boolean;
+            options: components["schemas"]["EstAnswerOption"][];
+            /**
+             * Format: uint
+             * @description The Person (index in `persons` of the situation); none: the household.
+             */
+            person?: number | null;
+            question: string;
+            /** @description The options the records already suggest (indexes into `options`). */
+            suggested: number[];
+        } | {
+            done: boolean;
+            inputs: components["schemas"]["EstSectionInput"][];
+            /** @constant */
+            kind: "section_form";
+            section: string;
+        } | {
+            /** @description erstattung, nachzahlung, null. */
+            direction: string;
+            estimate?: string | number | null;
+            /** @constant */
+            kind: "progress";
+            /** @description "Schätzung nach der Formel des Gesetzes" or what it leaves out. */
+            label: string;
+            /** Format: uint */
+            sections: number;
+            /** Format: uint */
+            sections_done: number;
+        } | {
+            /** Format: uuid */
+            angabe_id: string;
+            /** @description Its kind in the Belegablage. */
+            belegart: string;
+            /** @constant */
+            kind: "missing_document";
+            /** @description The Beleg in words. */
+            label: string;
+            present: boolean;
+            /** @description What the reading recognised, as fields of the Angabe. */
+            read: components["schemas"]["GelesenerWert"][];
+        } | {
+            code?: string | null;
+            effect: string | number;
+            /** Format: uuid */
+            id?: string | null;
+            /** @constant */
+            kind: "hint";
+            norm: string;
+            /** @description The proposed Angabe of a stored Hinweis (`tax_return.effect` takes it as `proposal`). */
+            proposal?: components["schemas"]["EstVorschlag"] | null;
+            text: string;
+            title: string;
+        } | {
+            href: string;
+            /** @constant */
+            kind: "release_handoff";
+            meldungen: string[];
+            text: string;
+        } | {
+            /** Format: uuid */
+            id: string;
+            /** @constant */
+            kind: "prefill";
+            label: string;
+            /** Format: uuid */
+            person: string;
+            values: components["schemas"]["PrefillValueOut"][];
+        };
+        EstCards: {
+            cards: components["schemas"]["EstCard"][];
+        };
         /** @enum {string} */
         EstCareSetting: "stationary" | "ambulant";
         EstChild: {
@@ -16641,6 +16753,8 @@ export interface components {
              */
             id?: string | null;
             norm: string;
+            /** @description The proposed Angabe of a stored Hinweis. */
+            proposal?: components["schemas"]["EstVorschlag"] | null;
             /** @description regel, port, api. */
             quelle: string;
             state: string;
@@ -17002,6 +17116,23 @@ export interface components {
             code: string;
             href: string;
             text: string;
+        };
+        EstSectionInput: {
+            /**
+             * Format: uuid
+             * @description The Person, Mietobjekt, Rente or Betrieb.
+             */
+            bezug?: string | null;
+            /** @description The fields of `werte` the section asks. */
+            fields: string[];
+            /**
+             * Format: uuid
+             * @description The stored Angabe; none: not entered yet.
+             */
+            id?: string | null;
+            /** @description The Angabe kind (`input.set` kind). */
+            kind: string;
+            werte: unknown;
         };
         EstSituation: {
             /**
@@ -27824,14 +27955,24 @@ export interface components {
             zahllast: string | number;
         };
         WirkungOut: {
-            abschnitt: string;
-            /** @description Outcome (Erstattung positive) with the Angaben of the section. */
+            abschnitt?: string | null;
+            /** @description Outcome (Erstattung positive) with the Angaben of the section, or with the proposal. */
             mit: string | number;
             wirkung: string | number;
             without: string | number;
         };
         WirkungPayload: {
-            abschnitt: string;
+            /**
+             * @description A section: the outcome with its Angaben against without them.
+             * @default null
+             */
+            abschnitt?: string | null;
+            /**
+             * @description An Angabe not stored (the proposal of a Hinweis): the outcome with it added against the
+             *     outcome now. Nothing is written.
+             * @default null
+             */
+            proposal?: components["schemas"]["EstVorschlag"] | null;
             /** Format: int32 */
             year: number;
         };
@@ -54477,6 +54618,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Plan"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_return.cards": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["EstJahr"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstCards"];
                 };
             };
             /** @description Problem */

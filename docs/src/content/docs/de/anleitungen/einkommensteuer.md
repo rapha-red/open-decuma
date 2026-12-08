@@ -50,3 +50,27 @@ Wer auf wechselnden Baustellen arbeitet, wird nach Fahrten und Verpflegungsmehra
 Das Interview „Angaben prüfen" speichert die Lage im Schritt Personen. Abschnitte, die die Lage ausschließt, verlassen die Schrittleiste, solange sie keine Angaben enthalten (`tax_return.get`, Feld `hidden_sections`); sie bleiben unter der Leiste aufgeführt und öffnen sich mit einem Klick.
 
 Über REST ist die Abfrage `POST /v1/queries/tax_return.questions`, über MCP das gleichnamige Tool; die SDKs haben sie als generierte Methode. Payload und Ergebnis: [API-Referenz](/docs/referenz/api).
+
+## Karten für einen Chat-Client
+
+Ein Chat oder ein anderer Client im Gespräch zeigt die Arbeit an der Erklärung als Karten. `tax_return.cards` liefert sie für das Jahr; der Client stellt jede Karte dar und handelt nur über die Commands, die die Karte nennt. Decuma liefert kein Gespräch und kein Modell: Die Karten sind Daten, und jeder Betrag darauf kommt aus der Berechnung.
+
+Jede Karte ist `{query, actions, body}`:
+
+- `query`: die Abfrage, aus der die Daten der Karte stammen (`tax_return.get`, `tax_return.questions`, `prefill.list`). Nach einer Aktion erneut abfragen, oder `tax_return.cards`.
+- `actions`: `{intent, command, payload, fill}`. `command` ist ein bestehender Command, `payload` ist fertig, soweit die Karte ihn kennt, und `fill` ist, wenn gesetzt, der JSON-Pointer, an dem der Client die Eingabe der Person einsetzt (JSON Patch „add": ein Feld wird gesetzt, `/-` hängt an eine Liste an). Eine Karte bietet nie einen Command an, den die Installation nicht hat.
+- `body.kind` und seine Felder:
+
+| Art | Zeigt | Aktionen |
+|---|---|---|
+| `choice` | Das nächste Merkmal der Lage: `question`, `label`, `person`, `multiple`, `options` (`value` zum Einsetzen, `description`), `suggested` (Indizes, die die Angaben schon nahelegen) | `answer`: `input.set` Art `situation`; den gewählten `value` (bei `multiple` die Liste der gewählten Werte; `[]` heißt „nichts davon") an `fill` einsetzen |
+| `section_form` | Ein offener Abschnitt mit seinen `inputs` (`kind`, `bezug`, `id`, `fields`, `werte`) | `set`: `input.set` je Eingabe, die bearbeiteten `werte` an `fill` („Übernehmen"); `done`: `tax_return.set_section` |
+| `progress` | `sections_done` von `sections`, `estimate`, `direction`, `label` | keine |
+| `missing_document` | Ein Beleg, den die Angaben erwarten: `label`, `belegart`, `present`, `read` (was die Lesung erkannt hat) | `upload`: `file.store` mit der Datei (base64) an `fill`, `media_type` für ein Bild setzen (über REST auch `POST /v1/files`); `deliver`: `beleg.deliver` mit dem zurückgegebenen Hash an `fill`; `link`: `input.set` mit dem neuen Beleg an `fill`; `adopt`: `input.set` mit den gelesenen Werten |
+| `hint` | Ein Hinweis: `title`, `text`, `norm`, `effect` (Euro, das Ergebnis mit dem Vorschlag minus ohne), `proposal` | `adopt`: `notice.adopt` (gespeicherte Hinweise); `dismiss`: `notice.dismiss` |
+| `release_handoff` | Der Weg zur Freigabe: `href`, `text`, `meldungen` | keine: Die Person gibt auf jenem Bildschirm frei, die Karte nie |
+| `prefill` | Von der Finanzverwaltung abgerufene Werte (Flag `eric`) | `adopt`: `prefill.adopt` je Wert und einmal für alle |
+
+Die Wirkung eines Vorschlags, bevor etwas geschrieben wird: `tax_return.effect` mit `{year, proposal}` liefert `mit` (das Ergebnis mit der vorgeschlagenen Angabe), `without` (das Ergebnis jetzt) und `wirkung` = `mit` − `without`, dieselbe Zahl wie auf der Hinweis-Karte; mit `{year, abschnitt}` vergleicht es einen Abschnitt mit und ohne seine Angaben.
+
+Für eigene Tests eines Clients ohne Instanz hat das Crate `decuma-privat` `cards::fake()`: eine Karte jeder Art mit synthetischen Werten.

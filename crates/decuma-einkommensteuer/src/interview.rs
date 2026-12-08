@@ -1944,6 +1944,115 @@ fn next(s: &Situation) -> Option<(&'static str, Option<usize>)> {
     .map(|x| (x.1, None))
 }
 
+/// How a client answers the question `next` names: where the answer goes in the situation (a JSON
+/// pointer), one option or several, and the options as the value written there (with `multiple`, a
+/// list of the chosen values; the empty list is "none of these"). Every option settles the question.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstAnswer")]
+pub struct Answer {
+    pub pointer: String,
+    pub multiple: bool,
+    pub options: Vec<AnswerOption>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstAnswerOption")]
+pub struct AnswerOption {
+    pub value: serde_json::Value,
+    pub description: Option<String>,
+}
+
+/// The values of a string enum with their doc comments, each wrapped by `wrap`.
+fn options<T: schemars::JsonSchema>(wrap: impl Fn(serde_json::Value) -> serde_json::Value) -> Vec<AnswerOption> {
+    let s = serde_json::to_value(schemars::schema_for!(T)).unwrap_or_default();
+    let alle = s["oneOf"].as_array().cloned().unwrap_or_else(|| vec![s]);
+    alle.iter()
+        .flat_map(|v| {
+            let d = v["description"].as_str().map(String::from);
+            let werte = v["enum"].as_array().cloned().unwrap_or_default();
+            werte
+                .into_iter()
+                .chain(v.get("const").cloned())
+                .map(move |x| (x, d.clone()))
+        })
+        .map(|(x, description)| AnswerOption {
+            value: wrap(x),
+            description,
+        })
+        .collect()
+}
+
+/// The answer to the question `code` of `next` for Person `person`.
+pub fn answer(s: &Situation, code: &str, person: Option<usize>) -> Option<Answer> {
+    use serde_json::{Value, json};
+    let i = person.unwrap_or(0);
+    let kind = |v: Value| json!({ "kind": v });
+    let same = |v: Value| v;
+    let ja_nein = |a: Value, b: Value| {
+        vec![
+            AnswerOption {
+                value: a,
+                description: Some("no".into()),
+            },
+            AnswerOption {
+                value: b,
+                description: Some("yes".into()),
+            },
+        ]
+    };
+    let (pointer, multiple, options) = match code {
+        "marital_status" => (
+            "/household".into(),
+            false,
+            options::<MaritalStatus>(|v| json!({ "status": v })),
+        ),
+        "income" => (format!("/persons/{i}/income"), true, options::<IncomeKind>(kind)),
+        "workplace" => {
+            let j = s
+                .persons
+                .get(i)?
+                .income
+                .as_ref()?
+                .iter()
+                .position(|j| j.job() && settled_workplace(j).is_none())?;
+            (
+                format!("/persons/{i}/income/{j}/workplace"),
+                false,
+                options::<Workplace>(same),
+            )
+        }
+        "education" => (
+            format!("/persons/{i}/education"),
+            false,
+            ja_nein(json!([]), json!([{}])),
+        ),
+        "home_office" => (
+            format!("/persons/{i}/home_office"),
+            false,
+            options::<HomeOfficeKind>(kind),
+        ),
+        "second_household" => (
+            format!("/persons/{i}/second_household"),
+            false,
+            ja_nein(json!(false), json!(true)),
+        ),
+        "children" => ("/children".into(), false, ja_nein(json!([]), json!([{}]))),
+        "supported" => ("/supported_persons".into(), false, ja_nein(json!([]), json!([{}]))),
+        "health" => ("/health".into(), true, options::<HealthKind>(kind)),
+        "housing" => ("/housing".into(), true, options::<Housing>(same)),
+        "capital" => ("/capital".into(), true, options::<CapitalKind>(kind)),
+        "letting" => ("/letting".into(), true, options::<Letting>(same)),
+        "provision" => ("/provision".into(), true, options::<Provision>(same)),
+        "abroad" => ("/abroad".into(), true, options::<AbroadKind>(kind)),
+        _ => return None,
+    };
+    Some(Answer {
+        pointer,
+        multiple,
+        options,
+    })
+}
+
 /// Sections of the interview the situation rules out: only on an explicit "no".
 pub fn sections_not_applicable(s: &Situation) -> Vec<&'static str> {
     use IncomeKind::*;
@@ -2008,6 +2117,56 @@ mod tests {
             ..Default::default()
         };
         plan(&parameter(), &s).unwrap()
+    }
+
+    /// Every option of every question `next` asks, added where `answer` points (JSON Patch "add",
+    /// the Person padded with `{}`), makes a situation that settles that question: a client of a
+    /// choice card never writes an answer the map cannot read or that asks the same again.
+    #[test]
+    fn every_answer_settles_its_question() {
+        use serde_json::{Value, json};
+        let p = parameter();
+        // Along the first options, then along the last ones (married: two Persons).
+        for letzte in [false, true] {
+            let mut s = json!({});
+            let mut gefragt = 0;
+            while let Some(n) = plan(&p, &serde_json::from_value(s.clone()).unwrap()).unwrap().next {
+                let a = answer(&serde_json::from_value(s.clone()).unwrap(), n.code, n.person)
+                    .unwrap_or_else(|| panic!("no answer for {}", n.code));
+                let mut gesetzt = vec![];
+                for o in &a.options {
+                    let mut t = s.clone();
+                    if let Some(i) = n.person {
+                        let ps = t["persons"].as_array().cloned().unwrap_or_default();
+                        let n = ps.len().max(i + 1);
+                        t["persons"] =
+                            Value::Array(ps.into_iter().chain(std::iter::repeat(json!({}))).take(n).collect());
+                    }
+                    let (eltern, schluessel) = a.pointer.rsplit_once('/').unwrap();
+                    let v = if a.multiple { json!([o.value]) } else { o.value.clone() };
+                    t.pointer_mut(eltern).unwrap()[schluessel] = v;
+                    let neu: Situation =
+                        serde_json::from_value(t.clone()).unwrap_or_else(|e| panic!("{} {o:?}: {e}", n.code));
+                    let m = plan(&p, &neu).unwrap().next;
+                    assert_ne!(
+                        m.map(|m| (m.code, m.person)),
+                        Some((n.code, n.person)),
+                        "{} {o:?}",
+                        n.code
+                    );
+                    gesetzt.push(t);
+                }
+                assert!(!gesetzt.is_empty(), "{}", n.code);
+                s = if letzte {
+                    gesetzt.pop().unwrap()
+                } else {
+                    gesetzt.swap_remove(0)
+                };
+                gefragt += 1;
+                assert!(gefragt < 60, "the questions never end");
+            }
+            assert!(gefragt >= 11, "{gefragt}");
+        }
     }
 
     fn codes(v: &[Item]) -> Vec<&str> {

@@ -1285,7 +1285,9 @@ fn the_mcp_tool_list_stays_small() {
     // With bescheid.read, the reading of a Bescheid from its files (#58): 683,785.
     // Measured again on the merge with the plain wording (#55): 683,785, no new tool.
     // With the Belegabruf (#54, prefill.fetch, prefill.list, prefill.adopt behind eric): 686,777.
-    assert!(total <= 687_000, "{total}");
+    // With the cards for conversational clients (#66, tax_return.cards; tax_return.effect takes a
+    // proposed Angabe): 687,901.
+    assert!(total <= 688_000, "{total}");
     assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();

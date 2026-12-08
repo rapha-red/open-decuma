@@ -1039,6 +1039,118 @@ async fn refusals_warnings_and_hinweise() {
     i.ende().await;
 }
 
+/// Acceptance of #66: over MCP a client gets a hint card for Homeoffice days whose effect is the
+/// estimate with the proposal minus the estimate without it (`tax_return.effect`), and adopting it
+/// through the card's own action moves the outcome by exactly that amount.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hint_card_carries_the_engines_effect_over_mcp() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("erika.karten@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt Karten").await;
+    for (name, payload) in basis(&p) {
+        i.ok(&t, &m, name, payload).await;
+    }
+    let (_, k) = i
+        .cmd(
+            &t,
+            &m,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await;
+    let client = Client::new(&i.url, Some(k["token"].as_str().unwrap().to_string()), None);
+    let registry = decuma_server::registry("").unwrap();
+    let mcp = async |name: &str, payload: Value| {
+        let r = decuma_mcp::handle(
+            &registry,
+            &client,
+            &json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": { "name": name.replace('.', "_"), "arguments": { "payload": payload, "rationale": "Test" } } }),
+        )
+        .await
+        .unwrap();
+        assert_ne!(r["result"]["isError"], true, "{name}: {r}");
+        r["result"]["structuredContent"]["result"].clone()
+    };
+    let d = |v: &Value| v.as_str().unwrap().parse::<rust_decimal::Decimal>().unwrap();
+    let proposal = json!({ "kind": "arbeit", "bezug": p[0], "werte": { "tage_zu_hause": 50 } });
+    mcp(
+        "notice.record",
+        json!({ "year": 2025, "title": "Homeoffice-Tage", "norm": "§ 4 Abs. 5 Satz 1 Nr. 6c EStG", "proposal": proposal }),
+    )
+    .await;
+    let cards = mcp("tax_return.cards", json!({ "year": 2025 })).await;
+    let card = cards["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["body"]["kind"] == "hint" && c["body"]["title"] == "Homeoffice-Tage")
+        .unwrap_or_else(|| panic!("{cards}"))
+        .clone();
+    assert_eq!(card["query"], "tax_return.get");
+    let w = mcp(
+        "tax_return.effect",
+        json!({ "year": 2025, "proposal": card["body"]["proposal"] }),
+    )
+    .await;
+    let effect = d(&card["body"]["effect"]);
+    assert!(!effect.is_zero(), "{card}");
+    assert_eq!(effect, d(&w["mit"]) - d(&w["without"]), "{w}");
+    assert_eq!(d(&w["wirkung"]), effect);
+
+    let vorher = mcp("tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(d(&vorher["einfach"]["amount"]), d(&w["without"]));
+    let adopt = card["actions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["intent"] == "adopt")
+        .unwrap();
+    mcp(adopt["command"].as_str().unwrap(), adopt["payload"].clone()).await;
+    let nachher = mcp("tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(
+        d(&nachher["einfach"]["amount"]) - d(&vorher["einfach"]["amount"]),
+        effect
+    );
+    i.ende().await;
+}
+
+/// Every action a card can offer is an existing Command and every source a card names an existing
+/// query of the build (all flags on); the fake cards for clients' tests use only those.
+#[test]
+fn every_card_action_is_an_existing_command() {
+    use decuma_commands::Kind;
+    let flags: Vec<_> = decuma_server::declared_flags().iter().map(|f| f.name).collect();
+    let registry = decuma_server::registry(&flags.join(",")).unwrap();
+    let kind = |n: &str| registry.get(n).map(|e| e.kind);
+    for c in decuma_privat::cards::COMMANDS {
+        assert_eq!(kind(c), Some(Kind::Command), "{c}");
+    }
+    for q in decuma_privat::cards::QUERIES {
+        assert_eq!(kind(q), Some(Kind::Query), "{q}");
+    }
+    let fake = serde_json::to_value(decuma_privat::cards::fake()).unwrap();
+    let kinds: std::collections::BTreeSet<_> = fake["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            assert!(
+                decuma_privat::cards::QUERIES.contains(&c["query"].as_str().unwrap()),
+                "{c}"
+            );
+            for a in c["actions"].as_array().unwrap() {
+                assert!(
+                    decuma_privat::cards::COMMANDS.contains(&a["command"].as_str().unwrap()),
+                    "{a}"
+                );
+            }
+            c["body"]["kind"].as_str().unwrap().to_string()
+        })
+        .collect();
+    assert_eq!(kinds.len(), 7, "one fake card of each kind: {kinds:?}");
+}
+
 /// A topic Decuma does not compute (issue #52): it names Anlage and Zeilen and takes the person's
 /// own entry on those lines only; the entry goes into the Erklärung marked as hers, the Freigabe is
 /// not refused for it, and the estimate says what it leaves out.
