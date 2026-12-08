@@ -1411,6 +1411,14 @@ impl Ctx {
     pub fn is_command(&self, name: &str) -> bool {
         self.registry.get(name).is_some_and(|e| e.kind == Kind::Command)
     }
+    /// Whether the installation's hook ([`HiddenEntries`]) hides `name` from this caller: to them it
+    /// does not exist.
+    pub async fn hides(&self, name: &str) -> bool {
+        match self.services.get::<HiddenEntries>() {
+            Ok(h) if h.0.hides(name) => !h.0.admits(&self.pool, &self.actor).await,
+            _ => false,
+        }
+    }
     /// What a decision of this handler concerns (a Beleg's or case's line and its whole gross amount
     /// in euro, None when not known): named in the audit of a delegated decision and compared with
     /// the Mandant's amount limit.

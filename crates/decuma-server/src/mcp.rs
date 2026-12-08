@@ -94,19 +94,22 @@ async fn endpunkt(
         );
     }
     let oauth_an = app.exec.services.get::<Mcp>().is_ok_and(|m| *m == Mcp::Oauth);
-    if let Err(e) = zugang(&app).mcp(&headers, decuma_commands::Scope::Mandant).await {
-        let challenge = if oauth_an {
-            format!(r#"Bearer resource_metadata="{basis}/.well-known/oauth-protected-resource/mcp""#)
-        } else {
-            r#"Bearer realm="decuma""#.to_string()
-        };
-        return (
+    let actor = match zugang(&app).mcp(&headers, decuma_commands::Scope::Mandant).await {
+        Ok(c) => c.actor,
+        Err(e) => {
+            let challenge = if oauth_an {
+                format!(r#"Bearer resource_metadata="{basis}/.well-known/oauth-protected-resource/mcp""#)
+            } else {
+                r#"Bearer realm="decuma""#.to_string()
+            };
+            return (
             StatusCode::UNAUTHORIZED,
             [(header::WWW_AUTHENTICATE, HeaderValue::from_str(&challenge).expect("ascii"))],
             Json(json!({ "code": e.code.as_str(), "detail": e.detail(Sprache::En), "next_step": e.next_step(Sprache::En) })),
         )
             .into_response();
-    }
+        }
+    };
     let msg: Value = match serde_json::from_slice(&body) {
         Ok(v) => v,
         Err(e) => return rpc_fehler(StatusCode::BAD_REQUEST, &Value::Null, fehler::PARSE, &e.to_string()),
@@ -156,6 +159,7 @@ async fn endpunkt(
     let ruf = InProzess {
         app: &app,
         headers: &headers,
+        actor,
         sprache,
     };
     let Some(antwort) = decuma_mcp::handle_in(&app.exec.registry, &ruf, &msg, &areas).await else {
@@ -174,6 +178,8 @@ async fn endpunkt(
 struct InProzess<'a> {
     app: &'a App,
     headers: &'a HeaderMap,
+    /// The caller authenticated for this request.
+    actor: decuma_commands::Actor,
     sprache: Sprache,
 }
 
@@ -256,16 +262,7 @@ impl decuma_mcp::Ruf for InProzess<'_> {
             let Ok(h) = self.app.exec.services.get::<decuma_commands::HiddenEntries>() else {
                 return false;
             };
-            if !h.0.hides(name) {
-                return false;
-            }
-            match zugang(self.app)
-                .mcp(self.headers, decuma_commands::Scope::Mandant)
-                .await
-            {
-                Ok(c) => !h.0.admits(&self.app.exec.pool, &c.actor).await,
-                Err(_) => true,
-            }
+            h.0.hides(name) && !h.0.admits(&self.app.exec.pool, &self.actor).await
         })
     }
 }

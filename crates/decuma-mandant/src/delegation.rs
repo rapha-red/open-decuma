@@ -241,11 +241,13 @@ impl Command for SetMajor {
         if p.amount_limit.is_some_and(|b| b.is_sign_negative()) {
             return Err(Error::new(Code::Validation, "amount_limit is 0 or more").de("Die Grenze ist 0 oder mehr."));
         }
-        if let Some(c) = p.major_commands.iter().flatten().find(|c| !ctx.is_command(c)) {
-            return Err(
-                Error::new(Code::Validation, format!("major_commands: {c} is no Command"))
-                    .de(format!("„{c}“ ist kein Befehl.")),
-            );
+        for c in p.major_commands.iter().flatten() {
+            if !ctx.is_command(c) || ctx.hides(c).await {
+                return Err(
+                    Error::new(Code::Validation, format!("major_commands: {c} is no Command"))
+                        .de(format!("„{c}“ ist kein Befehl.")),
+                );
+            }
         }
         let s = settings(ctx.db()).await?;
         let standing = s.standing_approval.map(|g| (g.granted_by, g.granted_at));

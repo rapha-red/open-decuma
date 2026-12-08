@@ -462,6 +462,17 @@ async fn a_hidden_tool_answers_like_an_unknown_one_to_whom_the_hook_does_not_adm
         assert_eq!(antwort("beispiel_buchen").await, unbekannt);
     }
     assert!(!i.tools(&fremd).await.contains(&"beispiel_buchen".to_string()));
+    // Nor does command.check tell it from an unknown name.
+    let pruefung = async |name: &str| {
+        let args = json!({ "payload": { "command": name, "payload": {} } });
+        i.tool(&fremd, "command_check", args)
+            .await
+            .to_string()
+            .replace(name, "X")
+    };
+    let unbekannt = pruefung("beispiel.nichtda").await;
+    assert!(unbekannt.contains("unknown_command"), "{unbekannt}");
+    assert_eq!(pruefung("beispiel.buchen").await, unbekannt);
     // The admitted key uses it as any tool.
     assert!(i.tools(&eigen).await.contains(&"beispiel_buchen".to_string()));
     let r = i
