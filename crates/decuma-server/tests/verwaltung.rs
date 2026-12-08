@@ -793,6 +793,133 @@ async fn slow_bescheid_vergleich_und_einspruch() {
     i.ende().await;
 }
 
+/// #58 Bescheid erfassen: three photos of one Bescheid become one document with three pages; with
+/// the fake reader the proposal names the filed Körperschaftsteuererklärung and the list offers
+/// every filed Meldung; "Passt" records the read lines; without a reader the values are typed.
+#[tokio::test]
+async fn three_photos_become_one_bescheid_assigned_to_the_filed_meldung() {
+    use decuma_belege::synthetic::Capture;
+    let o = common::open("2027-03-10T09:00:00Z", None).await;
+    let (app, fake) = o.app.mit_bescheid_reader_fake();
+    let i = I {
+        url: common::serve(&app).await,
+        ablage_dir: o.ablage_dir,
+        db: o.db,
+        app,
+        clock: o.clock,
+        http: reqwest::Client::new(),
+        secrets: Default::default(),
+    };
+    let (t, m) = i.gmbh("bescheid-lesen@example.com", "monat").await;
+    for (art, werte) in [
+        (
+            "koerperschaftsteuererklaerung",
+            json!({ "festzusetzende_koerperschaftsteuer": "9018.00" }),
+        ),
+        ("gewerbesteuererklaerung", json!({ "gewerbesteuer": "0.00" })),
+    ] {
+        i.ok(
+            &t,
+            &m,
+            &format!("{art}.record_external"),
+            json!({ "year": 2026, "transmitted_on": "2027-02-15", "transferticket": format!("et-{art}"), "werte": werte }),
+        )
+        .await;
+    }
+    let mut pages = vec![];
+    for seed in 1..=3 {
+        let bytes = Capture {
+            seed,
+            ..Default::default()
+        }
+        .bytes();
+        let d: Value = i
+            .http
+            .post(format!("{}/v1/files", i.url))
+            .bearer_auth(&t)
+            .header("decuma-mandant", &m)
+            .header("content-type", "image/jpeg")
+            .body(bytes)
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        pages.push(d["hash"].as_str().unwrap().to_string());
+    }
+    let read = |value: Value| json!({ "value": value, "confidence": 0.9 });
+    fake.set(
+        &pages[0],
+        serde_json::from_value(json!({
+            "steuerart": read(json!("koerperschaftsteuer")), "year": read(json!(2026)),
+            "date": read(json!("2027-03-01")), "kind": read(json!("jahresbescheid")),
+            "rows": [{ "key": "koerperschaftsteuer", "amount": read(json!("9318.00")) }]
+        }))
+        .unwrap(),
+    );
+    let r = i.ok(&t, &m, "bescheid.read", json!({ "pages": pages })).await;
+    assert_eq!(r["pages"], 3, "{r}");
+    let beleg = i.q(&t, &m, "beleg.get", json!({ "beleg_id": r["beleg_id"] })).await;
+    assert_eq!(beleg["pages"].as_array().map(Vec::len), Some(3), "{beleg}");
+    assert_eq!(
+        (
+            r["assignment"]["outcome"].as_str(),
+            r["assignment"]["proposed"]["steuerart"].as_str()
+        ),
+        (Some("proposed"), Some("koerperschaftsteuer")),
+        "{r}"
+    );
+    let filed: Vec<&str> = r["filed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["steuerart"].as_str().unwrap())
+        .collect();
+    assert_eq!(filed.len(), 2, "{r}");
+    assert!(filed.contains(&"gewerbesteuer"), "{r}");
+    assert_eq!(r["row_names"]["koerperschaftsteuer"], "Körperschaftsteuer");
+    // "Passt": the read values are recorded and compared with the filed Erklärung
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2026, "kind": "jahresbescheid", "date": "2027-03-01",
+                "bekanntgabeweg": "post", "beleg_id": r["beleg_id"], "angaben": { "rows": { "koerperschaftsteuer": "9318.00" } } }),
+        )
+        .await;
+    assert_eq!(
+        (
+            b["erklaert_herkunft"].as_str(),
+            b["deviations"][0]["deviation"].as_str()
+        ),
+        (Some("extern_abgegeben"), Some("300.00")),
+        "{b}"
+    );
+    i.ende().await;
+
+    // Without a reader: stored as one Bescheid, nothing read, the values typed.
+    let i = start("2027-03-10T09:00:00Z").await;
+    let (t, m) = i.gmbh("bescheid-tippen@example.com", "monat").await;
+    let d = i.einliefern(&t, &m, "Bescheid").await;
+    let hash = i.q(&t, &m, "beleg.get", json!({ "beleg_id": d["beleg_id"] })).await["pages"][0]["hash"].clone();
+    let r = i.ok(&t, &m, "bescheid.read", json!({ "pages": [hash] })).await;
+    assert!(r["reading"].is_null() && r["assignment"].is_null(), "{r}");
+    assert_eq!(r["beleg_id"], d["beleg_id"], "the same file is the same document: {r}");
+    let b = i
+        .ok(
+            &t,
+            &m,
+            "bescheid.record",
+            json!({ "steuerart": "koerperschaftsteuer", "year": 2026, "kind": "jahresbescheid", "date": "2027-03-01",
+                "bekanntgabeweg": "post", "beleg_id": r["beleg_id"] }),
+        )
+        .await;
+    assert_eq!(b["beleg_id"], r["beleg_id"]);
+    i.ende().await;
+}
+
 /// The payment plan 2027 of the Muster GmbH (kb verwaltung/steuerzahlungen-und-vorauszahlungen.md,
 /// "Termine 2027"; vw-zahl-002, -004): the Voranmeldung of December 2026 due 11.01.2027; the
 /// Vorauszahlungen on their shifted days without amounts until a Vorauszahlungsbescheid is

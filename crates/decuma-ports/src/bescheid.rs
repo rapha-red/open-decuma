@@ -15,6 +15,7 @@ use crate::{BoxFuture, ReadError, Seite, Verbrauch};
 /// Where a value stands: the page (1-based) and its box as fractions of the page (0 to 1, from
 /// the top left corner).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheidPosition")]
 pub struct Position {
     pub page: usize,
     pub x: f64,

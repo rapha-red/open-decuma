@@ -95,8 +95,56 @@
   const erfassen = (ev: SubmitEvent) => {
     ev.preventDefault()
     tun(async () => {
-      const b = await command('bescheid.record', { steuerart: form.steuerart, year: Number(form.jahr), kind: form.art, date: form.datum, bekanntgabeweg: form.bekanntgabeweg })
+      const b = await command('bescheid.record', { steuerart: form.steuerart, year: Number(form.jahr), kind: form.art, date: form.datum, bekanntgabeweg: form.bekanntgabeweg, ...(belegId ? { beleg_id: belegId } : {}) })
       formAuf = false
+      belegId = null
+      location.hash = `#/steuern/verwaltung/post/${b.id}`
+    }, t('toast.gespeichert'))
+  }
+  // Bescheid erfassen (#58): the files of one Bescheid (a PDF, a scan or several photos) become one
+  // document; the installation's reader, if any, reads it and the filed Meldung is proposed. The read
+  // values are taken over only with "Passt"; without a reader the values are typed.
+  let gelesen = $state<Schemas['BescheidRead'] | null>(null)
+  let wahl = $state<Schemas['BescheidFiled'] | null>(null)
+  let anders = $state(false)
+  let belegId = $state<string | null>(null)
+  let belegSeiten = $state(0)
+  let ziehen = $state(false)
+  let bDatei = $state<HTMLInputElement>()
+  let lz = $state({ datum: '', art: 'jahresbescheid', weg: 'post' as 'post' | 'elektronisch' | 'datenabruf', rows: {} as Record<string, string> })
+  const zuText = (f: Schemas['BescheidFiled']) => t('vw.post.zu', { steuer: st(f.steuerart), jahr: f.year }) + (f.person ? ` · ${f.meldung}` : '')
+  const ablegen = (files: FileList | null | undefined) => {
+    const fs = [...(files ?? [])]
+    if (!fs.length) return
+    tun(async () => {
+      const pages: string[] = []
+      for (const f of fs) pages.push((await hochladen(f)).hash)
+      const r = await command('bescheid.read', { pages }, { idempotencyKey: crypto.randomUUID() })
+      const g = r.reading
+      if (!g) {
+        gelesen = null
+        belegId = r.beleg_id
+        belegSeiten = r.pages
+        formAuf = true
+        toast(t('vw.post.abgelegt', { n: r.pages }))
+        return
+      }
+      gelesen = r
+      wahl = r.assignment?.proposed ?? null
+      anders = !wahl
+      lz = { datum: g.date?.value ?? '', art: g.kind?.value ?? 'jahresbescheid', weg: 'post', rows: Object.fromEntries((g.rows ?? []).map((z) => [z.key, shownNumber(z.amount.value)])) }
+      toast(r.pages > 1 ? t('vw.post.fotos', { n: r.pages }) : t('vw.post.gelesen1'))
+    })
+  }
+  const uebernehmen = (ev: SubmitEvent) => {
+    ev.preventDefault()
+    const w = wahl
+    const g = gelesen
+    if (!w || !g) return
+    tun(async () => {
+      const rows = Object.fromEntries(Object.entries(lz.rows).filter(([, v]) => v.trim()).map(([k, v]) => [k, typedNumber(v)]))
+      const b = await command('bescheid.record', { steuerart: w.steuerart, year: w.year, kind: lz.art, date: lz.datum, bekanntgabeweg: lz.weg, beleg_id: g.beleg_id, angaben: { rows, ...(w.person ? { person: w.person } : {}) } })
+      gelesen = null
       location.hash = `#/steuern/verwaltung/post/${b.id}`
     }, t('toast.gespeichert'))
   }
@@ -971,9 +1019,60 @@
     {/if}
   {:else if teil === 'post' && !id}
     <h2 class="titel">{t('vw.post.titel')}</h2>
+    <div
+      class="drop"
+      class:ziehen
+      role="region"
+      aria-label={t('vw.post.drop')}
+      ondragover={(e) => (e.preventDefault(), (ziehen = true))}
+      ondragleave={() => (ziehen = false)}
+      ondrop={(e) => {
+        e.preventDefault()
+        ziehen = false
+        ablegen(e.dataTransfer?.files)
+      }}
+    >
+      <Icon name="hochladen" size={28} />
+      <p>{t('vw.post.drop')}</p>
+      <button type="button" class="btn" disabled={busy} onclick={() => bDatei?.click()}>{t('imp.datei')}</button>
+      <p class="quiet small">{t('vw.post.drop.formate')}</p>
+    </div>
+    <input bind:this={bDatei} hidden type="file" multiple accept="application/pdf,image/*" data-testid="bescheid-datei" onchange={(e) => (ablegen(e.currentTarget.files), (e.currentTarget.value = ''))} />
+    {#if gelesen?.reading}
+      {@const g = gelesen.reading}
+      <form class="inline-form block" data-testid="bescheid-vorschlag" onsubmit={uebernehmen}>
+        <p class="zuordnung">
+          {#if wahl}<span class="status an">{t('vw.post.vorschlag')}</span> <span data-testid="vorschlag-meldung">{zuText(wahl)}</span>{:else}<span class="status attn">{t('vw.post.keine')}</span>{/if}
+        </p>
+        {#if anders || !wahl}
+          <label class="field"><span>{t('vw.post.meldung')}</span>
+            <select value={wahl?.meldung ?? ''} onchange={(e) => (wahl = gelesen?.filed.find((f) => f.meldung === e.currentTarget.value) ?? null)} required>
+              <option value="" disabled>{t('vw.post.anders')}</option>
+              {#each gelesen.filed as f (f.meldung)}<option value={f.meldung}>{zuText(f)}</option>{/each}
+            </select>
+          </label>
+        {/if}
+        <label class="field"><span>{t('vw.post.datum')}{#if g.date && lz.datum === g.date.value}{' '}<span class="quiet">· {t('vw.post.gelesen')}</span>{/if}</span><input type="date" bind:value={lz.datum} required /></label>
+        <label class="field"><span>{t('vw.post.art')}</span>
+          <select bind:value={lz.art}>{#each ['jahresbescheid', 'vorauszahlungsbescheid', 'geaendert', 'zinsbescheid'] as x}<option value={x}>{t(`vw.art.${x}` as Key)}</option>{/each}</select>
+        </label>
+        <label class="field"><span>{t('vw.post.weg')}</span>
+          <select bind:value={lz.weg}>{#each ['post', 'elektronisch', 'datenabruf'] as x}<option value={x}>{t(`vw.weg.${x}` as Key)}</option>{/each}</select>
+        </label>
+        {#if g.steuernummer}<p class="quiet">{t('vw.post.stnr')} <span class="mono">{g.steuernummer.value}</span> · {t('vw.post.gelesen')}</p>{/if}
+        {#each g.rows ?? [] as z (z.key)}
+          <label class="field"><span>{gelesen.row_names[z.key] ?? z.key}{#if lz.rows[z.key] === shownNumber(z.amount.value)}{' '}<span class="quiet">· {t('vw.post.gelesen')}</span>{/if}</span><input inputmode="decimal" bind:value={lz.rows[z.key]} /></label>
+        {/each}
+        <p class="actions left">
+          <button class="btn primary" disabled={busy || !wahl}>{t('vw.passt')}</button>
+          {#if wahl && !anders}<button type="button" class="link-btn" onclick={() => (anders = true)}>{t('vw.post.anders')}</button>{/if}
+        </p>
+      </form>
+    {/if}
     <p><button type="button" class="btn primary" aria-expanded={formAuf} onclick={() => (formAuf = !formAuf)}>{t('vw.post.erfassen')}</button></p>
     {#if formAuf}
       <form class="inline-form" onsubmit={erfassen}>
+        {#if belegId}<p class="quiet" data-testid="bescheid-dokument">{t('vw.post.dokument')} · {t('vw.post.dokument.da', { n: belegSeiten })}</p>{/if}
         <label class="field"><span>{t('vw.post.steuerart')}</span>
           <select bind:value={form.steuerart}>{#each ['koerperschaftsteuer', 'gewerbesteuer', 'umsatzsteuer'] as x}<option value={x}>{st(x)}</option>{/each}</select>
         </label>

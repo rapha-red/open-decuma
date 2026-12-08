@@ -291,6 +291,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("bescheid.confirm", "Bescheid confirmed", "Bescheid bestätigt"),
     ("bescheid.record", "Bescheid recorded", "Bescheid erfasst"),
+    ("bescheid.read", "Bescheid stored", "Bescheid abgelegt"),
     (
         "est.record_bescheid",
         "Einkommensteuerbescheid recorded",

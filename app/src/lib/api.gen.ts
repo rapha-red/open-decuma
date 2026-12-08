@@ -1228,6 +1228,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/bescheid.read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Step 2 of capturing a Bescheid: stores the uploaded files (file.store; a PDF, a scan or several photos) as one document with pages, has the installation's Bescheid reader read it if one is configured, and proposes the filed Meldung it belongs to by Steuerart, year and Steuernummer. Records nothing: the read values are taken over with bescheid.record (beleg_id, the chosen Meldung's steuerart and year, angaben.rows). Without a reader the values are typed. */
+        post: operations["bescheid.read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/bescheid.record": {
         parameters: {
             query?: never;
@@ -13191,6 +13208,129 @@ export interface components {
             wege: string[];
             /** Format: int32 */
             year: number;
+        };
+        BescheidAssigned: {
+            outcome: components["schemas"]["BescheidAssignment"];
+            proposed?: components["schemas"]["BescheidFiled"] | null;
+        };
+        BescheidAssignment: "proposed" | "no_match" | "ambiguous" | "steuernummer_differs";
+        /** @description A filed Meldung a Bescheid can belong to: transmitted, or recorded as filed elsewhere. */
+        BescheidFiled: {
+            meldung: string;
+            /** @description For an Einkommensteuererklärung of one spouse: a or b (`angaben.person` of `bescheid.record`). */
+            person?: string | null;
+            steuerart: string;
+            /** @description The Steuernummer it was filed under, where known. */
+            steuernummer?: string | null;
+            /** Format: int32 */
+            year: number;
+        };
+        /**
+         * @description Where a value stands: the page (1-based) and its box as fractions of the page (0 to 1, from
+         *     the top left corner).
+         */
+        BescheidPosition: {
+            /** Format: double */
+            height: number;
+            /** Format: uint */
+            page: number;
+            /** Format: double */
+            width: number;
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+        };
+        BescheidRead: {
+            /** @description The filed Meldung the reading belongs to; None without a read Steuerart and year. */
+            assignment?: components["schemas"]["BescheidAssigned"] | null;
+            /**
+             * Format: uuid
+             * @description The document in the Belegablage, one Beleg with its pages (`bescheid.record` `beleg_id`).
+             */
+            beleg_id: string;
+            /** @description Every filed Meldung, newest year first: the choice when the proposal is not the right one. */
+            filed: components["schemas"]["BescheidFiled"][];
+            /** Format: uint */
+            pages: number;
+            /**
+             * @description What the installation's Bescheid reader read; None without one or when it failed: the
+             *     values are typed. Nothing read is recorded before `bescheid.record`.
+             */
+            reading?: components["schemas"]["BescheidReading"] | null;
+            /** @description The label of each read line by its key. */
+            row_names: {
+                [key: string]: string;
+            };
+        };
+        /** @description One value read, with the provider's confidence (0 to 1) and its position. */
+        BescheidReadDecimal: {
+            /** Format: double */
+            confidence: number;
+            position?: components["schemas"]["BescheidPosition"] | null;
+            value: string | number;
+        };
+        /** @description One value read, with the provider's confidence (0 to 1) and its position. */
+        BescheidReadNaiveDate: {
+            /** Format: double */
+            confidence: number;
+            position?: components["schemas"]["BescheidPosition"] | null;
+            /** Format: date */
+            value: string;
+        };
+        BescheidReadPayload: {
+            /**
+             * @description The SHA-256 of the stored files (`file.store`), in page order: a PDF, a scan, or several
+             *     photos of one Bescheid.
+             */
+            pages: string[];
+            /**
+             * @description Store pictures below the quality limits anyway: the Bescheid is not read, its values are typed.
+             * @default false
+             */
+            skip_quality_check?: boolean;
+        };
+        /** @description What a reader read of one Bescheid; a value it could not read is absent. */
+        BescheidReading: {
+            /** @description The date of the Bescheid. */
+            date?: components["schemas"]["BescheidReadNaiveDate"] | null;
+            /**
+             * @description The kind as `bescheid.record` takes it (`jahresbescheid`, `vorauszahlungsbescheid`,
+             *     `geaendert`, `gemeinde`, `zinsbescheid`).
+             */
+            kind?: components["schemas"]["BescheidReadstring"] | null;
+            /** @default [] */
+            rows?: components["schemas"]["BescheidRow"][];
+            /** @description The Steuerart key (`koerperschaftsteuer`, `gewerbesteuer`, `umsatzsteuer`, `einkommensteuer`). */
+            steuerart?: components["schemas"]["BescheidReadstring"] | null;
+            /** @description As printed. */
+            steuernummer?: components["schemas"]["BescheidReadstring"] | null;
+            /** @description The year the tax is assessed for. */
+            year?: components["schemas"]["BescheidReadint32"] | null;
+        };
+        /** @description One value read, with the provider's confidence (0 to 1) and its position. */
+        BescheidReadint32: {
+            /** Format: double */
+            confidence: number;
+            position?: components["schemas"]["BescheidPosition"] | null;
+            /** Format: int32 */
+            value: number;
+        };
+        /** @description One value read, with the provider's confidence (0 to 1) and its position. */
+        BescheidReadstring: {
+            /** Format: double */
+            confidence: number;
+            position?: components["schemas"]["BescheidPosition"] | null;
+            value: string;
+        };
+        /**
+         * @description One line of the Bescheid: `key` is the key of the Bescheid line as `bescheid.record`
+         *     `angaben.rows` takes it (`zu_versteuerndes_einkommen`, `koerperschaftsteuer`, ...). The label
+         *     printed on a Bescheid is not prescribed; mapping it to the key is the reader's part.
+         */
+        BescheidRow: {
+            amount: components["schemas"]["BescheidReadDecimal"];
+            key: string;
         };
         /** @description One line of the comparison. */
         BescheidZeile: {
@@ -31910,6 +32050,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bescheid"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bescheid.read": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["BescheidReadPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BescheidRead"];
                 };
             };
             /** @description Problem */

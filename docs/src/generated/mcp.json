@@ -6224,6 +6224,79 @@
     "annotations": {
       "readOnlyHint": false
     },
+    "description": "Step 2 of capturing a Bescheid: stores the uploaded files (file.store; a PDF, a scan or several photos) as one document with pages, has the installation's Bescheid reader read it if one is configured, and proposes the filed Meldung it belongs to by Steuerart, year and Steuernummer. Records nothing: the read values are taken over with bescheid.record (beleg_id, the chosen Meldung's steuerart and year, angaben.rows). Without a reader the values are typed.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "pages": {
+              "description": "The SHA-256 of the stored files (`file.store`), in page order: a PDF, a scan, or several photos of one Bescheid.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "skip_quality_check": {
+              "description": "Store pictures below the quality limits anyway: the Bescheid is not read, its values are typed.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "pages"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bescheid_read",
+    "title": "bescheid.read"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
     "description": "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.",
     "inputSchema": {
       "properties": {

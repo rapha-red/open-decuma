@@ -765,6 +765,7 @@ impl Command for Erfassen {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheidReadPayload")]
 #[serde(deny_unknown_fields)]
 pub struct ReadPayload {
     /// The SHA-256 of the stored files (`file.store`), in page order: a PDF, a scan, or several

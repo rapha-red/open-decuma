@@ -9578,6 +9578,396 @@
         ],
         "type": "object"
       },
+      "BescheidAssigned": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/BescheidAssignment"
+          },
+          "proposed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidFiled"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "type": "object"
+      },
+      "BescheidAssignment": {
+        "oneOf": [
+          {
+            "const": "proposed",
+            "description": "One filed Meldung of the tax and year.",
+            "type": "string"
+          },
+          {
+            "const": "no_match",
+            "description": "No filed Meldung of the tax and year.",
+            "type": "string"
+          },
+          {
+            "const": "ambiguous",
+            "description": "More than one: the person chooses.",
+            "type": "string"
+          },
+          {
+            "const": "steuernummer_differs",
+            "description": "The one filed Meldung of the tax and year was filed under another Steuernummer.",
+            "type": "string"
+          }
+        ]
+      },
+      "BescheidFiled": {
+        "description": "A filed Meldung a Bescheid can belong to: transmitted, or recorded as filed elsewhere.",
+        "properties": {
+          "meldung": {
+            "type": "string"
+          },
+          "person": {
+            "description": "For an Einkommensteuererklärung of one spouse: a or b (`angaben.person` of `bescheid.record`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steuerart": {
+            "type": "string"
+          },
+          "steuernummer": {
+            "description": "The Steuernummer it was filed under, where known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meldung",
+          "steuerart",
+          "year"
+        ],
+        "type": "object"
+      },
+      "BescheidPosition": {
+        "description": "Where a value stands: the page (1-based) and its box as fractions of the page (0 to 1, from\nthe top left corner).",
+        "properties": {
+          "height": {
+            "format": "double",
+            "type": "number"
+          },
+          "page": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "width": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "BescheidRead": {
+        "properties": {
+          "assignment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidAssigned"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The filed Meldung the reading belongs to; None without a read Steuerart and year."
+          },
+          "beleg_id": {
+            "description": "The document in the Belegablage, one Beleg with its pages (`bescheid.record` `beleg_id`).",
+            "format": "uuid",
+            "type": "string"
+          },
+          "filed": {
+            "description": "Every filed Meldung, newest year first: the choice when the proposal is not the right one.",
+            "items": {
+              "$ref": "#/components/schemas/BescheidFiled"
+            },
+            "type": "array"
+          },
+          "pages": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the installation's Bescheid reader read; None without one or when it failed: the\nvalues are typed. Nothing read is recorded before `bescheid.record`."
+          },
+          "row_names": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The label of each read line by its key.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "beleg_id",
+          "pages",
+          "row_names",
+          "filed"
+        ],
+        "type": "object"
+      },
+      "BescheidReadDecimal": {
+        "description": "One value read, with the provider's confidence (0 to 1) and its position.",
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "BescheidReadNaiveDate": {
+        "description": "One value read, with the provider's confidence (0 to 1) and its position.",
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "BescheidReadPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "pages": {
+            "description": "The SHA-256 of the stored files (`file.store`), in page order: a PDF, a scan, or several\nphotos of one Bescheid.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skip_quality_check": {
+            "default": false,
+            "description": "Store pictures below the quality limits anyway: the Bescheid is not read, its values are typed.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pages"
+        ],
+        "type": "object"
+      },
+      "BescheidReading": {
+        "description": "What a reader read of one Bescheid; a value it could not read is absent.",
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidReadNaiveDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The date of the Bescheid."
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidReadstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind as `bescheid.record` takes it (`jahresbescheid`, `vorauszahlungsbescheid`,\n`geaendert`, `gemeinde`, `zinsbescheid`)."
+          },
+          "rows": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BescheidRow"
+            },
+            "type": "array"
+          },
+          "steuerart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidReadstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Steuerart key (`koerperschaftsteuer`, `gewerbesteuer`, `umsatzsteuer`, `einkommensteuer`)."
+          },
+          "steuernummer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidReadstring"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "As printed."
+          },
+          "year": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidReadint32"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The year the tax is assessed for."
+          }
+        },
+        "type": "object"
+      },
+      "BescheidReadint32": {
+        "description": "One value read, with the provider's confidence (0 to 1) and its position.",
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "BescheidReadstring": {
+        "description": "One value read, with the provider's confidence (0 to 1) and its position.",
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BescheidPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "BescheidRow": {
+        "description": "One line of the Bescheid: `key` is the key of the Bescheid line as `bescheid.record`\n`angaben.rows` takes it (`zu_versteuerndes_einkommen`, `koerperschaftsteuer`, ...). The label\nprinted on a Bescheid is not prescribed; mapping it to the key is the reader's part.",
+        "properties": {
+          "amount": {
+            "$ref": "#/components/schemas/BescheidReadDecimal"
+          },
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "amount"
+        ],
+        "type": "object"
+      },
       "BescheidZeile": {
         "description": "One line of the comparison.",
         "properties": {
@@ -61533,6 +61923,103 @@
           }
         ],
         "summary": "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names.",
+        "tags": [
+          "bescheid"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bescheid.read": {
+      "post": {
+        "operationId": "bescheid.read",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/BescheidReadPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BescheidRead"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Step 2 of capturing a Bescheid: stores the uploaded files (file.store; a PDF, a scan or several photos) as one document with pages, has the installation's Bescheid reader read it if one is configured, and proposes the filed Meldung it belongs to by Steuerart, year and Steuernummer. Records nothing: the read values are taken over with bescheid.record (beleg_id, the chosen Meldung's steuerart and year, angaben.rows). Without a reader the values are typed.",
         "tags": [
           "bescheid"
         ],

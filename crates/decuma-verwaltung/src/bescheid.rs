@@ -732,6 +732,7 @@ pub fn meldungsart(steuerart: &str) -> Option<&'static str> {
 
 /// A filed Meldung a Bescheid can belong to: transmitted, or recorded as filed elsewhere.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheidFiled")]
 pub struct Filed {
     pub meldung: String,
     pub steuerart: String,
@@ -743,6 +744,7 @@ pub struct Filed {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheidAssignment")]
 #[serde(rename_all = "snake_case")]
 pub enum Assignment {
     /// One filed Meldung of the tax and year.
@@ -756,6 +758,7 @@ pub enum Assignment {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "BescheidAssigned")]
 pub struct Assigned {
     pub outcome: Assignment,
     pub proposed: Option<Filed>,
