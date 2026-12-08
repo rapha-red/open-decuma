@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/kap.toml of the knowledge base
-# (decuma-plugin 7e16bd1). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 8c6d6f3). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Anlage KAP 2025: Einkünfte aus Kapitalvermögen, erster Umfang der Software.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -178,22 +178,17 @@ solidaritaetszuschlag_32d = "55.00"
 
 [[fall]]
 id = "est-kap-010"
-klasse = "Kirchensteuerformel mit Bruchteil eines Cents: die Rundung auf Cent ist offen, zwei Lesarten."
-quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (Rundung der Steuer nach § 32d Abs. 1 Satz 4 EStG)"
-norm = "§ 32d Abs. 1 Satz 4 EStG; § 4 Satz 3 SolzG"
-anmerkung = "Rundung allein, unter einem Euro: Varianten nach README, Abschnitt „Open points: refusal or variants“. 2.000 / 4,09 = 488,9975...; Bruchteile eines Cents des Solidaritätszuschlags entfallen in beiden Lesarten."
+klasse = "Kirchensteuerformel mit Bruchteil eines Cents: Steuer und Kirchensteuer auf Cent kaufmännisch, Solidaritätszuschlag ohne Bruchteile eines Cents."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Steuersatz, Kirchensteuer und Solidaritätszuschlag“ (Rundung); Anwendung Nr. 6"
+norm = "§ 32d Abs. 1 Satz 4, § 51a Abs. 2d Satz 1 EStG; BMF vom 14.05.2025 Rn. 183a; § 4 Satz 3 SolzG"
+anmerkung = "2.000 / 4,09 = 488,9975... ergibt 489,00; abgeschnitten wären es 488,99 und 44,00 Euro. Bis 2026-12-08 ein Fall mit den Varianten cent_abgeschnitten und cent_kaufmaennisch; die kb entscheidet jetzt kaufmännisch (Rn. 183a). Der Solidaritätszuschlag 26,895 ergibt in beiden Rechnungen 26,89."
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung"
 kirchensteuersatz = "9"
 sparer_pauschbetrag_zeile_17 = "0"
 auslaendischer_broker = [{ art = "Zinsen", betrag = "3000" }]
-[fall.erwartet.variante_cent_abgeschnitten]
-einkuenfte_kapitalvermoegen = "2000"
-einkommensteuer_32d = "488.99"
-kirchensteuer_32d = "44.00"
-solidaritaetszuschlag_32d = "26.89"
-[fall.erwartet.variante_cent_kaufmaennisch]
+[fall.erwartet]
 einkuenfte_kapitalvermoegen = "2000"
 einkommensteuer_32d = "489.00"
 kirchensteuer_32d = "44.01"
@@ -592,8 +587,8 @@ solidaritaetszuschlag_32d = "13.75"
 [[fall]]
 id = "est-kap-030"
 klasse = "Verlust aus einem Termingeschäft beim ausländischen Broker: in Zeile 19 enthalten und in Zeile 22, keine eigene Zeile 24 mehr."
-quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ (Termingeschäfte, gelöschte Zeilen) und „Offene Punkte“ (Widerspruch in der Anleitung)"
-norm = "§ 20 Abs. 6 Satz 1 EStG; Jahresdokumentation ESt 2025, Anlage KAP (E1902403 gelöscht)"
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Verlustverrechnung“ (Termingeschäfte, gelöschte Zeilen), „Folgen für die Software“ (erster Umfang Nr. 3) und „Offene Punkte“ (Widerspruch in der Anleitung); Anwendung Nr. 7"
+norm = "§ 20 Abs. 4 Satz 5, Abs. 6 Satz 1 bis 3, § 52 Abs. 28 Satz 25 EStG; Jahresdokumentation ESt 2025, Anlage KAP (E1902403 gelöscht)"
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung"
@@ -811,31 +806,35 @@ auslaendischer_broker = [{ art = "Veräußerung Aktie", betrag = "2000" }, { art
 
 [[fall]]
 id = "est-kap-042"
-klasse = "Umrechnung bei einem ausländischen Broker, wenn zwei Kursquellen für denselben Tag verschiedene Kurse liefern."
-quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (Kurs für die Umrechnung)"
+klasse = "Dividende in Fremdwährung beim ausländischen Broker: umgerechnet mit dem Kurs, den die Person für den Tag des Zuflusses angibt; die Software wählt keine Kursquelle."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Folgen für die Software“ (erster Umfang Nr. 3, Eingaben) und „Offene Punkte“ (Kurs für die Umrechnung)"
 norm = "§ 20 Abs. 4 Satz 1 EStG; BMF vom 14.05.2025 Rn. 247"
-erwartet_status = "nicht_berechenbar"
-grund = "Die kb belegt die Zeitpunkte der Umrechnung, nicht die Kursquelle für die Veranlagung."
-bestimmt = "Umgerechnet wird der Ertrag am Tag des Zuflusses."
-kandidaten = ["Devisenbriefkurs am Tag des Zuflusses (wie beim inländischen Steuerabzug, Rn. 247)", "anderer amtlicher Tageskurs"]
+anmerkung = "Bis 2026-12-08 ein Fall nicht_berechenbar mit zwei Kursquellen als Eingabe; die kb nimmt den Kurs als Eingabe der Person, eine Wahl zwischen Quellen ist keine Eingabe der Software. Welche Quelle in der Veranlagung gilt, bleibt in der kb offen; mit 1,08 statt 1,10 wären es 3.055,56 Euro."
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung"
 kirchensteuer = "keine"
-auslaendischer_broker = [{ art = "Dividende", betrag_usd = "1000.00", kurse_am_zuflusstag = [{ quelle = "Devisenbriefkurs", usd_je_eur = "1.10" }, { quelle = "Referenzkurs", usd_je_eur = "1.08" }] }]
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Dividende", betrag_usd = "3300.00", kurs_usd_je_eur = "1.10" }]
+[fall.erwartet]
+zeile_19 = "3000"
+einkuenfte_kapitalvermoegen = "2000"
+einkommensteuer_32d = "500.00"
+solidaritaetszuschlag_32d = "27.50"
 
 [[fall]]
 id = "est-kap-043"
-klasse = "Teilverkauf aus zwei Kaufposten in einem Depot bei einem ausländischen Verwahrer."
-quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitt „Offene Punkte“ (zuerst angeschafft, zuerst veräußert im ausländischen Depot)"
-norm = "§ 20 Abs. 4 Satz 7 EStG; BMF vom 14.05.2025 Rn. 97"
-erwartet_status = "nicht_berechenbar"
-grund = "Ob § 20 Abs. 4 Satz 7 EStG für ein Depot bei einem ausländischen Verwahrer gilt, ist in der kb offen."
-bestimmt = "Anschaffungskosten jedes Postens in Euro zum Kurs seines Anschaffungstags."
-kandidaten = ["zuerst angeschafft, zuerst veräußert: Gewinn 500,00 Euro", "Zuordnung des Brokers zum zweiten Posten: Gewinn 0,00 Euro"]
+klasse = "Teilverkauf von Stücken einer Gattung, die zu mehreren Zeitpunkten in einem Depot bei einem ausländischen Verwahrer gekauft wurden: welche Anschaffungskosten gelten, ist offen; Thema noch nicht berechnet."
+quelle_kb = "kb/einkommensteuer/anlage-kap.md, Abschnitte „Folgen für die Software“ (noch nicht berechnet, Eingaben, Rückfrage statt Rechnung) und „Offene Punkte“ (zuerst angeschafft, zuerst veräußert im ausländischen Depot)"
+norm = "§ 20 Abs. 4 Satz 1 und 7 EStG; BMF vom 14.05.2025 Rn. 97"
+anmerkung = "Bis 2026-12-08 ein Fall nicht_berechenbar mit Kaufposten und der Zuordnung des Brokers als Eingabe; die kb nimmt je Veräußerung die Anschaffungskosten als Eingabe und dazu die Angabe, ob nur ein Teil der zu mehreren Zeitpunkten gekauften Stücke verkauft wurde. Zuerst angeschafft, zuerst veräußert ergäbe hier 500,00 Euro Gewinn, die Zuordnung des Brokers 0,00 Euro."
+erwartet_ablehnung = "Ob § 20 Abs. 4 Satz 7 EStG für ein ausländisches Depot gilt, ist offen; die Software rechnet den Gewinn dieses Verkaufs nicht mit den angegebenen Anschaffungskosten, sondern meldet das Thema als noch nicht berechnet und übernimmt die eigene Eintragung der Person."
+thema_nicht_berechnet = "Teilverkauf aus mehreren Kaufposten in einem ausländischen Depot (Reihenfolge nach § 20 Abs. 4 Satz 7 EStG)"
+zeilen_eigene_eintragung = ["Anlage KAP Zeile 19 (ausländische Kapitalerträge, Gewinn oder Verlust dieses Verkaufs)", "Anlage KAP Zeile 20 (Gewinn aus der Veräußerung von Aktien) oder Zeile 23 (Verlust aus der Veräußerung von Aktien)"]
+schaetzung_ohne = "Teilverkauf aus mehreren Kaufposten"
 [fall.gegeben]
 jahr = 2025
 veranlagung = "Einzelveranlagung"
 kirchensteuer = "keine"
-kaufposten = [{ datum = "2024-02-01", stueck = 10, anschaffungskosten_eur = "1000.00" }, { datum = "2024-09-01", stueck = 10, anschaffungskosten_eur = "1500.00" }]
-veraeusserung = { datum = "2025-05-02", stueck = 10, erloes_eur = "1500.00", zuordnung_des_brokers = "Posten vom 2024-09-01" }
+sparer_pauschbetrag_zeile_17 = "0"
+auslaendischer_broker = [{ art = "Veräußerung Aktie", anschaffung = { betrag = "1500.00" }, veraeusserung = { betrag = "1500.00" }, teilverkauf_aus_mehreren_kaufposten = true }]

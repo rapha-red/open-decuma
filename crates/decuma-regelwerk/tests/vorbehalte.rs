@@ -78,7 +78,7 @@ const VORBEHALTE: &[(&str, &str)] = &[
     ),
     (
         "einkommensteuer-veranlagung_nachtrag_2-2025-01-01/kapital_rundung",
-        "rounding: the cent of the tax of § 32d Abs. 1 Satz 4 EStG with Kirchensteuer cut (cent_abgeschnitten), the other variant of est-kap-010 kaufmaennisch; one cent at most",
+        "rounding, settled: superseded by veranlagung_nachtrag_3 (cent_kaufmaennisch, kb of 08.12.2026, BMF 14.05.2025 Rn. 183a); the loaded entry keeps its mark; est-kap-010",
     ),
     (
         "einkommensteuer-veranlagung-2025-01-01/rundung",

@@ -549,7 +549,7 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         let Some((n, l)) = entry_line(&o.form, &o.line) else {
             continue;
         };
-        if mein(o.person) && h.ausserhalb.iter().any(|a| a == n.topic) {
+        if mein(o.person) && crate::veranlagung::topic_not_computed(h, n.topic) {
             // In the order of the topic's line list (26a after 26).
             let i = n
                 .entry_lines

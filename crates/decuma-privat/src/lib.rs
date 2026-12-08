@@ -706,11 +706,13 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
             use decuma_einkommensteuer::kapital::{ForeignItem, ForeignKind};
             let f: ForeignItem = parse(art, w)?;
             let verkauf = matches!(f.kind, ForeignKind::ShareSale | ForeignKind::OtherSale);
-            if !verkauf && (f.acquisition.is_some() || f.amount.amount < Decimal::ZERO) {
+            if !verkauf
+                && (f.acquisition.is_some() || f.amount.amount < Decimal::ZERO || f.teilverkauf_aus_mehreren_kaufposten)
+            {
                 return Err(feld(
                     "kind",
-                    "acquisition and a negative amount belong to a sale (share_sale, other_sale)",
-                    "acquisition und ein negativer Betrag gehören zu einem Verkauf (share_sale, other_sale)",
+                    "acquisition, a negative amount and teilverkauf_aus_mehreren_kaufposten belong to a sale (share_sale, other_sale)",
+                    "acquisition, ein negativer Betrag und teilverkauf_aus_mehreren_kaufposten gehören zu einem Verkauf (share_sale, other_sale)",
                 ));
             }
             let kurse = [Some(&f.amount), f.acquisition.as_ref()];

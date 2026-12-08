@@ -1,0 +1,29 @@
+# Nachtrag 3 to einkommensteuer veranlagung 2025 (regelwerk/README.md, "Nachtrag"; ADR 0019, amendment
+# fix26). Superseded: kapital_rundung of veranlagung_nachtrag_2 (cent_abgeschnitten, an open reading),
+# wrong for the days of 2025: the tax of § 32d Abs. 1 EStG is rounded half-up to the cent, the
+# Kirchensteuer k times that tax likewise (kb einkommensteuer/anlage-kap.md, "Steuersatz, Kirchensteuer
+# und Solidaritätszuschlag", Rundung: § 51a Abs. 2d Satz 1 EStG with BMF vom 14.05.2025 Rn. 183a,
+# Beispiel 1, whose amounts only work out rounded half-up); the Solidaritätszuschlag stays cut (§ 4
+# Satz 3 SolZG, in code). Case est-kap-010.
+art = "einkommensteuer"
+kennung = "veranlagung_nachtrag_3"
+gueltig_ab = 2025-01-01
+gueltig_bis = 2025-12-31
+
+[quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-19/II/inhalt.html"
+abgerufen_am = 2026-12-08
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # testfaelle/einkommensteuer/kap.toml, est-kap-010
+golden_tests = false
+
+[[eintrag]]
+schluessel = "kapital_rundung"
+supersedes = true
+norm = "§ 32d Abs. 1 Satz 4, § 51a Abs. 2d Satz 1 EStG; BMF vom 14.05.2025 Rn. 183a"
+wert = { steuer = "cent_kaufmaennisch" }
+[eintrag.quelle]
+url = "https://esth.bundesfinanzministerium.de/esth/2025/B-Anhaenge/Anhang-19/II/inhalt.html"
+abgerufen_am = 2026-12-08

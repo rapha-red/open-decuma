@@ -50,12 +50,22 @@ fn parameter(jahr: i32) -> Parameter {
         format!("regelwerk/einkommensteuer-veranlagung-{jahr}-01-01.toml"),
         format!("regelwerk/einkommensteuer-veranlagung_nachtrag_1-{jahr}-01-01.toml"),
         format!("regelwerk/einkommensteuer-veranlagung_nachtrag_2-{jahr}-01-01.toml"),
+        format!("regelwerk/einkommensteuer-veranlagung_nachtrag_3-{jahr}-01-01.toml"),
     ] {
         let Ok(t) = std::fs::read_to_string(wurzel().join(f)) else {
             continue;
         };
         let t: toml::Table = t.parse().unwrap();
-        inhalt.extend(serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap().clone());
+        for e in serde_json::to_value(&t["eintrag"]).unwrap().as_array().unwrap() {
+            // An entry with `supersedes` takes the place of the entry of its schluessel (ADR 0019).
+            match inhalt
+                .iter_mut()
+                .find(|b: &&mut Value| e["supersedes"] == true && b["schluessel"] == e["schluessel"])
+            {
+                Some(b) => *b = e.clone(),
+                None => inhalt.push(e.clone()),
+            }
+        }
     }
     Parameter::aus_inhalt(jahr, &Value::Array(inhalt))
 }
@@ -1232,9 +1242,10 @@ fn kapital_aus(gv: &Value, id: &str) -> Person {
             ..Default::default()
         });
     }
+    // An amount in euro (`betrag`) or in dollars with the rate of its day.
     let usd = |v: &Value| Converted {
-        amount: dz(&v["betrag_usd"]),
-        rate: Some(dz(&v["kurs_usd_je_eur"])),
+        amount: v.get("betrag_usd").or(v.get("betrag")).map(dz).unwrap_or_default(),
+        rate: v.get("kurs_usd_je_eur").map(dz),
     };
     let foreign = gv["auslaendischer_broker"]
         .as_array()
@@ -1249,17 +1260,11 @@ fn kapital_aus(gv: &Value, id: &str) -> Person {
                 "Ausschüttung Investmentfonds" => ForeignKind::InvestmentFund,
                 a => panic!("art {a}"),
             },
-            amount: if f.get("veraeusserung").is_some() {
-                usd(&f["veraeusserung"])
-            } else {
-                Converted {
-                    amount: d(f, "betrag"),
-                    rate: None,
-                }
-            },
+            amount: usd(f.get("veraeusserung").unwrap_or(f)),
             acquisition: f.get("anschaffung").map(usd),
             quellensteuer: f.get("quellensteuer").map(dz),
             ermaessigungsanspruch: f.get("ermaessigungsanspruch").map(dz),
+            teilverkauf_aus_mehreren_kaufposten: f["teilverkauf_aus_mehreren_kaufposten"].as_bool().unwrap_or(false),
         })
         .collect();
     let satz = gv["kirchensteuersatz"].as_str();
@@ -1355,7 +1360,28 @@ fn kap_fall(c: &Value, p: &Parameter, alle: &BTreeMap<String, Value>) -> R {
     {
         ist.d("gewinn_eur", decuma_einkommensteuer::cent(f.eur()));
     }
+    // A sale not computed takes the person's own entry on line 19 (the path of topics not computed).
+    let teilverkauf = h.personen[0]
+        .kapital
+        .foreign
+        .iter()
+        .any(|f| f.teilverkauf_aus_mehreren_kaufposten);
+    if teilverkauf {
+        h.own_entries.push(OwnEntry {
+            form: "kap".into(),
+            line: "19".into(),
+            amount: Decimal::ONE,
+            ..Default::default()
+        });
+    }
     let erg = e(veranlagen(p, &h))?;
+    if teilverkauf
+        && !decuma_einkommensteuer::formular::werte(&h, &erg)
+            .iter()
+            .any(|w| w.schluessel == "kap.a.z19" && w.wert == "1")
+    {
+        return Err("the own entry on Anlage KAP line 19 is not taken".into());
+    }
     ist.offen = erg.offen.clone();
     let r = erg.gewaehlte().ok_or("no computation")?;
     let Some(k) = &r.kapital else {
@@ -1906,6 +1932,7 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-kap-039", "kap_guenstigerpruefung_kirchensteuer"),
     ("est-kap-040", "kap_verlust_ehegatten"),
     ("est-kap-041", "kap_verlust_zuordnung"),
+    ("est-kap-043", "kap_teilverkauf_mehrere_kaufposten"),
 ];
 
 fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(), String> {
@@ -1963,13 +1990,7 @@ fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(),
             "est-rund-003" => "hoechstbetrag_35",
             _ => "vorauszahlung",
         };
-        let regel = if c["id"] == "est-kap-010" {
-            e(parameter(2025)
-                .wert("kapital_rundung", "steuer")
-                .map(|v| v.as_str().unwrap_or("").to_string()))?
-        } else {
-            e(decuma_einkommensteuer::regel(&parameter(jahr(c)), punkt))?
-        };
+        let regel = e(decuma_einkommensteuer::regel(&parameter(jahr(c)), punkt))?;
         soll = soll
             .get(&format!("variante_{regel}"))
             .and_then(|v| v.as_object().cloned())

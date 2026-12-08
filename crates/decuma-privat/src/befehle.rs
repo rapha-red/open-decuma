@@ -435,12 +435,7 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
             bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?;
             let o: crate::OwnEntryAngabe = serde_json::from_value(p.werte.clone()).map_err(internal)?;
             let (n, _) = v::entry_line(&o.form, &o.line).ok_or_else(|| internal("entry line"))?;
-            let ja: bool = sqlx::query_scalar("select $2 = any(ausserhalb) from est_erklaerung where jahr = $1")
-                .bind(p.jahr)
-                .bind(n.topic)
-                .fetch_one(ctx.db())
-                .await?;
-            if !ja {
+            if !v::topic_not_computed(&laden(ctx, p.jahr).await?.haushalt, n.topic) {
                 return Err(validation(
                     format!(
                         "line: {} line {} belongs to the case {}, which is not answered with yes (tax_return.configure, ausserhalb)",

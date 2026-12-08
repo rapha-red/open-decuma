@@ -733,6 +733,17 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
     },
 ];
 
+/// Whether a topic is not computed for the household: answered with yes, or for the Kapitalerträge a
+/// partial sale from several purchase lots abroad (kb anlage-kap.md, "Rückfrage statt Rechnung").
+pub fn topic_not_computed(h: &Haushalt, topic: &str) -> bool {
+    h.ausserhalb.iter().any(|a| a == topic)
+        || (topic == "kapitalertraege"
+            && h.personen
+                .iter()
+                .flat_map(|p| &p.kapital.foreign)
+                .any(|f| f.teilverkauf_aus_mehreren_kaufposten))
+}
+
 /// The topic a line belongs to, and the line.
 pub fn entry_line(form: &str, line: &str) -> Option<(&'static NotComputed, &'static EntryLine)> {
     NOT_COMPUTED.iter().find_map(|n| {
@@ -1631,7 +1642,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
         meldungen,
         not_computed: NOT_COMPUTED
             .iter()
-            .filter(|n| h.ausserhalb.iter().any(|a| a == n.topic))
+            .filter(|n| topic_not_computed(h, n.topic))
             .copied()
             .collect(),
     };

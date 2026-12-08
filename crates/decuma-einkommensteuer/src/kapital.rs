@@ -115,6 +115,10 @@ pub struct ForeignItem {
     /// The part of it the foreign state refunds under its treaty (0 when none).
     #[serde(default)]
     pub ermaessigungsanspruch: Option<Decimal>,
+    /// A sale of only part of the units of one security bought at several times: which acquisition
+    /// costs apply is not computed yet; the person enters lines 19 and 20 or 23 herself.
+    #[serde(default)]
+    pub teilverkauf_aus_mehreren_kaufposten: bool,
 }
 
 impl ForeignItem {
@@ -230,6 +234,12 @@ pub const INVESTMENTFONDS: Offen = offen(
     OffenArt::Freigabe,
     "Erträge aus Investmentfonds (zum Beispiel ETFs) im Ausland gehören in die Anlage KAP-INV, die Decuma noch nicht rechnet. Nimm sie hier heraus und trag sie in Mein ELSTER in die Anlage KAP-INV ein.",
     "Income from investment funds (for example ETFs) abroad belongs in Anlage KAP-INV, which Decuma does not compute yet. Remove it here and enter it in Anlage KAP-INV in Mein ELSTER.",
+);
+pub const TEILVERKAUF: Offen = offen(
+    "kap_teilverkauf_mehrere_kaufposten",
+    OffenArt::NotComputed,
+    "Du hast nur einen Teil der Stücke eines Wertpapiers verkauft, die du zu verschiedenen Zeitpunkten gekauft hattest. Den Gewinn dieses Verkaufs rechnet Decuma noch nicht. Trag ihn selbst in Anlage KAP, Zeile 19, ein, und dazu einen Gewinn aus Aktien in Zeile 20, einen Verlust aus Aktien in Zeile 23 oder einen anderen Verlust in Zeile 22.",
+    "You sold only part of the units of a security you had bought at different times. Decuma does not compute the gain of this sale yet. Enter it yourself in Anlage KAP, line 19, and also a gain from shares in line 20, a loss from shares in line 23 or another loss in line 22.",
 );
 pub const GUENSTIGER_BEIDE: Offen = offen(
     "kap_guenstigerpruefung_beide",
@@ -465,6 +475,10 @@ fn erklaeren(
             continue;
         }
         ausland = true;
+        if f.teilverkauf_aus_mehreren_kaufposten {
+            push(offen, TEILVERKAUF.fuer(pi));
+            continue;
+        }
         let b = f.eur();
         add(&mut z, "19", b);
         match f.kind {
@@ -511,9 +525,18 @@ fn push(v: &mut Vec<Offen>, o: Offen) {
     }
 }
 
+/// The cent of the tax of § 32d Abs. 1 EStG and of its Kirchensteuer: the configured rule
+/// `kapital_rundung.steuer` (half-up, § 51a Abs. 2d Satz 1 EStG with BMF vom 14.05.2025 Rn. 183a).
+fn cent_32d(p: &Parameter, x: Decimal) -> Result<Decimal, Fehlt> {
+    Ok(match p.wert("kapital_rundung", "steuer")?.as_str() {
+        Some("cent_kaufmaennisch") => x.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero),
+        _ => cent_ab(x),
+    })
+}
+
 /// The tax of § 32d Abs. 1 Satz 1 to 5 EStG: (e - 4q) / (4 + k) for a rate of 25 Prozent, the
-/// foreign tax at most what makes it zero, fractions of a cent dropped (the configured rule
-/// `kapital_rundung.steuer`). Returns (tax, credited foreign tax).
+/// foreign tax at most what makes it zero, to the cent (`cent_32d`). Returns (tax, credited foreign
+/// tax).
 pub fn steuer_32d(
     p: &Parameter,
     e: Decimal,
@@ -524,11 +547,7 @@ pub fn steuer_32d(
     let n = Decimal::ONE / satz;
     let q = q.min(e * satz).max(Z);
     let roh = (e - n * q) / (n + kirchensteuersatz);
-    let t = match p.wert("kapital_rundung", "steuer")?.as_str() {
-        Some("cent_kaufmaennisch") => roh.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero),
-        _ => cent_ab(roh),
-    };
-    Ok((t.max(Z), q))
+    Ok((cent_32d(p, roh)?.max(Z), q))
 }
 
 /// The Anlage KAP of the Personen of one computation. `kirchensteuer`: the rate per Person as a
@@ -645,7 +664,8 @@ pub fn rechnen(
         // is assessed on the tax of the formula (§ 51a Abs. 2d EStG).
         kp.einkommensteuer = if zeile6 && !neu { (t - x.kapest).max(Z) } else { t };
         kp.solidaritaetszuschlag = soli(p, kp.einkommensteuer)?;
-        kp.kirchensteuer = cent_ab(t * kirchensteuer[i]);
+        // Each Person with her own rate k (§ 32d Abs. 1 Satz 5 EStG).
+        kp.kirchensteuer = cent_32d(p, t * kirchensteuer[i])?;
         if neu {
             kp.anrechnung_kapitalertragsteuer = x.kapest;
             kp.anrechnung_solidaritaetszuschlag = x.solz;
@@ -679,13 +699,15 @@ pub fn rechnen(
         r.quellensteuer += kp.quellensteuer;
         r.quellensteuer_anrechenbar += x_q;
         r.einkommensteuer += kp.einkommensteuer;
-        r.solidaritaetszuschlag += kp.solidaritaetszuschlag;
         r.kirchensteuer += kp.kirchensteuer;
         r.anrechnung_kapitalertragsteuer += kp.anrechnung_kapitalertragsteuer;
         r.anrechnung_solidaritaetszuschlag += kp.anrechnung_solidaritaetszuschlag;
         r.anrechnung_kirchensteuer += kp.anrechnung_kirchensteuer;
         r.personen.push(kp);
     }
+    // Once on the tax of the computation, under the Zusammenveranlagung the joint one (§ 3 Abs. 2
+    // SolZG): never a sum of cut per-Person amounts.
+    r.solidaritaetszuschlag = soli(p, r.einkommensteuer)?;
     r.anrechnung_kapitalertragsteuer = auf(r.anrechnung_kapitalertragsteuer);
     r.anrechnung_solidaritaetszuschlag = auf(r.anrechnung_solidaritaetszuschlag);
     r.anrechnung_kirchensteuer = auf(r.anrechnung_kirchensteuer);
@@ -706,7 +728,7 @@ fn belastung(
     let (t, _) = steuer_32d(p, e, x.quellensteuer, k)?;
     let est = if zeile6 && !neu { (t - x.kapest).max(Z) } else { t };
     let angerechnet = if neu { x.kapest + x.solz + x.kist } else { Z };
-    Ok(est + soli(p, est)? + cent_ab(t * k) - angerechnet)
+    Ok(est + soli(p, est)? + cent_32d(p, t * k)? - angerechnet)
 }
 
 /// Solidaritätszuschlag on the tax of § 32d Abs. 3 and 4 EStG: always the full rate, no
