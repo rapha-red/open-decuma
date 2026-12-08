@@ -152,11 +152,11 @@ pub struct PersonStamm {
     pub bic: Option<String>,
 }
 
-/// Religionsschlüssel ab VZ 2014 of ELSTER (Jahresdokumentation E10, E0100402), without 11 (not
-/// kirchensteuerpflichtig).
+/// Religionsschlüssel ab VZ 2014 of ELSTER (Jahresdokumentation E10, E0100402), 11 not
+/// kirchensteuerpflichtig.
 const RELIGIONEN: &[&str] = &[
-    "02", "03", "04", "05", "07", "10", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "24", "25", "26",
-    "27", "28", "29",
+    "02", "03", "04", "05", "07", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "24", "25",
+    "26", "27", "28", "29",
 ];
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
@@ -443,8 +443,8 @@ pub(crate) fn stamm_pruefen(art: &str, w: &Value) -> Result<(), Error> {
             {
                 return Err(feld(
                     "religion",
-                    "the key of ELSTER, two digits (02 evangelisch, 03 römisch-katholisch, ...)",
-                    "der Schlüssel von ELSTER, zwei Ziffern (02 evangelisch, 03 römisch-katholisch, ...)",
+                    "the key of ELSTER, two digits (02 evangelisch, 03 römisch-katholisch, 11 keine, ...)",
+                    "der Schlüssel von ELSTER, zwei Ziffern (02 evangelisch, 03 römisch-katholisch, 11 keine, ...)",
                 ));
             }
             if let Some(i) = p.iban.as_deref() {

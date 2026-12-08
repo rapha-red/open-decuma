@@ -1567,6 +1567,18 @@ async fn est_on_the_way_eric() {
     i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
     // Official test numbers (ERiC Entwicklerhandbuch 6.5.1 and 6.5.2), built so no such number stands here.
     let idnr = format!("0{}", "1234567888");
+    // The IdNr of the Person (person.set_idnr) stands in where the ESt record has none.
+    let konto = "12345678911"; // leakguard: allow (invented, check digit by the official procedure)
+    i.ok(
+        &t,
+        &m,
+        "person.set_idnr",
+        json!({ "person_id": p, "idnr": konto, "valid_from": "2025-01-01" }),
+    )
+    .await;
+    let mel = json!({ "meldung": "est-2025" });
+    let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
+    assert_eq!(l["stand"]["declarant"]["persons"][0]["id_number"], konto, "{l}");
     let person = json!({ "kind": "person", "bezug": p, "werte": { "identifikationsnummer": idnr,
         "geburtsdatum": "1985-03-01", "iban": format!("DE02{}", "120300000000202051") } });
     i.ok(&t, &m, "private.set_master_record", person.clone()).await;
@@ -1586,11 +1598,11 @@ async fn est_on_the_way_eric() {
         "werte": { "entfernung_km": 12, "arbeitstage": 180, "workplace": "12345 Musterstadt, Werkstraße 1" } }),
     )
     .await;
-    let mel = json!({ "meldung": "est-2025" });
     let l = i.q(&t, &m, "est.get_filing", mel.clone()).await;
     // Who declares is part of the Meldungsstand: shown and hashed.
     assert_eq!(l["stand"]["declarant"]["persons"][0]["id_number"], idnr.as_str(), "{l}");
-    assert_eq!(l["stand"]["declarant"]["persons"][0]["religion"], "11");
+    // No religion entered and no Kirchensteuer anywhere: the writer sends 11.
+    assert_eq!(l["stand"]["declarant"]["persons"][0]["religion"], Value::Null);
 
     let d = i.q(&t, &m, "est.release_document", mel.clone()).await;
     assert_eq!(
@@ -1639,6 +1651,7 @@ async fn est_on_the_way_eric() {
     assert!(
         gesendet[0].xml.contains("<E0200201>48000</E0200201>")
             && gesendet[0].xml.contains(&format!("<StNr>9198{}</StNr>", "011310010"))
+            && gesendet[0].xml.contains("<E0100402>11</E0100402>")
     );
 
     // A Spende without its recipient: the way names the missing detail, by hand stays open; with

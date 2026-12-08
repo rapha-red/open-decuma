@@ -1240,14 +1240,34 @@ pub fn est(stand: &Value, mode: Mode) -> Result<DataSet, Refusal> {
         ));
     }
     // ELSTER key; 11 is "nicht kirchensteuerpflichtig" (E10 2025, Religionsschluessel_ab_VZ_2014).
+    // Without a key, 11 only where no Kirchensteuer appears: a church member, Kirchensteuer on a
+    // Lohnsteuerbescheinigung or paid in Sonderausgaben Zeile 4 (also on Kapitalerträge taxed at the
+    // normal rate) is refused, never sent as not kirchensteuerpflichtig.
     let religion = |p: &Value| -> Result<String, Refusal> {
         let r = text(p, "religion");
+        let wer = text(p, "first_name");
+        if r.is_empty() {
+            let positiv = |v: &str| v.trim().parse::<Decimal>().is_ok_and(|d| !d.is_zero());
+            let lohn = p["wage_statements"].as_array().into_iter().flatten().any(|l| {
+                l["church_tax"].as_str().is_some_and(positiv) || l["church_tax"].as_f64().is_some_and(|x| x != 0.0)
+            });
+            let gezahlt = werte
+                .get(&format!("sa.{}.z4.gezahlt", text(p, "key")))
+                .is_some_and(|v| positiv(v));
+            if p["church_member"].as_bool() == Some(true) || lohn || gezahlt {
+                return Err(nein(
+                    Wo::Personen,
+                    format!("the religious affiliation of {wer} is missing"),
+                    format!("Es fehlt die Religionszugehörigkeit von {wer}"),
+                ));
+            }
+            return Ok("11".into());
+        }
         if r.len() != 2 || !r.bytes().all(|b| b.is_ascii_digit()) {
-            let wer = text(p, "first_name");
             return Err(nein(
                 Wo::Personen,
-                format!("the religion of {wer} (key of ELSTER) is missing"),
-                format!("Die Religion von {wer} (Schlüssel von ELSTER) fehlt"),
+                format!("the religion of {wer} (key of ELSTER) is not known"),
+                format!("Die Religion von {wer} ist kein Schlüssel von ELSTER"),
             ));
         }
         Ok(r.to_string())
@@ -1448,7 +1468,34 @@ mod tests {
         );
         assert!(refused(&|s| s["declarant"]["iban"] = Value::Null).contains("IBAN"));
         assert!(refused(&|s| s["declarant"]["account_holders"] = json!([])).contains("holder"));
-        assert!(refused(&|s| s["declarant"]["persons"][0]["religion"] = Value::Null).contains("religion"));
+        // Without a religion: 11 only where no Kirchensteuer appears; Kirchensteuer on the
+        // Lohnsteuerbescheinigung, paid in Sonderausgaben Zeile 4 or a church member is refused.
+        let ohne = |s: &mut Value| s["declarant"]["persons"][0]["religion"] = Value::Null;
+        let x = est(
+            &{
+                let mut s = base.clone();
+                ohne(&mut s);
+                s
+            },
+            Mode::Test,
+        )
+        .unwrap();
+        assert!(x.xml.contains("<E0100402>11</E0100402>"));
+        for f in [
+            &(|s: &mut Value| s["werte"]["sa.a.z4.gezahlt"] = json!("50")) as &dyn Fn(&mut Value),
+            &|s: &mut Value| s["declarant"]["persons"][0]["church_member"] = json!(true),
+            &|s: &mut Value| s["declarant"]["persons"][0]["wage_statements"] = json!([{ "church_tax": "12.40" }]),
+        ] {
+            let mut s = base.clone();
+            ohne(&mut s);
+            f(&mut s);
+            let r = est(&s, Mode::Test).unwrap_err();
+            assert!(
+                r.de.starts_with("Es fehlt die Religionszugehörigkeit von") && r.de.contains("> Personen"),
+                "{}",
+                r.de
+            );
+        }
         assert!(refused(&|s| s["zeitraum"] = json!("2026")).contains("2026"));
         assert!(refused(&|s| s["personen"] = json!(["a", "b"])).contains("Personen"));
         let (name, zv) = staende().remove(5);

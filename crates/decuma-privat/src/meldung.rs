@@ -488,8 +488,8 @@ async fn declarant(ctx: &mut Ctx, g: &Geladen, personen: &[&str]) -> Result<Opti
     let mut konto = None;
     for k in personen {
         let p = &g.personen[usize::from(*k == "b")];
-        let (vorname, nachname): (String, String) =
-            sqlx::query_as("select vorname, nachname from person where id = $1")
+        let (vorname, nachname, idnr): (String, String, Option<String>) =
+            sqlx::query_as("select vorname, nachname, idnr from person where id = $1")
                 .bind(p.id)
                 .fetch_one(ctx.db())
                 .await?;
@@ -505,19 +505,16 @@ async fn declarant(ctx: &mut Ctx, g: &Geladen, personen: &[&str]) -> Result<Opti
             .filter_map(|a| serde_json::from_value::<Arbeit>(a.werte.clone()).ok())
             .find(|w| w.arbeitstage > 0)
             .unwrap_or_default();
-        // Not kirchensteuerpflichtig: 11 of the key list.
-        let religion = match p.stamm.kirchensteuerpflichtig {
-            true => p.stamm.religion.clone(),
-            false => Some("11".into()),
-        };
+        // The key as entered (11 for keine); without one the writer decides by the Kirchensteuer.
+        let religion = p.stamm.religion.clone();
         if konto.is_none()
             && let Some(i) = &p.stamm.iban
         {
             konto = Some((i.clone(), p.stamm.bic.clone()));
         }
         persons.push(
-            json!({ "key": k, "id_number": p.stamm.identifikationsnummer, "first_name": vorname,
-            "last_name": nachname, "birth_date": p.stamm.geburtsdatum, "religion": religion,
+            json!({ "key": k, "id_number": p.stamm.identifikationsnummer.clone().or(idnr), "first_name": vorname,
+            "last_name": nachname, "birth_date": p.stamm.geburtsdatum, "religion": religion, "church_member": p.stamm.kirchensteuerpflichtig,
             "workplace": arbeit.workplace, "meeting_point": arbeit.meeting_point, "wage_statements": lohn }),
         );
     }

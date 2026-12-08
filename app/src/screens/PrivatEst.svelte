@@ -95,7 +95,7 @@
   const roh = (a: Angabe | undefined, k: string) => String((a?.werte as Record<string, unknown> | undefined)?.[k] ?? '')
   /** An Angabe with an amount: its details are asked. */
   const hat = (a: Angabe | undefined) => Number(roh(a, 'betrag')) > 0
-  type PersonWerte = { geburtsdatum?: string | null; identifikationsnummer?: string | null; iban?: string | null; bic?: string | null }
+  type PersonWerte = { geburtsdatum?: string | null; identifikationsnummer?: string | null; religion?: string | null; iban?: string | null; bic?: string | null }
   const pw = (pid: string) => (stamm(e, 'person', pid)?.werte ?? {}) as PersonWerte
   const norm = (x: string | null | undefined) => (x ?? '').replace(/\s/g, '').toUpperCase()
   // The refund account: on the record of each holder (the same IBAN on both is their joint account).
@@ -120,6 +120,8 @@
   }
   const VERSICHERUNG = ['accident_liability_risk', 'unemployment', 'disability'] as const
   const EMPFAENGER = ['germany', 'eu_eea'] as const
+  // Religionsschlüssel of ELSTER (Jahresdokumentation E10, E0100402), in its order.
+  const RELIGION = ['11', '02', '03', '04', '05', '20', '21', '07', '16', '13', '14', '15', '17', '25', '12', '19', '18', '26', '27', '28', '29', '24', '10'] as const
   const VERHAELTNIS = ['biological', 'foster', 'grand_or_stepchild'] as const
   type KindWerte = { name: string; monate?: number; geburtsdatum?: string | null; family_benefits_office?: string | null; relation?: string | null; other_parent?: string | null; other_parent_died_on?: string | null; other_parent_unknown?: boolean }
   /** How the other parent of a child of one parent is named: by name, by the day of death, or unknown. */
@@ -239,6 +241,7 @@
                   <h3>{vorname(p.name)}</h3>
                   <label class="field" for={'pgeb-' + p.id}><span>{t('es.ki.geburt')}<span class="sr"> {p.name}</span></span><input id={'pgeb-' + p.id} type="date" value={w.geburtsdatum ?? ''} onchange={(ev) => stammSetze('person', { geburtsdatum: ev.currentTarget.value || null }, p.id)} /></label>
                   <label class="field" for={'pid-' + p.id}><span><span class="term" use:tip={t('es.pe.idnr.tip')}>{t('es.pe.idnr')}</span><span class="sr"> {p.name}</span></span><input id={'pid-' + p.id} inputmode="numeric" maxlength="14" autocomplete="off" value={w.identifikationsnummer ?? ''} onchange={(ev) => stammSetze('person', { identifikationsnummer: ev.currentTarget.value.replace(/\s/g, '') || null }, p.id)} /></label>
+                  <label class="field" for={'prel-' + p.id}><span><span class="term" use:tip={t('es.pe.religion.tip')}>{t('es.pe.religion')}</span><span class="sr"> {p.name}</span></span><select id={'prel-' + p.id} value={w.religion ?? ''} onchange={(ev) => { const r = ev.currentTarget.value || null; stammSetze('person', { religion: r, kirchensteuerpflichtig: !!r && r !== '11' }, p.id) }}><option value="" disabled>{t('es.pe.religion.offen')}</option>{#each RELIGION as r (r)}<option value={r}>{t(`es.pe.rel.${r}` as Key)}</option>{/each}</select></label>
                 </section>
               {/each}
             </div>
