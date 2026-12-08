@@ -1287,6 +1287,7 @@ fn the_mcp_tool_list_stays_small() {
     // With the Belegabruf (#54, prefill.fetch, prefill.list, prefill.adopt behind eric): 686,777.
     // With the cards for conversational clients (#66, tax_return.cards; tax_return.effect takes a
     // proposed Angabe): 687,901.
+    // Measured again on the merge with the Bescheid labels (#69): 687,901, no new tool.
     assert!(total <= 688_000, "{total}");
     assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
