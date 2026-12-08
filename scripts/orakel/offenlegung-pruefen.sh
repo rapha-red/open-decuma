@@ -10,7 +10,11 @@
 # checksum and date. Exit 0 all accepted, 1 a file rejected, 2 setup missing.
 # Needs Arelle 2.47.5 (venv of DECUMA_ORAKEL_PYTHON, or DECUMA_ARELLE). The taxonomy is fetched from
 # xbrl.de into target/offenlegung (checksum), never committed.
+# Verdict cache as in ebilanz-pruefen.sh (~/.cache/decuma-orakel/offenlegung-verdicts): reused only
+# while the file, the Arelle version, the pinned taxonomy and this script are byte-equal (Arelle takes
+# about 20 s a file). Last line: "cache: N cached, M validated"; DECUMA_ORAKEL_FRISCH=1 validates all.
 set -uo pipefail
+skript=$(sha256sum <"$0" | cut -d' ' -f1)
 cd "$(dirname "$0")/../.."
 ARELLE_VERSION=2.47.5
 URL=https://www.xbrl.de/german-gaap-taxonomy-v6.9-2025-04-01.zip
@@ -26,11 +30,23 @@ if [ ! -f "$zip" ] || [ "$(sha256sum <"$zip" | cut -d' ' -f1)" != "$TAX_SHA256" 
   [ "$(sha256sum <"$zip" | cut -d' ' -f1)" = "$TAX_SHA256" ] || { echo "SETUP taxonomy checksum differs"; exit 2; }
 fi
 echo "Arelle $ARELLE_VERSION, HGB taxonomy 6.9 sha256 $TAX_SHA256, $(date -u +%Y-%m-%d)"
-rc=0
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/decuma-orakel/offenlegung-verdicts
+mkdir -p "$cache"
+rc=0 cached=0 validated=0
 for f in "$@"; do
-  out=$("$arelle" --file "$f" --packages "$zip" --validate --calc=xbrl21 \
-    --internetConnectivity=offline --logLevel=warning --logFormat='%(messageCode)s %(message)s' 2>&1)
-  urteil=$(printf '%s\n' "$out" | grep -E '^[A-Za-z0-9_.:-]+ ' | grep -v -E '^(info|INFO)' | awk '{print $1}' | sort -u | paste -sd, -)
-  if [ -z "$urteil" ]; then echo "OK $f"; else echo "ABGELEHNT $f: $urteil"; printf '%s\n' "$out" | head -20 >&2; rc=1; fi
+  key=$(printf 'arelle %s taxonomy %s script %s file %s' "$ARELLE_VERSION" "$TAX_SHA256" "$skript" "$(sha256sum <"$f" | cut -d' ' -f1)" | sha256sum | cut -d' ' -f1)
+  if [ "${DECUMA_ORAKEL_FRISCH:-0}" != 1 ] && [ -s "$cache/$key" ]; then
+    urteil=$(cat "$cache/$key") cached=$((cached + 1))
+  else
+    validated=$((validated + 1)) ok=1
+    out=$("$arelle" --file "$f" --packages "$zip" --validate --calc=xbrl21 \
+      --internetConnectivity=offline --logLevel=warning --logFormat='%(messageCode)s %(message)s' 2>&1) || ok=0
+    urteil=$(printf '%s\n' "$out" | grep -E '^[A-Za-z0-9_.:-]+ ' | grep -v -E '^(info|INFO)' | awk '{print $1}' | sort -u | paste -sd, -)
+    # Only a verdict of a run that ended normally is kept.
+    [ "$ok" = 1 ] && printf '%s\n' "$urteil" >"$cache/$key"
+    [ -n "$urteil" ] && printf '%s\n' "$out" | head -20 >&2
+  fi
+  if [ -z "$urteil" ]; then echo "OK $f"; else echo "ABGELEHNT $f: $urteil"; rc=1; fi
 done
+echo "cache: $cached cached, $validated validated"
 exit $rc

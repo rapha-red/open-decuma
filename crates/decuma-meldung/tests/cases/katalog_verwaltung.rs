@@ -1543,6 +1543,7 @@ fn offenlegung_datei(f: &Value) -> Result<(), String> {
                 .output()
                 .map_err(|e| e.to_string())?;
             let text = String::from_utf8_lossy(&out.stdout);
+            crate::oracle_cache_count(&text);
             println!("offenlegung oracle: {}", text.lines().collect::<Vec<_>>().join(" | "));
             if !text.lines().any(|l| l.starts_with("OK ")) {
                 diff.push(format!("{name}: {text}"));
