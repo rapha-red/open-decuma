@@ -16200,6 +16200,35 @@
         ],
         "type": "object"
       },
+      "EntryLine": {
+        "description": "A line that takes the person's own entry for a topic Decuma does not compute yet.",
+        "properties": {
+          "form": {
+            "description": "Key of the form in the values of the Erklärung: `kap`, `n`, `est1a`, `rav`.",
+            "type": "string"
+          },
+          "label": {
+            "description": "The wording of the line on the form.",
+            "type": "string"
+          },
+          "line": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "negative": {
+            "description": "The line takes a negative amount (a loss or a refund).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "form",
+          "line",
+          "label",
+          "negative"
+        ],
+        "type": "object"
+      },
       "Entscheidung": {
         "enum": [
           "darf_allein",
@@ -21118,6 +21147,10 @@
               "null"
             ]
           },
+          "own_entry": {
+            "description": "Entered by the person on a line of a topic Decuma does not compute (\"von dir eingetragen\").",
+            "type": "boolean"
+          },
           "person": {
             "description": "0 Person A, 1 Person B; none for a joint form.",
             "format": "uint",
@@ -21148,7 +21181,8 @@
           "schluessel",
           "anlage",
           "bezeichnung",
-          "wert"
+          "wert",
+          "own_entry"
         ],
         "type": "object"
       },
@@ -34023,6 +34057,44 @@
           }
         ]
       },
+      "NotComputed": {
+        "description": "A topic Decuma does not compute yet: the form and lines where it goes, the next step, and the\nlines that take the person's own entry.",
+        "properties": {
+          "entry_lines": {
+            "items": {
+              "$ref": "#/components/schemas/EntryLine"
+            },
+            "type": "array"
+          },
+          "form": {
+            "description": "The forms as printed.",
+            "type": "string"
+          },
+          "lines": {
+            "description": "The lines in words; empty where they are not named.",
+            "type": "string"
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "next_step_en": {
+            "type": "string"
+          },
+          "topic": {
+            "description": "Key of `AUSSERHALB`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "form",
+          "lines",
+          "next_step",
+          "next_step_en",
+          "entry_lines"
+        ],
+        "type": "object"
+      },
       "NotPaid": {
         "properties": {
           "bank_transaction_id": {
@@ -34334,6 +34406,11 @@
           {
             "const": "fachlich",
             "description": "The entry touches a topic that depends on the facts of the case; computed as stated.",
+            "type": "string"
+          },
+          {
+            "const": "not_computed",
+            "description": "A topic Decuma does not compute yet: the person enters its lines herself, the estimate leaves\nit out and says so.",
             "type": "string"
           }
         ]
@@ -37086,7 +37163,7 @@
           },
           "bezug": {
             "default": null,
-            "description": "The Person (lohnsteuerbescheinigung, arbeit, vorsorge), the master record (mietobjekt_jahr,\nrente_jahr) or the Betrieb (gewinn).",
+            "description": "The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,\nrente_jahr) or the Betrieb (gewinn).",
             "format": "uuid",
             "type": [
               "string",
@@ -37103,7 +37180,7 @@
             ]
           },
           "kind": {
-            "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.",
+            "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,\nown_entry (a line of a topic not computed, `result.not_computed`).",
             "type": "string"
           },
           "origin": {
@@ -41394,6 +41471,13 @@
               "number"
             ]
           },
+          "excludes": {
+            "description": "The forms the estimate leaves out: topics Decuma does not compute yet.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "festzusetzende_einkommensteuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -41421,6 +41505,7 @@
           }
         },
         "required": [
+          "excludes",
           "festzusetzende_einkommensteuer",
           "solidaritaetszuschlag",
           "erstattung",
@@ -47642,6 +47727,13 @@
             },
             "type": "array"
           },
+          "not_computed": {
+            "description": "The topics answered with yes that Decuma does not compute: the estimate leaves them out.",
+            "items": {
+              "$ref": "#/components/schemas/NotComputed"
+            },
+            "type": "array"
+          },
           "offen": {
             "items": {
               "$ref": "#/components/schemas/Offen"
@@ -47688,7 +47780,8 @@
           "pflicht",
           "offen",
           "meldungen",
-          "anlage_totals"
+          "anlage_totals",
+          "not_computed"
         ],
         "type": "object"
       },

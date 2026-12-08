@@ -477,11 +477,12 @@ pub struct EntryLine {
     pub negative: bool,
 }
 
-/// A topic Decuma does not compute yet (D-425: a product gap, never a stop): the form and lines
-/// where it goes, the next step, and the lines that take the person's own entry. Forms and lines from
-/// kb `einkommensteuer/interview-merkmale-und-fragen.md`, `anlage-kap.md` (Ergebnis, Zeilen),
-/// `anlage-r-renten.md` (R-AV/bAV) and `anlage-s-g-aus-euer.md`; the wording of single lines from the
-/// Jahresdokumentation E10 2025. A topic whose lines the kb does not name takes no own entry yet.
+// Forms and lines from kb `einkommensteuer/interview-merkmale-und-fragen.md`, `anlage-kap.md`
+// (Ergebnis, Zeilen), `anlage-r-renten.md` (R-AV/bAV) and `anlage-s-g-aus-euer.md`; the wording of
+// single lines from the Jahresdokumentation E10 2025. A topic whose lines are not named takes no own
+// entry yet.
+/// A topic Decuma does not compute yet: the form and lines where it goes, the next step, and the
+/// lines that take the person's own entry.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct NotComputed {
     /// Key of `AUSSERHALB`.

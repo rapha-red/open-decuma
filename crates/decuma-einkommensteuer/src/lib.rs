@@ -39,7 +39,7 @@ pub enum OffenArt {
     /// The entry touches a topic that depends on the facts of the case; computed as stated.
     Fachlich,
     /// A topic Decuma does not compute yet: the person enters its lines herself, the estimate leaves
-    /// it out and says so (D-425).
+    /// it out and says so.
     NotComputed,
 }
 

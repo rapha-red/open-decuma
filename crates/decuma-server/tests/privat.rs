@@ -1036,9 +1036,20 @@ async fn refusals_warnings_and_hinweise() {
         .await;
     assert!(codes(&w).contains(&"steuerfreier_teil_ersatzweise".to_string()), "{w}");
 
-    // A topic Decuma does not compute (D-425): it names Anlage and Zeilen and takes the person's own
-    // entry on those lines only; the entry goes into the Erklärung marked as hers, and the estimate
-    // says what it leaves out.
+    i.ende().await;
+}
+
+/// A topic Decuma does not compute (issue #52): it names Anlage and Zeilen and takes the person's
+/// own entry on those lines only; the entry goes into the Erklärung marked as hers, the Freigabe is
+/// not refused for it, and the estimate says what it leaves out.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_topic_not_computed_takes_the_persons_own_entry() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("max.mustermann@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt").await;
+    for (name, payload) in basis(&p) {
+        i.ok(&t, &m, name, payload).await;
+    }
     i.ok(
         &t,
         &m,
@@ -1059,13 +1070,12 @@ async fn refusals_warnings_and_hinweise() {
             .unwrap()
             .starts_with("Das rechnet Decuma noch nicht. Trag es in Anlage KAP, Zeilen 18 bis 26a, ein")
     );
-    let a = e["persons"][0]["id"].clone();
-    let eigen = |line: u32, amount: &str| json!({ "year": 2025, "kind": "own_entry", "bezug": a, "werte": { "form": "kap", "line": line, "amount": amount } });
+    let eigen = |line: u32, amount: &str| json!({ "year": 2025, "kind": "own_entry", "bezug": p[0], "werte": { "form": "kap", "line": line, "amount": amount } });
     let (s, r) = i.cmd(&t, &m, "input.set", eigen(7, "100")).await;
     assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
     i.ok(&t, &m, "input.set", eigen(19, "1500.00")).await;
     i.ok(&t, &m, "input.set", eigen(19, "500.00")).await;
-    let l = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" })).await;
+    let l = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025" })).await;
     let w = l["werte"]
         .as_array()
         .unwrap()

@@ -129,7 +129,7 @@
       {#if e.einfach.amount === null || e.einfach.amount === undefined}<EstZurueck {e} />
       {:else if satzTeile}<p class="hauptsatz" data-testid="satz">{satzTeile.vor}<strong class="hero">{satzTeile.betrag}</strong>{satzTeile.nach}</p>
       {:else}<p class="hauptsatz" data-testid="satz"><strong class="hero">{eur(String(e.einfach.amount).replace('-', ''))}</strong> {e.einfach.satz}</p>{/if}
-      <p class="small quiet">{e.schaetzung}{e.incomplete ? ' · ' + t('es.unvollstaendig') : ''}</p>
+      <p class="small quiet">{e.schaetzung}{e.result.not_computed.length ? ' · ' + t('es.unvollstaendig', { forms: e.result.not_computed.map((n) => n.form).join(', ') }) : ''}</p>
       <ul class="baum kurz">
         {#each e.einfach.rows as x (x.label)}
           <li><details><summary><span class="was">{x.label}</span><span class="num">{eur(x.amount)}</span></summary><dl class="teile">{#each x.teile as y (y.label)}<div><dt>{y.label}</dt><dd class="num">{eur(y.amount)}</dd></div>{/each}</dl></details></li>
@@ -149,7 +149,7 @@
       </section>
     {:else}
       <Naechster text={n.text} action={n.action} href={n.href} attn={n.attn} />
-      <p class="small quiet">{e.schaetzung}{e.incomplete ? ' · ' + t('es.unvollstaendig') : ''}</p>
+      <p class="small quiet">{e.schaetzung}{e.result.not_computed.length ? ' · ' + t('es.unvollstaendig', { forms: e.result.not_computed.map((n) => n.form).join(', ') }) : ''}</p>
       {#each baeume as b, i (i)}
         <section class="block">
           <h2 class="label"><span>{b.name ? t('es.weg.person', { name: b.name }) : t('es.weg')}</span>{#if i === 0}<button type="button" class="link-btn" aria-pressed={alle} onclick={() => (alle = !alle)}>{t(alle ? 'es.zu' : 'es.auf')}</button>{/if}</h2>

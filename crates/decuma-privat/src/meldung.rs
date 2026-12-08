@@ -140,7 +140,7 @@ pub struct Freigabe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Schaetzung {
-    /// The forms the estimate leaves out: topics Decuma does not compute yet (D-425).
+    /// The forms the estimate leaves out: topics Decuma does not compute yet.
     pub excludes: Vec<String>,
     pub festzusetzende_einkommensteuer: Decimal,
     pub solidaritaetszuschlag: Decimal,

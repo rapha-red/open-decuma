@@ -58,7 +58,7 @@ pub(crate) use decuma_commands::internal;
 
 pub(crate) use decuma_commands::validation;
 
-/// "Schätzung ohne Anlage KAP": the forms of the topics the estimate leaves out (D-425), or none.
+/// "Schätzung ohne Anlage KAP": the forms of the topics the estimate leaves out, or none.
 pub(crate) fn ohne(e: &Ergebnis, sp: Sprache) -> Option<String> {
     let forms: Vec<&str> = e.not_computed.iter().map(|n| n.form).collect();
     (!forms.is_empty()).then(|| {

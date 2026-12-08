@@ -3194,6 +3194,14 @@ class EntgeltbescheinigungPayload(TypedDict):
     month: str
 
 
+class EntryLine(TypedDict):
+    "A line that takes the person's own entry for a topic Decuma does not compute yet."
+    form: str
+    label: str
+    line: int
+    negative: bool
+
+
 class Entwurf(TypedDict):
     rule: RegelDaten
     satz: str
@@ -4152,6 +4160,7 @@ class Formularwert(TypedDict):
     anlage: str
     bezeichnung: str
     objekt: NotRequired[int | None]
+    own_entry: bool
     person: NotRequired[int | None]
     schluessel: str
     wert: str
@@ -6694,6 +6703,16 @@ class NichtUnterstuetzt(TypedDict):
     rows: str
 
 
+class NotComputed(TypedDict):
+    "A topic Decuma does not compute yet: the form and lines where it goes, the next step, and the\nlines that take the person's own entry."
+    entry_lines: list[EntryLine]
+    form: str
+    lines: str
+    next_step: str
+    next_step_en: str
+    topic: str
+
+
 class NotPaid(TypedDict):
     bank_transaction_id: str
     until: NotRequired[str | None]
@@ -8169,6 +8188,7 @@ class SaldoZeile(TypedDict):
 
 class Schaetzung(TypedDict):
     erstattung: Decimal | str
+    excludes: list[str]
     festzusetzende_einkommensteuer: Decimal | str
     kirchensteuer: NotRequired[Decimal | str | None]
     notice: str
@@ -9436,6 +9456,7 @@ class VeranlagungErgebnis(TypedDict):
     individually_total: NotRequired[IndividualTotal | None]
     jahr: int
     meldungen: list[MeldungStand]
+    not_computed: list[NotComputed]
     offen: list[Offen]
     pflicht: Pflicht
     renten: list[Renteneinkuenfte]
@@ -10529,7 +10550,7 @@ MonatArt = Literal["angestellte", "geschaeftsfuehrer", "minijob"]
 NotABelegKind = Literal["private_photo", "advertising", "empty_page", "other", "delivery_note", "order_confirmation", "contract", "authority_letter"]
 Nutzung = Literal["unternehmen", "haushalt", "mehrere"]
 Nutzungsart = Literal["laufend", "gegenstand"]
-OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich"]
+OffenArt = Literal["freigabe", "schaetzung", "rueckfrage", "fachlich", "not_computed"]
 Op = Literal["gleich", "ungleich", "kleiner", "kleiner_gleich", "groesser", "groesser_gleich", "enthaelt", "beginnt_mit", "eines_von"]
 PartnerRolle = Literal["kunde", "lieferant"]
 PensionGroup = Literal["teaching", "care", "midwife", "artist_or_publicist", "handwerk", "one_client"]
