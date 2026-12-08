@@ -602,6 +602,7 @@ export const EST = {
   'es.ab.l': { de: 'Abruf mit deinem ELSTER-Zertifikat: Lohnsteuerbescheinigung und andere Belege, die dem Finanzamt vorliegen. Du übernimmst jeden Wert selbst; erst dann zählt er als deine Angabe.', en: 'Fetched with your ELSTER certificate: the Lohnsteuerbescheinigung and other Belege the tax office holds. You adopt each value yourself; only then does it count as your entry.' },
   'es.ab.do': { de: 'Abrufen', en: 'Fetch' },
   'es.ab.do.fuer': { de: 'Abrufen für {name}', en: 'Fetch for {name}' },
+  'es.ab.ohne': { de: 'Zum Abrufen brauchst du dein ELSTER-Zertifikat.', en: 'Fetching needs your ELSTER certificate.' },
   'es.ab.holt': { de: 'Wird abgerufen …', en: 'Fetching …' },
   'es.ab.alle': { de: 'Alle übernehmen', en: 'Adopt all' },
   'es.ab.ue': { de: 'Übernehmen', en: 'Adopt' },

@@ -16,9 +16,14 @@
   let holt = $state<string | null>(null)
   let fehler = $state<unknown>(null)
   const an = $derived(flag('eric'))
+  // Without a stored certificate the fetch cannot start: the button stays off and says where to store it.
+  let zertifikat = $state<boolean | null>(null)
   $effect(() => {
     void e
     if (an) query('prefill.list', { year: JAHR }).then((x) => (liste = x), () => {})
+  })
+  $effect(() => {
+    if (an) query('elster.status', {}).then((s) => (zertifikat = !!s.certificate), () => (zertifikat = false))
   })
   async function abrufen(person: string) {
     holt = person
@@ -41,11 +46,12 @@
     <p class="small">{t('es.ab.l')}</p>
     <div class="knoepfe">
       {#each e.persons as p (p.id)}
-        <button type="button" class="btn" disabled={holt !== null} onclick={() => abrufen(p.id)}>
+        <button type="button" class="btn" disabled={holt !== null || !zertifikat} onclick={() => abrufen(p.id)}>
           {holt === p.id ? t('es.ab.holt') : e.persons.length > 1 ? t('es.ab.do.fuer', { name: vorname(p.name) }) : t('es.ab.do')}
         </button>
       {/each}
     </div>
+    {#if zertifikat === false}<p class="note attn" data-testid="abruf-ohne-zertifikat">{t('es.ab.ohne')} <a href="#/konto/unternehmen/elster">{t('elster.titel')}</a></p>{/if}
     {#if fehler}<Refusal error={fehler} />{/if}
     {#each liste?.documents ?? [] as d (d.id)}
       <div class="beleg" data-beleg={d.kind}>
