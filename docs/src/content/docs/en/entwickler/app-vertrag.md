@@ -649,8 +649,9 @@ Warnings in `warnungen` (code and one plain line): `no_effect` (the entry lies b
 
 | Name | Payload | Result |
 |---|---|---|
-| `tax_return.get` | `{jahr}` | `Erklaerung` |
+| `tax_return.get` | `{jahr}` | `Erklaerung`; `hidden_sections`: sections the stored situation rules out and that hold no Angaben (the app lists them apart, still open to enter) |
 | `tax_return.effect` | `{jahr, abschnitt}` | `{abschnitt, mit, ohne, wirkung}`: the outcome (Erstattung positive) with and without the Angaben of the section, two full computations |
+| `tax_return.questions` | `{jahr, situation?}` | `EstPlan`: what to ask for the situation (stored as `input.set` kind `situation`, or the one passed in): `next` (the Merkmal to settle next), `merkmale` (1 to 14: applies, not_applicable, open), `forms`, `questions`, `documents`, `werbungskosten` (each `{code, label, person, merkmal, source, section}`), `facts` the rules decide, `open` points, `sections_not_applicable`. Guide: [Einkommensteuer](/en/docs/guides/einkommensteuer) |
 | `est.get_filing` | `{meldung}` | `EstMeldung` |
 | `est.input_sheet` | `{meldung}` | `EstEingabeblatt` of the newest Freigabe; `conflict` "erst freigeben" without one |
 | `form_definition.est` (public) | `{jahr}` | `{kennung, gueltig_ab, nicht_unterstuetzt: [{anlage, zeilen, grund}]}` |

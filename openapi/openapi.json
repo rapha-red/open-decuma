@@ -18072,6 +18072,41 @@
         ],
         "type": "object"
       },
+      "EstAbroad": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EstAbroadKind"
+          },
+          "state": {
+            "default": null,
+            "description": "The state (wages abroad).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EstAbroadKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "wages_abroad"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "cross_border_commuter",
+            "description": "Grenzgänger to France, Austria or Switzerland.",
+            "type": "string"
+          }
+        ]
+      },
       "EstAbweichung": {
         "properties": {
           "berechnet": {
@@ -18212,6 +18247,192 @@
         ],
         "type": "object"
       },
+      "EstCapital": {
+        "additionalProperties": false,
+        "properties": {
+          "acquired": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstSaleAsset"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EstCapitalKind"
+          },
+          "sold": {
+            "default": null,
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EstCapitalKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "sale"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "domestic_withheld",
+            "description": "Income in Germany with Abgeltungsteuer withheld.",
+            "type": "string"
+          },
+          {
+            "const": "without_deduction",
+            "description": "Income without German tax deduction (broker abroad, private loans).",
+            "type": "string"
+          },
+          {
+            "const": "holding",
+            "description": "A holding of at least 1 percent with professional influence, or of 25 percent.",
+            "type": "string"
+          },
+          {
+            "const": "crypto_yield",
+            "description": "Staking, lending, airdrops of Kryptowerte.",
+            "type": "string"
+          }
+        ]
+      },
+      "EstCareSetting": {
+        "enum": [
+          "stationary",
+          "ambulant"
+        ],
+        "type": "string"
+      },
+      "EstChild": {
+        "additionalProperties": false,
+        "properties": {
+          "age": {
+            "default": null,
+            "description": "Age at the end of the year.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "away_for_education": {
+            "default": false,
+            "description": "Away from home for education (of age).",
+            "type": "boolean"
+          },
+          "childcare": {
+            "default": false,
+            "description": "Childcare costs (under 14).",
+            "type": "boolean"
+          },
+          "disability": {
+            "default": false,
+            "type": "boolean"
+          },
+          "insurance_paid": {
+            "default": false,
+            "description": "The parents pay the child's health and care insurance.",
+            "type": "boolean"
+          },
+          "private_school": {
+            "default": false,
+            "type": "boolean"
+          },
+          "with_other_parent": {
+            "default": false,
+            "description": "The child is registered with or lives with the other parent.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "EstEarlierEducation": {
+        "additionalProperties": false,
+        "properties": {
+          "completed": {
+            "default": null,
+            "description": "Completed: a Berufsausbildung or Studium (with the other facts unknown, this alone counts).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "final_exam": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "full_time": {
+            "default": null,
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "months": {
+            "default": null,
+            "description": "Months of the earlier education.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EstEducation": {
+        "additionalProperties": false,
+        "properties": {
+          "earlier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstEarlierEducation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An earlier education, if any."
+          },
+          "full_time_study": {
+            "default": false,
+            "description": "Full-time studies outside a Dienstverhältnis.",
+            "type": "boolean"
+          },
+          "in_employment": {
+            "default": false,
+            "description": "The education takes place in a Dienstverhältnis (Azubi, Beamtenanwärter, Referendar).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "EstEingabeblatt": {
         "properties": {
           "hash": {
@@ -18247,6 +18468,97 @@
           "outdated",
           "rows",
           "notices"
+        ],
+        "type": "object"
+      },
+      "EstEvent": {
+        "oneOf": [
+          {
+            "enum": [
+              "marriage",
+              "separation",
+              "divorce",
+              "death_of_partner",
+              "birth",
+              "move"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "child_milestone",
+            "description": "A child turns 18 or 25 or ends its education.",
+            "type": "string"
+          },
+          {
+            "const": "job_change",
+            "description": "A new job or a change of employer one after the other.",
+            "type": "string"
+          },
+          {
+            "const": "job_change_with_move",
+            "description": "A change of employer with a move.",
+            "type": "string"
+          },
+          {
+            "const": "second_job_concurrent",
+            "description": "A second Dienstverhältnis at the same time.",
+            "type": "string"
+          },
+          {
+            "const": "wage_replacement",
+            "description": "Unemployment, parental leave, sick pay.",
+            "type": "string"
+          },
+          {
+            "const": "retirement_start",
+            "description": "Start of a Rente or Pension.",
+            "type": "string"
+          },
+          {
+            "const": "property_change",
+            "description": "Buying a house, an inheritance, a sale.",
+            "type": "string"
+          },
+          {
+            "const": "disability_established",
+            "description": "A disability or Pflegegrad established.",
+            "type": "string"
+          }
+        ]
+      },
+      "EstFact": {
+        "description": "A fact the map decides from the situation, by its rule.",
+        "properties": {
+          "code": {
+            "description": "joint_assessment, permanently_separated, first_education_completed, study_place_first_place,\nfirst_place, collection_point, wide_area, three_month_limit, home_office_center,\ncapital_return_required, private_sale, progression_proviso, mandatory_assessment,\nretirement_ceiling_reduced.",
+            "type": "string"
+          },
+          "merkmal": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "person": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "value",
+          "merkmal",
+          "source"
         ],
         "type": "object"
       },
@@ -18407,6 +18719,66 @@
         ],
         "type": "object"
       },
+      "EstHealth": {
+        "additionalProperties": false,
+        "properties": {
+          "degree": {
+            "default": null,
+            "description": "Disability: the highest Grad der Behinderung of the year.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EstHealthKind"
+          },
+          "marks": {
+            "default": [],
+            "description": "Disability: Merkzeichen (G, aG, Bl, TBl, H).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pflegegrad_4_5": {
+            "default": false,
+            "description": "Disability: Pflegegrad 4 or 5.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EstHealthKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "disability"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "survivor",
+            "description": "Hinterbliebenenbezüge.",
+            "type": "string"
+          },
+          {
+            "const": "care_of_relative",
+            "description": "Care of a relative without pay.",
+            "type": "string"
+          },
+          {
+            "const": "costs",
+            "description": "Krankheits-, Kur-, Pflegeheim-, Bestattungskosten.",
+            "type": "string"
+          }
+        ]
+      },
       "EstHinweis": {
         "properties": {
           "beleg_id": {
@@ -18465,6 +18837,130 @@
         ],
         "type": "object"
       },
+      "EstHomeOffice": {
+        "additionalProperties": false,
+        "properties": {
+          "days_first_place": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "days_home": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "equipment": {
+            "default": false,
+            "description": "Desk, computer and other Arbeitsmittel used at home.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EstHomeOfficeKind"
+          },
+          "working_days": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EstHomeOfficeKind": {
+        "oneOf": [
+          {
+            "const": "no",
+            "description": "No work at home.",
+            "type": "string"
+          },
+          {
+            "const": "days",
+            "description": "Days mostly at home without visiting the first place (Tagespauschale).",
+            "type": "string"
+          },
+          {
+            "const": "no_other_workplace",
+            "description": "No other workplace permanently available (Tagespauschale also on days at the first place).",
+            "type": "string"
+          },
+          {
+            "const": "center",
+            "description": "The Arbeitszimmer is the centre of the whole professional activity.",
+            "type": "string"
+          }
+        ]
+      },
+      "EstHousehold": {
+        "additionalProperties": false,
+        "properties": {
+          "apart_for_work": {
+            "default": false,
+            "description": "Married: living apart only for a while, e.g. for work elsewhere (no dauernde Trennung).",
+            "type": "boolean"
+          },
+          "assessment_chosen": {
+            "default": false,
+            "description": "Married: the Veranlagungsart was chosen; false: Zusammenveranlagung by default.",
+            "type": "boolean"
+          },
+          "maintenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstMaintenanceRole"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Separated or divorced: Unterhalt to or from the former spouse."
+          },
+          "return_for_deceased": {
+            "default": false,
+            "description": "Widowed: the return is also made for the deceased person.",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EstMaritalStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "EstHousing": {
+        "oneOf": [
+          {
+            "enum": [
+              "tenant",
+              "owner",
+              "energy_renovation"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "move_for_work",
+            "description": "A move for work (first job, change of employer, required by the employer).",
+            "type": "string"
+          }
+        ]
+      },
       "EstIdOut": {
         "properties": {
           "id": {
@@ -18490,6 +18986,290 @@
         ],
         "type": "object"
       },
+      "EstIncome": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "default": null,
+            "description": "Wage replacement: the amount of the year.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "as_employee": {
+            "default": null,
+            "description": "Side activity: paid as an employee.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "assigned_place": {
+            "default": null,
+            "description": "Employee, Beamter: the employer assigned a place of work (dienst- oder arbeitsrechtliche\nZuordnung).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "beihilfe": {
+            "default": null,
+            "description": "Beamter: Beihilfe or another claim to reimbursement of medical costs.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "benefit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstWageReplacementKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Wage replacement: its kind."
+          },
+          "business_trips": {
+            "default": null,
+            "description": "First place plus business trips.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "care_setting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstCareSetting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Care: stationary or ambulant employer."
+          },
+          "class_trips": {
+            "default": null,
+            "description": "Teacher: Klassenfahrten with own costs.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "daily_by_instruction": {
+            "default": null,
+            "description": "By the employer's instruction that place is to be visited permanently, typically every\nworking day (not only on driving days).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "flat_taxed": {
+            "default": null,
+            "description": "Minijob: the employer taxed it at a flat rate.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "job_group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstJobGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Employee, Beamter: the job group whose Werbungskosten are asked."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EstIncomeKind"
+          },
+          "lohnsteuerbescheinigung_transmitted": {
+            "default": null,
+            "description": "Employee: the Lohnsteuerbescheinigung is transmitted electronically.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "meets_at_depot": {
+            "default": null,
+            "description": "The person drives regularly to the Betrieb or a depot and starts from there.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "multi_day_planned": {
+            "default": null,
+            "description": "Several-day assignments far away were planned from the start.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "on_lohnsteuerbescheinigung": {
+            "default": null,
+            "description": "Wage replacement: it stands on the Lohnsteuerbescheinigung (Kurzarbeitergeld).",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "same_patients_daily": {
+            "default": null,
+            "description": "Ambulant care: the same persons are cared for every working day until further notice.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "special_lines": {
+            "default": null,
+            "description": "Employee: entries in Zeilen 10, 18, 19 or 21 to 26 of Anlage N.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "trips_abroad": {
+            "default": null,
+            "description": "Trips or rotations abroad.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "werbungskosten": {
+            "default": null,
+            "description": "Employee: the Werbungskosten the person expects (to compare with the Pauschbetrag).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
+          "workplace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstWorkplace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Employee, Beamter: Merkmal 4, the kind of workplace of this Dienstverhältnis."
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "EstIncomeKind": {
+        "oneOf": [
+          {
+            "enum": [
+              "minijob"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "employee",
+            "description": "Arbeitnehmer, one entry per Dienstverhältnis.",
+            "type": "string"
+          },
+          {
+            "const": "beamter",
+            "description": "Beamter, Richter, Soldat.",
+            "type": "string"
+          },
+          {
+            "const": "pensioner",
+            "description": "Versorgungsbezüge with a Lohnsteuerbescheinigung.",
+            "type": "string"
+          },
+          {
+            "const": "retiree",
+            "description": "Rente.",
+            "type": "string"
+          },
+          {
+            "const": "wage_replacement",
+            "description": "Lohnersatz: Arbeitslosengeld, Krankengeld, Elterngeld, Kurzarbeitergeld.",
+            "type": "string"
+          },
+          {
+            "const": "side_activity",
+            "description": "Nebenberuflich Übungsleiter, Ausbilder, Betreuer, Künstler, Pflege or Ehrenamt.",
+            "type": "string"
+          },
+          {
+            "const": "self_employed",
+            "description": "Selbständig oder gewerblich.",
+            "type": "string"
+          },
+          {
+            "const": "occasional",
+            "description": "Gelegentliche Leistungen (Vermittlung, Vermietung beweglicher Sachen).",
+            "type": "string"
+          }
+        ]
+      },
+      "EstItem": {
+        "description": "An applicable item with its source.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "description": "The wording of the knowledge base and the forms (German), with the instance (\"für Person A\").",
+            "type": "string"
+          },
+          "merkmal": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "person": {
+            "description": "The Person (index) it belongs to; none: the household.",
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "section": {
+            "type": "string"
+          },
+          "source": {
+            "description": "The source document (path) and its section.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label",
+          "merkmal",
+          "source",
+          "section"
+        ],
+        "type": "object"
+      },
       "EstJahr": {
         "additionalProperties": false,
         "properties": {
@@ -18502,6 +19282,115 @@
           "year"
         ],
         "type": "object"
+      },
+      "EstJobGroup": {
+        "oneOf": [
+          {
+            "const": "office",
+            "description": "1. Büro, Verwaltung und IT.",
+            "type": "string"
+          },
+          {
+            "const": "field_sales",
+            "description": "2. Außendienst und Vertrieb.",
+            "type": "string"
+          },
+          {
+            "const": "construction_site",
+            "description": "3. Bau, Montage, Handwerk und Kundendienst on changing sites.",
+            "type": "string"
+          },
+          {
+            "const": "driver",
+            "description": "4. Fahrpersonal: Lkw, Bus, Seeleute.",
+            "type": "string"
+          },
+          {
+            "const": "aircrew",
+            "description": "5. Flugpersonal.",
+            "type": "string"
+          },
+          {
+            "const": "care",
+            "description": "6. Pflege, Rettungsdienst und Gesundheit.",
+            "type": "string"
+          },
+          {
+            "const": "teacher",
+            "description": "7. Lehrkräfte und Hochschule.",
+            "type": "string"
+          },
+          {
+            "const": "public_service",
+            "description": "8. Polizei, Feuerwehr, Bundeswehr, Justiz und Verwaltung.",
+            "type": "string"
+          },
+          {
+            "const": "delivery_forestry",
+            "description": "9. Zustellung, Forst und andere weiträumige Gebiete.",
+            "type": "string"
+          },
+          {
+            "const": "arts_media",
+            "description": "10. Musik, Kunst und Medien.",
+            "type": "string"
+          },
+          {
+            "const": "work_clothing",
+            "description": "11. Betriebe mit Dienst- oder Schutzkleidung.",
+            "type": "string"
+          }
+        ]
+      },
+      "EstLetting": {
+        "oneOf": [
+          {
+            "enum": [
+              "holiday_flat",
+              "subletting"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "property",
+            "description": "A let property (one entry per Objekt).",
+            "type": "string"
+          },
+          {
+            "const": "office_to_employer",
+            "description": "An Arbeitszimmer let to the employer.",
+            "type": "string"
+          }
+        ]
+      },
+      "EstMaintenanceRole": {
+        "enum": [
+          "paid",
+          "received"
+        ],
+        "type": "string"
+      },
+      "EstMaritalStatus": {
+        "oneOf": [
+          {
+            "enum": [
+              "single",
+              "divorced",
+              "widowed"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "married",
+            "description": "Verheiratet oder verpartnert.",
+            "type": "string"
+          },
+          {
+            "const": "separated",
+            "description": "Dauernd getrennt.",
+            "type": "string"
+          }
+        ]
       },
       "EstMeldung": {
         "properties": {
@@ -18665,6 +19554,47 @@
         ],
         "type": "object"
       },
+      "EstMerkmalState": {
+        "oneOf": [
+          {
+            "const": "applies",
+            "description": "It applies: its block of questions, forms and documents is open.",
+            "type": "string"
+          },
+          {
+            "const": "not_applicable",
+            "description": "Answered no: closed.",
+            "type": "string"
+          },
+          {
+            "const": "open",
+            "description": "Not settled: asked with one question (`next`).",
+            "type": "string"
+          }
+        ]
+      },
+      "EstMerkmalStatus": {
+        "properties": {
+          "merkmal": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EstMerkmalState"
+          }
+        },
+        "required": [
+          "merkmal",
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
       "EstNichtUnterstuetzt": {
         "properties": {
           "anlage": {
@@ -18704,6 +19634,155 @@
         ],
         "type": "object"
       },
+      "EstPersonSituation": {
+        "additionalProperties": false,
+        "properties": {
+          "education": {
+            "default": null,
+            "description": "Merkmal 3: own education or studies in the year; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstEducation"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "home_office": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstHomeOffice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Merkmal 5: Homeoffice and Arbeitszimmer."
+          },
+          "income": {
+            "default": null,
+            "description": "Merkmal 2 (and 4 per Dienstverhältnis): the sources of income; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstIncome"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "second_household": {
+            "default": null,
+            "description": "Merkmal 6: doppelte Haushaltsführung.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EstPlan": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/EstItem"
+            },
+            "type": "array"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/EstFact"
+            },
+            "type": "array"
+          },
+          "forms": {
+            "items": {
+              "$ref": "#/components/schemas/EstItem"
+            },
+            "type": "array"
+          },
+          "merkmale": {
+            "description": "Merkmale 1 to 14 with their state (15, the events, opens the others).",
+            "items": {
+              "$ref": "#/components/schemas/EstMerkmalStatus"
+            },
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstItem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The next Merkmal to settle, with its question; none when every Merkmal is settled."
+          },
+          "open": {
+            "description": "Points the map does not decide: a question first, or a topic entered by the person herself.",
+            "items": {
+              "$ref": "#/components/schemas/Offen"
+            },
+            "type": "array"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/EstItem"
+            },
+            "type": "array"
+          },
+          "sections_not_applicable": {
+            "description": "Sections of the interview the situation rules out (the app keeps a way to open them).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "werbungskosten": {
+            "description": "The Werbungskosten items to ask, the job group's first, then the Grundkatalog.",
+            "items": {
+              "$ref": "#/components/schemas/EstItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "merkmale",
+          "forms",
+          "questions",
+          "documents",
+          "werbungskosten",
+          "facts",
+          "open",
+          "sections_not_applicable"
+        ],
+        "type": "object"
+      },
+      "EstProvision": {
+        "oneOf": [
+          {
+            "enum": [
+              "riester",
+              "basisrente",
+              "church_member",
+              "donations"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "private_insurance",
+            "description": "Privately insured, self-employed or Beamter.",
+            "type": "string"
+          },
+          {
+            "const": "vl",
+            "description": "Vermögenswirksame Leistungen.",
+            "type": "string"
+          }
+        ]
+      },
       "EstPunkt": {
         "properties": {
           "abschnitt": {
@@ -18734,6 +19813,31 @@
           "code",
           "text",
           "sperrt"
+        ],
+        "type": "object"
+      },
+      "EstQuestionsPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "situation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstSituation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The situation to plan for, possibly partial; absent: the household's stored situation\n(`input.set` kind situation; none stored: nothing settled yet)."
+          },
+          "year": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year"
         ],
         "type": "object"
       },
@@ -18988,6 +20092,14 @@
         ],
         "type": "object"
       },
+      "EstSaleAsset": {
+        "enum": [
+          "land",
+          "crypto",
+          "other"
+        ],
+        "type": "string"
+      },
       "EstSatz": {
         "properties": {
           "bezug": {
@@ -19030,6 +20142,142 @@
           "text",
           "href"
         ],
+        "type": "object"
+      },
+      "EstSituation": {
+        "additionalProperties": false,
+        "properties": {
+          "abroad": {
+            "default": null,
+            "description": "Merkmal 14: Auslandsbezug; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstAbroad"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "capital": {
+            "default": null,
+            "description": "Merkmal 11: Kapitalvermögen und private Veräußerungen; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstCapital"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "children": {
+            "default": null,
+            "description": "Merkmal 7: the children; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstChild"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "events": {
+            "default": null,
+            "description": "Merkmal 15: events in the year; each opens the Merkmale it touches.",
+            "items": {
+              "$ref": "#/components/schemas/EstEvent"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "health": {
+            "default": null,
+            "description": "Merkmal 9: Gesundheit, Behinderung, Pflege; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstHealth"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "household": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EstHousehold"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Merkmal 1: Haushalt und Familienstand."
+          },
+          "housing": {
+            "default": null,
+            "description": "Merkmal 10: Wohnen und Umzug; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstHousing"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "letting": {
+            "default": null,
+            "description": "Merkmal 12: Vermietung; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstLetting"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "persons": {
+            "default": [],
+            "description": "Merkmale 2 to 6 per Person (Person A first, Person B second).",
+            "items": {
+              "$ref": "#/components/schemas/EstPersonSituation"
+            },
+            "type": "array"
+          },
+          "provision": {
+            "default": null,
+            "description": "Merkmal 13: Vorsorge, Versicherungen, Kirche, Spenden; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstProvision"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "supported_persons": {
+            "default": null,
+            "description": "Merkmal 8: Unterhalt paid to other persons; empty: none.",
+            "items": {
+              "$ref": "#/components/schemas/EstSupportedPerson"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "EstSupportedPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "abroad": {
+            "default": false,
+            "description": "The person lives abroad.",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "EstTeil": {
@@ -19136,6 +20384,39 @@
           "werte"
         ],
         "type": "object"
+      },
+      "EstWageReplacementKind": {
+        "enum": [
+          "unemployment",
+          "sick_pay",
+          "parental_allowance",
+          "short_time_work"
+        ],
+        "type": "string"
+      },
+      "EstWorkplace": {
+        "oneOf": [
+          {
+            "const": "first_place",
+            "description": "Erste Tätigkeitsstätte.",
+            "type": "string"
+          },
+          {
+            "const": "collection_point",
+            "description": "Sammelpunkt (Busdepot, Betrieb as meeting point) without erste Tätigkeitsstätte.",
+            "type": "string"
+          },
+          {
+            "const": "wide_area",
+            "description": "Weiträumiges Tätigkeitsgebiet (Zustellung, Forst).",
+            "type": "string"
+          },
+          {
+            "const": "none",
+            "description": "No erste Tätigkeitsstätte: changing sites or work on a vehicle.",
+            "type": "string"
+          }
+        ]
       },
       "EstZustand": {
         "properties": {
@@ -37757,7 +39038,7 @@
             ]
           },
           "kind": {
-            "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,\nsteuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line\nof a topic not computed, `result.not_computed`).",
+            "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,\nsteuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line\nof a topic not computed, `result.not_computed`), situation (the household's situation of\n`tax_return.questions`, one per year, no bezug).",
             "type": "string"
           },
           "origin": {
@@ -37836,6 +39117,13 @@
           "haelftig": {
             "type": "boolean"
           },
+          "hidden_sections": {
+            "description": "Sections the stored situation rules out and that hold no Angaben; the app lists them apart\nand they can still be opened.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "hinweis_lesung": {
             "description": "The installation has a provider for Hinweise from a reading (`notice.create_from_beleg`).",
             "type": "boolean"
@@ -37911,6 +39199,7 @@
           "stamm",
           "angaben",
           "abschnitte",
+          "hidden_sections",
           "result",
           "einfach",
           "notices",
@@ -105098,6 +106387,89 @@
           }
         ],
         "summary": "The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.",
+        "tags": [
+          "tax_return"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/tax_return.questions": {
+      "post": {
+        "operationId": "tax_return.questions",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EstQuestionsPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstPlan"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "What to ask a person for the Einkommensteuererklärung: from a typed, possibly partial situation (15 Merkmale), the next Merkmal to settle and the applicable Anlagen with lines, questions, documents and Werbungskosten items, each with its source, plus the facts the rules decide and the points left open. Deterministic.",
         "tags": [
           "tax_return"
         ],

@@ -1093,6 +1093,8 @@ Commands:
           The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).
   tax_return.get
           The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
+  tax_return.questions
+          What to ask a person for the Einkommensteuererklärung: from a typed, possibly partial situation (15 Merkmale), the next Merkmal to settle and the applicable Anlagen with lines, questions, documents and Werbungskosten items, each with its source, plus the facts the rules decide and the points left open.
   tax_return.set_section
           Marks a section of the interview as done, or reopens it.
   team.list

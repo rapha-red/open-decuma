@@ -51,7 +51,7 @@ export default defineConfig({
 			sidebar: [
 				group('Start', ['index', 'start/schnellstart', 'start/demo']),
 				group('Self-Hosting', ['self-hosting/index', 'self-hosting/backup', 'self-hosting/updates']),
-				group(t('Anleitungen', 'Guides'), ['belege', 'bank', 'ustva', 'zm', 'jahresabschluss'].map((s) => `anleitungen/${s}`)),
+				group(t('Anleitungen', 'Guides'), ['belege', 'bank', 'ustva', 'zm', 'jahresabschluss', 'einkommensteuer'].map((s) => `anleitungen/${s}`)),
 				group(t('Entwickler', 'Developers'), ['index', 'rest', 'app-vertrag', 'cli', 'mcp', 'sdks', 'ports-hooks', 'architektur', 'verifikation'].map((s) => `entwickler/${s}`)),
 				group(t('Referenz', 'Reference'), [api, 'referenz/cli', 'referenz/mcp', 'referenz/abdeckung']),
 			],

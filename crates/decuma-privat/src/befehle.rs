@@ -2,6 +2,7 @@
 
 use decuma_commands::{Code, Command, Ctx, Error, Sprache};
 use decuma_core::Uuid;
+use decuma_einkommensteuer::interview::{self, Plan, Situation};
 use decuma_einkommensteuer::veranlagung::{self as v, AufwandArt, Ergebnis, PflichtArt, Veranlagungsart};
 use decuma_einkommensteuer::{Offen, Parameter};
 use rust_decimal::Decimal;
@@ -396,7 +397,8 @@ pub struct AngabePayload {
     pub id: Option<Uuid>,
     /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
     /// steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line
-    /// of a topic not computed, `result.not_computed`).
+    /// of a topic not computed, `result.not_computed`), situation (the household's situation of
+    /// `tax_return.questions`, one per year, no bezug).
     #[serde(rename = "kind")]
     pub art: String,
     /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge, the Anlage KAP kinds, own_entry), the master record (mietobjekt_jahr,
@@ -431,6 +433,12 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
         | "steuerbescheinigung"
         | "foreign_capital_income"
         | "kapitalvermoegen" => bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?,
+        "situation" if p.bezug.is_some() => {
+            return Err(validation(
+                "bezug: the situation belongs to the household, without bezug",
+                "bezug: Die Lage gehört zum Haushalt, ohne bezug.",
+            ));
+        }
         "own_entry" => {
             bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?;
             let o: crate::OwnEntryAngabe = serde_json::from_value(p.werte.clone()).map_err(internal)?;
@@ -532,7 +540,16 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
             "herkunft ist getippt, beleg, hinweis oder api",
         ));
     }
-    let id = p.id.unwrap_or_else(Uuid::new_v4);
+    // One situation per year: a new one replaces the stored one.
+    let bisher: Option<Uuid> = if p.art == "situation" && p.id.is_none() {
+        sqlx::query_scalar("select id from est_angabe where jahr = $1 and art = 'situation'")
+            .bind(p.jahr)
+            .fetch_optional(ctx.db())
+            .await?
+    } else {
+        None
+    };
+    let id = p.id.or(bisher).unwrap_or_else(Uuid::new_v4);
     sqlx::query(
         "insert into est_angabe (mandant_id, id, jahr, art, bezug, werte, herkunft, beleg_ids, geaendert_am)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -1259,6 +1276,9 @@ pub struct Erklaerung {
     pub stamm: Vec<Satz>,
     pub angaben: Vec<AngabeInfo>,
     pub abschnitte: Vec<AbschnittStand>,
+    /// Sections the stored situation rules out and that hold no Angaben; the app lists them apart
+    /// and they can still be opened.
+    pub hidden_sections: Vec<String>,
     #[serde(rename = "result")]
     pub ergebnis: Ergebnis,
     pub einfach: Einfach,
@@ -1439,6 +1459,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         zusammen_moeglich: v::zusammen_moeglich(&g.haushalt),
         haelftig: g.haelftig,
         aufteilung_35a_a: g.haushalt.aufteilung_35a_a,
+        hidden_sections: versteckt(&g).into_iter().map(String::from).collect(),
         abschnitte: relevant
             .iter()
             .map(|a| AbschnittStand {
@@ -1515,7 +1536,37 @@ fn abschnitt_name(a: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// The stored situation of the year (`input.set` kind situation), if any.
+fn gespeicherte_lage(g: &Geladen) -> Option<Situation> {
+    g.angaben
+        .iter()
+        .rev()
+        .find(|a| a.art == "situation")
+        .and_then(|a| serde_json::from_value(a.werte.clone()).ok())
+}
+
+/// Sections the situation rules out, unless they hold Angaben.
+fn versteckt(g: &Geladen) -> Vec<&'static str> {
+    let Some(s) = gespeicherte_lage(g) else { return vec![] };
+    let h = &g.haushalt;
+    let daten = |a: &str| match a {
+        "arbeit" | "wege" | "arbeitsmittel" => h.personen.iter().any(|p| !p.lohn.is_empty()),
+        _ => serde_json::to_value(v::ohne(h, a)).ok() != serde_json::to_value(h).ok(),
+    };
+    interview::sections_not_applicable(&s)
+        .into_iter()
+        .filter(|a| !daten(a))
+        .collect()
+}
+
 fn relevante_abschnitte(g: &Geladen) -> Vec<&'static str> {
+    let weg = versteckt(g);
+    let mut v = relevante_abschnitte_alle(g);
+    v.retain(|a| !weg.contains(a));
+    v
+}
+
+fn relevante_abschnitte_alle(g: &Geladen) -> Vec<&'static str> {
     let h = &g.haushalt;
     let mut v = vec!["personen"];
     if h.personen.iter().any(|p| !p.lohn.is_empty()) {
@@ -2154,5 +2205,40 @@ impl Command for Wirkung {
             ohne,
             wirkung: mit - ohne,
         })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "EstQuestionsPayload")]
+pub struct FragenPayload {
+    #[serde(rename = "year")]
+    pub jahr: i32,
+    /// The situation to plan for, possibly partial; absent: the household's stored situation
+    /// (`input.set` kind situation; none stored: nothing settled yet).
+    #[serde(default)]
+    pub situation: Option<Situation>,
+}
+
+pub struct Fragen;
+
+impl Command for Fragen {
+    const NAME: &'static str = "tax_return.questions";
+    const DESCRIPTION: &'static str = "What to ask a person for the Einkommensteuererklärung: from a typed, possibly partial situation (15 Merkmale), the next Merkmal to settle and the applicable Anlagen with lines, questions, documents and Werbungskosten items, each with its source, plus the facts the rules decide and the points left open. Deterministic.";
+    const KIND: decuma_commands::Kind = decuma_commands::Kind::Query;
+    type Payload = FragenPayload;
+    type Output = Plan;
+    async fn handle(p: FragenPayload, ctx: &mut Ctx) -> Result<Plan, Error> {
+        jahr_angeboten(p.jahr)?;
+        let s = match p.situation {
+            Some(s) => s,
+            None => {
+                natuerlich(ctx).await?;
+                erklaerung_da(ctx, p.jahr).await?;
+                gespeicherte_lage(&laden(ctx, p.jahr).await?).unwrap_or_default()
+            }
+        };
+        let par = parameter(ctx, p.jahr).await?;
+        interview::plan(&par, &s).map_err(internal)
     }
 }

@@ -3562,6 +3562,11 @@ class Erwerbsschwelle(TypedDict):
     waiver_revoked: NotRequired[bool]
 
 
+class EstAbroad(TypedDict):
+    kind: EstAbroadKind
+    state: NotRequired[str | None]
+
+
 class EstAbweichung(TypedDict):
     berechnet: NotRequired[str | None]
     schluessel: str
@@ -3592,6 +3597,36 @@ class EstBlattzeile(TypedDict):
     zeile: NotRequired[int | None]
 
 
+class EstCapital(TypedDict):
+    acquired: NotRequired[str | None]
+    asset: NotRequired[EstSaleAsset | None]
+    kind: EstCapitalKind
+    sold: NotRequired[str | None]
+
+
+class EstChild(TypedDict):
+    age: NotRequired[int | None]
+    away_for_education: NotRequired[bool]
+    childcare: NotRequired[bool]
+    disability: NotRequired[bool]
+    insurance_paid: NotRequired[bool]
+    private_school: NotRequired[bool]
+    with_other_parent: NotRequired[bool]
+
+
+class EstEarlierEducation(TypedDict):
+    completed: NotRequired[bool | None]
+    final_exam: NotRequired[bool | None]
+    full_time: NotRequired[bool | None]
+    months: NotRequired[int | None]
+
+
+class EstEducation(TypedDict):
+    earlier: NotRequired[EstEarlierEducation | None]
+    full_time_study: NotRequired[bool]
+    in_employment: NotRequired[bool]
+
+
 class EstEingabeblatt(TypedDict):
     hash: str
     meldung: str
@@ -3599,6 +3634,15 @@ class EstEingabeblatt(TypedDict):
     outdated: bool
     release_id: str
     rows: list[EstBlattzeile]
+
+
+class EstFact(TypedDict):
+    "A fact the map decides from the situation, by its rule."
+    code: str
+    merkmal: int
+    person: NotRequired[int | None]
+    source: str
+    value: bool
 
 
 class EstFrage(TypedDict):
@@ -3642,6 +3686,13 @@ class EstFrist(TypedDict):
     text: str
 
 
+class EstHealth(TypedDict):
+    degree: NotRequired[int | None]
+    kind: EstHealthKind
+    marks: NotRequired[list[str]]
+    pflegegrad_4_5: NotRequired[bool]
+
+
 class EstHinweis(TypedDict):
     beleg_id: NotRequired[str | None]
     code: NotRequired[str | None]
@@ -3654,12 +3705,62 @@ class EstHinweis(TypedDict):
     wirkung: Decimal | str
 
 
+class EstHomeOffice(TypedDict):
+    days_first_place: NotRequired[int | None]
+    days_home: NotRequired[int | None]
+    equipment: NotRequired[bool]
+    kind: EstHomeOfficeKind
+    working_days: NotRequired[int | None]
+
+
+class EstHousehold(TypedDict):
+    apart_for_work: NotRequired[bool]
+    assessment_chosen: NotRequired[bool]
+    maintenance: NotRequired[EstMaintenanceRole | None]
+    return_for_deceased: NotRequired[bool]
+    status: EstMaritalStatus
+
+
 class EstIdOut(TypedDict):
     id: str
 
 
 class EstIdPayload(TypedDict):
     id: str
+
+
+class EstIncome(TypedDict):
+    amount: NotRequired[Decimal | str | None]
+    as_employee: NotRequired[bool | None]
+    assigned_place: NotRequired[bool | None]
+    beihilfe: NotRequired[bool | None]
+    benefit: NotRequired[EstWageReplacementKind | None]
+    business_trips: NotRequired[bool | None]
+    care_setting: NotRequired[EstCareSetting | None]
+    class_trips: NotRequired[bool | None]
+    daily_by_instruction: NotRequired[bool | None]
+    flat_taxed: NotRequired[bool | None]
+    job_group: NotRequired[EstJobGroup | None]
+    kind: EstIncomeKind
+    lohnsteuerbescheinigung_transmitted: NotRequired[bool | None]
+    meets_at_depot: NotRequired[bool | None]
+    multi_day_planned: NotRequired[bool | None]
+    on_lohnsteuerbescheinigung: NotRequired[bool | None]
+    same_patients_daily: NotRequired[bool | None]
+    special_lines: NotRequired[bool | None]
+    trips_abroad: NotRequired[bool | None]
+    werbungskosten: NotRequired[Decimal | str | None]
+    workplace: NotRequired[EstWorkplace | None]
+
+
+class EstItem(TypedDict):
+    "An applicable item with its source."
+    code: str
+    label: str
+    merkmal: int
+    person: NotRequired[int | None]
+    section: str
+    source: str
 
 
 class EstJahr(TypedDict):
@@ -3698,6 +3799,12 @@ class EstMeldungSchritt(TypedDict):
     text: str
 
 
+class EstMerkmalStatus(TypedDict):
+    merkmal: int
+    name: str
+    state: EstMerkmalState
+
+
 class EstNichtUnterstuetzt(TypedDict):
     anlage: str
     reason: str
@@ -3710,12 +3817,36 @@ class EstPersonInfo(TypedDict):
     stamm: PersonStamm
 
 
+class EstPersonSituation(TypedDict):
+    education: NotRequired[list[EstEducation] | None]
+    home_office: NotRequired[EstHomeOffice | None]
+    income: NotRequired[list[EstIncome] | None]
+    second_household: NotRequired[bool | None]
+
+
+class EstPlan(TypedDict):
+    documents: list[EstItem]
+    facts: list[EstFact]
+    forms: list[EstItem]
+    merkmale: list[EstMerkmalStatus]
+    next: NotRequired[EstItem | None]
+    open: list[Offen]
+    questions: list[EstItem]
+    sections_not_applicable: list[str]
+    werbungskosten: list[EstItem]
+
+
 class EstPunkt(TypedDict):
     abschnitt: NotRequired[str | None]
     code: str
     person: NotRequired[str | None]
     sperrt: bool
     text: str
+
+
+class EstQuestionsPayload(TypedDict):
+    situation: NotRequired[EstSituation | None]
+    year: int
 
 
 class EstRechnung(TypedDict):
@@ -3762,6 +3893,24 @@ class EstSchritt(TypedDict):
     code: str
     href: str
     text: str
+
+
+class EstSituation(TypedDict):
+    abroad: NotRequired[list[EstAbroad] | None]
+    capital: NotRequired[list[EstCapital] | None]
+    children: NotRequired[list[EstChild] | None]
+    events: NotRequired[list[EstEvent] | None]
+    health: NotRequired[list[EstHealth] | None]
+    household: NotRequired[EstHousehold | None]
+    housing: NotRequired[list[EstHousing] | None]
+    letting: NotRequired[list[EstLetting] | None]
+    persons: NotRequired[list[EstPersonSituation]]
+    provision: NotRequired[list[EstProvision] | None]
+    supported_persons: NotRequired[list[EstSupportedPerson] | None]
+
+
+class EstSupportedPerson(TypedDict):
+    abroad: NotRequired[bool]
 
 
 class EstTeil(TypedDict):
@@ -7442,6 +7591,7 @@ class PrivatErklaerung(TypedDict):
     einfach: Einfach
     frist: EstFrist
     haelftig: bool
+    hidden_sections: list[str]
     hinweis_lesung: bool
     incomplete: bool
     meldungen: list[MeldungName]
@@ -10632,6 +10782,23 @@ EinrichtungZustellung = Literal["smtp", "dev_post", "protokoll"]
 Entscheidung = Literal["darf_allein", "fragt_nach"]
 Ersatz = ErsatzBuchung | ErsatzErfassung
 ErtragsteuerHerkunft = Literal["berechnet", "angabe", "markierung", "rechenschritt"]
+EstAbroadKind = Literal["wages_abroad", "cross_border_commuter"]
+EstCapitalKind = Literal["sale", "domestic_withheld", "without_deduction", "holding", "crypto_yield"]
+EstCareSetting = Literal["stationary", "ambulant"]
+EstEvent = Literal["marriage", "separation", "divorce", "death_of_partner", "birth", "move", "child_milestone", "job_change", "job_change_with_move", "second_job_concurrent", "wage_replacement", "retirement_start", "property_change", "disability_established"]
+EstHealthKind = Literal["disability", "survivor", "care_of_relative", "costs"]
+EstHomeOfficeKind = Literal["no", "days", "no_other_workplace", "center"]
+EstHousing = Literal["tenant", "owner", "energy_renovation", "move_for_work"]
+EstIncomeKind = Literal["minijob", "employee", "beamter", "pensioner", "retiree", "wage_replacement", "side_activity", "self_employed", "occasional"]
+EstJobGroup = Literal["office", "field_sales", "construction_site", "driver", "aircrew", "care", "teacher", "public_service", "delivery_forestry", "arts_media", "work_clothing"]
+EstLetting = Literal["holiday_flat", "subletting", "property", "office_to_employer"]
+EstMaintenanceRole = Literal["paid", "received"]
+EstMaritalStatus = Literal["single", "divorced", "widowed", "married", "separated"]
+EstMerkmalState = Literal["applies", "not_applicable", "open"]
+EstProvision = Literal["riester", "basisrente", "church_member", "donations", "private_insurance", "vl"]
+EstSaleAsset = Literal["land", "crypto", "other"]
+EstWageReplacementKind = Literal["unemployment", "sick_pay", "parental_allowance", "short_time_work"]
+EstWorkplace = Literal["first_place", "collection_point", "wide_area", "none"]
 FaultKind = Literal["content", "previous", "gap"]
 Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage", "verschiebung_nicht_angewandt"]
 Feld = Literal["posting_date", "value_date", "amount", "saldo", "name", "iban", "remittance_info"]
@@ -11852,6 +12019,8 @@ TaxReturnEffectPayload = WirkungPayload
 TaxReturnEffectOutput = WirkungOut
 TaxReturnGetPayload = EstJahr
 TaxReturnGetOutput = PrivatErklaerung
+TaxReturnQuestionsPayload = EstQuestionsPayload
+TaxReturnQuestionsOutput = EstPlan
 TeamListPayload = Listenabfrage
 TeamListOutput = ListeTeamzeile
 UmsatzsteuererklaerungGetPayload = ErklaerungJahrPayload
@@ -14139,6 +14308,10 @@ class Methods:
     def tax_return_get(self, payload: EstJahr) -> PrivatErklaerung:
         "The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen."
         return self.query("tax_return.get", payload)
+
+    def tax_return_questions(self, payload: EstQuestionsPayload) -> EstPlan:
+        "What to ask a person for the Einkommensteuererklärung: from a typed, possibly partial situation (15 Merkmale), the next Merkmal to settle and the applicable Anlagen with lines, questions, documents and Werbungskosten items, each with its source, plus the facts the rules decide and the points left open. Deterministic."
+        return self.query("tax_return.questions", payload)
 
     def team_list(self, payload: Listenabfrage | None = None) -> ListeTeamzeile:
         "The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity."

@@ -36,6 +36,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<befehle::HinweisBeiseite>(),
         entry::<befehle::ErklaerungLesen>(),
         entry::<befehle::Wirkung>(),
+        entry::<befehle::Fragen>(),
         entry::<meldung::FormularEst>(),
         entry::<meldung::MeldungLesen>(),
         entry::<meldung::Eingabeblatt>(),
@@ -584,6 +585,7 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
             Ok(())
         }
         "vorsorge" => parse::<VorsorgeAngabe>(art, w).map(|_| ()),
+        "situation" => parse::<decuma_einkommensteuer::interview::Situation>(art, w).map(|_| ()),
         "aufwand" => {
             let a: AufwandAngabe = parse(art, w)?;
             if a.betrag < Decimal::ZERO {

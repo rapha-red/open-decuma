@@ -6387,6 +6387,22 @@ pub struct Erwerbsschwelle {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstAbroad {
+    pub kind: EstAbroadKind,
+    /// The state (wages abroad).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstAbroadKind {
+    #[serde(rename = "wages_abroad")]
+    WagesAbroad,
+    #[serde(rename = "cross_border_commuter")]
+    CrossBorderCommuter,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstAbweichung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub berechnet: Option<String>,
@@ -6434,6 +6450,89 @@ pub struct EstBlattzeile {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstCapital {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acquired: Option<chrono::NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<EstSaleAsset>,
+    pub kind: EstCapitalKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sold: Option<chrono::NaiveDate>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstCapitalKind {
+    #[serde(rename = "sale")]
+    Sale,
+    #[serde(rename = "domestic_withheld")]
+    DomesticWithheld,
+    #[serde(rename = "without_deduction")]
+    WithoutDeduction,
+    #[serde(rename = "holding")]
+    Holding,
+    #[serde(rename = "crypto_yield")]
+    CryptoYield,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstCareSetting {
+    #[serde(rename = "stationary")]
+    Stationary,
+    #[serde(rename = "ambulant")]
+    Ambulant,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EstChild {
+    /// Age at the end of the year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age: Option<u32>,
+    /// Away from home for education (of age).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_for_education: Option<bool>,
+    /// Childcare costs (under 14).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub childcare: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disability: Option<bool>,
+    /// The parents pay the child's health and care insurance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insurance_paid: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private_school: Option<bool>,
+    /// The child is registered with or lives with the other parent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_other_parent: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EstEarlierEducation {
+    /// Completed: a Berufsausbildung or Studium (with the other facts unknown, this alone counts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_exam: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_time: Option<bool>,
+    /// Months of the earlier education.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub months: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EstEducation {
+    /// An earlier education, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<EstEarlierEducation>,
+    /// Full-time studies outside a Dienstverhältnis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_time_study: Option<bool>,
+    /// The education takes place in a Dienstverhältnis (Azubi, Beamtenanwärter, Referendar).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_employment: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstEingabeblatt {
     pub hash: String,
     pub meldung: String,
@@ -6441,6 +6540,53 @@ pub struct EstEingabeblatt {
     pub outdated: bool,
     pub release_id: uuid::Uuid,
     pub rows: Vec<EstBlattzeile>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstEvent {
+    #[serde(rename = "marriage")]
+    Marriage,
+    #[serde(rename = "separation")]
+    Separation,
+    #[serde(rename = "divorce")]
+    Divorce,
+    #[serde(rename = "death_of_partner")]
+    DeathOfPartner,
+    #[serde(rename = "birth")]
+    Birth,
+    #[serde(rename = "move")]
+    Move,
+    #[serde(rename = "child_milestone")]
+    ChildMilestone,
+    #[serde(rename = "job_change")]
+    JobChange,
+    #[serde(rename = "job_change_with_move")]
+    JobChangeWithMove,
+    #[serde(rename = "second_job_concurrent")]
+    SecondJobConcurrent,
+    #[serde(rename = "wage_replacement")]
+    WageReplacement,
+    #[serde(rename = "retirement_start")]
+    RetirementStart,
+    #[serde(rename = "property_change")]
+    PropertyChange,
+    #[serde(rename = "disability_established")]
+    DisabilityEstablished,
+}
+
+/// A fact the map decides from the situation, by its rule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstFact {
+    /// joint_assessment, permanently_separated, first_education_completed, study_place_first_place,
+    /// first_place, collection_point, wide_area, three_month_limit, home_office_center,
+    /// capital_return_required, private_sale, progression_proviso, mandatory_assessment,
+    /// retirement_ceiling_reduced.
+    pub code: String,
+    pub merkmal: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<u64>,
+    pub source: String,
+    pub value: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6502,6 +6648,32 @@ pub struct EstFrist {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstHealth {
+    /// Disability: the highest Grad der Behinderung of the year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub degree: Option<u32>,
+    pub kind: EstHealthKind,
+    /// Disability: Merkzeichen (G, aG, Bl, TBl, H).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<Vec<String>>,
+    /// Disability: Pflegegrad 4 or 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pflegegrad_4_5: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstHealthKind {
+    #[serde(rename = "disability")]
+    Disability,
+    #[serde(rename = "survivor")]
+    Survivor,
+    #[serde(rename = "care_of_relative")]
+    CareOfRelative,
+    #[serde(rename = "costs")]
+    Costs,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstHinweis {
     /// The Beleg a provider read for this Hinweis.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6521,6 +6693,61 @@ pub struct EstHinweis {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstHomeOffice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days_first_place: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days_home: Option<u32>,
+    /// Desk, computer and other Arbeitsmittel used at home.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub equipment: Option<bool>,
+    pub kind: EstHomeOfficeKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_days: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstHomeOfficeKind {
+    #[serde(rename = "no")]
+    No,
+    #[serde(rename = "days")]
+    Days,
+    #[serde(rename = "no_other_workplace")]
+    NoOtherWorkplace,
+    #[serde(rename = "center")]
+    Center,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstHousehold {
+    /// Married: living apart only for a while, e.g. for work elsewhere (no dauernde Trennung).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apart_for_work: Option<bool>,
+    /// Married: the Veranlagungsart was chosen; false: Zusammenveranlagung by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assessment_chosen: Option<bool>,
+    /// Separated or divorced: Unterhalt to or from the former spouse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maintenance: Option<EstMaintenanceRole>,
+    /// Widowed: the return is also made for the deceased person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_for_deceased: Option<bool>,
+    pub status: EstMaritalStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstHousing {
+    #[serde(rename = "tenant")]
+    Tenant,
+    #[serde(rename = "owner")]
+    Owner,
+    #[serde(rename = "energy_renovation")]
+    EnergyRenovation,
+    #[serde(rename = "move_for_work")]
+    MoveForWork,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstIdOut {
     pub id: uuid::Uuid,
 }
@@ -6531,8 +6758,172 @@ pub struct EstIdPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstIncome {
+    /// Wage replacement: the amount of the year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<rust_decimal::Decimal>,
+    /// Side activity: paid as an employee.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_employee: Option<bool>,
+    /// Employee, Beamter: the employer assigned a place of work (dienst- oder arbeitsrechtliche
+    /// Zuordnung).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assigned_place: Option<bool>,
+    /// Beamter: Beihilfe or another claim to reimbursement of medical costs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beihilfe: Option<bool>,
+    /// Wage replacement: its kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub benefit: Option<EstWageReplacementKind>,
+    /// First place plus business trips.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_trips: Option<bool>,
+    /// Care: stationary or ambulant employer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub care_setting: Option<EstCareSetting>,
+    /// Teacher: Klassenfahrten with own costs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class_trips: Option<bool>,
+    /// By the employer's instruction that place is to be visited permanently, typically every
+    /// working day (not only on driving days).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_by_instruction: Option<bool>,
+    /// Minijob: the employer taxed it at a flat rate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flat_taxed: Option<bool>,
+    /// Employee, Beamter: the job group whose Werbungskosten are asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job_group: Option<EstJobGroup>,
+    pub kind: EstIncomeKind,
+    /// Employee: the Lohnsteuerbescheinigung is transmitted electronically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lohnsteuerbescheinigung_transmitted: Option<bool>,
+    /// The person drives regularly to the Betrieb or a depot and starts from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meets_at_depot: Option<bool>,
+    /// Several-day assignments far away were planned from the start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub multi_day_planned: Option<bool>,
+    /// Wage replacement: it stands on the Lohnsteuerbescheinigung (Kurzarbeitergeld).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_lohnsteuerbescheinigung: Option<bool>,
+    /// Ambulant care: the same persons are cared for every working day until further notice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_patients_daily: Option<bool>,
+    /// Employee: entries in Zeilen 10, 18, 19 or 21 to 26 of Anlage N.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special_lines: Option<bool>,
+    /// Trips or rotations abroad.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trips_abroad: Option<bool>,
+    /// Employee: the Werbungskosten the person expects (to compare with the Pauschbetrag).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub werbungskosten: Option<rust_decimal::Decimal>,
+    /// Employee, Beamter: Merkmal 4, the kind of workplace of this Dienstverhältnis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workplace: Option<EstWorkplace>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstIncomeKind {
+    #[serde(rename = "minijob")]
+    Minijob,
+    #[serde(rename = "employee")]
+    Employee,
+    #[serde(rename = "beamter")]
+    Beamter,
+    #[serde(rename = "pensioner")]
+    Pensioner,
+    #[serde(rename = "retiree")]
+    Retiree,
+    #[serde(rename = "wage_replacement")]
+    WageReplacement,
+    #[serde(rename = "side_activity")]
+    SideActivity,
+    #[serde(rename = "self_employed")]
+    SelfEmployed,
+    #[serde(rename = "occasional")]
+    Occasional,
+}
+
+/// An applicable item with its source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstItem {
+    pub code: String,
+    /// The wording of the knowledge base and the forms (German), with the instance ("für Person A").
+    pub label: String,
+    pub merkmal: u8,
+    /// The Person (index) it belongs to; none: the household.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<u64>,
+    pub section: String,
+    /// The source document (path) and its section.
+    pub source: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstJahr {
     pub year: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstJobGroup {
+    #[serde(rename = "office")]
+    Office,
+    #[serde(rename = "field_sales")]
+    FieldSales,
+    #[serde(rename = "construction_site")]
+    ConstructionSite,
+    #[serde(rename = "driver")]
+    Driver,
+    #[serde(rename = "aircrew")]
+    Aircrew,
+    #[serde(rename = "care")]
+    Care,
+    #[serde(rename = "teacher")]
+    Teacher,
+    #[serde(rename = "public_service")]
+    PublicService,
+    #[serde(rename = "delivery_forestry")]
+    DeliveryForestry,
+    #[serde(rename = "arts_media")]
+    ArtsMedia,
+    #[serde(rename = "work_clothing")]
+    WorkClothing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstLetting {
+    #[serde(rename = "holiday_flat")]
+    HolidayFlat,
+    #[serde(rename = "subletting")]
+    Subletting,
+    #[serde(rename = "property")]
+    Property,
+    #[serde(rename = "office_to_employer")]
+    OfficeToEmployer,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstMaintenanceRole {
+    #[serde(rename = "paid")]
+    Paid,
+    #[serde(rename = "received")]
+    Received,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstMaritalStatus {
+    #[serde(rename = "single")]
+    Single,
+    #[serde(rename = "divorced")]
+    Divorced,
+    #[serde(rename = "widowed")]
+    Widowed,
+    #[serde(rename = "married")]
+    Married,
+    #[serde(rename = "separated")]
+    Separated,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6581,6 +6972,23 @@ pub struct EstMeldungSchritt {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstMerkmalState {
+    #[serde(rename = "applies")]
+    Applies,
+    #[serde(rename = "not_applicable")]
+    NotApplicable,
+    #[serde(rename = "open")]
+    Open,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstMerkmalStatus {
+    pub merkmal: u8,
+    pub name: String,
+    pub state: EstMerkmalState,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstNichtUnterstuetzt {
     pub anlage: String,
@@ -6595,6 +7003,57 @@ pub struct EstPersonInfo {
     pub stamm: PersonStamm,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EstPersonSituation {
+    /// Merkmal 3: own education or studies in the year; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub education: Option<Vec<EstEducation>>,
+    /// Merkmal 5: Homeoffice and Arbeitszimmer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_office: Option<EstHomeOffice>,
+    /// Merkmal 2 (and 4 per Dienstverhältnis): the sources of income; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub income: Option<Vec<EstIncome>>,
+    /// Merkmal 6: doppelte Haushaltsführung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second_household: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstPlan {
+    pub documents: Vec<EstItem>,
+    pub facts: Vec<EstFact>,
+    pub forms: Vec<EstItem>,
+    /// Merkmale 1 to 14 with their state (15, the events, opens the others).
+    pub merkmale: Vec<EstMerkmalStatus>,
+    /// The next Merkmal to settle, with its question; none when every Merkmal is settled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<EstItem>,
+    /// Points the map does not decide: a question first, or a topic entered by the person herself.
+    pub open: Vec<Offen>,
+    pub questions: Vec<EstItem>,
+    /// Sections of the interview the situation rules out (the app keeps a way to open them).
+    pub sections_not_applicable: Vec<String>,
+    /// The Werbungskosten items to ask, the job group's first, then the Grundkatalog.
+    pub werbungskosten: Vec<EstItem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstProvision {
+    #[serde(rename = "riester")]
+    Riester,
+    #[serde(rename = "basisrente")]
+    Basisrente,
+    #[serde(rename = "church_member")]
+    ChurchMember,
+    #[serde(rename = "donations")]
+    Donations,
+    #[serde(rename = "private_insurance")]
+    PrivateInsurance,
+    #[serde(rename = "vl")]
+    Vl,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstPunkt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6605,6 +7064,15 @@ pub struct EstPunkt {
     pub person: Option<uuid::Uuid>,
     pub sperrt: bool,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstQuestionsPayload {
+    /// The situation to plan for, possibly partial; absent: the household's stored situation
+    /// (`input.set` kind situation; none stored: nothing settled yet).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub situation: Option<EstSituation>,
+    pub year: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6652,6 +7120,16 @@ pub struct EstRechnung {
     pub zumutbare_belastung: rust_decimal::Decimal,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstSaleAsset {
+    #[serde(rename = "land")]
+    Land,
+    #[serde(rename = "crypto")]
+    Crypto,
+    #[serde(rename = "other")]
+    Other,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstSatz {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6666,6 +7144,50 @@ pub struct EstSchritt {
     pub code: String,
     pub href: String,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EstSituation {
+    /// Merkmal 14: Auslandsbezug; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abroad: Option<Vec<EstAbroad>>,
+    /// Merkmal 11: Kapitalvermögen und private Veräußerungen; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capital: Option<Vec<EstCapital>>,
+    /// Merkmal 7: the children; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub children: Option<Vec<EstChild>>,
+    /// Merkmal 15: events in the year; each opens the Merkmale it touches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub events: Option<Vec<EstEvent>>,
+    /// Merkmal 9: Gesundheit, Behinderung, Pflege; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub health: Option<Vec<EstHealth>>,
+    /// Merkmal 1: Haushalt und Familienstand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub household: Option<EstHousehold>,
+    /// Merkmal 10: Wohnen und Umzug; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub housing: Option<Vec<EstHousing>>,
+    /// Merkmal 12: Vermietung; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letting: Option<Vec<EstLetting>>,
+    /// Merkmale 2 to 6 per Person (Person A first, Person B second).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persons: Option<Vec<EstPersonSituation>>,
+    /// Merkmal 13: Vorsorge, Versicherungen, Kirche, Spenden; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provision: Option<Vec<EstProvision>>,
+    /// Merkmal 8: Unterhalt paid to other persons; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supported_persons: Option<Vec<EstSupportedPerson>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct EstSupportedPerson {
+    /// The person lives abroad.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abroad: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6706,6 +7228,30 @@ pub struct EstVorschlag {
     pub bezug: Option<uuid::Uuid>,
     pub kind: String,
     pub werte: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstWageReplacementKind {
+    #[serde(rename = "unemployment")]
+    Unemployment,
+    #[serde(rename = "sick_pay")]
+    SickPay,
+    #[serde(rename = "parental_allowance")]
+    ParentalAllowance,
+    #[serde(rename = "short_time_work")]
+    ShortTimeWork,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstWorkplace {
+    #[serde(rename = "first_place")]
+    FirstPlace,
+    #[serde(rename = "collection_point")]
+    CollectionPoint,
+    #[serde(rename = "wide_area")]
+    WideArea,
+    #[serde(rename = "none")]
+    None,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13140,7 +13686,8 @@ pub struct PrivatAngabePayload {
     pub id: Option<uuid::Uuid>,
     /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
     /// steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line
-    /// of a topic not computed, `result.not_computed`).
+    /// of a topic not computed, `result.not_computed`), situation (the household's situation of
+    /// `tax_return.questions`, one per year, no bezug).
     pub kind: String,
     /// getippt (default), beleg, hinweis, api.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -13166,6 +13713,9 @@ pub struct PrivatErklaerung {
     pub einfach: Einfach,
     pub frist: EstFrist,
     pub haelftig: bool,
+    /// Sections the stored situation rules out and that hold no Angaben; the app lists them apart
+    /// and they can still be opened.
+    pub hidden_sections: Vec<String>,
     /// The installation has a provider for Hinweise from a reading (`notice.create_from_beleg`).
     pub hinweis_lesung: bool,
     /// A case outside the scope was answered yes: the estimate is incomplete.
@@ -19761,6 +20311,8 @@ pub type TaxReturnEffectPayload = WirkungPayload;
 pub type TaxReturnEffectOutput = WirkungOut;
 pub type TaxReturnGetPayload = EstJahr;
 pub type TaxReturnGetOutput = PrivatErklaerung;
+pub type TaxReturnQuestionsPayload = EstQuestionsPayload;
+pub type TaxReturnQuestionsOutput = EstPlan;
 pub type TeamListPayload = Listenabfrage;
 pub type TeamListOutput = ListeTeamzeile;
 pub type UmsatzsteuererklaerungGetPayload = ErklaerungJahrPayload;
@@ -23856,6 +24408,13 @@ impl crate::Client {
     /// The Einkommensteuererklärung of the year: records, the estimate for both Veranlagungsarten in the order of R 2 EStR, the simple result, Hinweise, open points, Frist and the Meldungen.
     pub async fn tax_return_get(&self, payload: &EstJahr) -> Result<crate::Outcome<PrivatErklaerung>, crate::Error> {
         self.query("tax_return.get", payload).await
+    }
+    /// What to ask a person for the Einkommensteuererklärung: from a typed, possibly partial situation (15 Merkmale), the next Merkmal to settle and the applicable Anlagen with lines, questions, documents and Werbungskosten items, each with its source, plus the facts the rules decide and the points left open. Deterministic.
+    pub async fn tax_return_questions(
+        &self,
+        payload: &EstQuestionsPayload,
+    ) -> Result<crate::Outcome<EstPlan>, crate::Error> {
+        self.query("tax_return.questions", payload).await
     }
     /// The team of the Mandant: the Inhaber, every Zugriff and the open invitations, with rights and last activity.
     pub async fn team_list(&self, payload: &Listenabfrage) -> Result<crate::Outcome<ListeTeamzeile>, crate::Error> {

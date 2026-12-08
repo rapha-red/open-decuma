@@ -20716,7 +20716,7 @@
               ]
             },
             "kind": {
-              "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn, steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line of a topic not computed, `result.not_computed`).",
+              "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn, steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line of a topic not computed, `result.not_computed`), situation (the household's situation of `tax_return.questions`, one per year, no bezug).",
               "type": "string"
             },
             "origin": {
@@ -37982,6 +37982,856 @@
     },
     "name": "tax_return_get",
     "title": "tax_return.get"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "What to ask a person for the Einkommensteuererklärung: from a typed, possibly partial situation (15 Merkmale), the next Merkmal to settle and the applicable Anlagen with lines, questions, documents and Werbungskosten items, each with its source, plus the facts the rules decide and the points left open. Deterministic.",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "situation": {
+              "additionalProperties": false,
+              "description": "The situation to plan for, possibly partial; absent: the household's stored situation (`input.set` kind situation; none stored: nothing settled yet).",
+              "properties": {
+                "abroad": {
+                  "description": "Merkmal 14: Auslandsbezug; empty: none.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "oneOf": [
+                          {
+                            "enum": [
+                              "wages_abroad"
+                            ]
+                          },
+                          {
+                            "const": "cross_border_commuter",
+                            "description": "Grenzgänger to France, Austria or Switzerland."
+                          }
+                        ]
+                      },
+                      "state": {
+                        "description": "The state (wages abroad).",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "capital": {
+                  "description": "Merkmal 11: Kapitalvermögen und private Veräußerungen; empty: none.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "acquired": {
+                        "format": "date",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "asset": {
+                        "enum": [
+                          "land",
+                          "crypto",
+                          "other",
+                          null
+                        ],
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "oneOf": [
+                          {
+                            "enum": [
+                              "sale"
+                            ]
+                          },
+                          {
+                            "const": "domestic_withheld",
+                            "description": "Income in Germany with Abgeltungsteuer withheld."
+                          },
+                          {
+                            "const": "without_deduction",
+                            "description": "Income without German tax deduction (broker abroad, private loans)."
+                          },
+                          {
+                            "const": "holding",
+                            "description": "A holding of at least 1 percent with professional influence, or of 25 percent."
+                          },
+                          {
+                            "const": "crypto_yield",
+                            "description": "Staking, lending, airdrops of Kryptowerte."
+                          }
+                        ]
+                      },
+                      "sold": {
+                        "format": "date",
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "children": {
+                  "description": "Merkmal 7: the children; empty: none.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "age": {
+                        "description": "Age at the end of the year.",
+                        "minimum": 0,
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "away_for_education": {
+                        "description": "Away from home for education (of age).",
+                        "type": "boolean"
+                      },
+                      "childcare": {
+                        "description": "Childcare costs (under 14).",
+                        "type": "boolean"
+                      },
+                      "disability": {
+                        "type": "boolean"
+                      },
+                      "insurance_paid": {
+                        "description": "The parents pay the child's health and care insurance.",
+                        "type": "boolean"
+                      },
+                      "private_school": {
+                        "type": "boolean"
+                      },
+                      "with_other_parent": {
+                        "description": "The child is registered with or lives with the other parent.",
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "events": {
+                  "description": "Merkmal 15: events in the year; each opens the Merkmale it touches.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "marriage",
+                          "separation",
+                          "divorce",
+                          "death_of_partner",
+                          "birth",
+                          "move"
+                        ]
+                      },
+                      {
+                        "const": "child_milestone",
+                        "description": "A child turns 18 or 25 or ends its education."
+                      },
+                      {
+                        "const": "job_change",
+                        "description": "A new job or a change of employer one after the other."
+                      },
+                      {
+                        "const": "job_change_with_move",
+                        "description": "A change of employer with a move."
+                      },
+                      {
+                        "const": "second_job_concurrent",
+                        "description": "A second Dienstverhältnis at the same time."
+                      },
+                      {
+                        "const": "wage_replacement",
+                        "description": "Unemployment, parental leave, sick pay."
+                      },
+                      {
+                        "const": "retirement_start",
+                        "description": "Start of a Rente or Pension."
+                      },
+                      {
+                        "const": "property_change",
+                        "description": "Buying a house, an inheritance, a sale."
+                      },
+                      {
+                        "const": "disability_established",
+                        "description": "A disability or Pflegegrad established."
+                      }
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "health": {
+                  "description": "Merkmal 9: Gesundheit, Behinderung, Pflege; empty: none.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "degree": {
+                        "description": "Disability: the highest Grad der Behinderung of the year.",
+                        "minimum": 0,
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "kind": {
+                        "oneOf": [
+                          {
+                            "enum": [
+                              "disability"
+                            ]
+                          },
+                          {
+                            "const": "survivor",
+                            "description": "Hinterbliebenenbezüge."
+                          },
+                          {
+                            "const": "care_of_relative",
+                            "description": "Care of a relative without pay."
+                          },
+                          {
+                            "const": "costs",
+                            "description": "Krankheits-, Kur-, Pflegeheim-, Bestattungskosten."
+                          }
+                        ]
+                      },
+                      "marks": {
+                        "description": "Disability: Merkzeichen (G, aG, Bl, TBl, H).",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "pflegegrad_4_5": {
+                        "description": "Disability: Pflegegrad 4 or 5.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ],
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "household": {
+                  "additionalProperties": false,
+                  "description": "Merkmal 1: Haushalt und Familienstand.",
+                  "properties": {
+                    "apart_for_work": {
+                      "description": "Married: living apart only for a while, e.g. for work elsewhere (no dauernde Trennung).",
+                      "type": "boolean"
+                    },
+                    "assessment_chosen": {
+                      "description": "Married: the Veranlagungsart was chosen; false: Zusammenveranlagung by default.",
+                      "type": "boolean"
+                    },
+                    "maintenance": {
+                      "description": "Separated or divorced: Unterhalt to or from the former spouse.",
+                      "enum": [
+                        "paid",
+                        "received",
+                        null
+                      ],
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "return_for_deceased": {
+                      "description": "Widowed: the return is also made for the deceased person.",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "single",
+                            "divorced",
+                            "widowed"
+                          ]
+                        },
+                        {
+                          "const": "married",
+                          "description": "Verheiratet oder verpartnert."
+                        },
+                        {
+                          "const": "separated",
+                          "description": "Dauernd getrennt."
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "housing": {
+                  "description": "Merkmal 10: Wohnen und Umzug; empty: none.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "tenant",
+                          "owner",
+                          "energy_renovation"
+                        ]
+                      },
+                      {
+                        "const": "move_for_work",
+                        "description": "A move for work (first job, change of employer, required by the employer)."
+                      }
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "letting": {
+                  "description": "Merkmal 12: Vermietung; empty: none.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "holiday_flat",
+                          "subletting"
+                        ]
+                      },
+                      {
+                        "const": "property",
+                        "description": "A let property (one entry per Objekt)."
+                      },
+                      {
+                        "const": "office_to_employer",
+                        "description": "An Arbeitszimmer let to the employer."
+                      }
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "persons": {
+                  "description": "Merkmale 2 to 6 per Person (Person A first, Person B second).",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "education": {
+                        "description": "Merkmal 3: own education or studies in the year; empty: none.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "earlier": {
+                              "additionalProperties": false,
+                              "description": "An earlier education, if any.",
+                              "properties": {
+                                "completed": {
+                                  "description": "Completed: a Berufsausbildung or Studium (with the other facts unknown, this alone counts).",
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "final_exam": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "full_time": {
+                                  "type": [
+                                    "boolean",
+                                    "null"
+                                  ]
+                                },
+                                "months": {
+                                  "description": "Months of the earlier education.",
+                                  "minimum": 0,
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            },
+                            "full_time_study": {
+                              "description": "Full-time studies outside a Dienstverhältnis.",
+                              "type": "boolean"
+                            },
+                            "in_employment": {
+                              "description": "The education takes place in a Dienstverhältnis (Azubi, Beamtenanwärter, Referendar).",
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
+                      "home_office": {
+                        "additionalProperties": false,
+                        "description": "Merkmal 5: Homeoffice and Arbeitszimmer.",
+                        "properties": {
+                          "days_first_place": {
+                            "minimum": 0,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "days_home": {
+                            "minimum": 0,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "equipment": {
+                            "description": "Desk, computer and other Arbeitsmittel used at home.",
+                            "type": "boolean"
+                          },
+                          "kind": {
+                            "oneOf": [
+                              {
+                                "const": "no",
+                                "description": "No work at home."
+                              },
+                              {
+                                "const": "days",
+                                "description": "Days mostly at home without visiting the first place (Tagespauschale)."
+                              },
+                              {
+                                "const": "no_other_workplace",
+                                "description": "No other workplace permanently available (Tagespauschale also on days at the first place)."
+                              },
+                              {
+                                "const": "center",
+                                "description": "The Arbeitszimmer is the centre of the whole professional activity."
+                              }
+                            ]
+                          },
+                          "working_days": {
+                            "minimum": 0,
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "type": [
+                          "object",
+                          "null"
+                        ]
+                      },
+                      "income": {
+                        "description": "Merkmal 2 (and 4 per Dienstverhältnis): the sources of income; empty: none.",
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "amount": {
+                              "description": "Wage replacement: the amount of the year.",
+                              "type": [
+                                "string",
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "as_employee": {
+                              "description": "Side activity: paid as an employee.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "assigned_place": {
+                              "description": "Employee, Beamter: the employer assigned a place of work (dienst- oder arbeitsrechtliche Zuordnung).",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "beihilfe": {
+                              "description": "Beamter: Beihilfe or another claim to reimbursement of medical costs.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "benefit": {
+                              "description": "Wage replacement: its kind.",
+                              "enum": [
+                                "unemployment",
+                                "sick_pay",
+                                "parental_allowance",
+                                "short_time_work",
+                                null
+                              ],
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "business_trips": {
+                              "description": "First place plus business trips.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "care_setting": {
+                              "description": "Care: stationary or ambulant employer.",
+                              "enum": [
+                                "stationary",
+                                "ambulant",
+                                null
+                              ],
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "class_trips": {
+                              "description": "Teacher: Klassenfahrten with own costs.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "daily_by_instruction": {
+                              "description": "By the employer's instruction that place is to be visited permanently, typically every working day (not only on driving days).",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "flat_taxed": {
+                              "description": "Minijob: the employer taxed it at a flat rate.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "job_group": {
+                              "description": "Employee, Beamter: the job group whose Werbungskosten are asked.",
+                              "oneOf": [
+                                {
+                                  "const": "office",
+                                  "description": "1. Büro, Verwaltung und IT."
+                                },
+                                {
+                                  "const": "field_sales",
+                                  "description": "2. Außendienst und Vertrieb."
+                                },
+                                {
+                                  "const": "construction_site",
+                                  "description": "3. Bau, Montage, Handwerk und Kundendienst on changing sites."
+                                },
+                                {
+                                  "const": "driver",
+                                  "description": "4. Fahrpersonal: Lkw, Bus, Seeleute."
+                                },
+                                {
+                                  "const": "aircrew",
+                                  "description": "5. Flugpersonal."
+                                },
+                                {
+                                  "const": "care",
+                                  "description": "6. Pflege, Rettungsdienst und Gesundheit."
+                                },
+                                {
+                                  "const": "teacher",
+                                  "description": "7. Lehrkräfte und Hochschule."
+                                },
+                                {
+                                  "const": "public_service",
+                                  "description": "8. Polizei, Feuerwehr, Bundeswehr, Justiz und Verwaltung."
+                                },
+                                {
+                                  "const": "delivery_forestry",
+                                  "description": "9. Zustellung, Forst und andere weiträumige Gebiete."
+                                },
+                                {
+                                  "const": "arts_media",
+                                  "description": "10. Musik, Kunst und Medien."
+                                },
+                                {
+                                  "const": "work_clothing",
+                                  "description": "11. Betriebe mit Dienst- oder Schutzkleidung."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kind": {
+                              "oneOf": [
+                                {
+                                  "enum": [
+                                    "minijob"
+                                  ]
+                                },
+                                {
+                                  "const": "employee",
+                                  "description": "Arbeitnehmer, one entry per Dienstverhältnis."
+                                },
+                                {
+                                  "const": "beamter",
+                                  "description": "Beamter, Richter, Soldat."
+                                },
+                                {
+                                  "const": "pensioner",
+                                  "description": "Versorgungsbezüge with a Lohnsteuerbescheinigung."
+                                },
+                                {
+                                  "const": "retiree",
+                                  "description": "Rente."
+                                },
+                                {
+                                  "const": "wage_replacement",
+                                  "description": "Lohnersatz: Arbeitslosengeld, Krankengeld, Elterngeld, Kurzarbeitergeld."
+                                },
+                                {
+                                  "const": "side_activity",
+                                  "description": "Nebenberuflich Übungsleiter, Ausbilder, Betreuer, Künstler, Pflege or Ehrenamt."
+                                },
+                                {
+                                  "const": "self_employed",
+                                  "description": "Selbständig oder gewerblich."
+                                },
+                                {
+                                  "const": "occasional",
+                                  "description": "Gelegentliche Leistungen (Vermittlung, Vermietung beweglicher Sachen)."
+                                }
+                              ]
+                            },
+                            "lohnsteuerbescheinigung_transmitted": {
+                              "description": "Employee: the Lohnsteuerbescheinigung is transmitted electronically.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "meets_at_depot": {
+                              "description": "The person drives regularly to the Betrieb or a depot and starts from there.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "multi_day_planned": {
+                              "description": "Several-day assignments far away were planned from the start.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "on_lohnsteuerbescheinigung": {
+                              "description": "Wage replacement: it stands on the Lohnsteuerbescheinigung (Kurzarbeitergeld).",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "same_patients_daily": {
+                              "description": "Ambulant care: the same persons are cared for every working day until further notice.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "special_lines": {
+                              "description": "Employee: entries in Zeilen 10, 18, 19 or 21 to 26 of Anlage N.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "trips_abroad": {
+                              "description": "Trips or rotations abroad.",
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "werbungskosten": {
+                              "description": "Employee: the Werbungskosten the person expects (to compare with the Pauschbetrag).",
+                              "type": [
+                                "string",
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "workplace": {
+                              "description": "Employee, Beamter: Merkmal 4, the kind of workplace of this Dienstverhältnis.",
+                              "oneOf": [
+                                {
+                                  "const": "first_place",
+                                  "description": "Erste Tätigkeitsstätte."
+                                },
+                                {
+                                  "const": "collection_point",
+                                  "description": "Sammelpunkt (Busdepot, Betrieb as meeting point) without erste Tätigkeitsstätte."
+                                },
+                                {
+                                  "const": "wide_area",
+                                  "description": "Weiträumiges Tätigkeitsgebiet (Zustellung, Forst)."
+                                },
+                                {
+                                  "const": "none",
+                                  "description": "No erste Tätigkeitsstätte: changing sites or work on a vehicle."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "type": "object"
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      },
+                      "second_household": {
+                        "description": "Merkmal 6: doppelte Haushaltsführung.",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "provision": {
+                  "description": "Merkmal 13: Vorsorge, Versicherungen, Kirche, Spenden; empty: none.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "riester",
+                          "basisrente",
+                          "church_member",
+                          "donations"
+                        ]
+                      },
+                      {
+                        "const": "private_insurance",
+                        "description": "Privately insured, self-employed or Beamter."
+                      },
+                      {
+                        "const": "vl",
+                        "description": "Vermögenswirksame Leistungen."
+                      }
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "supported_persons": {
+                  "description": "Merkmal 8: Unterhalt paid to other persons; empty: none.",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "abroad": {
+                        "description": "The person lives abroad.",
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "year": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "year"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "tax_return_questions",
+    "title": "tax_return.questions"
   },
   {
     "_meta": {

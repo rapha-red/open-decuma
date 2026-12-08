@@ -16,12 +16,16 @@
   import Warnungen from '../lib/Warnungen.svelte'
   import EstZurueck from '../lib/EstZurueck.svelte'
   import HomeOfficeDays from '../lib/HomeOfficeDays.svelte'
+  import EstLage from '../lib/EstLage.svelte'
 
   laden()
   const e = $derived(est.e)
   const ersterOffen = $derived(e?.abschnitte.find((a) => !a.done && (SCHRITTE as readonly string[]).includes(a.abschnitt))?.abschnitt as Schritt | undefined)
   const id = $derived<Schritt>((SCHRITTE as readonly string[]).includes(seg()[2] ?? '') ? (seg()[2] as Schritt) : (ersterOffen ?? 'personen'))
-  const nr = $derived(SCHRITTE.indexOf(id))
+  /** The steps the situation leaves (#65); the hidden ones stay reachable below the bar. */
+  const versteckt = $derived<readonly string[]>(e?.hidden_sections ?? [])
+  const schritte = $derived(SCHRITTE.filter((x) => !versteckt.includes(x) || x === id))
+  const nr = $derived(schritte.indexOf(id))
   const ihr = $derived(zwei(e))
   /** Per Person: the home-office days are stored for both sides (HomeOfficeDays). */
   let hoGesetzt = $state<Record<string, boolean>>({})
@@ -58,7 +62,7 @@
   async function weiter(ev: SubmitEvent) {
     ev.preventDefault()
     const r = await tun(() => command('tax_return.set_section', { year: JAHR, abschnitt: id, done: true }))
-    if (r) go(id === 'pruefung' ? ERGEBNIS : pfad(SCHRITTE[nr + 1]))
+    if (r) go(id === 'pruefung' ? ERGEBNIS : pfad(schritte[nr + 1]))
   }
 
   /** Files one Beleg and links it to the Angabe it supports. */
@@ -198,15 +202,18 @@
 <div class="frame">
   <header class="top">
     <span class="wordmark"><img class="wm" src="/wordmark.svg" alt="Decuma" width="134" height="26" /></span>
-    <span class="small was">{t('pv.title')} · {t('es.step', { n: nr + 1, of: SCHRITTE.length })}</span>
+    <span class="small was">{t('pv.title')} · {t('es.step', { n: nr + 1, of: schritte.length })}</span>
     <a class="quiet" href="#/startseite">{t('es.later')}</a>
   </header>
   <div class="fortschritt" role="progressbar" aria-valuemin="0" aria-valuemax={e?.abschnitte.length ?? 1} aria-valuenow={fertig} aria-label={t('es.fortschritt', { n: fertig, m: e?.abschnitte.length ?? 0 })}><span style="width: {e ? (fertig / e.abschnitte.length) * 100 : 0}%"></span></div>
   <nav class="schritte" aria-label={t('es.schritte')} bind:this={leiste}>
-    {#each SCHRITTE as x, i (x)}
+    {#each schritte as x, i (x)}
       <a href={pfad(x)} aria-current={x === id ? 'step' : undefined}><span class="nr" class:ok={erledigt(x)}>{#if erledigt(x)}<Icon name="check" size={12} />{:else}{i + 1}{/if}</span>{t(`es.s.${x}` as Key)}</a>
     {/each}
   </nav>
+  {#if versteckt.some((x) => x !== id)}
+    <p class="small weitere" data-testid="weitere"><span class="quiet">{t('es.weitere')}:</span> {#each versteckt.filter((x) => x !== id) as x, i (x)}{#if i}{' · '}{/if}<a href={pfad(x)}>{t(`es.s.${x}` as Key)}</a>{/each}</p>
+  {/if}
 
   {#if !e}
     <main class="cols"><Refusal error={est.error} /></main>
@@ -237,6 +244,7 @@
               <li><span>{t('es.pe.kinder', { n: kinder.length })}</span> <a href={pfad('kinder')}>{t('es.s.kinder')}</a></li>
             </ul>
             <p class="small"><a href="#/konto/unternehmen/haushalt">{t('es.pe.konto')}</a></p>
+            <EstLage />
             {#if ihr}
               <label class="field" for="person-a"><span><span class="term" use:tip={t('es.pe.person_a.tip')}>{t('es.pe.person_a')}</span></span>
                 <select id="person-a" value={e.persons[0].id} onchange={(ev) => tun(() => command('tax_return.configure', { year: JAHR, person_a: ev.currentTarget.value }))}>{#each e.persons as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
@@ -523,7 +531,7 @@
           <p class="small quellen">{t(QUELLEN[id].length > 1 ? 'es.quellen' : 'es.quelle')}: {#each QUELLEN[id] as k, i (k)}{#if i}{' · '}{/if}<Quelle kb={KB[k]} label={false} />{/each}</p>
 
           <div class="weiter">
-            {#if nr > 0}<a class="btn large" href={pfad(SCHRITTE[nr - 1])}><Icon name="back" size={16} />{t('es.zurueck')}</a>{:else}<a class="btn large" href="#/startseite"><Icon name="back" size={16} />{t('nav.startseite')}</a>{/if}
+            {#if nr > 0}<a class="btn large" href={pfad(schritte[nr - 1])}><Icon name="back" size={16} />{t('es.zurueck')}</a>{:else}<a class="btn large" href="#/startseite"><Icon name="back" size={16} />{t('nav.startseite')}</a>{/if}
             <button class="btn primary large">{t(id === 'pruefung' ? 'es.ergebnis.open' : 'es.weiter')}</button>
           </div>
         </form>
@@ -581,6 +589,10 @@
   .schritte a[aria-current] {
     background: var(--surface-2, var(--line));
     font-weight: var(--fw-semibold);
+  }
+  .weitere {
+    padding: var(--s2) clamp(var(--s4), 5vw, var(--s7));
+    margin: 0;
   }
   .nr {
     display: inline-grid;

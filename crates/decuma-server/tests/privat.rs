@@ -1105,6 +1105,83 @@ async fn a_topic_not_computed_takes_the_persons_own_entry() {
     i.ende().await;
 }
 
+/// The situation decides what is asked (#65): stored with input.set, planned by
+/// tax_return.questions, and the sections it rules out leave the interview (they can still be
+/// opened); a situation passed in plans without the stored one.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_situation_decides_questions_and_hides_sections() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("max.mustermann@example.com").await;
+    let (m, _) = i.haushalt(&t, "Haushalt").await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    let bau = json!({ "household": { "status": "married" }, "children": [], "capital": [],
+        "persons": [{ "income": [{ "kind": "employee", "workplace": "none", "job_group": "construction_site" }] }] });
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        json!({ "year": 2025, "kind": "situation", "werte": bau }),
+    )
+    .await;
+    let codes = |v: &Value| {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["code"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    let p = i.q(&t, &m, "tax_return.questions", json!({ "year": 2025 })).await;
+    assert_eq!(&codes(&p["werbungskosten"])[..2], ["travel_km", "per_diem"], "{p}");
+    assert_eq!(
+        p["werbungskosten"][1]["source"],
+        "einkommensteuer/werbungskosten-nach-berufsgruppe.md"
+    );
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(
+        e["hidden_sections"],
+        json!(["kinder", "kapital"]),
+        "{}",
+        e["hidden_sections"]
+    );
+    assert!(
+        !e["abschnitte"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["abschnitt"] == "kinder")
+    );
+    // A second write replaces the one situation of the year.
+    let buero = json!({ "persons": [{ "income": [{ "kind": "employee", "workplace": "first_place", "job_group": "office" }] }] });
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        json!({ "year": 2025, "kind": "situation", "werte": buero.clone() }),
+    )
+    .await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(e["hidden_sections"], json!([]));
+    assert_eq!(
+        e["angaben"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a["kind"] == "situation")
+            .count(),
+        1
+    );
+    let p = i
+        .q(
+            &t,
+            &m,
+            "tax_return.questions",
+            json!({ "year": 2025, "situation": bau }),
+        )
+        .await;
+    assert_eq!(p["next"]["code"], "second_household", "{}", p["next"]);
+    i.ende().await;
+}
+
 /// The Angaben of the Anlage KAP (issue #53) go in and come back as stored; the lines the engine
 /// computes from them are values of the Meldung, not own entries.
 #[tokio::test(flavor = "multi_thread")]

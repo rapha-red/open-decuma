@@ -21,6 +21,7 @@ pub const KB_WK: &str = "einkommensteuer/werbungskosten-nach-berufsgruppe.md";
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstSituation")]
 pub struct Situation {
     /// Merkmal 1: Haushalt und Familienstand.
     #[serde(default)]
@@ -59,6 +60,7 @@ pub struct Situation {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstMaritalStatus")]
 pub enum MaritalStatus {
     Single,
     /// Verheiratet oder verpartnert.
@@ -71,6 +73,7 @@ pub enum MaritalStatus {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstHousehold")]
 pub struct Household {
     pub status: MaritalStatus,
     /// Married: living apart only for a while, e.g. for work elsewhere (no dauernde Trennung).
@@ -89,6 +92,7 @@ pub struct Household {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstMaintenanceRole")]
 pub enum MaintenanceRole {
     Paid,
     Received,
@@ -96,6 +100,7 @@ pub enum MaintenanceRole {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstPersonSituation")]
 pub struct PersonSituation {
     /// Merkmal 2 (and 4 per Dienstverhältnis): the sources of income; empty: none.
     #[serde(default)]
@@ -113,6 +118,7 @@ pub struct PersonSituation {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstIncomeKind")]
 pub enum IncomeKind {
     /// Arbeitnehmer, one entry per Dienstverhältnis.
     Employee,
@@ -135,6 +141,7 @@ pub enum IncomeKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstWorkplace")]
 pub enum Workplace {
     /// Erste Tätigkeitsstätte.
     FirstPlace,
@@ -148,6 +155,7 @@ pub enum Workplace {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstJobGroup")]
 pub enum JobGroup {
     /// 1. Büro, Verwaltung und IT.
     Office,
@@ -181,6 +189,7 @@ impl JobGroup {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstWageReplacementKind")]
 pub enum WageReplacementKind {
     Unemployment,
     SickPay,
@@ -190,6 +199,7 @@ pub enum WageReplacementKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstCareSetting")]
 pub enum CareSetting {
     Stationary,
     Ambulant,
@@ -197,6 +207,7 @@ pub enum CareSetting {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstIncome")]
 pub struct Income {
     pub kind: IncomeKind,
     /// Employee, Beamter: Merkmal 4, the kind of workplace of this Dienstverhältnis.
@@ -297,6 +308,7 @@ impl Income {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstEducation")]
 pub struct Education {
     /// The education takes place in a Dienstverhältnis (Azubi, Beamtenanwärter, Referendar).
     #[serde(default)]
@@ -311,6 +323,7 @@ pub struct Education {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstEarlierEducation")]
 pub struct EarlierEducation {
     /// Months of the earlier education.
     #[serde(default)]
@@ -326,6 +339,7 @@ pub struct EarlierEducation {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstHomeOfficeKind")]
 pub enum HomeOfficeKind {
     /// No work at home.
     No,
@@ -339,6 +353,7 @@ pub enum HomeOfficeKind {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstHomeOffice")]
 pub struct HomeOffice {
     pub kind: HomeOfficeKind,
     #[serde(default)]
@@ -354,6 +369,7 @@ pub struct HomeOffice {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstChild")]
 pub struct Child {
     /// Age at the end of the year.
     #[serde(default)]
@@ -378,6 +394,7 @@ pub struct Child {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstSupportedPerson")]
 pub struct SupportedPerson {
     /// The person lives abroad.
     #[serde(default)]
@@ -386,6 +403,7 @@ pub struct SupportedPerson {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstHealthKind")]
 pub enum HealthKind {
     Disability,
     /// Hinterbliebenenbezüge.
@@ -398,6 +416,7 @@ pub enum HealthKind {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstHealth")]
 pub struct Health {
     pub kind: HealthKind,
     /// Disability: the highest Grad der Behinderung of the year.
@@ -413,6 +432,7 @@ pub struct Health {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstHousing")]
 pub enum Housing {
     Tenant,
     Owner,
@@ -423,6 +443,7 @@ pub enum Housing {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstCapitalKind")]
 pub enum CapitalKind {
     /// Income in Germany with Abgeltungsteuer withheld.
     DomesticWithheld,
@@ -437,6 +458,7 @@ pub enum CapitalKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstSaleAsset")]
 pub enum SaleAsset {
     Land,
     Crypto,
@@ -445,6 +467,7 @@ pub enum SaleAsset {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstCapital")]
 pub struct Capital {
     pub kind: CapitalKind,
     #[serde(default)]
@@ -457,6 +480,7 @@ pub struct Capital {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstLetting")]
 pub enum Letting {
     /// A let property (one entry per Objekt).
     Property,
@@ -468,6 +492,7 @@ pub enum Letting {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstProvision")]
 pub enum Provision {
     /// Privately insured, self-employed or Beamter.
     PrivateInsurance,
@@ -481,6 +506,7 @@ pub enum Provision {
 
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(rename = "EstAbroad")]
 pub struct Abroad {
     pub kind: AbroadKind,
     /// The state (wages abroad).
@@ -490,6 +516,7 @@ pub struct Abroad {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstAbroadKind")]
 pub enum AbroadKind {
     WagesAbroad,
     /// Grenzgänger to France, Austria or Switzerland.
@@ -498,6 +525,7 @@ pub enum AbroadKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstEvent")]
 pub enum Event {
     Marriage,
     Separation,
@@ -527,6 +555,7 @@ pub enum Event {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstItemKind")]
 pub enum ItemKind {
     Form,
     Question,
@@ -950,23 +979,25 @@ pub fn section(merkmal: u8) -> &'static str {
     }
 }
 
-/// An applicable item with its kb reference.
+/// An applicable item with its source.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstItem")]
 pub struct Item {
     pub code: &'static str,
-    /// The wording of the kb and the forms (German), with the instance ("für Person A").
+    /// The wording of the knowledge base and the forms (German), with the instance ("für Person A").
     pub label: String,
     /// The Person (index) it belongs to; none: the household.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub person: Option<usize>,
     pub merkmal: u8,
-    /// The kb document (path) and its section.
+    /// The source document (path) and its section.
     pub source: &'static str,
     pub section: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "EstMerkmalState")]
 pub enum MerkmalState {
     /// It applies: its block of questions, forms and documents is open.
     Applies,
@@ -977,6 +1008,7 @@ pub enum MerkmalState {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstMerkmalStatus")]
 pub struct MerkmalStatus {
     pub merkmal: u8,
     pub name: &'static str,
@@ -985,6 +1017,7 @@ pub struct MerkmalStatus {
 
 /// A fact the map decides from the situation, by its rule.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstFact")]
 pub struct Fact {
     /// joint_assessment, permanently_separated, first_education_completed, study_place_first_place,
     /// first_place, collection_point, wide_area, three_month_limit, home_office_center,
@@ -999,6 +1032,7 @@ pub struct Fact {
 }
 
 #[derive(Clone, Debug, Default, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstPlan")]
 pub struct Plan {
     /// The next Merkmal to settle, with its question; none when every Merkmal is settled.
     pub next: Option<Item>,
@@ -1911,7 +1945,7 @@ fn next(s: &Situation) -> Option<(&'static str, Option<usize>)> {
 }
 
 /// Sections of the interview the situation rules out: only on an explicit "no".
-fn sections_not_applicable(s: &Situation) -> Vec<&'static str> {
+pub fn sections_not_applicable(s: &Situation) -> Vec<&'static str> {
     use IncomeKind::*;
     let mut v = vec![];
     let worker = |x: &Income| matches!(x.kind, Employee | Beamter | Pensioner | Minijob | WageReplacement);
@@ -1940,4 +1974,65 @@ fn sections_not_applicable(s: &Situation) -> Vec<&'static str> {
     v.extend(none(s.health.as_ref().is_some_and(Vec::is_empty), "agb"));
     v.extend(none(s.capital.as_ref().is_some_and(Vec::is_empty), "kapital"));
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parameter() -> Parameter {
+        let f = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../regelwerk/einkommensteuer-veranlagung-2025-01-01.toml"
+        );
+        let t: toml::Table = std::fs::read_to_string(f).unwrap().parse().unwrap();
+        Parameter::aus_inhalt(2025, &serde_json::to_value(&t["eintrag"]).unwrap())
+    }
+
+    fn worker(workplace: Workplace, group: JobGroup) -> Plan {
+        let mut job = Income::new(IncomeKind::Employee);
+        job.workplace = Some(workplace);
+        job.job_group = Some(group);
+        let s = Situation {
+            household: Some(Household {
+                status: MaritalStatus::Single,
+                apart_for_work: false,
+                assessment_chosen: false,
+                return_for_deceased: false,
+                maintenance: None,
+            }),
+            persons: vec![PersonSituation {
+                income: Some(vec![job]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        plan(&parameter(), &s).unwrap()
+    }
+
+    fn codes(v: &[Item]) -> Vec<&str> {
+        v.iter().map(|i| i.code).collect()
+    }
+
+    /// Acceptance of #65 (kb werbungskosten-nach-berufsgruppe.md, groups 1 and 3; interview-merkmale-
+    /// und-fragen.md, Merkmal 4): changing building sites are asked about Verpflegung and travel,
+    /// Homeoffice is not next; an office worker is asked about Homeoffice next and gets Arbeitsmittel.
+    #[test]
+    fn building_site_travel_first_office_home_office() {
+        let bau = worker(Workplace::None, JobGroup::ConstructionSite);
+        let wk = codes(&bau.werbungskosten);
+        assert_eq!(&wk[..2], ["travel_km", "per_diem"], "travel items first: {wk:?}");
+        assert!(!wk.contains(&"commute"));
+        let q = codes(&bau.questions);
+        assert!(q.contains(&"absence_days") && q.contains(&"meals_provided"));
+        assert!(!q.contains(&"home_days"));
+        assert_ne!(bau.next.as_ref().map(|n| n.code), Some("home_office"));
+
+        let buero = worker(Workplace::FirstPlace, JobGroup::Office);
+        assert_eq!(buero.next.as_ref().map(|n| n.code), Some("home_office"));
+        let wk = codes(&buero.werbungskosten);
+        assert!(wk.contains(&"home_office_day_rate") && wk.contains(&"work_equipment") && wk.contains(&"commute"));
+        assert!(codes(&buero.questions).contains(&"g1_home_days"));
+        assert!(!wk.contains(&"per_diem"));
+    }
 }

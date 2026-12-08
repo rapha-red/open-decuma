@@ -446,9 +446,10 @@ fn situation(g: &Value) -> Situation {
         sit["capital"] = json!(capital);
     }
     let mut letting = vec![];
-    for _ in 0..g["objekte_vermietet"].as_u64().unwrap_or(0) {
-        letting.push("property");
-    }
+    letting.extend(std::iter::repeat_n(
+        "property",
+        g["objekte_vermietet"].as_u64().unwrap_or(0) as usize,
+    ));
     if g["arbeitszimmer_an_arbeitgeber_vermietet"] == true {
         letting.push("office_to_employer");
     }

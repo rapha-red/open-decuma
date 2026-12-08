@@ -9644,6 +9644,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/tax_return.questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What to ask a person for the Einkommensteuererklärung: from a typed, possibly partial situation (15 Merkmale), the next Merkmal to settle and the applicable Anlagen with lines, questions, documents and Werbungskosten items, each with its source, plus the facts the rules decide and the points left open. Deterministic. */
+        post: operations["tax_return.questions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/team.list": {
         parameters: {
             query?: never;
@@ -16172,6 +16189,15 @@ export interface components {
              */
             waiver_revoked?: boolean;
         };
+        EstAbroad: {
+            kind: components["schemas"]["EstAbroadKind"];
+            /**
+             * @description The state (wages abroad).
+             * @default null
+             */
+            state?: string | null;
+        };
+        EstAbroadKind: "wages_abroad" | "cross_border_commuter";
         EstAbweichung: {
             berechnet?: string | null;
             schluessel: string;
@@ -16229,6 +16255,90 @@ export interface components {
             /** Format: uint32 */
             zeile?: number | null;
         };
+        EstCapital: {
+            /**
+             * Format: date
+             * @default null
+             */
+            acquired?: string | null;
+            /** @default null */
+            asset?: components["schemas"]["EstSaleAsset"] | null;
+            kind: components["schemas"]["EstCapitalKind"];
+            /**
+             * Format: date
+             * @default null
+             */
+            sold?: string | null;
+        };
+        EstCapitalKind: "sale" | "domestic_withheld" | "without_deduction" | "holding" | "crypto_yield";
+        /** @enum {string} */
+        EstCareSetting: "stationary" | "ambulant";
+        EstChild: {
+            /**
+             * Format: uint32
+             * @description Age at the end of the year.
+             * @default null
+             */
+            age?: number | null;
+            /**
+             * @description Away from home for education (of age).
+             * @default false
+             */
+            away_for_education?: boolean;
+            /**
+             * @description Childcare costs (under 14).
+             * @default false
+             */
+            childcare?: boolean;
+            /** @default false */
+            disability?: boolean;
+            /**
+             * @description The parents pay the child's health and care insurance.
+             * @default false
+             */
+            insurance_paid?: boolean;
+            /** @default false */
+            private_school?: boolean;
+            /**
+             * @description The child is registered with or lives with the other parent.
+             * @default false
+             */
+            with_other_parent?: boolean;
+        };
+        EstEarlierEducation: {
+            /**
+             * @description Completed: a Berufsausbildung or Studium (with the other facts unknown, this alone counts).
+             * @default null
+             */
+            completed?: boolean | null;
+            /** @default null */
+            final_exam?: boolean | null;
+            /** @default null */
+            full_time?: boolean | null;
+            /**
+             * Format: uint32
+             * @description Months of the earlier education.
+             * @default null
+             */
+            months?: number | null;
+        };
+        EstEducation: {
+            /**
+             * @description An earlier education, if any.
+             * @default null
+             */
+            earlier?: components["schemas"]["EstEarlierEducation"] | null;
+            /**
+             * @description Full-time studies outside a Dienstverhältnis.
+             * @default false
+             */
+            full_time_study?: boolean;
+            /**
+             * @description The education takes place in a Dienstverhältnis (Azubi, Beamtenanwärter, Referendar).
+             * @default false
+             */
+            in_employment?: boolean;
+        };
         EstEingabeblatt: {
             hash: string;
             meldung: string;
@@ -16237,6 +16347,23 @@ export interface components {
             /** Format: uuid */
             release_id: string;
             rows: components["schemas"]["EstBlattzeile"][];
+        };
+        EstEvent: ("marriage" | "separation" | "divorce" | "death_of_partner" | "birth" | "move") | "child_milestone" | "job_change" | "job_change_with_move" | "second_job_concurrent" | "wage_replacement" | "retirement_start" | "property_change" | "disability_established";
+        /** @description A fact the map decides from the situation, by its rule. */
+        EstFact: {
+            /**
+             * @description joint_assessment, permanently_separated, first_education_completed, study_place_first_place,
+             *     first_place, collection_point, wide_area, three_month_limit, home_office_center,
+             *     capital_return_required, private_sale, progression_proviso, mandatory_assessment,
+             *     retirement_ceiling_reduced.
+             */
+            code: string;
+            /** Format: uint8 */
+            merkmal: number;
+            /** Format: uint */
+            person?: number | null;
+            source: string;
+            value: boolean;
         };
         EstFrage: {
             key: string;
@@ -16290,6 +16417,26 @@ export interface components {
             lage: string;
             text: string;
         };
+        EstHealth: {
+            /**
+             * Format: uint32
+             * @description Disability: the highest Grad der Behinderung of the year.
+             * @default null
+             */
+            degree?: number | null;
+            kind: components["schemas"]["EstHealthKind"];
+            /**
+             * @description Disability: Merkzeichen (G, aG, Bl, TBl, H).
+             * @default []
+             */
+            marks?: string[];
+            /**
+             * @description Disability: Pflegegrad 4 or 5.
+             * @default false
+             */
+            pflegegrad_4_5?: boolean;
+        };
+        EstHealthKind: "disability" | "survivor" | "care_of_relative" | "costs";
         EstHinweis: {
             /**
              * Format: uuid
@@ -16310,6 +16457,54 @@ export interface components {
             title: string;
             wirkung: string | number;
         };
+        EstHomeOffice: {
+            /**
+             * Format: uint32
+             * @default null
+             */
+            days_first_place?: number | null;
+            /**
+             * Format: uint32
+             * @default null
+             */
+            days_home?: number | null;
+            /**
+             * @description Desk, computer and other Arbeitsmittel used at home.
+             * @default false
+             */
+            equipment?: boolean;
+            kind: components["schemas"]["EstHomeOfficeKind"];
+            /**
+             * Format: uint32
+             * @default null
+             */
+            working_days?: number | null;
+        };
+        EstHomeOfficeKind: "no" | "days" | "no_other_workplace" | "center";
+        EstHousehold: {
+            /**
+             * @description Married: living apart only for a while, e.g. for work elsewhere (no dauernde Trennung).
+             * @default false
+             */
+            apart_for_work?: boolean;
+            /**
+             * @description Married: the Veranlagungsart was chosen; false: Zusammenveranlagung by default.
+             * @default false
+             */
+            assessment_chosen?: boolean;
+            /**
+             * @description Separated or divorced: Unterhalt to or from the former spouse.
+             * @default null
+             */
+            maintenance?: components["schemas"]["EstMaintenanceRole"] | null;
+            /**
+             * @description Widowed: the return is also made for the deceased person.
+             * @default false
+             */
+            return_for_deceased?: boolean;
+            status: components["schemas"]["EstMaritalStatus"];
+        };
+        EstHousing: ("tenant" | "owner" | "energy_renovation") | "move_for_work";
         EstIdOut: {
             /** Format: uuid */
             id: string;
@@ -16318,10 +16513,137 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        EstIncome: {
+            /**
+             * @description Wage replacement: the amount of the year.
+             * @default null
+             */
+            amount?: string | number | null;
+            /**
+             * @description Side activity: paid as an employee.
+             * @default null
+             */
+            as_employee?: boolean | null;
+            /**
+             * @description Employee, Beamter: the employer assigned a place of work (dienst- oder arbeitsrechtliche
+             *     Zuordnung).
+             * @default null
+             */
+            assigned_place?: boolean | null;
+            /**
+             * @description Beamter: Beihilfe or another claim to reimbursement of medical costs.
+             * @default null
+             */
+            beihilfe?: boolean | null;
+            /**
+             * @description Wage replacement: its kind.
+             * @default null
+             */
+            benefit?: components["schemas"]["EstWageReplacementKind"] | null;
+            /**
+             * @description First place plus business trips.
+             * @default null
+             */
+            business_trips?: boolean | null;
+            /**
+             * @description Care: stationary or ambulant employer.
+             * @default null
+             */
+            care_setting?: components["schemas"]["EstCareSetting"] | null;
+            /**
+             * @description Teacher: Klassenfahrten with own costs.
+             * @default null
+             */
+            class_trips?: boolean | null;
+            /**
+             * @description By the employer's instruction that place is to be visited permanently, typically every
+             *     working day (not only on driving days).
+             * @default null
+             */
+            daily_by_instruction?: boolean | null;
+            /**
+             * @description Minijob: the employer taxed it at a flat rate.
+             * @default null
+             */
+            flat_taxed?: boolean | null;
+            /**
+             * @description Employee, Beamter: the job group whose Werbungskosten are asked.
+             * @default null
+             */
+            job_group?: components["schemas"]["EstJobGroup"] | null;
+            kind: components["schemas"]["EstIncomeKind"];
+            /**
+             * @description Employee: the Lohnsteuerbescheinigung is transmitted electronically.
+             * @default null
+             */
+            lohnsteuerbescheinigung_transmitted?: boolean | null;
+            /**
+             * @description The person drives regularly to the Betrieb or a depot and starts from there.
+             * @default null
+             */
+            meets_at_depot?: boolean | null;
+            /**
+             * @description Several-day assignments far away were planned from the start.
+             * @default null
+             */
+            multi_day_planned?: boolean | null;
+            /**
+             * @description Wage replacement: it stands on the Lohnsteuerbescheinigung (Kurzarbeitergeld).
+             * @default null
+             */
+            on_lohnsteuerbescheinigung?: boolean | null;
+            /**
+             * @description Ambulant care: the same persons are cared for every working day until further notice.
+             * @default null
+             */
+            same_patients_daily?: boolean | null;
+            /**
+             * @description Employee: entries in Zeilen 10, 18, 19 or 21 to 26 of Anlage N.
+             * @default null
+             */
+            special_lines?: boolean | null;
+            /**
+             * @description Trips or rotations abroad.
+             * @default null
+             */
+            trips_abroad?: boolean | null;
+            /**
+             * @description Employee: the Werbungskosten the person expects (to compare with the Pauschbetrag).
+             * @default null
+             */
+            werbungskosten?: string | number | null;
+            /**
+             * @description Employee, Beamter: Merkmal 4, the kind of workplace of this Dienstverhältnis.
+             * @default null
+             */
+            workplace?: components["schemas"]["EstWorkplace"] | null;
+        };
+        EstIncomeKind: "minijob" | "employee" | "beamter" | "pensioner" | "retiree" | "wage_replacement" | "side_activity" | "self_employed" | "occasional";
+        /** @description An applicable item with its source. */
+        EstItem: {
+            code: string;
+            /** @description The wording of the knowledge base and the forms (German), with the instance ("für Person A"). */
+            label: string;
+            /** Format: uint8 */
+            merkmal: number;
+            /**
+             * Format: uint
+             * @description The Person (index) it belongs to; none: the household.
+             */
+            person?: number | null;
+            section: string;
+            /** @description The source document (path) and its section. */
+            source: string;
+        };
         EstJahr: {
             /** Format: int32 */
             year: number;
         };
+        EstJobGroup: "office" | "field_sales" | "construction_site" | "driver" | "aircrew" | "care" | "teacher" | "public_service" | "delivery_forestry" | "arts_media" | "work_clothing";
+        EstLetting: ("holiday_flat" | "subletting") | "property" | "office_to_employer";
+        /** @enum {string} */
+        EstMaintenanceRole: "paid" | "received";
+        EstMaritalStatus: ("single" | "divorced" | "widowed") | "married" | "separated";
         EstMeldung: {
             anlage_euer: string[];
             /** @description The input sheet of this version was opened (the way eric then asks that it was not filed). */
@@ -16360,6 +16682,13 @@ export interface components {
             href: string;
             text: string;
         };
+        EstMerkmalState: "applies" | "not_applicable" | "open";
+        EstMerkmalStatus: {
+            /** Format: uint8 */
+            merkmal: number;
+            name: string;
+            state: components["schemas"]["EstMerkmalState"];
+        };
         EstNichtUnterstuetzt: {
             anlage: string;
             reason: string;
@@ -16371,6 +16700,45 @@ export interface components {
             name: string;
             stamm: components["schemas"]["PersonStamm"];
         };
+        EstPersonSituation: {
+            /**
+             * @description Merkmal 3: own education or studies in the year; empty: none.
+             * @default null
+             */
+            education?: components["schemas"]["EstEducation"][] | null;
+            /**
+             * @description Merkmal 5: Homeoffice and Arbeitszimmer.
+             * @default null
+             */
+            home_office?: components["schemas"]["EstHomeOffice"] | null;
+            /**
+             * @description Merkmal 2 (and 4 per Dienstverhältnis): the sources of income; empty: none.
+             * @default null
+             */
+            income?: components["schemas"]["EstIncome"][] | null;
+            /**
+             * @description Merkmal 6: doppelte Haushaltsführung.
+             * @default null
+             */
+            second_household?: boolean | null;
+        };
+        EstPlan: {
+            documents: components["schemas"]["EstItem"][];
+            facts: components["schemas"]["EstFact"][];
+            forms: components["schemas"]["EstItem"][];
+            /** @description Merkmale 1 to 14 with their state (15, the events, opens the others). */
+            merkmale: components["schemas"]["EstMerkmalStatus"][];
+            /** @description The next Merkmal to settle, with its question; none when every Merkmal is settled. */
+            next?: components["schemas"]["EstItem"] | null;
+            /** @description Points the map does not decide: a question first, or a topic entered by the person herself. */
+            open: components["schemas"]["Offen"][];
+            questions: components["schemas"]["EstItem"][];
+            /** @description Sections of the interview the situation rules out (the app keeps a way to open them). */
+            sections_not_applicable: string[];
+            /** @description The Werbungskosten items to ask, the job group's first, then the Grundkatalog. */
+            werbungskosten: components["schemas"]["EstItem"][];
+        };
+        EstProvision: ("riester" | "basisrente" | "church_member" | "donations") | "private_insurance" | "vl";
         EstPunkt: {
             abschnitt?: string | null;
             code: string;
@@ -16381,6 +16749,16 @@ export interface components {
             person?: string | null;
             sperrt: boolean;
             text: string;
+        };
+        EstQuestionsPayload: {
+            /**
+             * @description The situation to plan for, possibly partial; absent: the household's stored situation
+             *     (`input.set` kind situation; none stored: nothing settled yet).
+             * @default null
+             */
+            situation?: components["schemas"]["EstSituation"] | null;
+            /** Format: int32 */
+            year: number;
         };
         EstRechnung: {
             aussergewoehnliche_belastungen: string | number;
@@ -16419,6 +16797,8 @@ export interface components {
             zu_versteuerndes_einkommen: string | number;
             zumutbare_belastung: string | number;
         };
+        /** @enum {string} */
+        EstSaleAsset: "land" | "crypto" | "other";
         EstSatz: {
             /** Format: uuid */
             bezug?: string | null;
@@ -16431,6 +16811,70 @@ export interface components {
             code: string;
             href: string;
             text: string;
+        };
+        EstSituation: {
+            /**
+             * @description Merkmal 14: Auslandsbezug; empty: none.
+             * @default null
+             */
+            abroad?: components["schemas"]["EstAbroad"][] | null;
+            /**
+             * @description Merkmal 11: Kapitalvermögen und private Veräußerungen; empty: none.
+             * @default null
+             */
+            capital?: components["schemas"]["EstCapital"][] | null;
+            /**
+             * @description Merkmal 7: the children; empty: none.
+             * @default null
+             */
+            children?: components["schemas"]["EstChild"][] | null;
+            /**
+             * @description Merkmal 15: events in the year; each opens the Merkmale it touches.
+             * @default null
+             */
+            events?: components["schemas"]["EstEvent"][] | null;
+            /**
+             * @description Merkmal 9: Gesundheit, Behinderung, Pflege; empty: none.
+             * @default null
+             */
+            health?: components["schemas"]["EstHealth"][] | null;
+            /**
+             * @description Merkmal 1: Haushalt und Familienstand.
+             * @default null
+             */
+            household?: components["schemas"]["EstHousehold"] | null;
+            /**
+             * @description Merkmal 10: Wohnen und Umzug; empty: none.
+             * @default null
+             */
+            housing?: components["schemas"]["EstHousing"][] | null;
+            /**
+             * @description Merkmal 12: Vermietung; empty: none.
+             * @default null
+             */
+            letting?: components["schemas"]["EstLetting"][] | null;
+            /**
+             * @description Merkmale 2 to 6 per Person (Person A first, Person B second).
+             * @default []
+             */
+            persons?: components["schemas"]["EstPersonSituation"][];
+            /**
+             * @description Merkmal 13: Vorsorge, Versicherungen, Kirche, Spenden; empty: none.
+             * @default null
+             */
+            provision?: components["schemas"]["EstProvision"][] | null;
+            /**
+             * @description Merkmal 8: Unterhalt paid to other persons; empty: none.
+             * @default null
+             */
+            supported_persons?: components["schemas"]["EstSupportedPerson"][] | null;
+        };
+        EstSupportedPerson: {
+            /**
+             * @description The person lives abroad.
+             * @default false
+             */
+            abroad?: boolean;
         };
         EstTeil: {
             amount: string | number;
@@ -16471,6 +16915,9 @@ export interface components {
             kind: string;
             werte: unknown;
         };
+        /** @enum {string} */
+        EstWageReplacementKind: "unemployment" | "sick_pay" | "parental_allowance" | "short_time_work";
+        EstWorkplace: "first_place" | "collection_point" | "wide_area" | "none";
         EstZustand: {
             state: string;
         };
@@ -22725,7 +23172,8 @@ export interface components {
             /**
              * @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
              *     steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line
-             *     of a topic not computed, `result.not_computed`).
+             *     of a topic not computed, `result.not_computed`), situation (the household's situation of
+             *     `tax_return.questions`, one per year, no bezug).
              */
             kind: string;
             /**
@@ -22754,6 +23202,11 @@ export interface components {
             einfach: components["schemas"]["Einfach"];
             frist: components["schemas"]["EstFrist"];
             haelftig: boolean;
+            /**
+             * @description Sections the stored situation rules out and that hold no Angaben; the app lists them apart
+             *     and they can still be opened.
+             */
+            hidden_sections: string[];
             /** @description The installation has a provider for Hinweise from a reading (`notice.create_from_beleg`). */
             hinweis_lesung: boolean;
             /** @description A case outside the scope was answered yes: the estimate is incomplete. */
@@ -53664,6 +54117,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrivatErklaerung"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "tax_return.questions": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["EstQuestionsPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EstPlan"];
                 };
             };
             /** @description Problem */
