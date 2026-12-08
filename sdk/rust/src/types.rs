@@ -6552,6 +6552,13 @@ pub struct EstAbweichung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstAnswerOption {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub value: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstBescheidErfassen {
     /// rows by the keys of `est.bescheid_lines`; erklaert for an Erklärung filed elsewhere; person
     /// (a or b) for the Bescheid of one spouse under Einzelveranlagung.
@@ -6612,6 +6619,112 @@ pub enum EstCapitalKind {
     Holding,
     #[serde(rename = "crypto_yield")]
     CryptoYield,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstCard {
+    /// The Commands the card may call; none for a card that only shows.
+    pub actions: Vec<EstCardAction>,
+    pub body: EstCardBody,
+    /// The query the card's data comes from; run it again to refresh the card.
+    pub query: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstCardAction {
+    pub command: String,
+    /// Where the client adds the person's input (JSON Patch "add" into `payload`); none: send as is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    /// adopt, dismiss, answer, set, done, upload, deliver, link.
+    pub intent: String,
+    /// The payload as far as the card knows it.
+    pub payload: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum EstCardBody {
+    /// A question with options: the next Merkmal of the situation.
+    #[serde(rename = "choice")]
+    Choice {
+        label: String,
+        multiple: bool,
+        options: Vec<EstAnswerOption>,
+        /// The Person (index in `persons` of the situation); none: the household.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<u64>,
+        question: String,
+        /// The options the records already suggest (indexes into `options`).
+        suggested: Vec<u64>,
+    },
+    /// An Angabe section with its inputs; `input.set` adopts an input, `tax_return.set_section`
+    /// marks the section done.
+    #[serde(rename = "section_form")]
+    SectionForm {
+        done: bool,
+        inputs: Vec<EstSectionInput>,
+        section: String,
+    },
+    /// Sections done and the estimate (Erstattung positive; none while an open point withholds it).
+    #[serde(rename = "progress")]
+    Progress {
+        /// erstattung, nachzahlung, null.
+        direction: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        estimate: Option<rust_decimal::Decimal>,
+        /// "Schätzung nach der Formel des Gesetzes" or what it leaves out.
+        label: String,
+        sections: u64,
+        sections_done: u64,
+    },
+    /// A Beleg the Angaben expect: missing, or read and not yet adopted.
+    #[serde(rename = "missing_document")]
+    MissingDocument {
+        angabe_id: uuid::Uuid,
+        /// Its kind in the Belegablage.
+        belegart: String,
+        /// The Beleg in words.
+        label: String,
+        present: bool,
+        /// What the reading recognised, as fields of the Angabe.
+        read: Vec<GelesenerWert>,
+    },
+    /// A Hinweis with its euro effect from the engine (outcome with its proposal minus without).
+    #[serde(rename = "hint")]
+    Hint {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+        effect: rust_decimal::Decimal,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<uuid::Uuid>,
+        norm: String,
+        /// The proposed Angabe of a stored Hinweis (`tax_return.effect` takes it as `proposal`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        proposal: Option<EstVorschlag>,
+        text: String,
+        title: String,
+    },
+    /// The way to the Freigabe; the card never releases, the person does on that screen.
+    #[serde(rename = "release_handoff")]
+    ReleaseHandoff {
+        href: String,
+        meldungen: Vec<String>,
+        text: String,
+    },
+    /// Values fetched from the tax administration, adopted one by one or all.
+    #[serde(rename = "prefill")]
+    Prefill {
+        id: uuid::Uuid,
+        label: String,
+        person: uuid::Uuid,
+        values: Vec<PrefillValueOut>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstCards {
+    pub cards: Vec<EstCard>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -6824,6 +6937,9 @@ pub struct EstHinweis {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<uuid::Uuid>,
     pub norm: String,
+    /// The proposed Angabe of a stored Hinweis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<EstVorschlag>,
     /// regel, port, api.
     pub quelle: String,
     pub state: String,
@@ -7284,6 +7400,21 @@ pub struct EstSchritt {
     pub code: String,
     pub href: String,
     pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstSectionInput {
+    /// The Person, Mietobjekt, Rente or Betrieb.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bezug: Option<uuid::Uuid>,
+    /// The fields of `werte` the section asks.
+    pub fields: Vec<String>,
+    /// The stored Angabe; none: not entered yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<uuid::Uuid>,
+    /// The Angabe kind (`input.set` kind).
+    pub kind: String,
+    pub werte: serde_json::Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -18429,8 +18560,9 @@ pub struct Wirkung {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WirkungOut {
-    pub abschnitt: String,
-    /// Outcome (Erstattung positive) with the Angaben of the section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abschnitt: Option<String>,
+    /// Outcome (Erstattung positive) with the Angaben of the section, or with the proposal.
     pub mit: rust_decimal::Decimal,
     pub wirkung: rust_decimal::Decimal,
     pub without: rust_decimal::Decimal,
@@ -18438,7 +18570,13 @@ pub struct WirkungOut {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WirkungPayload {
-    pub abschnitt: String,
+    /// A section: the outcome with its Angaben against without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub abschnitt: Option<String>,
+    /// An Angabe not stored (the proposal of a Hinweis): the outcome with it added against the
+    /// outcome now. Nothing is written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<EstVorschlag>,
     pub year: i32,
 }
 
@@ -20517,6 +20655,8 @@ pub type TaxPaymentOutlookPayload = AusblickPayload;
 pub type TaxPaymentOutlookOutput = Ausblick;
 pub type TaxPaymentPlanPayload = ZahlungsplanJahrPayload;
 pub type TaxPaymentPlanOutput = Plan;
+pub type TaxReturnCardsPayload = EstJahr;
+pub type TaxReturnCardsOutput = EstCards;
 pub type TaxReturnEffectPayload = WirkungPayload;
 pub type TaxReturnEffectOutput = WirkungOut;
 pub type TaxReturnGetPayload = EstJahr;
@@ -24639,7 +24779,11 @@ impl crate::Client {
     ) -> Result<crate::Outcome<Plan>, crate::Error> {
         self.query("tax_payment.plan", payload).await
     }
-    /// The effect of one section: the outcome with its Angaben minus the outcome without them (two full computations).
+    /// The Einkommensteuererklärung of the year as typed cards for a conversational client: choice, section_form, progress, missing_document, hint, release_handoff, prefill. Each card names its source query and the Commands it may call with their payloads; every amount is the engine's.
+    pub async fn tax_return_cards(&self, payload: &EstJahr) -> Result<crate::Outcome<EstCards>, crate::Error> {
+        self.query("tax_return.cards", payload).await
+    }
+    /// The effect in euro of one section (the outcome with its Angaben minus without them) or of a proposed Angabe (the outcome with it added minus the outcome now), computed by the engine; writes nothing.
     pub async fn tax_return_effect(
         &self,
         payload: &WirkungPayload,
