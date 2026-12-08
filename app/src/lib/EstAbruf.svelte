@@ -50,14 +50,14 @@
     {#each liste?.documents ?? [] as d (d.id)}
       <div class="beleg" data-beleg={d.kind}>
         <h3 class="kopf">
-          <span>{d.label}{#if d.issuer}<span class="quiet"> · {d.issuer}</span>{/if}{#if e.persons.length > 1}<span class="quiet"> · {vorname(e.persons.find((p) => p.id === d.person)?.name ?? '')}</span>{/if}</span>
+          <span>{d.label}{#if d.issuer}<span class="quiet">{' · '}{d.issuer}</span>{/if}{#if e.persons.length > 1}<span class="quiet">{' · '}{vorname(e.persons.find((p) => p.id === d.person)?.name ?? '')}</span>{/if}</span>
           {#if offen(d)}<button type="button" class="btn primary" onclick={() => uebernehmen(d.id)}>{t('es.ab.alle')}</button>{/if}
         </h3>
         {#if d.values.length}
           <ul class="plain werte">
             {#each d.values as w (w.field)}
               <li data-feld={w.field}>
-                <span>{t('es.ab.zeile', { anlage: w.form === 'N' ? 'Anlage N' : 'Anlage ' + w.form, zeile: w.line })}{#if w.number}<span class="quiet small"> · {t('es.ab.nr', { nr: w.number })}</span>{/if}</span>
+                <span>{t('es.ab.zeile', { anlage: w.form === 'N' ? 'Anlage N' : 'Anlage ' + w.form, zeile: w.line })}{#if w.number}<span class="quiet small">{' · '}{t('es.ab.nr', { nr: w.number })}</span>{/if}</span>
                 <span class="num">
                   <strong>{wert(w)}</strong>
                   {#if w.entered !== null && w.entered !== undefined}<br /><span class="status attn small">{t('es.ab.eingetragen', { wert: w.field === 'E0200002' ? w.entered : eur(w.entered) })}</span>{/if}
@@ -119,6 +119,7 @@
   .actions {
     display: flex;
     justify-content: flex-end;
+    margin-top: 0;
   }
   @media (max-width: 760px) {
     .werte li {

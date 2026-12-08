@@ -238,6 +238,14 @@ impl Command for Fetch {
                     .next_de("IdNr der Person eintragen"),
             );
         };
+        if idnr.len() != 11 || !idnr.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(
+                Error::new(Code::Conflict, "the IdNr of the Person is not eleven digits")
+                    .de("Die IdNr der Person hat nicht elf Ziffern.")
+                    .next("Correct the IdNr of the Person.")
+                    .next_de("IdNr der Person berichtigen"),
+            );
+        }
         let tag = NaiveDate::from_ymd_opt(p.year, 12, 31).ok_or_else(|| internal("year"))?;
         let regeln: Vec<Regel> = match decuma_regelwerk::gueltig(ctx.db(), "einkommensteuer", "vast_lstb", tag).await? {
             Some(r) => serde_json::from_value(r.inhalt).map_err(internal)?,
