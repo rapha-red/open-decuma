@@ -26997,6 +26997,11 @@
             "type": "string"
           },
           {
+            "const": "spouse",
+            "description": "The spouse under Zusammenveranlagung: income outside these books, contributions, church\nmembership and whether both belong to the same church (`income`, `vorsorge`,\n`church_member`, `same_church`). The Betriebe of the books count for the couple.",
+            "type": "string"
+          },
+          {
             "const": "prepayments",
             "description": "No Vorauszahlungsbescheid exists because none were fixed: `{ \"fixed\": false }`. Without it\nand without a Bescheid there is no monthly reserve (\"already paid\" would be a guess).",
             "type": "string"
@@ -88013,7 +88018,7 @@
             "cookie": []
           }
         ],
-        "summary": "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.",
+        "summary": "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, the spouse under Zusammenveranlagung, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.",
         "tags": [
           "tax_payment"
         ],

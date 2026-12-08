@@ -9521,6 +9521,8 @@ pub enum InputKind {
     Vorsorge,
     #[serde(rename = "church")]
     Church,
+    #[serde(rename = "spouse")]
+    Spouse,
     #[serde(rename = "prepayments")]
     Prepayments,
 }
@@ -23384,7 +23386,7 @@ impl crate::Client {
     ) -> Result<crate::Outcome<ZahlungsplanVermerkt>, crate::Error> {
         self.command("tax_payment.record", payload, opts).await
     }
-    /// Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.
+    /// Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, the spouse under Zusammenveranlagung, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.
     pub async fn tax_payment_set_estimate_input(
         &self,
         payload: &EstimateInputPayload,

@@ -11039,7 +11039,7 @@ GroesseKlasse = Literal["kleinst", "klein", "mittelgross", "gross"]
 Grundlage = GrundlageVorjahr | GrundlageNeu
 Haftung = Literal["vollhafter", "kommanditist"]
 Herkunft = HerkunftGelesen | HerkunftEntscheidung | HerkunftGewaehlt | HerkunftAsBooked
-InputKind = Literal["forecast", "questionnaire", "business", "wages", "other_income", "capital_income", "vorsorge", "church", "prepayments"]
+InputKind = Literal["forecast", "questionnaire", "business", "wages", "other_income", "capital_income", "vorsorge", "church", "spouse", "prepayments"]
 InputTaxShare = Literal["full", "partial", "none"]
 Intervall = Literal["monat", "quartal", "jahr"]
 Kanal = Literal["app", "api"]
@@ -13621,7 +13621,7 @@ class Methods:
         return self.command("tax_payment.record", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def tax_payment_set_estimate_input(self, payload: EstimateInputPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> list[StoredInput]:
-        "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back."
+        "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, the spouse under Zusammenveranlagung, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back."
         return self.command("tax_payment.set_estimate_input", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def tax_payment_set_recipient(self, payload: Empfaenger, *, idempotency_key: str | None = None, rationale: str | None = None) -> list[Empfaenger]:

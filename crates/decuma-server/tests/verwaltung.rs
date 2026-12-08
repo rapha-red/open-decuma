@@ -4591,6 +4591,13 @@ async fn slow_einkommensteuer_schaetzung() {
         json!({ "kind": "ehe", "werte": { "verheiratet_am": "2010-06-01" } }),
     )
     .await;
+    i.ok(
+        &t,
+        &m2,
+        "master_data.set_from",
+        json!({ "valid_from": "2026-01-01", "kleinunternehmer": true, "gewinnermittlung": "einnahmenueberschuss" }),
+    )
+    .await;
     for (kind, value) in [
         (
             "spouse",
@@ -4608,7 +4615,8 @@ async fn slow_einkommensteuer_schaetzung() {
     }
     let o = i.q(&t, &m2, "tax_payment.outlook", json!({ "year": 2026 })).await;
     let e = &o["income_tax"];
-    assert_eq!(schritt(e, "zu_versteuerndes_einkommen"), "59928", "{o}");
+    assert!(e.is_object(), "{o}");
+    assert_eq!(schritt(e, "zu_versteuerndes_einkommen"), "59928");
     assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "8412");
     assert!(e["notes"].as_array().unwrap().iter().any(|n| n["code"] == "estimate_joint"), "{e}");
     i.ende().await;

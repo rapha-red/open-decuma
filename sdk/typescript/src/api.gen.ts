@@ -5709,7 +5709,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back. */
+        /** Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, the spouse under Zusammenveranlagung, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back. */
         post: operations["tax_payment.set_estimate_input"];
         delete?: never;
         options?: never;
@@ -19170,7 +19170,7 @@ export interface components {
             widerrufen_am?: string | null;
         };
         /** @description The kinds of statement (one current value per Person, year, kind and Betrieb). */
-        InputKind: "forecast" | "questionnaire" | "business" | "wages" | "other_income" | "capital_income" | "vorsorge" | "church" | "prepayments";
+        InputKind: "forecast" | "questionnaire" | "business" | "wages" | "other_income" | "capital_income" | "vorsorge" | "church" | "spouse" | "prepayments";
         /**
          * @description How far the tax of a supply the Mandant owes is deducted (the Merkmal of the single supply).
          * @enum {string}
