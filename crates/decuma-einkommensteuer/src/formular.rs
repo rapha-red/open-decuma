@@ -482,6 +482,8 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
                 } else {
                     format!("{name}.{unter}")
                 };
+                // The key keeps its name (the line number would change it); the label names the line.
+                let bez = bezeichnung_nach_art(unter).unwrap_or(bez);
                 add(anlage, None, *objekt, None, &name, bez, betrag(*b), q);
             }
         }
@@ -502,6 +504,25 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         );
     }
     out
+}
+
+/// The label of a Spende by recipient (Anlage Sonderausgaben 2025, lines 5 to 8) and of a weitere
+/// sonstige Vorsorgeaufwendung by insurance (Anlage Vorsorgeaufwand 2025, lines 44 to 48).
+fn bezeichnung_nach_art(unter: &str) -> Option<&'static str> {
+    Some(match unter {
+        "germany" => "Zuwendungen für steuerbegünstigte Zwecke an Empfänger im Inland",
+        "eu_eea" => "Zuwendungen für steuerbegünstigte Zwecke an Empfänger im EU-/EWR-Ausland",
+        "political_party" => "Mitgliedsbeiträge und Spenden an politische Parteien",
+        "voters_association" => "Mitgliedsbeiträge und Spenden an unabhängige Wählervereinigungen",
+        "unemployment" => "Beiträge zu Versicherungen gegen Arbeitslosigkeit",
+        "disability" => "Beiträge zu Erwerbs- und Berufsunfähigkeitsversicherungen",
+        "accident_liability_risk" => "Beiträge zu Unfall-, Haftpflicht- und Risikoversicherungen",
+        "pension_with_capital_option_before2005" => {
+            "Rentenversicherungen mit Kapitalwahlrecht und Kapitallebensversicherungen (Beginn vor 2005)"
+        }
+        "pension_before2005" => "Rentenversicherungen ohne Kapitalwahlrecht (Beginn vor 2005)",
+        _ => return None,
+    })
 }
 
 /// The serde name of a unit enum value (`eu_eea`).

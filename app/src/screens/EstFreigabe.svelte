@@ -296,5 +296,8 @@
     .blatt li {
       grid-template-columns: minmax(0, 1fr) auto;
     }
+    .blatt li > :first-child {
+      grid-column: 1 / -1;
+    }
   }
 </style>
