@@ -38,7 +38,8 @@
     leiste?.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
   })
   const erledigt = (x: string) => !!e?.abschnitte.find((a) => a.abschnitt === x)?.done
-  const fertig = $derived(e ? e.abschnitte.filter((a) => a.done).length : 0)
+  /** The progress bar counts the steps the bar shows, ticked as the bar ticks them. */
+  const fertig = $derived(schritte.filter(erledigt).length)
 
   // "Dieser Abschnitt": the outcome with and without the section's Angaben, after every change.
   let wirkung = $state<string | null>(null)
@@ -205,7 +206,7 @@
     <span class="small was">{t('pv.title')} · {t('es.step', { n: nr + 1, of: schritte.length })}</span>
     <a class="quiet" href="#/startseite">{t('es.later')}</a>
   </header>
-  <div class="fortschritt" role="progressbar" aria-valuemin="0" aria-valuemax={e?.abschnitte.length ?? 1} aria-valuenow={fertig} aria-label={t('es.fortschritt', { n: fertig, m: e?.abschnitte.length ?? 0 })}><span style="width: {e ? (fertig / e.abschnitte.length) * 100 : 0}%"></span></div>
+  <div class="fortschritt" role="progressbar" aria-valuemin="0" aria-valuemax={schritte.length} aria-valuenow={fertig} aria-label={t('es.fortschritt', { n: fertig, m: schritte.length })}><span style="width: {(fertig / schritte.length) * 100}%"></span></div>
   <nav class="schritte" aria-label={t('es.schritte')} bind:this={leiste}>
     {#each schritte as x, i (x)}
       <a href={pfad(x)} aria-current={x === id ? 'step' : undefined}><span class="nr" class:ok={erledigt(x)}>{#if erledigt(x)}<Icon name="check" size={12} />{:else}{i + 1}{/if}</span>{t(`es.s.${x}` as Key)}</a>

@@ -152,6 +152,45 @@ test('Interview: der getippte Basis-Haushalt endet bei der Erstattung des Rechen
   if (!isMobile) await a11y(page)
 })
 
+test('Situation bei 390 px: eine Frage nach der anderen ohne Querscrollen; Fortschritt und Schrittleiste zählen dieselben Abschnitte', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await konto(page)
+  const m = await api(page.request, 'commands', 'mandant.create', { display_name: 'Muster-Single', mandantenart: 'natuerliche_person', persons: [{ first_name: 'Max', last_name: 'Mustermann' }] })
+  expect((await api(page.request, 'commands', 'tax_return.create', { year: 2025 }, { 'Decuma-Mandant': m.body.mandant_id })).status).toBe(200)
+  await page.goto('/#/startseite')
+  await page.evaluate((id) => localStorage.setItem('decuma.mandant', id), m.body.mandant_id)
+  await expect(page.locator('a[href="#/privat/est/ergebnis"]').first()).toBeAttached()
+  await page.goto('/#/privat/est/personen')
+  // the progress bar counts the steps the bar shows
+  const gleich = async () => {
+    const n = await page.locator('nav.schritte a').count()
+    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuemax', String(n))
+    await expect(page.getByRole('progressbar')).toHaveAttribute('aria-label', new RegExp(`^0 von ${n} `))
+  }
+  await gleich()
+  const frage = page.getByTestId('frage')
+  await expect(frage.getByRole('heading')).toHaveText('Wie ist dein Familienstand?')
+  await keinQuerscrollen(page)
+  await frage.getByRole('button', { name: /^ledig/ }).click()
+  await expect(frage.getByRole('heading')).toHaveText('Welche Einkünfte hatte Max im Jahr?')
+  await keinQuerscrollen(page)
+  await frage.getByText('Arbeitnehmer', { exact: true }).click()
+  await frage.getByRole('button', { name: 'Auswahl übernehmen' }).click()
+  await expect(frage.getByRole('heading')).toHaveText('Wo hat Max gearbeitet?')
+  // every further Merkmal one at a time: the first answer, or "none of these" where several apply
+  for (let i = 0; i < 30 && (await frage.count()); i++) {
+    await expect(frage).toHaveCount(1)
+    const h = await frage.getByRole('heading').innerText()
+    const keins = frage.locator('.actions .btn:not(.primary)')
+    await ((await keins.count()) ? keins : frage.locator('button.card-btn').first()).click()
+    await expect(async () => expect((await frage.count()) === 0 || (await frage.getByRole('heading').innerText()) !== h).toBe(true)).toPass()
+    await keinQuerscrollen(page)
+  }
+  await expect(page.getByText('Alle Merkmale sind beantwortet.')).toBeVisible()
+  await keinQuerscrollen(page)
+  await gleich()
+})
+
 test('Privat-Startseite: Chat, Belege, Erklärung; das Panel schätzt aus derselben Abfrage wie das Ergebnis @desktop', async ({ page }) => {
   // a stand-in for an installation's conversation (the open build ships none)
   const modul = `export default { seiten: [{ pfad: 'startseite/c', ort: 'startseite', titel: { de: 'Chat', en: 'Chat' } }], zeigen(el, k) { el.innerHTML = '<p data-testid="ext">' + k.pfad + '</p>' } }`
