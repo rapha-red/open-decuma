@@ -5270,6 +5270,10 @@ const NOT_REACHED: &[(&str, &str)] = &[
         "the household of a natural person, no Betrieb with payroll",
     ),
     (
+        "tax_return.cards",
+        "the household of a natural person, no Betrieb with payroll",
+    ),
+    (
         "tax_return.effect",
         "the household of a natural person, no Betrieb with payroll",
     ),
