@@ -21393,11 +21393,8 @@ export interface components {
         };
         NotABelegKind: ("private_photo" | "advertising" | "empty_page" | "other" | "delivery_note" | "order_confirmation" | "contract") | "authority_letter";
         /**
-         * @description A topic Decuma does not compute yet (D-425: a product gap, never a stop): the form and lines
-         *     where it goes, the next step, and the lines that take the person's own entry. Forms and lines from
-         *     kb `einkommensteuer/interview-merkmale-und-fragen.md`, `anlage-kap.md` (Ergebnis, Zeilen),
-         *     `anlage-r-renten.md` (R-AV/bAV) and `anlage-s-g-aus-euer.md`; the wording of single lines from the
-         *     Jahresdokumentation E10 2025. A topic whose lines the kb does not name takes no own entry yet.
+         * @description A topic Decuma does not compute yet: the form and lines where it goes, the next step, and the
+         *     lines that take the person's own entry.
          */
         NotComputed: {
             entry_lines: components["schemas"]["EntryLine"][];
@@ -22504,7 +22501,10 @@ export interface components {
             offene_punkte: components["schemas"]["EstPunkt"][];
             persons: components["schemas"]["EstPersonInfo"][];
             result: components["schemas"]["VeranlagungErgebnis"];
-            /** @description "Schätzung nach der Formel des Gesetzes". */
+            /**
+             * @description "Schätzung nach der Formel des Gesetzes", or "Schätzung ohne Anlage KAP, nach der Formel des
+             *     Gesetzes" when a topic is not computed.
+             */
             schaetzung: string;
             selected: components["schemas"]["Veranlagungsart"];
             stamm: components["schemas"]["EstSatz"][];
@@ -23835,7 +23835,7 @@ export interface components {
         };
         Schaetzung: {
             erstattung: string | number;
-            /** @description The forms the estimate leaves out: topics Decuma does not compute yet (D-425). */
+            /** @description The forms the estimate leaves out: topics Decuma does not compute yet. */
             excludes: string[];
             festzusetzende_einkommensteuer: string | number;
             kirchensteuer?: string | number | null;

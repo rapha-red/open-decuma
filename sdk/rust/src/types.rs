@@ -12982,7 +12982,8 @@ pub struct PrivatErklaerung {
     pub offene_punkte: Vec<EstPunkt>,
     pub persons: Vec<EstPersonInfo>,
     pub result: VeranlagungErgebnis,
-    /// "Schätzung nach der Formel des Gesetzes".
+    /// "Schätzung nach der Formel des Gesetzes", or "Schätzung ohne Anlage KAP, nach der Formel des
+    /// Gesetzes" when a topic is not computed.
     pub schaetzung: String,
     pub selected: Veranlagungsart,
     pub stamm: Vec<EstSatz>,

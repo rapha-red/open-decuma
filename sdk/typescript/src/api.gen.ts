@@ -22502,7 +22502,10 @@ export interface components {
             offene_punkte: components["schemas"]["EstPunkt"][];
             persons: components["schemas"]["EstPersonInfo"][];
             result: components["schemas"]["VeranlagungErgebnis"];
-            /** @description "Schätzung nach der Formel des Gesetzes". */
+            /**
+             * @description "Schätzung nach der Formel des Gesetzes", or "Schätzung ohne Anlage KAP, nach der Formel des
+             *     Gesetzes" when a topic is not computed.
+             */
             schaetzung: string;
             selected: components["schemas"]["Veranlagungsart"];
             stamm: components["schemas"]["EstSatz"][];
