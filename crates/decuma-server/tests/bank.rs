@@ -558,7 +558,15 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
     let i = start().await;
     let (t, m) = i.gmbh("profil@example.com").await;
     let k = i.bankkonto(&t, &m, 1).await;
-    let (s, r) = i.import(&t, &m, &k, "auszug-2026-01-15-waehrung.csv", None).await;
+    // A CSV file whose columns are not recognised names the way to a mapping profile.
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "bank_file.import",
+            json!({ "bank_account_id": k, "content": b64(b"Name;Notiz\nMuster;Text\n") }),
+        )
+        .await;
     assert_eq!(s, 422);
     refused(&r, "validation");
     assert!(r["next_step"].as_str().unwrap().contains("Zuordnungsprofil"), "{r}");
@@ -635,6 +643,70 @@ async fn a_copied_profile_with_another_amount_column_changes_the_result() {
         (200, Some(2)),
         "the profile is remembered: {r}"
     );
+    i.ende().await;
+}
+
+/// D-426 (11): a CSV file without a chosen profile. A known layout imports with no question and
+/// its mapping is saved; one with two date columns asks once (nothing read before the answer)
+/// and imports with it; the next file of that bank asks none; a removed profile is asked afresh.
+#[tokio::test]
+async fn csv_columns_are_recognised_and_asked_only_when_unsure() {
+    let i = start().await;
+    let (t, m) = i.gmbh("spalten@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let k2 = i.bankkonto(&t, &m, 2).await;
+    let datei = |k: &str, text: &str| json!({ "bank_account_id": k, "content": b64(text.as_bytes()) });
+    let bekannt = "Umsätze Musterkonto\nBuchungstag;Wertstellung;Auftraggeber/Empfänger;Verwendungszweck;Betrag (EUR)\n16.01.2026;16.01.2026;Beispiel AG;Rechnung RE-2026-0007;1.190,00\n";
+    let r = i.ok(&t, &m, "bank_file.import", datei(&k, bekannt)).await;
+    assert_eq!(r["rows_new"], 1, "a known layout, no question: {r}");
+
+    let zwei = |a: &str, b: &str| {
+        format!(
+            "Datum;Ausführung;Empfänger;Verwendungszweck;Betrag\n{a};{b};Muster Vermietung GmbH;Miete Halle 2;-1.000,00\n"
+        )
+    };
+    let erste = zwei("20.01.2026", "21.01.2026");
+    let e = i.q(&t, &m, "bank_file.recognize", datei(&k2, &erste)).await;
+    assert_eq!(
+        e["questions"],
+        json!([{ "kind": "column", "field": "posting_date", "columns": [1, 2] }]),
+        "{e}"
+    );
+    let (s, r) = i.cmd(&t, &m, "bank_file.import", datei(&k2, &erste)).await;
+    assert_eq!(s, 422, "not read before the answer: {r}");
+    assert!(r["detail"].as_str().unwrap().contains("Buchungstag"), "{r}");
+    let mut mit = datei(&k2, &erste);
+    mit["answers"] = json!({ "columns": { "posting_date": 2 } });
+    let r = i.ok(&t, &m, "bank_file.import", mit).await;
+    let alle = i.umsaetze(&t, &m).await;
+    let u = alle
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["bank_transaction_id"] == r["bank_transaction_ids"][0])
+        .unwrap();
+    assert_eq!(
+        (u["posting_date"].as_str(), u["value_date"].as_str()),
+        (Some("2026-01-21"), Some("2026-01-20")),
+        "{u}"
+    );
+
+    let naechste = zwei("27.01.2026", "28.01.2026");
+    let e = i.q(&t, &m, "bank_file.recognize", datei(&k2, &naechste)).await;
+    assert_eq!(
+        (e["questions"].clone(), e["profile_name"].as_str()),
+        (json!([]), Some("Geschäftskonto (CSV)")),
+        "{e}"
+    );
+    let r = i.ok(&t, &m, "bank_file.import", datei(&k2, &naechste)).await;
+    assert_eq!(r["rows_new"], 1, "the next file of that bank asks none: {r}");
+
+    let id = e["profile_id"].clone();
+    i.ok(&t, &m, "bank_profile.delete", json!({ "profile_id": id })).await;
+    let p = i.q(&t, &m, "bank_profile.list", json!({})).await;
+    assert!(p.as_array().unwrap().iter().all(|x| x["profile_id"] != id), "{p}");
+    let e = i.q(&t, &m, "bank_file.recognize", datei(&k2, &naechste)).await;
+    assert_eq!(e["questions"].as_array().map(Vec::len), Some(1), "asked afresh: {e}");
     i.ende().await;
 }
 

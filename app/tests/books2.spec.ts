@@ -143,7 +143,10 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   await expect(sheet.getByLabel('Bankkonto')).toContainText('Geschäftskonto')
   await sheet.getByTestId('bankdatei').setInputFiles({ name: 'auszug-2.csv', mimeType: 'text/csv', buffer: spaeter })
   await expect(sheet.getByTestId('import-datei')).toContainText('CSV')
-  await expect(sheet.getByLabel('Zuordnungsprofil')).toContainText('Beispielprofil')
+  // A CSV file: its columns are recognised by the saved profile with the same headings, no question.
+  await sheet.getByRole('button', { name: 'Weiter' }).click()
+  await expect(sheet.getByTestId('spalten')).toContainText('Spalten erkannt, wie bei Beispielprofil (synthetisch).')
+  await expect(sheet.locator('[data-testid^="frage-"]')).toHaveCount(0)
   await a11y(page)
   await sheet.getByRole('button', { name: 'Importieren' }).click()
 
@@ -161,11 +164,13 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
 
   // the missing file first, then the same file is accepted
   await sheet.getByTestId('bankdatei').setInputFiles({ name: 'auszug-1.csv', mimeType: 'text/csv', buffer: fehlend })
+  await sheet.getByRole('button', { name: 'Weiter' }).click()
   await sheet.getByRole('button', { name: 'Importieren' }).click()
   await expect(sheet.getByTestId('zeilen-neu')).toHaveText('1')
   await expect(sheet.getByTestId('saldo')).toContainText('11.000,00 €')
   await sheet.getByRole('button', { name: 'Weitere Datei' }).click()
   await sheet.getByTestId('bankdatei').setInputFiles({ name: 'auszug-2.csv', mimeType: 'text/csv', buffer: spaeter })
+  await sheet.getByRole('button', { name: 'Weiter' }).click()
   await sheet.getByRole('button', { name: 'Importieren' }).click()
   const ergebnis = sheet.getByTestId('import-ergebnis')
   await expect(ergebnis).toContainText('1 neuer Bankumsatz übernommen')
@@ -178,6 +183,7 @@ test('Import: eine Datei mit Lücke wird mit beiden Salden abgelehnt, nach der f
   // the same file again adds nothing and says so
   await sheet.getByRole('button', { name: 'Weitere Datei' }).click()
   await sheet.getByTestId('bankdatei').setInputFiles({ name: 'auszug-2.csv', mimeType: 'text/csv', buffer: spaeter })
+  await sheet.getByRole('button', { name: 'Weiter' }).click()
   await sheet.getByRole('button', { name: 'Importieren' }).click()
   await expect(sheet.getByTestId('zeilen-neu')).toHaveText('0')
   await expect(sheet.getByTestId('zeilen-bekannt')).toHaveText('1')
@@ -282,14 +288,20 @@ test('Bank und Zuordnungsprofile: nur Datei-Import und API, ein Bankkonto anlege
   await expect(sheet.getByTestId('bankkonto')).toContainText('Tagesgeld')
   await expect(sheet.getByTestId('bankkonto')).toContainText('500,00 €')
 
-  await page.goto('/#/eingang/einstellungen')
-  const einst = page.getByRole('dialog', { name: 'Einstellungen' })
+  // The mapping profiles live beside the Bankkonten (D-426 (11)), no longer in the Eingang settings.
+  await page.goto('/#/konto/automatisierung/schnittstellen/bankkonto')
+  const einst = page.getByRole('main')
   await einst.getByRole('button', { name: 'Kopieren Beispielprofil (synthetisch)' }).click()
   await einst.getByLabel('Profilname').fill('Muster CSV')
   await einst.getByLabel('Betrag', { exact: true }).fill('9')
   await a11y(page)
   await einst.getByRole('button', { name: 'Speichern' }).click()
   await expect(einst.getByRole('button', { name: 'Ändern Muster CSV' })).toBeVisible()
+  await einst.getByRole('button', { name: 'Entfernen Muster CSV' }).click()
+  await expect(page.locator('.toast')).toContainText('Zuordnung entfernt')
+  await expect(einst.getByRole('button', { name: 'Ändern Muster CSV' })).toHaveCount(0)
+  await page.goto('/#/eingang/einstellungen')
+  await expect(page.getByRole('dialog', { name: 'Einstellungen' })).not.toContainText('Zuordnungsprofile')
 })
 
 test('Kleinunternehmer: Karte und Fragebogen zeigen Status und Folgen, Steuern zeigt keine Voranmeldung; der Fragebogen nimmt den Beginn der Tätigkeit und den Verzicht ab diesem Tag', async ({ page }) => {

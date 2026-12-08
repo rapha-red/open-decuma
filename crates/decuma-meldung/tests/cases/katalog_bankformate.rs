@@ -5,7 +5,9 @@
 //! functions. A case the product cannot take is listed in the catalog's `abweichungen.toml`.
 
 use decuma_buchhaltung::bank;
-use decuma_buchhaltung::bankformat::{self, Auszug, Datumsformat, Kodierung, Line, Profil, Vorzeichen};
+use decuma_buchhaltung::bankformat::{
+    self, Antworten, Auszug, Datumsformat, Feld, Frage, Kodierung, Line, Profil, Vorzeichen,
+};
 use decuma_core::Betrag;
 use toml::Value;
 
@@ -521,10 +523,170 @@ fn versionen(g: &Value, e: &Value) -> Result<(), String> {
     if d.is_empty() { Ok(()) } else { Err(d.join("; ")) }
 }
 
+/// The catalog's field names as the fields of a recognition (`bankformat::Feld`).
+fn feld(n: &str) -> Result<Feld, String> {
+    Ok(match n {
+        "Buchungstag" => Feld::PostingDate,
+        "Valuta" => Feld::ValueDate,
+        "Betrag" => Feld::Amount,
+        "Saldo" => Feld::Saldo,
+        "Gegenpartei" => Feld::Name,
+        "Verwendungszweck" => Feld::RemittanceInfo,
+        _ => return Err(format!("field {n}")),
+    })
+}
+
+/// The expected column of each field (`zuordnung`, columns from 1) against the recognised profile.
+fn zuordnung(p: &Profil, z: &Value) -> Result<(), String> {
+    let sp = &p.spalten;
+    let ist = [
+        ("Buchungstag", Some(sp.buchungstag)),
+        ("Valuta", sp.valuta),
+        ("Betrag", Some(sp.betrag)),
+        ("Saldo", sp.saldo),
+        ("Gegenpartei", sp.name),
+        ("Verwendungszweck", sp.verwendungszweck),
+    ];
+    for (k, v) in ist {
+        soll(k, v.map(|x| x as i64), z.get(k).and_then(Value::as_integer))?;
+    }
+    Ok(())
+}
+
+/// Recognition cases (`erkennung = true`): per file the questions, the proposed profile and the
+/// column of each field; after the person's answers no question is left and the lines are read
+/// by the profile.
+fn erkennung(g: &Value, e: &Value) -> Result<(), String> {
+    for (x, soll_) in liste(g, "dateien").iter().zip(liste(e, "ergebnisse")) {
+        let nr = x.get("nr").and_then(Value::as_integer).unwrap_or_default();
+        let lauf = || -> Result<(), String> {
+            let datei = bytes("CSV", s(x, "datei").unwrap_or_default());
+            let r =
+                bankformat::erkennen(&datei, &Antworten::default()).map_err(|e| format!("refused: {}", e.message))?;
+            let fragen: Vec<Frage> = liste(soll_, "fragen")
+                .iter()
+                .map(|q| match s(q, "feld") {
+                    Some("Datumsformat") => Ok(Frage::DateFormat {
+                        formats: liste(q, "formate")
+                            .iter()
+                            .map(|f| serde_json::from_value(serde_json::json!(f.as_str())).map_err(|e| e.to_string()))
+                            .collect::<Result<_, _>>()?,
+                    }),
+                    Some(n) => Ok(Frage::Column {
+                        field: feld(n)?,
+                        columns: liste(q, "spalten")
+                            .iter()
+                            .filter_map(Value::as_integer)
+                            .map(|c| c as usize)
+                            .collect(),
+                    }),
+                    None => Err("feld".to_string()),
+                })
+                .collect::<Result<_, String>>()?;
+            soll("questions", &r.fragen, &fragen)?;
+            if let Some(p) = soll_.get("profil") {
+                let sp = |k: &str| s(p, k).and_then(|x| x.chars().next());
+                let kopf = p.get("ueberschriften").is_some();
+                let vor = p
+                    .get("zeilen_vor_den_ueberschriften")
+                    .and_then(Value::as_integer)
+                    .unwrap_or(0) as usize;
+                let rp = &r.profil;
+                soll("delimiter", Some(rp.trennzeichen), sp("trennzeichen"))?;
+                soll("skipped lines", rp.kopfzeilen, vor + usize::from(kopf))?;
+                soll(
+                    "headings",
+                    rp.ueberschriften.clone(),
+                    kopf.then(|| {
+                        liste(p, "ueberschriften")
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .map(String::from)
+                            .collect()
+                    }),
+                )?;
+                soll(
+                    "no header row",
+                    rp.ohne_ueberschriften,
+                    p.get("keine_kopfzeile").and_then(Value::as_bool).unwrap_or(false),
+                )?;
+                soll("decimal separator", Some(rp.dezimaltrenner), sp("dezimalzeichen"))?;
+                soll("thousands separator", rp.tausendertrenner, sp("tausenderzeichen"))?;
+                soll(
+                    "date format",
+                    serde_json::json!(rp.datumsformat),
+                    serde_json::json!(s(p, "datumsformat")),
+                )?;
+                soll(
+                    "encoding",
+                    rp.kodierung,
+                    kodierung(s(p, "kodierung").unwrap_or("UTF-8"))?,
+                )?;
+                let vz = match p.get("richtung") {
+                    Some(Value::Table(t)) => {
+                        let spalte = r
+                            .spalten
+                            .iter()
+                            .position(|h| Some(h.as_str()) == t.get("spalte").and_then(Value::as_str));
+                        Vorzeichen::Kennzeichen {
+                            spalte: spalte.ok_or("direction column")? + 1,
+                            soll: s(p.get("richtung").unwrap(), "belastung").unwrap_or_default().into(),
+                            haben: s(p.get("richtung").unwrap(), "gutschrift").unwrap_or_default().into(),
+                        }
+                    }
+                    _ => Vorzeichen::ImBetrag,
+                };
+                soll("direction", &rp.vorzeichen, &vz)?;
+            }
+            if let Some(z) = soll_.get("zuordnung") {
+                zuordnung(&r.profil, z)?;
+            }
+            if let Some(u) = soll_.get("umsaetze").and_then(Value::as_array) {
+                let v =
+                    bankformat::lesen(&datei, Some(&r.profil), None).map_err(|e| format!("refused: {}", e.message))?;
+                umsaetze(&v[0].zeilen, u)?;
+            }
+            if let Some(n) = soll_.get("nach_den_antworten") {
+                let mut a = Antworten::default();
+                for x in liste(x, "antworten") {
+                    match s(x, "feld") {
+                        Some("Datumsformat") => {
+                            a.date_format = Some(
+                                serde_json::from_value(serde_json::json!(s(x, "format"))).map_err(|e| e.to_string())?,
+                            )
+                        }
+                        Some(f) => {
+                            a.columns.insert(
+                                feld(f)?,
+                                x.get("spalte").and_then(Value::as_integer).unwrap_or_default() as usize,
+                            );
+                        }
+                        None => return Err("antworten: feld".into()),
+                    }
+                }
+                let r = bankformat::erkennen(&datei, &a).map_err(|e| format!("refused: {}", e.message))?;
+                soll("questions after the answers", r.fragen.len(), 0)?;
+                if let Some(z) = n.get("zuordnung") {
+                    zuordnung(&r.profil, z)?;
+                }
+                let v =
+                    bankformat::lesen(&datei, Some(&r.profil), None).map_err(|e| format!("refused: {}", e.message))?;
+                umsaetze(&v[0].zeilen, liste(n, "umsaetze"))?;
+            }
+            Ok(())
+        };
+        lauf().map_err(|m| format!("file {nr}: {m}"))?;
+    }
+    Ok(())
+}
+
 pub fn fall(_: &Regeln, f: &Value) -> Result<(), String> {
     let g = f.get("gegeben").ok_or("gegeben")?;
     let format = s(g, "format").unwrap_or_default();
     let e = f.get("erwartet");
+    if g.get("erkennung").and_then(Value::as_bool) == Some(true) {
+        return erkennung(g, e.ok_or("erwartet")?);
+    }
     if format == "pain.001" {
         return pain001::fall(f);
     }

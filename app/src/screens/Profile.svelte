@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Eingang > Einstellungen, Zuordnungsprofile: which column of a CSV bank file holds which field,
-  // date and number format, sign convention, lines to skip and the text encoding. The synthetic
-  // example profile ships with the build and is copied, never changed; the own ones are edited.
+  // Konto > Automatisierung > Schnittstellen > Bankkonto, Zuordnungsprofile (D-426 (11)): the saved
+  // mappings of CSV bank files (an import saves the one it recognised), each removable; which
+  // column holds which field, date and number format, sign convention, lines to skip and the text
+  // encoding. The synthetic example profile ships with the build and is copied, never changed.
   import { command, query } from '../lib/api'
   import { t } from '../lib/i18n.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -26,6 +27,17 @@
   let form = $state<{ id: string; name: string; p: Profil; kopf: string; ohne: boolean; spalten: Record<string, string>; vz: { art: string; spalte: string; soll: string; haben: string } } | null>(null)
   const ohneKopf = (p: Profil) => !p.ueberschriften && !p.ohne_ueberschriften
   let busy = $state(false)
+
+  async function entfernen(b: Bankprofil) {
+    error = null
+    try {
+      await command('bank_profile.delete', { profile_id: b.profile_id })
+      toast(t('profil.entfernt'))
+      await laden()
+    } catch (err) {
+      error = err
+    }
+  }
 
   function bearbeiten(b: Bankprofil, kopie: boolean) {
     const p = $state.snapshot(b.profile) as Profil
@@ -73,12 +85,14 @@
 
 <section class="profile" aria-labelledby="profile-h">
   <h3 id="profile-h" use:tip={t('profil.tip')}>{t('profil.titel')}</h3>
+  <p class="quiet small">{t('profil.lead')}</p>
   <ul class="rows">
     {#each profile as b (b.profile_id)}
       <li class="profil">
         <span><strong>{b.name}</strong><br /><span class="quiet small">{b.example ? t('profil.beispiel') : t('profil.eigen')} · {t('profil.felder', { n: Object.values(b.profile.columns).filter((x) => x != null).length })}</span>{#if ohneKopf(b.profile)}<br /><span class="mark attn" data-testid="ohne-ueberschriften">{t('profil.ueberschriften_fehlen')}</span>{/if}</span>
         <span class="actions">
-          {#if !b.example}<button type="button" class="link-btn" onclick={() => bearbeiten(b, false)}>{t('profil.aendern')}<span class="sr"> {b.name}</span></button>{/if}
+          {#if !b.example}<button type="button" class="link-btn" onclick={() => bearbeiten(b, false)}>{t('profil.aendern')}<span class="sr"> {b.name}</span></button>
+            <button type="button" class="link-btn" onclick={() => entfernen(b)}>{t('profil.entfernen')}<span class="sr"> {b.name}</span></button>{/if}
           <button type="button" class="link-btn" onclick={() => bearbeiten(b, true)}>{t('profil.kopieren')}<span class="sr"> {b.name}</span></button>
         </span>
       </li>

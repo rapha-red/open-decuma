@@ -14,6 +14,7 @@ import { JA } from './strings/jahresabschluss.ts'
 import { JE } from './strings/jahr.ts'
 import { RECHTSFORM } from './strings/rechtsform.ts'
 import { ZM } from './strings/zm.ts'
+import { SPALTEN } from './strings/spalten.ts'
 import { USTREST } from './strings/ustrest.ts'
 import { ANZAHLUNG } from './strings/anzahlung.ts'
 import { VERWALTUNG } from './strings/verwaltung.ts'
@@ -1266,15 +1267,12 @@ export const S = {
   'import.ohne_konto': { de: 'Leg zuerst das Bankkonto an, zu dem die Datei gehört.', en: 'First add the bank account the file belongs to.' },
   'import.bankkonto': { de: 'Bankkonto', en: 'Bank account' },
   'import.ablegen': { de: 'Datei hierher ziehen', en: 'Drop the file here' },
-  'import.formate': { de: 'camt.053, MT940 oder CSV mit Zuordnungsprofil', en: 'camt.053, MT940 or CSV with a mapping profile' },
+  'import.formate': { de: 'camt.053, MT940 oder CSV', en: 'camt.053, MT940 or CSV' },
   'import.datei': { de: 'Datei auswählen', en: 'Choose a file' },
   'import.art.camt': { de: 'camt.053', en: 'camt.053' },
   'import.art.mt940': { de: 'MT940', en: 'MT940' },
   'import.art.csv': { de: 'CSV', en: 'CSV' },
   'import.andere_datei': { de: 'Andere Datei wählen', en: 'Choose another file' },
-  'import.profil': { de: 'Zuordnungsprofil', en: 'Mapping profile' },
-  'import.profil.tip': { de: 'Ein Profil sagt, welche Spalte der CSV-Datei was bedeutet. Es wird für dieses Bankkonto gemerkt.', en: 'A profile says which column of the CSV file means what. It is remembered for this bank account.' },
-  'import.profil.bearbeiten': { de: 'Profile bearbeiten', en: 'Edit profiles' },
   'import.aktion': { de: 'Importieren', en: 'Import' },
   'import.abgelehnt': { de: 'Nicht importiert. Nichts aus dieser Datei wurde übernommen.', en: 'Not imported. Nothing of this file was taken over.' },
   'import.ergebnis': { de: '{n} neue Bankumsätze übernommen', en: '{n} new Bankumsätze taken over' },
@@ -1291,8 +1289,6 @@ export const S = {
   'import.ohne_saldo': { de: 'nicht in der Datei', en: 'not in the file' },
   'import.vorgelegt': { de: 'Zur Entscheidung vorgelegt', en: 'Held back for your decision' },
   'import.vorgelegt.tip': { de: 'Diese Zeilen gleichen schon eingelesenen Umsätzen. Sie werden erst gebucht, wenn du im Eingang entschieden hast.', en: 'These lines equal lines read already. They are booked only once you decide in the Inbox.' },
-  'import.ueberschriften_uebernehmen': { de: 'Überschriften dieser Datei ins Profil übernehmen', en: 'Take the headings of this file into the profile' },
-  'import.ueberschriften_uebernehmen.tip': { de: 'Das Profil nennt noch keine Überschriften. Prüfe die Überschriften der Datei in der Meldung und bestätige sie hier.', en: 'The profile names no headings yet. Check the headings of the file in the message and confirm them here.' },
   'import.weitere': { de: 'Weitere Datei', en: 'Another file' },
   'import.zu_zahlungen': { de: 'Zu den Zahlungen', en: 'To the Zahlungen' },
   'abgleich.titel': { de: 'Bankumsatz', en: 'Bankumsatz' },
@@ -2093,6 +2089,7 @@ export const S = {
   ...JE,
   ...RECHTSFORM,
   ...ZM,
+  ...SPALTEN,
   ...USTREST,
   ...ANZAHLUNG,
   ...VERBINDEN,

@@ -837,6 +837,206 @@ impl Command for BankprofilAendern {
     }
 }
 
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProfilId {
+    #[serde(rename = "profile_id")]
+    pub profil_id: Uuid,
+}
+
+pub struct BankprofilEntfernen;
+
+impl Command for BankprofilEntfernen {
+    const NAME: &'static str = "bank_profile.delete";
+    const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
+        Some(decuma_commands::Freigabeklasse::Administration);
+    const DESCRIPTION: &'static str = "Remove a saved mapping profile; a Bankkonto that remembered it forgets it, and its next CSV file is recognised afresh.";
+    type Payload = ProfilId;
+    type Output = ProfilId;
+    async fn handle(p: ProfilId, ctx: &mut Ctx) -> Result<ProfilId, Error> {
+        mit_betrieb(ctx).await?;
+        if p.profil_id == BEISPIEL_ID {
+            return Err(konflikt(
+                "the example profile is not removed",
+                "Das Beispielprofil wird nicht entfernt.",
+            ));
+        }
+        profil(ctx, p.profil_id).await?;
+        sqlx::query("update bankkonto set profil_id = null, geaendert_am = $2 where profil_id = $1")
+            .bind(p.profil_id)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+        sqlx::query("delete from bankprofil where id = $1")
+            .bind(p.profil_id)
+            .execute(ctx.db())
+            .await?;
+        Ok(p)
+    }
+}
+
+/// The saved profile that reads this file: the one the Bankkonto remembers first, then the
+/// Mandant's own and the example profile, each only by its headings (a profile without a header
+/// row only when the Bankkonto remembers it).
+async fn gespeichert(ctx: &mut Ctx, k: &Bankkonto, bytes: &[u8]) -> Result<Option<Bankprofil>, Error> {
+    let mut ids: Vec<Uuid> = k.profil_id.into_iter().collect();
+    let eigene: Vec<Uuid> = sqlx::query_scalar("select id from bankprofil order by name, id")
+        .fetch_all(ctx.db())
+        .await?;
+    ids.extend(
+        eigene
+            .into_iter()
+            .chain([BEISPIEL_ID])
+            .filter(|i| Some(*i) != k.profil_id),
+    );
+    for id in ids {
+        let Ok(b) = profil(ctx, id).await else { continue };
+        if (b.profil.ueberschriften.is_some() || Some(id) == k.profil_id) && bankformat::passt(bytes, &b.profil) {
+            return Ok(Some(b));
+        }
+    }
+    Ok(None)
+}
+
+/// A file decoded from the base64 of a payload, within the size limit.
+fn datei_bytes(ctx: &Ctx, inhalt: &str) -> Result<Vec<u8>, Error> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(inhalt.as_bytes())
+        .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
+    let max = ctx
+        .services
+        .get::<crate::Grenzen>()
+        .map(|g| g.max_bytes)
+        .unwrap_or(25 * 1024 * 1024);
+    if bytes.len() > max {
+        return Err(validation(
+            format!(
+                "the file has {} bytes; the limit is {} MB",
+                bytes.len(),
+                max / (1024 * 1024)
+            ),
+            format!(
+                "Die Datei hat {} Bytes; erlaubt sind {} MB.",
+                bytes.len(),
+                max / (1024 * 1024)
+            ),
+        ));
+    }
+    Ok(bytes)
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ErkennungAnfrage {
+    #[serde(rename = "bank_account_id")]
+    pub bankkonto_id: Uuid,
+    /// The CSV file, base64.
+    #[schemars(extend("contentEncoding" = "base64"))]
+    #[serde(rename = "content")]
+    pub inhalt: String,
+    #[serde(default)]
+    pub answers: bankformat::Antworten,
+}
+
+/// How a CSV file's columns are read: by a saved profile, or by one proposed from the file.
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Spaltenerkennung {
+    /// The saved profile that reads the file; none: the profile is proposed from the file and
+    /// saved with the first import.
+    #[serde(rename = "profile_id")]
+    pub profil_id: Option<Uuid>,
+    #[serde(rename = "profile_name")]
+    pub profil_name: Option<String>,
+    #[serde(flatten)]
+    pub erkennung: bankformat::Erkennung,
+}
+
+/// The saved profile that reads the file, else the proposal with the answers applied.
+async fn spalten_erkennen(
+    ctx: &mut Ctx,
+    k: &Bankkonto,
+    bytes: &[u8],
+    antworten: &bankformat::Antworten,
+) -> Result<Spaltenerkennung, Error> {
+    if antworten.is_empty()
+        && let Some(b) = gespeichert(ctx, k, bytes).await?
+    {
+        let e = bankformat::erkennen(bytes, antworten).ok();
+        return Ok(Spaltenerkennung {
+            profil_id: Some(b.profil_id),
+            profil_name: Some(b.name),
+            erkennung: bankformat::Erkennung {
+                spalten: b.profil.ueberschriften.clone().unwrap_or_default(),
+                beispiel: e.map(|e| e.beispiel).unwrap_or_default(),
+                fragen: vec![],
+                profil: b.profil,
+            },
+        });
+    }
+    Ok(Spaltenerkennung {
+        profil_id: None,
+        profil_name: None,
+        erkennung: bankformat::erkennen(bytes, antworten)?,
+    })
+}
+
+/// A question of a recognition in words: the field and its candidate columns, or the date formats.
+fn frage_text(q: &bankformat::Frage) -> (String, String) {
+    match q {
+        bankformat::Frage::Column { field, columns } => {
+            let de = match field {
+                bankformat::Feld::PostingDate => "Buchungstag",
+                bankformat::Feld::ValueDate => "Valuta",
+                bankformat::Feld::Amount => "Betrag",
+                bankformat::Feld::Saldo => "Saldo",
+                bankformat::Feld::Name => "Name",
+                bankformat::Feld::Iban => "IBAN",
+                bankformat::Feld::RemittanceInfo => "Verwendungszweck",
+            };
+            let n = columns.iter().map(usize::to_string).collect::<Vec<_>>();
+            let en_field = serde_json::to_value(field)
+                .ok()
+                .and_then(|v| v.as_str().map(String::from))
+                .unwrap_or_default();
+            (
+                format!("{en_field} is in column {}", n.join(" or ")),
+                format!("{de} steht in Spalte {}.", n.join(" oder ")),
+            )
+        }
+        bankformat::Frage::DateFormat { formats } => {
+            let f = formats
+                .iter()
+                .map(|f| {
+                    serde_json::to_value(f)
+                        .ok()
+                        .and_then(|v| v.as_str().map(String::from))
+                        .unwrap_or_default()
+                })
+                .collect::<Vec<_>>();
+            (
+                format!("the date format is {}", f.join(" or ")),
+                format!("Das Datumsformat ist {}.", f.join(" oder ")),
+            )
+        }
+    }
+}
+
+pub struct BankdateiErkennen;
+
+impl Command for BankdateiErkennen {
+    const NAME: &'static str = "bank_file.recognize";
+    const DESCRIPTION: &'static str = "Recognise the columns of a CSV bank file before its import: the saved profile that reads it, else a profile proposed from its headings and values with a question for each column it is unsure of. Answers go to bank_file.import as answers.";
+    const KIND: Kind = Kind::Query;
+    type Payload = ErkennungAnfrage;
+    type Output = Spaltenerkennung;
+    async fn handle(p: ErkennungAnfrage, ctx: &mut Ctx) -> Result<Spaltenerkennung, Error> {
+        mit_betrieb(ctx).await?;
+        let k = bankkonto(ctx, p.bankkonto_id).await?;
+        let bytes = datei_bytes(ctx, &p.inhalt)?;
+        spalten_erkennen(ctx, &k, &bytes, &p.answers).await
+    }
+}
+
 // ---------- Einlieferung of lines ----------
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -2129,6 +2329,10 @@ pub struct DateiImport {
     #[serde(default)]
     #[serde(rename = "encoding", alias = "kodierung")]
     pub kodierung: Option<bankformat::Kodierung>,
+    /// For a CSV file without profile_id: the answers to the questions of bank_file.recognize (the
+    /// column of a field, the date format). Without them a file with open questions is refused.
+    #[serde(default)]
+    pub answers: bankformat::Antworten,
     /// Confirms the headings of this file for a saved profile that names none: they are saved in the
     /// profile (a profile without a header row is saved as such), then the file is read.
     #[serde(default)]
@@ -2161,32 +2365,35 @@ impl Command for BankdateiImportieren {
     async fn handle(p: DateiImport, ctx: &mut Ctx) -> Result<Import, Error> {
         mit_betrieb(ctx).await?;
         let k = bankkonto(ctx, p.bankkonto_id).await?;
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(p.inhalt.as_bytes())
-            .map_err(|_| validation("inhalt is not base64", "inhalt ist kein base64."))?;
-        let max = ctx
-            .services
-            .get::<crate::Grenzen>()
-            .map(|g| g.max_bytes)
-            .unwrap_or(25 * 1024 * 1024);
-        if bytes.len() > max {
-            return Err(validation(
-                format!(
-                    "the file has {} bytes; the limit is {} MB",
-                    bytes.len(),
-                    max / (1024 * 1024)
-                ),
-                format!(
-                    "Die Datei hat {} Bytes; erlaubt sind {} MB.",
-                    bytes.len(),
-                    max / (1024 * 1024)
-                ),
-            ));
-        }
-        let profil_id = p.profil_id.or(k.profil_id);
-        let mut pr = match profil_id {
-            Some(id) => Some(profil(ctx, id).await?.profil),
-            None => None,
+        let bytes = datei_bytes(ctx, &p.inhalt)?;
+        // A CSV file without a chosen profile: the saved profile that reads it, else the one
+        // proposed from it, once every question is answered (saved after the import).
+        let mut merken = p.profil_id;
+        let mut neu: Option<Profil> = None;
+        let profil_id = match p.profil_id {
+            None if !p.ueberschriften_uebernehmen && bankformat::ist_csv(&bytes) => {
+                let e = spalten_erkennen(ctx, &k, &bytes, &p.answers).await?;
+                if let Some(q) = e.erkennung.fragen.first() {
+                    let (en, de) = frage_text(q);
+                    return Err(validation(
+                        format!("the columns of this file are not certain: {en}"),
+                        format!("Bei dieser Datei ist eine Spalte nicht sicher: {de}"),
+                    )
+                    .next("Answer with answers (bank_file.recognize shows every question), or give a profile_id.")
+                    .next_de("Wähle die Spalte beim Import; oder gib ein Zuordnungsprofil an."));
+                }
+                merken = e.profil_id;
+                if e.profil_id.is_none() {
+                    neu = Some(e.erkennung.profil);
+                }
+                e.profil_id
+            }
+            x => x.or(k.profil_id),
+        };
+        let mut pr = match (profil_id, &neu) {
+            (Some(id), _) => Some(profil(ctx, id).await?.profil),
+            (None, Some(x)) => Some(x.clone()),
+            (None, None) => None,
         };
         // A profile saved before headings were required takes them from a file once, confirmed.
         if let (Some(id), Some(x)) = (profil_id, pr.as_mut())
@@ -2234,7 +2441,21 @@ impl Command for BankdateiImportieren {
             _ => "text/plain",
         };
         let out = einspielen(ctx, &k, a, bytes, medientyp, "datei_import", &p.kurse, None).await?;
-        if let Some(id) = p.profil_id.filter(|_| out.format == "csv") {
+        if let Some(x) = neu.filter(|_| out.format == "csv") {
+            let id = Uuid::new_v4();
+            sqlx::query(
+                "insert into bankprofil (mandant_id, id, name, profil, geaendert_am) values ($1, $2, $3, $4, $5)",
+            )
+            .bind(ctx.target.id())
+            .bind(id)
+            .bind(format!("{} (CSV)", k.name))
+            .bind(json(&x)?)
+            .bind(ctx.now)
+            .execute(ctx.db())
+            .await?;
+            merken = Some(id);
+        }
+        if let Some(id) = merken.filter(|_| out.format == "csv") {
             sqlx::query("update bankkonto set profil_id = $2, geaendert_am = $3 where id = $1")
                 .bind(k.bankkonto_id)
                 .bind(id)

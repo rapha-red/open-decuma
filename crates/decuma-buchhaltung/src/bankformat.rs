@@ -375,18 +375,30 @@ fn unbekannt() -> Error {
     .next_de("Exportiere den Auszug als camt.053 (Version 08) oder MT940; für eine CSV-Datei lege ein Zuordnungsprofil an (Vorlage: Beispielprofil) und gib es beim Import an.")
 }
 
+fn ist_xml(b: &[u8]) -> bool {
+    let start = b.iter().position(|c| !c.is_ascii_whitespace()).unwrap_or(b.len());
+    b[start..].starts_with(b"<")
+}
+
+fn ist_mt940(b: &[u8]) -> bool {
+    let mut zeilen = b.split(|&c| c == b'\n');
+    zeilen.clone().any(|l| l.starts_with(b":20:")) && zeilen.any(|l| l.starts_with(b":60F:") || l.starts_with(b":60M:"))
+}
+
+/// Neither camt nor MT940: a file read by a mapping profile.
+pub fn ist_csv(bytes: &[u8]) -> bool {
+    let b = ohne_bom(bytes);
+    !ist_xml(b) && !ist_mt940(b)
+}
+
 /// Reads a bank file: camt by its root namespace, MT940 by its fields `:20:` and `:60F:`/`:60M:`,
 /// else CSV by `profil`. Without a profile a file of neither kind is of an unknown format. Each
 /// statement is returned with its balance check done; `kodierung` is the encoding of an MT940 file.
 pub fn lesen(bytes: &[u8], profil: Option<&Profil>, kodierung: Option<Kodierung>) -> Result<Vec<Auszug>, Error> {
     let b = ohne_bom(bytes);
-    let start = b.iter().position(|c| !c.is_ascii_whitespace()).unwrap_or(b.len());
-    let v = if b[start..].starts_with(b"<") {
+    let v = if ist_xml(b) {
         vec![camt(b)?]
-    } else if b.split(|&c| c == b'\n').any(|l| l.starts_with(b":20:"))
-        && b.split(|&c| c == b'\n')
-            .any(|l| l.starts_with(b":60F:") || l.starts_with(b":60M:"))
-    {
+    } else if ist_mt940(b) {
         // The encoding of an MT940 file is not predictable (Kapitel 8.1 Nr. 9): as set, invalid
         // bytes refused rather than replaced; unset, UTF-8 if valid, else ISO 8859-1.
         let text = match kodierung {
@@ -1567,6 +1579,417 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         }),
         zeilen,
     })
+}
+
+// ---------- CSV recognition ----------
+
+/// A field of a mapping profile, by its name in `columns`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Feld {
+    PostingDate,
+    ValueDate,
+    Amount,
+    Saldo,
+    Name,
+    Iban,
+    RemittanceInfo,
+}
+
+impl Feld {
+    fn spalte(self, s: &mut Spalten) -> SpalteRef<'_> {
+        match self {
+            Feld::PostingDate => SpalteRef::Muss(&mut s.buchungstag),
+            Feld::Amount => SpalteRef::Muss(&mut s.betrag),
+            Feld::ValueDate => SpalteRef::Kann(&mut s.valuta),
+            Feld::Saldo => SpalteRef::Kann(&mut s.saldo),
+            Feld::Name => SpalteRef::Kann(&mut s.name),
+            Feld::Iban => SpalteRef::Kann(&mut s.iban),
+            Feld::RemittanceInfo => SpalteRef::Kann(&mut s.verwendungszweck),
+        }
+    }
+}
+
+enum SpalteRef<'a> {
+    Muss(&'a mut usize),
+    Kann(&'a mut Option<usize>),
+}
+
+impl SpalteRef<'_> {
+    fn get(&self) -> Option<usize> {
+        match self {
+            SpalteRef::Muss(x) => Some(**x),
+            SpalteRef::Kann(x) => **x,
+        }
+    }
+    fn set(&mut self, v: Option<usize>) {
+        match self {
+            SpalteRef::Muss(x) => **x = v.unwrap_or(**x),
+            SpalteRef::Kann(x) => **x = v,
+        }
+    }
+}
+
+/// What a recognition could not settle; the profile holds the first option until it is answered.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Frage {
+    /// Which of these columns (from 1) holds the field.
+    Column { field: Feld, columns: Vec<usize> },
+    /// Which date format the date columns are in.
+    DateFormat { formats: Vec<Datumsformat> },
+}
+
+/// The person's answers to the questions of a recognition, or changes to its mapping: the column
+/// (from 1) of a field, and the date format.
+#[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Antworten {
+    #[serde(default)]
+    pub columns: std::collections::BTreeMap<Feld, usize>,
+    #[serde(default)]
+    pub date_format: Option<Datumsformat>,
+}
+
+impl Antworten {
+    pub fn is_empty(&self) -> bool {
+        self.columns.is_empty() && self.date_format.is_none()
+    }
+}
+
+/// A mapping profile proposed for a CSV file, with what is still open.
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct Erkennung {
+    #[serde(rename = "profile")]
+    pub profil: Profil,
+    /// Empty: the profile is certain.
+    #[serde(rename = "questions")]
+    pub fragen: Vec<Frage>,
+    /// The headings of the file, one per column; empty for a file without a header row.
+    #[serde(rename = "headings")]
+    pub spalten: Vec<String>,
+    /// The cells of the first line read.
+    #[serde(rename = "sample")]
+    pub beispiel: Vec<String>,
+}
+
+fn nicht_erkannt(en: &str, de: &str) -> Error {
+    validation(
+        format!("the columns of this file are not recognised: {en}"),
+        format!("Die Spalten dieser Datei sind nicht erkannt: {de}"),
+    )
+    .next("Create a mapping profile for this file (bank_profile.create) and give it with the import.")
+    .next_de("Lege für diese Datei ein Zuordnungsprofil an und gib es beim Import an.")
+}
+
+/// Heading as compared with the generic names: lower case, umlauts spelled out, letters and digits only.
+fn norm(s: &str) -> String {
+    s.to_lowercase()
+        .replace('ä', "ae")
+        .replace('ö', "oe")
+        .replace('ü', "ue")
+        .replace('ß', "ss")
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
+}
+
+fn heisst(h: &str, namen: &[&str]) -> bool {
+    namen.iter().any(|n| h.contains(n))
+}
+
+fn formate_von(v: &str) -> impl Iterator<Item = Datumsformat> + '_ {
+    datumsformat_namen()
+        .into_iter()
+        .map(|n| Datumsformat(n.into()))
+        .filter(move |f| f.lesen(v).is_some())
+}
+
+/// Two letters, two check digits, letters and digits, 15 to 34 in all (spaces ignored).
+fn iban_form(v: &str) -> bool {
+    let i: Vec<u8> = v.bytes().filter(|c| *c != b' ').collect();
+    (15..=34).contains(&i.len())
+        && i[..2].iter().all(u8::is_ascii_uppercase)
+        && i[2..4].iter().all(u8::is_ascii_digit)
+        && i.iter().all(u8::is_ascii_alphanumeric)
+}
+
+/// A cell that reads as an amount in German or English notation (and is no date).
+fn betragsartig(v: &str) -> bool {
+    v.chars().any(|c| c.is_ascii_digit())
+        && formate_von(v).next().is_none()
+        && (csv_betrag(v, ',', Some('.')).is_some() || csv_betrag(v, '.', Some(',')).is_some())
+}
+
+/// Proposes a mapping profile for a CSV file from its headings and the shape of its values
+/// (kb `banking/kontoauszugsformate-camt-und-mt940.md`, CSV-Profile, Erkennung): only what is
+/// certain is settled; the rest is a question, its first option in the profile. `antworten` set
+/// columns and the date format; a field moved to a column held by another field trades places.
+/// Month-first date formats are never proposed, only offered in a question.
+pub fn erkennen(bytes: &[u8], antworten: &Antworten) -> Result<Erkennung, Error> {
+    let b = ohne_bom(bytes);
+    let (kodierung, text) = match std::str::from_utf8(b) {
+        Ok(t) => (Kodierung::Utf8, t.to_string()),
+        Err(_) => match dekodieren(b, Kodierung::Windows1252) {
+            Some(t) => (Kodierung::Windows1252, t),
+            None => (Kodierung::Latin1, dekodieren(b, Kodierung::Latin1).unwrap_or_default()),
+        },
+    };
+    let daten = |z: &[String]| {
+        z.iter().any(|c| formate_von(c.trim()).next().is_some()) && z.iter().any(|c| betragsartig(c.trim()))
+    };
+    // The delimiter whose lines with a date and an amount all have the same number (>= 2) of
+    // columns and form one block.
+    let (trenn, saetze, von, bis) = [';', '\t', ',']
+        .into_iter()
+        .find_map(|t| {
+            let saetze = datensaetze(&text, t);
+            let von = saetze.iter().position(|z| z.len() >= 2 && daten(z))?;
+            let n = saetze[von].len();
+            let bis = saetze.iter().rposition(|z| z.len() == n && daten(z))?;
+            saetze[von..=bis]
+                .iter()
+                .all(|z| z.len() == n && daten(z))
+                .then_some((t, saetze, von, bis))
+        })
+        .ok_or_else(|| {
+            nicht_erkannt(
+                "no block of lines with a date and an amount",
+                "kein Block von Zeilen mit Datum und Betrag",
+            )
+        })?;
+    let zeilen = &saetze[von..=bis];
+    let n = zeilen[0].len();
+    let kopf = von
+        .checked_sub(1)
+        .map(|i| &saetze[i])
+        .filter(|z| {
+            z.len() == n
+                && !z
+                    .iter()
+                    .any(|c| formate_von(c.trim()).next().is_some() || betragsartig(c.trim()))
+        })
+        .map(|z| z.iter().map(|c| c.trim().to_string()).collect::<Vec<_>>());
+    let h: Vec<String> = (0..n)
+        .map(|j| kopf.as_ref().map(|k| norm(&k[j])).unwrap_or_default())
+        .collect();
+    let werte = |j: usize| zeilen.iter().map(move |z| z[j].trim());
+    let gefuellt = |j: usize| werte(j).all(|v| !v.is_empty());
+
+    // Value shapes per column.
+    let datum: Vec<usize> = (0..n)
+        .filter(|&j| gefuellt(j) && werte(j).all(|v| formate_von(v).next().is_some()))
+        .collect();
+    let zahl = |j: usize, d: char, t: char| {
+        gefuellt(j) && werte(j).all(|v| v.chars().any(|c| c.is_ascii_digit()) && csv_betrag(v, d, Some(t)).is_some())
+    };
+    let kandidaten = |d: char, t: char| {
+        (0..n)
+            .filter(|j| !datum.contains(j) && zahl(*j, d, t))
+            .collect::<Vec<_>>()
+    };
+    let (de, en) = (kandidaten(',', '.'), kandidaten('.', ','));
+    let ((dezimal, tausender), betraege) = if en.iter().all(|j| de.contains(j)) {
+        ((',', '.'), de)
+    } else {
+        (('.', ','), en)
+    };
+    let sh: Vec<usize> = (0..n)
+        .filter(|&j| gefuellt(j) && werte(j).all(|v| v == "S" || v == "H"))
+        .collect();
+    let iban_spalte: Vec<usize> = (0..n)
+        .filter(|&j| werte(j).any(|v| !v.is_empty()) && werte(j).all(|v| v.is_empty() || iban_form(v)))
+        .collect();
+    let texte: Vec<usize> = (0..n)
+        .filter(|j| !datum.contains(j) && !betraege.contains(j) && !sh.contains(j) && !iban_spalte.contains(j))
+        .collect();
+
+    let mut fragen = vec![];
+    // Picks the column of a field among candidates: those named so by their heading first, then
+    // all; one is certain, several are a question (proposed: the first).
+    let mut waehle = |feld: Feld, alle: &[usize], namen: &[&str], ohne: &[usize]| -> Option<usize> {
+        let benannt: Vec<usize> = alle.iter().copied().filter(|&j| heisst(&h[j], namen)).collect();
+        let rest: Vec<usize> = alle.iter().copied().filter(|j| !ohne.contains(j)).collect();
+        let k = if benannt.is_empty() { rest } else { benannt };
+        if k.len() > 1 {
+            fragen.push(Frage::Column {
+                field: feld,
+                columns: k.iter().map(|j| j + 1).collect(),
+            });
+        }
+        k.first().copied()
+    };
+    const VALUTA: &[&str] = &["valuta", "wertstellung", "valuedate"];
+    const SALDO: &[&str] = &["saldo", "kontostand", "balance"];
+    let valuta_benannt: Vec<usize> = datum.iter().copied().filter(|&j| heisst(&h[j], VALUTA)).collect();
+    let buchungstag = waehle(Feld::PostingDate, &datum, &["buchung", "booking"], &valuta_benannt)
+        .ok_or_else(|| nicht_erkannt("no date column", "keine Datumsspalte"))?;
+    let valuta = valuta_benannt.iter().copied().find(|&j| j != buchungstag).or_else(|| {
+        (datum.len() == 2)
+            .then(|| datum.iter().copied().find(|&j| j != buchungstag))
+            .flatten()
+    });
+    let saldo_benannt: Vec<usize> = betraege.iter().copied().filter(|&j| heisst(&h[j], SALDO)).collect();
+    let betrag = waehle(Feld::Amount, &betraege, &["betrag", "umsatz", "amount"], &saldo_benannt)
+        .ok_or_else(|| nicht_erkannt("no amount column", "keine Betragsspalte"))?;
+    let saldo = saldo_benannt.iter().copied().find(|&j| j != betrag).or_else(|| {
+        (kopf.is_none() && betraege.len() == 2)
+            .then(|| betraege.iter().copied().find(|&j| j != betrag))
+            .flatten()
+    });
+    // With headings only a column named so; without, every text column.
+    let benannt = |namen: &[&str]| {
+        texte
+            .iter()
+            .copied()
+            .filter(|&j| heisst(&h[j], namen))
+            .collect::<Vec<_>>()
+    };
+    let zweck_kandidaten = match kopf {
+        None => texte.clone(),
+        Some(_) => Some(benannt(&["zweck", "purpose"]))
+            .filter(|k| !k.is_empty())
+            .unwrap_or_else(|| benannt(&["buchungstext", "beschreibung", "description"])),
+    };
+    let zweck = waehle(Feld::RemittanceInfo, &zweck_kandidaten, &[], &[]);
+    let name = if kopf.is_some() {
+        benannt(&[
+            "empfaenger",
+            "auftraggeber",
+            "zahlungspflichtig",
+            "beguenstigt",
+            "gegenpartei",
+            "name",
+            "payee",
+            "counterparty",
+        ])
+        .into_iter()
+        .find(|&j| Some(j) != zweck)
+    } else {
+        (texte.len() == 2)
+            .then(|| texte.iter().copied().find(|&j| Some(j) != zweck))
+            .flatten()
+    };
+
+    // The date format: one that reads every date of the mapped columns; day and month in an
+    // order the values do not prove is a question.
+    let mut formate: Vec<Datumsformat> = datumsformat_namen()
+        .into_iter()
+        .map(|f| Datumsformat(f.into()))
+        .filter(|f| {
+            [Some(buchungstag), valuta]
+                .into_iter()
+                .flatten()
+                .all(|j| werte(j).all(|v| f.lesen(v).is_some()))
+        })
+        .collect();
+    if formate.is_empty() {
+        formate = formate_von(werte(buchungstag).next().unwrap_or_default())
+            .filter(|f| werte(buchungstag).all(|v| f.lesen(v).is_some()))
+            .collect();
+    }
+    let valuta = valuta.filter(|&j| formate.iter().any(|f| werte(j).all(|v| f.lesen(v).is_some())));
+    let offen = |f: &Datumsformat| f.0.starts_with("TT/") || f.0.starts_with("MM/");
+    let tag_zuerst = werte(buchungstag).any(|v| {
+        v.split('/')
+            .next()
+            .and_then(|t| t.parse::<u32>().ok())
+            .is_some_and(|t| t > 12)
+    });
+    let datumsformat = match formate.iter().find(|f| !offen(f)) {
+        Some(f) => f.clone(),
+        None => {
+            let f = formate
+                .first()
+                .cloned()
+                .ok_or_else(|| nicht_erkannt("no date format", "kein Datumsformat"))?;
+            if !(tag_zuerst && f.0.starts_with("TT/")) {
+                fragen.push(Frage::DateFormat {
+                    formats: formate.clone(),
+                });
+            }
+            f
+        }
+    };
+
+    let mut profil = Profil {
+        trennzeichen: trenn,
+        kodierung,
+        kopfzeilen: von,
+        ueberschriften: kopf.clone(),
+        ohne_ueberschriften: kopf.is_none(),
+        fusszeilen: saetze.len() - 1 - bis,
+        datumsformat,
+        dezimaltrenner: dezimal,
+        tausendertrenner: Some(tausender),
+        spalten: Spalten {
+            buchungstag: buchungstag + 1,
+            valuta: valuta.map(|j| j + 1),
+            betrag: betrag + 1,
+            saldo: saldo.map(|j| j + 1),
+            name: name.map(|j| j + 1),
+            iban: (iban_spalte.len() == 1).then(|| iban_spalte[0] + 1),
+            verwendungszweck: zweck.map(|j| j + 1),
+            bankreferenz: None,
+            original_amount: None,
+            original_currency: None,
+            original_rate: None,
+        },
+        vorzeichen: match sh.as_slice() {
+            [j] => Vorzeichen::Kennzeichen {
+                spalte: j + 1,
+                soll: "S".into(),
+                haben: "H".into(),
+            },
+            _ => Vorzeichen::ImBetrag,
+        },
+        currency: None,
+    };
+
+    // The answers: a field moved to a column another field holds trades places with it.
+    for (&feld, &spalte) in &antworten.columns {
+        if spalte == 0 || spalte > n {
+            return Err(validation(
+                format!("the file has {n} columns; column {spalte} does not exist"),
+                format!("Die Datei hat {n} Spalten; Spalte {spalte} gibt es nicht."),
+            ));
+        }
+        let vorher = feld.spalte(&mut profil.spalten).get();
+        for f in [
+            Feld::PostingDate,
+            Feld::ValueDate,
+            Feld::Amount,
+            Feld::Saldo,
+            Feld::Name,
+            Feld::Iban,
+            Feld::RemittanceInfo,
+        ] {
+            if f != feld && f.spalte(&mut profil.spalten).get() == Some(spalte) {
+                f.spalte(&mut profil.spalten).set(vorher);
+            }
+        }
+        feld.spalte(&mut profil.spalten).set(Some(spalte));
+        fragen.retain(|q| !matches!(q, Frage::Column { field, .. } if *field == feld));
+    }
+    if let Some(f) = &antworten.date_format {
+        profil.datumsformat = f.clone();
+        fragen.retain(|q| !matches!(q, Frage::DateFormat { .. }));
+    }
+    profil
+        .pruefen()
+        .map_err(|e| nicht_erkannt(&e.message, e.message_de.as_deref().unwrap_or(&e.message)))?;
+    Ok(Erkennung {
+        profil,
+        fragen,
+        spalten: kopf.unwrap_or_default(),
+        beispiel: zeilen[0].iter().map(|c| c.trim().to_string()).collect(),
+    })
+}
+
+/// A saved profile fits a file when it reads it: its headings stand in the file word for word
+/// and every line reads by it.
+pub fn passt(bytes: &[u8], p: &Profil) -> bool {
+    csv(bytes, p).is_ok()
 }
 
 #[cfg(test)]
