@@ -212,7 +212,7 @@
     {/each}
   </nav>
   {#if versteckt.some((x) => x !== id)}
-    <p class="small weitere" data-testid="weitere"><span class="quiet">{t('es.weitere')}:</span> {#each versteckt.filter((x) => x !== id) as x, i (x)}{#if i}{' · '}{/if}<a href={pfad(x)}>{t(`es.s.${x}` as Key)}</a>{/each}</p>
+    <p class="small weitere" data-testid="weitere"><span class="quiet">{tz('es.weitere')}:</span> {#each versteckt.filter((x) => x !== id) as x, i (x)}{#if i}{' · '}{/if}<a href={pfad(x)}>{t(`es.s.${x}` as Key)}</a>{/each}</p>
   {/if}
 
   {#if !e}

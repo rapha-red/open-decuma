@@ -6,7 +6,7 @@
   import { query, type Schemas } from './api'
   import { t } from './i18n.svelte'
   import type { Key } from './strings'
-  import { est, angaben, setze, vorname, JAHR } from './est.svelte'
+  import { est, angaben, setze, vorname, zwei, JAHR } from './est.svelte'
 
   type Situation = Schemas['EstSituation']
   type Plan = Schemas['EstPlan']
@@ -25,6 +25,9 @@
   const ORT = ['first_place', 'collection_point', 'wide_area', 'none'] as const
   const GRUPPE = ['office', 'field_sales', 'construction_site', 'driver', 'aircrew', 'care', 'teacher', 'public_service', 'delivery_forestry', 'arts_media', 'work_clothing'] as const
   const NICHT = ['children', 'capital', 'health', 'spenden'] as const
+  const STAND = ['single', 'married', 'separated', 'divorced', 'widowed'] as const
+  /** "ihr" for two Personen, "du" for one. */
+  const tz = (k: string, v: Record<string, string> = {}) => t((zwei(e) ? k : k + '.du') as Key, v)
 
   type Inc = NonNullable<NonNullable<Situation['persons']>[number]['income']>[number]
   const job = (i: number): Inc | undefined => lage.persons?.[i]?.income?.[0]
@@ -45,7 +48,13 @@
 
 {#if e}
   <section class="lage" data-testid="lage">
-    <h2 class="label">{t('es.lage')}</h2>
+    <h2 class="label">{tz('es.lage')}</h2>
+    <label class="field stand"><span>{t('es.lage.stand')}</span>
+      <select value={lage.household?.status ?? ''} onchange={(ev) => setze('situation', null, { household: { ...(lage.household ?? {}), status: ev.currentTarget.value } })}>
+        <option value="" disabled>{t('es.pe.religion.offen')}</option>
+        {#each STAND as x (x)}<option value={x}>{t(`es.lage.s.${x}` as Key)}</option>{/each}
+      </select>
+    </label>
     <div class="spalten">
       {#each e.persons as p, i (p.id)}
         <fieldset class="wahl">
@@ -72,7 +81,7 @@
       {/each}
     </div>
     <fieldset>
-      <legend class="label">{t('es.lage.nicht')}</legend>
+      <legend class="label">{tz('es.lage.nicht')}</legend>
       {#each NICHT as k (k)}
         <label class="check"><input type="checkbox" checked={istNicht(k)} onchange={(ev) => nicht(k, ev.currentTarget.checked)} /> <span>{t(`es.lage.n.${k}` as Key)}</span></label>
       {/each}
@@ -102,6 +111,11 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
     gap: 0.75rem;
+  }
+  .stand {
+    display: grid;
+    max-width: 24rem;
+    margin-bottom: 0.75rem;
   }
   .wahl {
     display: grid;
