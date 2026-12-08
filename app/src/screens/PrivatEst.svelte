@@ -8,7 +8,7 @@
   import { go, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, tun, setze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
+  import { est, laden, tun, setze, stamm, stammSetze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
   import Icon from '../lib/Icon.svelte'
   import Quelle from '../lib/Quelle.svelte'
   import Refusal from '../lib/Refusal.svelte'
@@ -91,6 +91,41 @@
     ['av', 'nr27'],
   ] as const
   const ganz = (s: string) => Math.max(0, Math.floor(Number(s) || 0))
+  /** A field of an Angabe as stored (text, date, choice), '' when absent. */
+  const roh = (a: Angabe | undefined, k: string) => String((a?.werte as Record<string, unknown> | undefined)?.[k] ?? '')
+  /** An Angabe with an amount: its details are asked. */
+  const hat = (a: Angabe | undefined) => Number(roh(a, 'betrag')) > 0
+  type PersonWerte = { geburtsdatum?: string | null; identifikationsnummer?: string | null; iban?: string | null; bic?: string | null }
+  const pw = (pid: string) => (stamm(e, 'person', pid)?.werte ?? {}) as PersonWerte
+  const norm = (x: string | null | undefined) => (x ?? '').replace(/\s/g, '').toUpperCase()
+  // The refund account: on the record of each holder (the same IBAN on both is their joint account).
+  const konto = $derived.by(() => {
+    const ps = e?.persons ?? []
+    const erster = ps.find((p) => pw(p.id).iban)
+    const iban = erster ? norm(pw(erster.id).iban) : ''
+    return { iban, bic: erster ? (pw(erster.id).bic ?? '') : '', inhaber: iban ? ps.filter((p) => norm(pw(p.id).iban) === iban).map((p) => p.id) : [] }
+  })
+  const auslaendisch = $derived(!!konto.iban && !konto.iban.startsWith('DE'))
+  async function kontoSetze(iban: string, bic: string, inhaber: string[]) {
+    if (!e) return
+    const i = norm(iban)
+    const b = i && !i.startsWith('DE') && bic.trim() ? bic.trim().toUpperCase() : null
+    const wer = inhaber.length ? inhaber : [e.persons[0].id]
+    for (const p of e.persons) {
+      const an = !!i && wer.includes(p.id)
+      const w = pw(p.id)
+      if (an ? norm(w.iban) === i && (w.bic ?? null) === b : !w.iban) continue
+      await stammSetze('person', an ? { iban: i, bic: b } : { iban: null, bic: null }, p.id)
+    }
+  }
+  const VERSICHERUNG = ['accident_liability_risk', 'unemployment', 'disability'] as const
+  const EMPFAENGER = ['germany', 'eu_eea'] as const
+  const VERHAELTNIS = ['biological', 'foster', 'grand_or_stepchild'] as const
+  type KindWerte = { name: string; monate?: number; geburtsdatum?: string | null; family_benefits_office?: string | null; relation?: string | null; other_parent?: string | null; other_parent_died_on?: string | null; other_parent_unknown?: boolean }
+  /** How the other parent of a child of one parent is named: by name, by the day of death, or unknown. */
+  const anderer = (w: KindWerte) => (w.other_parent_unknown ? 'unbekannt' : w.other_parent_died_on ? 'tod' : 'name')
+  // The choice before its detail: "Ist gestorben" shows the day before one is typed.
+  let andereWahl = $state<Record<string, string>>({})
   const kid = (x: string) => 'f-' + x.replace(/[^a-z0-9]/gi, '-')
 </script>
 
@@ -111,6 +146,12 @@
     <legend><span class="status attn">{t('es.frage')}</span> {frage}</legend>
     <label class="check"><input type="radio" {name} checked={wert === 'true'} onchange={() => schreibe(true)} /> {t('es.ja')}</label>
     <label class="check"><input type="radio" {name} checked={wert === 'false'} onchange={() => schreibe(false)} /> {t('es.nein')}</label>
+  </fieldset>
+{/snippet}
+{#snippet wahl(name: string, frage: string, optionen: readonly string[], prefix: string, wert: string, schreibe: (v: string) => void)}
+  <fieldset class="frage" data-frage={name}>
+    <legend>{frage}</legend>
+    {#each optionen as o (o)}<label class="check"><input type="radio" {name} checked={wert === o} onchange={() => schreibe(o)} /> {t(`${prefix}.${o}` as Key)}</label>{/each}
   </fieldset>
 {/snippet}
 {#snippet merke(text: string, fall = false)}
@@ -190,6 +231,31 @@
               {/each}
               {#if e.incomplete}<p class="note attn">{t('es.pe.unvollstaendig')}</p>{/if}
             </fieldset>
+            <h2 class="label">{t('es.pe.daten')}</h2>
+            <div class="spalten">
+              {#each e.persons as p (p.id)}
+                {@const w = pw(p.id)}
+                <section class="person">
+                  <h3>{vorname(p.name)}</h3>
+                  <label class="field" for={'pgeb-' + p.id}><span>{t('es.ki.geburt')}<span class="sr"> {p.name}</span></span><input id={'pgeb-' + p.id} type="date" value={w.geburtsdatum ?? ''} onchange={(ev) => stammSetze('person', { geburtsdatum: ev.currentTarget.value || null }, p.id)} /></label>
+                  <label class="field" for={'pid-' + p.id}><span><span class="term" use:tip={t('es.pe.idnr.tip')}>{t('es.pe.idnr')}</span><span class="sr"> {p.name}</span></span><input id={'pid-' + p.id} inputmode="numeric" maxlength="14" autocomplete="off" value={w.identifikationsnummer ?? ''} onchange={(ev) => stammSetze('person', { identifikationsnummer: ev.currentTarget.value.replace(/\s/g, '') || null }, p.id)} /></label>
+                </section>
+              {/each}
+            </div>
+            {#if ihr}
+              <label class="field" for="heirat"><span>{t('es.pe.heirat')}</span><input id="heirat" type="date" value={String((stamm(e, 'ehe')?.werte as { verheiratet_am?: string } | undefined)?.verheiratet_am ?? '')} onchange={(ev) => ev.currentTarget.value && stammSetze('ehe', { verheiratet_am: ev.currentTarget.value })} /></label>
+            {/if}
+            <label class="field" for="iban"><span>{t('es.pe.iban')}</span><input id="iban" class="mono" autocomplete="off" value={konto.iban} onchange={(ev) => kontoSetze(ev.currentTarget.value, konto.bic, konto.inhaber)} /></label>
+            {#if auslaendisch}
+              <label class="field" for="bic"><span><span class="term" use:tip={t('es.pe.bic.tip')}>{t('es.pe.bic')}</span></span><input id="bic" class="mono" autocomplete="off" maxlength="11" value={konto.bic} onchange={(ev) => kontoSetze(konto.iban, ev.currentTarget.value, konto.inhaber)} /></label>
+            {/if}
+            {#if ihr && konto.iban}
+              <fieldset class="frage" data-frage="kontoinhaber">
+                <legend>{t('es.pe.inhaber')}</legend>
+                {#each e.persons as p (p.id)}<label class="check"><input type="radio" name="kontoinhaber" checked={konto.inhaber.length === 1 && konto.inhaber[0] === p.id} onchange={() => kontoSetze(konto.iban, konto.bic, [p.id])} /> {p.name}</label>{/each}
+                <label class="check"><input type="radio" name="kontoinhaber" checked={konto.inhaber.length === 2} onchange={() => kontoSetze(konto.iban, konto.bic, e!.persons.map((p) => p.id))} /> {t('es.pe.inhaber.beide')}</label>
+              </fieldset>
+            {/if}
           {:else if id === 'arbeit'}
             <div class="spalten">
               {#each e.persons as p (p.id)}
@@ -223,6 +289,10 @@
                   <!-- Once the days for both sides are stored, they alone count: the older field would disagree. -->
                   {#if !hoGesetzt[p.id]}{@render zahlfeld(`ho:${p.id}`, 'tageHomeoffice', feld(a, 'tage_zu_hause'), (x) => setze('arbeit', p.id, { tage_zu_hause: x }), t('es.tage'), p.name)}{/if}
                   <HomeOfficeDays person={p.id} jahr={e.year} onsaved={laden} klappbar ongesetzt={(x) => (hoGesetzt[p.id] = x)} />
+                  {#if Number(feld(a, 'arbeitstage')) > 0}
+                    <label class="check"><input type="checkbox" checked={roh(a, 'meeting_point') === 'true'} onchange={(ev) => setze('arbeit', p.id, { meeting_point: ev.currentTarget.checked })} /> <span class="term" use:tip={t('es.f.sammelpunkt.tip')}>{t('es.f.sammelpunkt')}</span><span class="sr"> {p.name}</span></label>
+                    <label class="field" for={'ziel-' + p.id}><span><span class="term" use:tip={t('es.f.workplace.tip')}>{t('es.f.workplace')}</span><span class="sr"> {p.name}</span></span><input id={'ziel-' + p.id} autocomplete="off" value={roh(a, 'workplace')} onchange={(ev) => setze('arbeit', p.id, { workplace: ev.currentTarget.value.trim() || null })} /></label>
+                  {/if}
                 </section>
               {/each}
             </div>
@@ -253,14 +323,28 @@
               {/if}
             {/each}
             {@render geldfeld('betrag:sonstige', 'haftpflicht', aufwand('sonstige_vorsorge'), (v) => setze('aufwand', null, { betrag: v }, 'sonstige_vorsorge'))}
+            {#if hat(aufwand('sonstige_vorsorge'))}
+              {@render wahl('versicherung', t('es.vo.art'), VERSICHERUNG, 'es.vo.art', roh(aufwand('sonstige_vorsorge'), 'insurance'), (v) => setze('aufwand', null, { insurance: v }, 'sonstige_vorsorge'))}
+            {/if}
             {@render merke(t('es.vo.nicht'))}
           {:else if id === 'kinder'}
             {#each kinder as k (k.id)}
-              {@const w = k.werte as { name: string; monate?: number }}
+              {@const w = k.werte as KindWerte}
               <section class="person">
                 <h2>{w.name}</h2>
                 <label class="field" for={'geb-' + k.id}><span>{t('es.ki.geburt')}<span class="sr"> {w.name}</span></span><input id={'geb-' + k.id} type="date" value={(w as { geburtsdatum?: string }).geburtsdatum ?? ''} onchange={(ev) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, geburtsdatum: ev.currentTarget.value || null } }))} /></label>
                 {@render zahlfeld(`monate:${k.id}`, 'monate', String(w.monate ?? 12), (x) => tun(() => command('private.set_master_record', { id: k.id, kind: 'kind', werte: { ...w, monate: Math.min(12, x) } })), t('es.monate'), w.name)}
+                <label class="field" for={'fk-' + k.id}><span><span class="term" use:tip={t('es.ki.familienkasse.tip')}>{t('es.ki.familienkasse')}</span><span class="sr"> {w.name}</span></span><input id={'fk-' + k.id} autocomplete="off" value={w.family_benefits_office ?? ''} onchange={(ev) => stammSetze('kind', { family_benefits_office: ev.currentTarget.value.trim() || null }, undefined, k.id)} /></label>
+                {@render wahl('verhaeltnis-' + k.id, tz('es.ki.verhaeltnis', { name: w.name }), VERHAELTNIS, 'es.ki.v', w.relation ?? '', (v) => stammSetze('kind', { relation: v }, undefined, k.id))}
+                {#if !ihr && w.relation && w.relation !== 'foster'}
+                  {@const fall = andereWahl[k.id] ?? anderer(w)}
+                  {@render wahl('anderer-' + k.id, t('es.ki.andere', { name: w.name }), ['name', 'tod', 'unbekannt'], 'es.ki.a', fall, (v) => ((andereWahl[k.id] = v), v === 'name' ? stammSetze('kind', { other_parent_unknown: false, other_parent_died_on: null }, undefined, k.id) : v === 'unbekannt' ? stammSetze('kind', { other_parent_unknown: true, other_parent_died_on: null }, undefined, k.id) : stammSetze('kind', { other_parent_unknown: false }, undefined, k.id)))}
+                  {#if fall === 'name'}
+                    <label class="field" for={'ap-' + k.id}><span>{t('es.ki.andere.name')}<span class="sr"> {t('es.ki.andere', { name: w.name })}</span></span><input id={'ap-' + k.id} autocomplete="off" value={w.other_parent ?? ''} onchange={(ev) => stammSetze('kind', { other_parent: ev.currentTarget.value.trim() || null }, undefined, k.id)} /></label>
+                  {:else if fall === 'tod'}
+                    <label class="field" for={'at-' + k.id}><span>{t('es.ki.a.tag')}<span class="sr"> {t('es.ki.andere', { name: w.name })}</span></span><input id={'at-' + k.id} type="date" value={w.other_parent_died_on ?? ''} onchange={(ev) => stammSetze('kind', { other_parent_died_on: ev.currentTarget.value || null }, undefined, k.id)} /></label>
+                  {/if}
+                {/if}
                 <button type="button" class="btn" onclick={() => tun(() => command('private.remove_master_record', { id: k.id }))}>{t('es.ki.entfernen', { name: w.name })}</button>
               </section>
             {/each}
@@ -276,10 +360,21 @@
             {/if}
             {@render geldfeld('betrag:kibe', 'hort', aufwand('kinderbetreuung'), (v) => setze('aufwand', null, { betrag: v }, 'kinderbetreuung'))}
             <label class="check"><input type="checkbox" checked={feld(aufwand('kinderbetreuung'), 'ueberweisung') !== 'false'} onchange={(ev) => setze('aufwand', null, { ueberweisung: ev.currentTarget.checked }, 'kinderbetreuung')} /> <span>{t('es.f.ueberweisung')}</span></label>
+            {#if hat(aufwand('kinderbetreuung'))}
+              {@const kb = aufwand('kinderbetreuung')}
+              <label class="field" for="kibe-anbieter"><span>{t('es.ki.anbieter')}</span><input id="kibe-anbieter" autocomplete="off" value={roh(kb, 'provider')} onchange={(ev) => setze('aufwand', null, { provider: ev.currentTarget.value.trim() || null }, 'kinderbetreuung')} /></label>
+              <div class="zeitraum">
+                <label class="field" for="kibe-von"><span>{t('es.ki.von')}</span><input id="kibe-von" type="date" min={`${e.year}-01-01`} max={`${e.year}-12-31`} value={roh(kb, 'from')} onchange={(ev) => setze('aufwand', null, { from: ev.currentTarget.value || null }, 'kinderbetreuung')} /></label>
+                <label class="field" for="kibe-bis"><span>{t('es.ki.bis')}</span><input id="kibe-bis" type="date" min={`${e.year}-01-01`} max={`${e.year}-12-31`} value={roh(kb, 'to')} onchange={(ev) => setze('aufwand', null, { to: ev.currentTarget.value || null }, 'kinderbetreuung')} /></label>
+              </div>
+            {/if}
             {@render merke(t('es.ki.vor'))}
             {@render merke(t('es.ki.fall'), true)}
           {:else if id === 'spenden'}
             {@render geldfeld('betrag:spende', 'spenden', aufwand('spende'), (v) => setze('aufwand', null, { betrag: v }, 'spende'))}
+            {#if hat(aufwand('spende'))}
+              {@render wahl('empfaenger', t('es.sp.empfaenger'), EMPFAENGER, 'es.sp.empfaenger', roh(aufwand('spende'), 'recipient'), (v) => setze('aufwand', null, { recipient: v }, 'spende'))}
+            {/if}
             <div class="spalten">
               {#each e.persons as p (p.id)}
                 {@render geldfeld(`kirchensteuer_gezahlt:${p.id}`, 'kirchensteuer', vorsorge(p.id), (v) => setze('vorsorge', p.id, { kirchensteuer_gezahlt: v }), p.name)}
@@ -520,6 +615,11 @@
   }
   .merke {
     margin: 0;
+  }
+  .zeitraum {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--s3);
   }
   .weiter {
     display: flex;

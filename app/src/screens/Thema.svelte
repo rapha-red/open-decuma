@@ -165,12 +165,14 @@
     register: ['registergericht', 'registernummer'],
     personen: ['steuernummer', 'finanzamt', 'context'],
   }
+  // A household has no company sheet: its address is asked with the Personen (the Einkommensteuererklärung needs it).
+  const felder = $derived(thema === 'personen' && gruppe === 'privat' ? (['strasse', 'plz', 'ort', ...FELDER.personen] as (keyof typeof f)[]) : (FELDER[thema] ?? []))
   /** The API name of a form field. */
   const api = (k: string) => ({ anzeigename: 'display_name', strasse: 'street', plz: 'postal_code', ort: 'city' } as Record<string, string>)[k] ?? k
   // I-26: after the first Meldung name, Steuernummer and USt-IdNr. change only with a Begründung.
   let idGrund = $state('')
   const identitaetGeaendert = $derived(
-    info.gemeldet && (f.anzeigename.trim() !== info.display_name || (FELDER[thema] ?? []).some((k) => (k === 'steuernummer' || k === 'ust_idnr') && leer(f[k]) !== (info[k] ?? null))),
+    info.gemeldet && (f.anzeigename.trim() !== info.display_name || felder.some((k) => (k === 'steuernummer' || k === 'ust_idnr') && leer(f[k]) !== (info[k] ?? null))),
   )
 
   async function speichern(e: SubmitEvent) {
@@ -259,8 +261,8 @@
           if (Object.keys(p).length > 1) await command('master_data.set_from', p)
         }
         // The context is cleared with an empty string (null leaves it as it is).
-        const vorher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' ? info.display_name : k === 'context' ? (info.context ?? '') : ((info as Record<string, unknown>)[api(k)] ?? null)]))
-        const nachher = Object.fromEntries(FELDER[thema].map((k) => [api(k), k === 'anzeigename' || k === 'context' ? f[k].trim() : leer(f[k])]))
+        const vorher = Object.fromEntries(felder.map((k) => [api(k), k === 'anzeigename' ? info.display_name : k === 'context' ? (info.context ?? '') : ((info as Record<string, unknown>)[api(k)] ?? null)]))
+        const nachher = Object.fromEntries(felder.map((k) => [api(k), k === 'anzeigename' || k === 'context' ? f[k].trim() : leer(f[k])]))
         if (JSON.stringify(vorher) !== JSON.stringify(nachher)) {
           const r = await command('master_data.set', nachher as never, { begruendung: identitaetGeaendert ? idGrund.trim() : undefined })
           warnungen = r.warnings
@@ -366,7 +368,7 @@
           </fieldset>
         {/if}
       {/if}
-      {#each FELDER[thema] as k (k)}
+      {#each felder as k (k)}
         {#if k === 'context'}
           <Kontext bind:value={f.context} privat={gruppe === 'privat'} />
         {:else}
