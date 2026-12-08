@@ -2053,11 +2053,31 @@ pub fn answer(s: &Situation, code: &str, person: Option<usize>) -> Option<Answer
     })
 }
 
+fn worker(x: &Income) -> bool {
+    use IncomeKind::*;
+    matches!(x.kind, Employee | Beamter | Pensioner | Minijob | WageReplacement)
+}
+
+impl PersonSituation {
+    /// Income the work sections (Anlage N, Werbungskosten) apply to is stated.
+    pub fn works(&self) -> bool {
+        self.income.iter().flatten().any(worker)
+    }
+
+    /// A Lohnsteuerbescheinigung is expected: Arbeitnehmer, Beamter or Pensionär (Merkmal 2,
+    /// Unterlagen "Lohnsteuerbescheinigung").
+    pub fn expects_lohnsteuerbescheinigung(&self) -> bool {
+        use IncomeKind::*;
+        self.income
+            .iter()
+            .flatten()
+            .any(|x| matches!(x.kind, Employee | Beamter | Pensioner))
+    }
+}
+
 /// Sections of the interview the situation rules out: only on an explicit "no".
 pub fn sections_not_applicable(s: &Situation) -> Vec<&'static str> {
-    use IncomeKind::*;
     let mut v = vec![];
-    let worker = |x: &Income| matches!(x.kind, Employee | Beamter | Pensioner | Minijob | WageReplacement);
     if !s.persons.is_empty()
         && s.persons
             .iter()
