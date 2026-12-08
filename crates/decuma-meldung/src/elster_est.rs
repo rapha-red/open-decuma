@@ -127,6 +127,14 @@ const ORDER: &[&str] = &[
     "N/Wk/Weitere_Wk/Sonst/E0205405",
     "N/Wk/Weitere_Wk/Sonst/E0205406",
     "N/Wk/Weitere_Wk/Sum/E0204803",
+    "KAP/Sp_PB/E1901402",
+    "KAP/KapErt_kein_inl_StAbz/E1901501",
+    "KAP/KapErt_kein_inl_StAbz/E1901702",
+    "KAP/KapErt_kein_inl_StAbz/E1901701",
+    "KAP/KapErt_kein_inl_StAbz/E1901802",
+    "KAP/KapErt_kein_inl_StAbz/E1901903",
+    "KAP/KapErt_kein_inl_StAbz/E1902001",
+    "KAP/St_Abz_Betr_Inl_u_Inv_Ert/E1905101",
     "R/Leibr_gesetzl/Einz/E1800301",
     "R/Leibr_gesetzl/Einz/E1800606",
     "R/Leibr_gesetzl/Einz/E1800501",
@@ -166,6 +174,8 @@ enum R {
 enum F {
     /// GeldBetragOhneCent: whole euros, cents rounded in the taxpayer's favour.
     Euro(R),
+    /// GeldBetragMitCent.
+    Cent,
     /// A whole number above zero (days, km).
     Count,
     Date,
@@ -295,6 +305,16 @@ fn ziel(anlage: &str, rest: &str) -> Option<Ziel> {
             sum: "HA_35a/St_Erm/Handw_L/Sum/E0111215",
         },
         ("sonstiges", "z21") => Feld("Sonst/EVEG/E0109504", One),
+        // Anlage KAP, the lines of the person's own entries (veranlagung::NOT_COMPUTED, D-425):
+        // Jahresdokumentation E10 2025, "KAP - Felder". Losses are rounded up, income down.
+        ("kap", "z17") => Feld("KAP{P}/Sp_PB/E1901402", Euro(Down)),
+        ("kap", "z18") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901501", Euro(Down)),
+        ("kap", "z19") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901702", Euro(Down)),
+        ("kap", "z20") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901701", Euro(Down)),
+        ("kap", "z22") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901802", Euro(Up)),
+        ("kap", "z23") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1901903", Euro(Up)),
+        ("kap", "z26") => Feld("KAP{P}/KapErt_kein_inl_StAbz/E1902001", Euro(Down)),
+        ("kap", "z41") => Feld("KAP{P}/St_Abz_Betr_Inl_u_Inv_Ert/E1905101", Cent),
         _ => return None,
     })
 }
@@ -336,6 +356,8 @@ enum Wo {
     Spenden,
     Anlagen,
     Konto,
+    /// The person's own entries on a topic Decuma does not compute.
+    Eigene,
     /// Nowhere yet: this version cannot transmit it directly.
     Version,
 }
@@ -384,6 +406,11 @@ impl Wo {
                 "Konto > Unternehmen > Persons and Steuernummern",
                 "Konto > Unternehmen > Personen und Steuernummern",
             ),
+            Wo::Eigene => (
+                "input.set (kind own_entry)",
+                "Einkommensteuererklärung > Personen",
+                "Einkommensteuererklärung > Personen",
+            ),
             Wo::Version => ("", "", ""),
         }
     }
@@ -421,6 +448,8 @@ fn vordruck(k: &str) -> &'static str {
         "s" => "Anlage S",
         "g" => "Anlage G",
         "v" => "Anlage V",
+        "kap" => "Anlage KAP",
+        "rav" => "Anlage R-AV/bAV",
         _ => "Hauptvordruck",
     }
 }
@@ -433,6 +462,7 @@ fn wo_von(k: &str) -> Wo {
         "sa" => Wo::Spenden,
         "kind" => Wo::Kinder,
         "r" | "s" | "g" | "v" => Wo::Anlagen,
+        "kap" => Wo::Eigene,
         _ => Wo::Version,
     }
 }
@@ -534,6 +564,7 @@ fn format(f: F, v: &str, k: &str) -> Result<String, Refusal> {
     let (wo, en, de) = (wo_von(k), format!("{form}, value {k}"), format!("{form}, Wert {k}"));
     match f {
         F::Euro(r) => Ok(euro(zahl(v, wo, &en, &de)?, r)),
+        F::Cent => cent(zahl(v, wo, &en, &de)?, wo, &en, &de),
         F::Count => match v.trim().parse::<u32>() {
             Ok(n) if n > 0 => Ok(n.to_string()),
             _ => Err(nein(
@@ -1092,6 +1123,19 @@ pub fn est(stand: &Value, mode: Mode) -> Result<DataSet, Refusal> {
         ));
     }
     let j: i32 = jahr.parse().unwrap_or_default();
+    // A topic Decuma does not compute, answered with yes, without the person's own entries.
+    if let Some(n) = stand["not_computed"].as_array().and_then(|a| a.first()) {
+        let form = text(n, "form");
+        return Err(if n["takes_entries"].as_bool() == Some(true) {
+            nein(
+                Wo::Eigene,
+                format!("{form}: your own entries are missing"),
+                format!("{form}: Deine eigenen Eintragungen fehlen"),
+            )
+        } else {
+            nein(Wo::Version, form, form)
+        });
+    }
     let werte: BTreeMap<String, String> = serde_json::from_value(stand["werte"].clone())
         .map_err(|e| nein(Wo::Version, format!("the values ({e})"), format!("Die Werte ({e})")))?;
     let d = &stand["declarant"];
@@ -1417,7 +1461,7 @@ mod tests {
     #[test]
     fn est_golden() {
         let s = staende();
-        assert_eq!(s.len(), 6);
+        assert_eq!(s.len(), 7);
         for (name, stand) in s {
             let d = est(&stand, Mode::Test).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(d.datenart, "ESt_2025");
@@ -1440,7 +1484,7 @@ mod tests {
     /// Angabe is named.
     #[test]
     fn est_refuses() {
-        let (name, base) = staende().remove(3);
+        let (name, base) = staende().remove(4);
         assert_eq!(name, "est-2025-rente");
         let refused = |f: &dyn Fn(&mut Value)| {
             let mut s = base.clone();
@@ -1454,6 +1498,7 @@ mod tests {
             ("vorsorge.sonstige", "kind of insurance"),
             ("sa.a.z4", "cannot transmit"),
             ("v.1.z15", "cannot transmit"),
+            ("n.a.z20", "cannot transmit"),
         ] {
             let x = refused(&|s| s["werte"][k] = json!("100"));
             assert!(x.contains(e), "{k}: {x}");
@@ -1467,6 +1512,11 @@ mod tests {
             "{de}"
         );
         assert!(refused(&|s| s["declarant"]["iban"] = Value::Null).contains("IBAN"));
+        // A topic not computed (D-425) without the person's own entries is never sent as if absent.
+        assert!(
+            refused(&|s| s["not_computed"] = json!([{ "form": "Anlage KAP", "takes_entries": true }]))
+                .contains("Anlage KAP: your own entries are missing")
+        );
         assert!(refused(&|s| s["declarant"]["account_holders"] = json!([])).contains("holder"));
         // Without a religion: 11 only where no Kirchensteuer appears; Kirchensteuer on the
         // Lohnsteuerbescheinigung, paid in Sonderausgaben Zeile 4 or a church member is refused.
@@ -1498,7 +1548,7 @@ mod tests {
         }
         assert!(refused(&|s| s["zeitraum"] = json!("2026")).contains("2026"));
         assert!(refused(&|s| s["personen"] = json!(["a", "b"])).contains("Personen"));
-        let (name, zv) = staende().remove(5);
+        let (name, zv) = staende().remove(6);
         assert_eq!(name, "est-2025-zusammen");
         let with = |f: &dyn Fn(&mut Value)| {
             let mut s = zv.clone();
@@ -1544,7 +1594,7 @@ mod tests {
     /// 100500001), or alone line 14 (the relation ended by death) or line 15 (whereabouts unknown).
     #[test]
     fn est_other_parent() {
-        let (name, v) = staende().remove(4);
+        let (name, v) = staende().remove(5);
         assert_eq!(name, "est-2025-varianten");
         let mit = |f: &dyn Fn(&mut Value)| {
             let mut s = v.clone();
@@ -1569,7 +1619,7 @@ mod tests {
     /// down; a sum adds its rounded items; a field with cents keeps them.
     #[test]
     fn est_rounds_in_favour() {
-        let (name, v) = staende().remove(4);
+        let (name, v) = staende().remove(5);
         assert_eq!(name, "est-2025-varianten");
         let x = est(&v, Mode::Test).unwrap().xml;
         for e in [

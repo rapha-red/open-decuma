@@ -87,6 +87,30 @@ pub(crate) async fn stand(ctx: &mut Ctx, meldung: &str) -> Result<Stand, Error> 
     if let Some(d) = declarant(ctx, &g, &personen).await? {
         stand["declarant"] = d;
     }
+    // D-425: the own entries as released (kept with the Freigabe), and the topics answered with yes
+    // that have none in the household: the data set cannot hold them yet (decuma_meldung::elster_est).
+    let eigene: Vec<&str> = werte
+        .iter()
+        .filter(|w| w.own_entry)
+        .map(|w| w.schluessel.as_str())
+        .collect();
+    if !eigene.is_empty() {
+        stand["own_entries"] = json!(eigene);
+    }
+    let offen: Vec<Value> = e
+        .not_computed
+        .iter()
+        .filter(|n| {
+            !g.haushalt.own_entries.iter().any(|o| {
+                decuma_einkommensteuer::veranlagung::entry_line(&o.form, o.line)
+                    .is_some_and(|(t, _)| t.topic == n.topic)
+            })
+        })
+        .map(|n| json!({ "form": n.form, "takes_entries": !n.entry_lines.is_empty() }))
+        .collect();
+    if !offen.is_empty() {
+        stand["not_computed"] = json!(offen);
+    }
     let hash = decuma_meldung::hash(&stand);
     Ok(Stand {
         meldung: meldung.into(),
@@ -116,6 +140,8 @@ pub struct Freigabe {
 
 #[derive(Serialize, schemars::JsonSchema)]
 pub struct Schaetzung {
+    /// The forms the estimate leaves out: topics Decuma does not compute yet (D-425).
+    pub excludes: Vec<String>,
     pub festzusetzende_einkommensteuer: Decimal,
     pub solidaritaetszuschlag: Decimal,
     pub kirchensteuer: Option<Decimal>,
@@ -212,24 +238,6 @@ fn fehlt(s: &Stand, f: &Fakten, sp: Sprache) -> Option<(Schritt, Error)> {
         text: tx(sp, en, de),
         href,
     };
-    if !s.g.haushalt.ausserhalb.is_empty() {
-        let next =
-            "In Mein ELSTER fertigstellen oder fachlich klären lassen; die Werte bis hierher stehen im Eingabeblatt";
-        return Some((
-            schritt(
-                "ausserhalb_des_umfangs",
-                "Finish the return in Mein ELSTER or have it assessed; the values so far are on the input sheet.",
-                next,
-                format!("#/steuern/{}/eingabeblatt", s.meldung),
-            ),
-            conflict(
-                "the Erklärung contains a case this product does not compute",
-                "Die Erklärung enthält einen Fall, den das Programm nicht rechnet.",
-                "Finish the return in Mein ELSTER or have it assessed; the values so far are on the input sheet.",
-                next,
-            ),
-        ));
-    }
     let diese = s.e.meldungen.iter().find(|m| m.person == s.fuer);
     if let Some(o) = s.e.offen.iter().find(|o| {
         o.sperrt()
@@ -356,17 +364,24 @@ impl Command for MeldungLesen {
         let zurueck =
             s.e.offen
                 .iter()
-                .any(|o| o.haelt_zurueck() && (s.fuer.is_none() || o.person.is_none() || o.person == s.fuer));
+                .any(|o| o.withholds_estimate() && (s.fuer.is_none() || o.person.is_none() || o.person == s.fuer));
         let schaetzung = (!zurueck).then(|| Schaetzung {
+            excludes: s.e.not_computed.iter().map(|n| n.form.to_string()).collect(),
             festzusetzende_einkommensteuer: rechnung.map_or(Decimal::ZERO, |r| r.festzusetzende_einkommensteuer),
             solidaritaetszuschlag: rechnung.map_or(Decimal::ZERO, |r| r.solidaritaetszuschlag),
             kirchensteuer: rechnung.and_then(|r| r.kirchensteuer),
             erstattung: rechnung.map_or(Decimal::ZERO, |r| r.erstattung),
-            hinweis: tx(
-                sp,
-                "Estimate by the formula of the statute; the Finanzamt computes the tax.",
-                "Schätzung nach der Formel des Gesetzes; die Steuer rechnet das Finanzamt.",
-            ),
+            hinweis: {
+                let h = tx(
+                    sp,
+                    "Estimate by the formula of the statute; the Finanzamt computes the tax.",
+                    "Schätzung nach der Formel des Gesetzes; die Steuer rechnet das Finanzamt.",
+                );
+                match crate::ohne(&s.e, sp) {
+                    Some(o) => format!("{o}. {h}"),
+                    None => h,
+                }
+            },
         });
         let abweichungen = match &f.uebermittelt {
             Some(g) => angaben::abweichungen(&g.stand["werte"], &s.stand["werte"])
@@ -693,7 +708,9 @@ const REIHENFOLGE: &[&str] = &[
     "Außergewöhnliche Belastungen",
     "Haushaltsnahe Aufwendungen",
     "Kind",
+    "KAP",
     "R",
+    "R-AV/bAV",
     "V",
     "S",
     "G",
@@ -1086,6 +1103,17 @@ impl Command for FormularEst {
                     zeilen: (*z).into(),
                     grund: (*g).into(),
                 })
+                // The topics not computed (D-425), from the same list the Erklärung uses.
+                .chain(v::NOT_COMPUTED.iter().map(|n| NichtUnterstuetzt {
+                    anlage: n.form.into(),
+                    zeilen: if n.lines.is_empty() { "alle".into() } else { n.lines.into() },
+                    grund: if n.entry_lines.is_empty() {
+                        "Not computed; entered in Mein ELSTER".into()
+                    } else {
+                        let z: Vec<String> = n.entry_lines.iter().map(|l| l.line.to_string()).collect();
+                        format!("Not computed; the person enters lines {} herself and they go into the Erklärung as entered", z.join(", "))
+                    },
+                }))
                 .collect(),
         })
     }

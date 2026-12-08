@@ -1036,7 +1036,9 @@ async fn refusals_warnings_and_hinweise() {
         .await;
     assert!(codes(&w).contains(&"steuerfreier_teil_ersatzweise".to_string()), "{w}");
 
-    // A case outside the scope: the estimate is incomplete, the Freigabe refused, the sheet readable.
+    // A topic Decuma does not compute (D-425): it names Anlage and Zeilen and takes the person's own
+    // entry on those lines only; the entry goes into the Erklärung marked as hers, and the estimate
+    // says what it leaves out.
     i.ok(
         &t,
         &m,
@@ -1045,21 +1047,45 @@ async fn refusals_warnings_and_hinweise() {
     )
     .await;
     let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
-    assert_eq!(e["incomplete"], true);
-    let l = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" })).await;
-    let (s, r) = i
-        .cmd(
-            &t,
-            &m,
-            "est.release",
-            json!({ "meldung": "est-2025-a", "hash": l["stand_hash"], "offene_punkte_gelesen": true }),
-        )
-        .await;
-    assert_eq!((s, r["code"].as_str()), (409, Some("conflict")), "{r}");
+    let kap = &e["result"]["not_computed"][0];
     assert_eq!(
-        r["next_step"],
-        "In Mein ELSTER fertigstellen oder fachlich klären lassen; die Werte bis hierher stehen im Eingabeblatt"
+        (kap["form"].as_str(), kap["lines"].as_str()),
+        (Some("Anlage KAP"), Some("17 bis 26a, 41")),
+        "{kap}"
     );
+    assert!(
+        kap["next_step"]
+            .as_str()
+            .unwrap()
+            .starts_with("Das rechnet Decuma noch nicht. Trag es in Anlage KAP, Zeilen 18 bis 26a, ein")
+    );
+    let a = e["persons"][0]["id"].clone();
+    let eigen = |line: u32, amount: &str| json!({ "year": 2025, "kind": "own_entry", "bezug": a, "werte": { "form": "kap", "line": line, "amount": amount } });
+    let (s, r) = i.cmd(&t, &m, "input.set", eigen(7, "100")).await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ok(&t, &m, "input.set", eigen(19, "1500.00")).await;
+    i.ok(&t, &m, "input.set", eigen(19, "500.00")).await;
+    let l = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025-a" })).await;
+    let w = l["werte"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["schluessel"] == "kap.a.z19")
+        .unwrap();
+    assert_eq!(
+        (n(&w["wert"]), &w["own_entry"]),
+        ("2000".to_string(), &json!(true)),
+        "{w}"
+    );
+    assert_eq!(l["stand"]["own_entries"], json!(["kap.a.z19"]));
+    assert_eq!(l["schaetzung"]["excludes"], json!(["Anlage KAP"]), "{l}");
+    assert!(
+        l["schaetzung"]["notice"]
+            .as_str()
+            .unwrap()
+            .starts_with("Schätzung ohne Anlage KAP.")
+    );
+    assert_ne!(l["release_missing"]["code"], "ausserhalb_des_umfangs");
     i.ende().await;
 }
 

@@ -58,6 +58,15 @@ pub(crate) use decuma_commands::internal;
 
 pub(crate) use decuma_commands::validation;
 
+/// "Schätzung ohne Anlage KAP": the forms of the topics the estimate leaves out (D-425), or none.
+pub(crate) fn ohne(e: &Ergebnis, sp: Sprache) -> Option<String> {
+    let forms: Vec<&str> = e.not_computed.iter().map(|n| n.form).collect();
+    (!forms.is_empty()).then(|| {
+        let f = forms.join(", ");
+        tx(sp, format!("Estimate without {f}"), format!("Schätzung ohne {f}"))
+    })
+}
+
 pub(crate) fn tx(sp: Sprache, en: impl Into<String>, de: impl Into<String>) -> String {
     match sp {
         Sprache::De => de.into(),
@@ -365,6 +374,17 @@ pub struct AufwandAngabe {
     pub to: Option<NaiveDate>,
 }
 
+/// An amount on a line of a topic Decuma does not compute yet (`veranlagung::NOT_COMPUTED`); the
+/// Person is the `bezug`.
+#[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OwnEntryAngabe {
+    /// kap, n, est1a or rav.
+    pub form: String,
+    pub line: u32,
+    pub amount: Decimal,
+}
+
 fn gemeinsam() -> Traeger {
     Traeger::Gemeinsam
 }
@@ -597,6 +617,26 @@ pub(crate) fn angabe_pruefen(art: &str, jahr: i32, w: &Value) -> Result<(), Erro
             }
             Ok(())
         }
+        "own_entry" => {
+            let o: OwnEntryAngabe = parse(art, w)?;
+            let Some((_, l)) = v::entry_line(&o.form, o.line) else {
+                return Err(feld(
+                    "line",
+                    &format!(
+                        "{} line {} takes no own entry; the lines are listed under result.not_computed",
+                        o.form, o.line
+                    ),
+                    &format!(
+                        "{} Zeile {} nimmt keine eigene Eintragung; die Zeilen stehen unter result.not_computed",
+                        o.form, o.line
+                    ),
+                ));
+            };
+            if o.amount < Decimal::ZERO && !l.negative {
+                return Err(feld("amount", "no negative amount", "kein negativer Betrag"));
+            }
+            Ok(())
+        }
         "rente_jahr" => {
             let r: RenteJahr = parse(art, w)?;
             if r.jahresbetrag < Decimal::ZERO {
@@ -774,6 +814,7 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
 
     let mut personen = vec![];
     let mut hp = vec![];
+    let mut own_entries = vec![];
     for (id, vorname, nachname) in &personen_db {
         let ps: PersonStamm = stamm_von("person", *id)
             .and_then(|s| serde_json::from_value(s.werte.clone()).ok())
@@ -869,6 +910,15 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
                 gewerbeertrag: g.gewerbeertrag,
             });
         }
+        for a in angaben_von("own_entry", Some(*id)) {
+            let o: OwnEntryAngabe = parse(&a.art, &a.werte)?;
+            own_entries.push(v::OwnEntry {
+                form: o.form,
+                line: o.line,
+                amount: o.amount,
+                person: hp.len(),
+            });
+        }
         hp.push(p);
         personen.push(PersonInfo {
             id: *id,
@@ -948,6 +998,7 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
         aufteilung_35a_a,
         mietobjekte,
         ausserhalb,
+        own_entries,
     };
     Ok(Geladen {
         jahr,

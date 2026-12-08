@@ -38,6 +38,9 @@ pub enum OffenArt {
     Rueckfrage,
     /// The entry touches a topic that depends on the facts of the case; computed as stated.
     Fachlich,
+    /// A topic Decuma does not compute yet: the person enters its lines herself, the estimate leaves
+    /// it out and says so (D-425).
+    NotComputed,
 }
 
 // Internal: ADR 0039
@@ -63,9 +66,14 @@ impl Offen {
     pub fn sperrt(&self) -> bool {
         self.art == OffenArt::Freigabe
     }
-    /// Withholds a figure (everything but a plain Fachlich flag).
+    /// Withholds a figure (everything but a plain Fachlich flag): the engine does not decide it.
     pub fn haelt_zurueck(&self) -> bool {
         self.art != OffenArt::Fachlich
+    }
+    /// Withholds the estimate shown to the person; a topic not computed only shortens it ("Schätzung
+    /// ohne Anlage KAP").
+    pub fn withholds_estimate(&self) -> bool {
+        self.haelt_zurueck() && self.art != OffenArt::NotComputed
     }
 }
 

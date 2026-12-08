@@ -394,10 +394,11 @@ pub struct AngabePayload {
     /// The Angabe to replace; absent: a new one.
     #[serde(default)]
     pub id: Option<Uuid>,
-    /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn.
+    /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
+    /// own_entry (a line of a topic not computed, `result.not_computed`).
     #[serde(rename = "kind")]
     pub art: String,
-    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge), the master record (mietobjekt_jahr,
+    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,
     /// rente_jahr) or the Betrieb (gewinn).
     #[serde(default)]
     pub bezug: Option<Uuid>,
@@ -425,6 +426,28 @@ pub(crate) async fn angabe_schreiben(ctx: &mut Ctx, p: &AngabePayload, herkunft:
     match p.art.as_str() {
         "lohnsteuerbescheinigung" | "arbeit" | "vorsorge" => {
             bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?
+        }
+        "own_entry" => {
+            bezug_pruefen(ctx, "person", p.bezug, "Person", "die Person").await?;
+            let o: crate::OwnEntryAngabe = serde_json::from_value(p.werte.clone()).map_err(internal)?;
+            let (n, _) = v::entry_line(&o.form, o.line).ok_or_else(|| internal("entry line"))?;
+            let ja: bool = sqlx::query_scalar("select $2 = any(ausserhalb) from est_erklaerung where jahr = $1")
+                .bind(p.jahr)
+                .bind(n.topic)
+                .fetch_one(ctx.db())
+                .await?;
+            if !ja {
+                return Err(validation(
+                    format!(
+                        "line: {} line {} belongs to the case {}, which is not answered with yes (tax_return.configure, ausserhalb)",
+                        o.form, o.line, n.topic
+                    ),
+                    format!(
+                        "line: {} Zeile {} gehört zum Fall {}, der nicht mit Ja beantwortet ist.",
+                        o.form, o.line, n.topic
+                    ),
+                ));
+            }
         }
         "mietobjekt_jahr" | "rente_jahr" => {
             let art = if p.art == "mietobjekt_jahr" {
@@ -1915,7 +1938,7 @@ fn regel_hinweise(
 fn einfach(g: &Geladen, e: &Ergebnis, hinweise: &[Hinweis], offene: &[Punkt], sp: Sprache) -> Einfach {
     let ihr = g.personen.len() == 2;
     let betrag = v::ausgang(e);
-    let zurueck = e.offen.iter().any(|o| o.haelt_zurueck());
+    let zurueck = e.offen.iter().any(|o| o.withholds_estimate());
     let (richtung, satz) = if zurueck {
         (
             "offen",
