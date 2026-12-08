@@ -3570,6 +3570,11 @@ fn antwort_text(code: &str, s: Sprache) -> String {
         "payment_stands" => s.pick("The card payment stands as recorded", "Die Kartenzahlung stimmt so"),
         "capture_corrected" => s.pick("I correct the capture", "Ich korrigiere die Erfassung"),
         "sammelposten" => s.pick("Sammelposten (pool)", "Sammelposten"),
+        "dieselbe_zahlung" => s.pick("Yes, the same payment read twice", "Ja, dieselbe Zahlung, zweimal eingelesen"),
+        "zwei_zahlungen" => s.pick("No, two payments", "Nein, zwei Zahlungen"),
+        "book" => s.pick("Book it", "Buchen"),
+        "assign" => s.pick("Assign it to a Buchung", "Einer Buchung zuordnen"),
+        "erledigt" => s.pick("Done", "Erledigt"),
         other => other,
     }
     .into()

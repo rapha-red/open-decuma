@@ -1500,6 +1500,10 @@ async fn a_retired_duplicate_no_longer_breaks_the_balance_continuity() {
         (Some("retire_duplicate"), Some(doppelt.as_str()), Some(erste.as_str())),
         "{v}"
     );
+    assert_eq!(
+        v["questions"][0]["antworten"][0]["text"], "Ja, dieselbe Zahlung, zweimal eingelesen",
+        "the answer shows its label, not its code: {v}"
+    );
     i.ok(
         &t,
         &m,
