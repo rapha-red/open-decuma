@@ -2272,6 +2272,67 @@
         "payload": {
           "additionalProperties": false,
           "properties": {
+            "answers": {
+              "additionalProperties": false,
+              "description": "CSV without profile_id: answers to the questions of bank_file.recognize; open ones refuse.",
+              "properties": {
+                "columns": {
+                  "additionalProperties": false,
+                  "default": {},
+                  "properties": {
+                    "amount": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "iban": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "name": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "posting_date": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "remittance_info": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "saldo": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "value_date": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "date_format": {
+                  "enum": [
+                    "TT.MM.JJJJ",
+                    "JJJJ-MM-TT",
+                    "TT.MM.JJ",
+                    "TT-MM-JJJJ",
+                    "TT-MM-JJ",
+                    "TT/MM/JJJJ",
+                    "TT/MM/JJ",
+                    "JJJJ/MM/TT",
+                    "JJJJ.MM.TT",
+                    "MM/TT/JJJJ",
+                    null
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
             "bank_account_id": {
               "format": "uuid",
               "type": "string"
@@ -2375,6 +2436,106 @@
     },
     "name": "bank_file_import",
     "title": "bank_file.import"
+  },
+  {
+    "_meta": {
+      "approval_class": null,
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers).",
+    "inputSchema": {
+      "properties": {
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "answers": {
+              "additionalProperties": false,
+              "description": "Answers to a recognition: the column (from 1) of a field, the date format.",
+              "properties": {
+                "columns": {
+                  "additionalProperties": false,
+                  "default": {},
+                  "properties": {
+                    "amount": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "iban": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "name": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "posting_date": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "remittance_info": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "saldo": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "value_date": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "date_format": {
+                  "enum": [
+                    "TT.MM.JJJJ",
+                    "JJJJ-MM-TT",
+                    "TT.MM.JJ",
+                    "TT-MM-JJJJ",
+                    "TT-MM-JJ",
+                    "TT/MM/JJJJ",
+                    "TT/MM/JJ",
+                    "JJJJ/MM/TT",
+                    "JJJJ.MM.TT",
+                    "MM/TT/JJJJ",
+                    null
+                  ],
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "bank_account_id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "content": {
+              "contentEncoding": "base64",
+              "description": "The CSV file, base64.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bank_account_id",
+            "content"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "payload"
+      ],
+      "type": "object"
+    },
+    "name": "bank_file_recognize",
+    "title": "bank_file.recognize"
   },
   {
     "_meta": {
@@ -2805,6 +2966,72 @@
     },
     "name": "bank_profile_create",
     "title": "bank_profile.create"
+  },
+  {
+    "_meta": {
+      "approval_class": "administration",
+      "human_only": false
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Remove a saved mapping profile; its next CSV file is recognised afresh.",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "profile_id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "profile_id"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_profile_delete",
+    "title": "bank_profile.delete"
   },
   {
     "_meta": {

@@ -1633,6 +1633,7 @@ impl SpalteRef<'_> {
 /// What a recognition could not settle; the profile holds the first option until it is answered.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schemars(rename = "Spaltenfrage")]
 pub enum Frage {
     /// Which of these columns (from 1) holds the field.
     Column { field: Feld, columns: Vec<usize> },
@@ -1640,8 +1641,7 @@ pub enum Frage {
     DateFormat { formats: Vec<Datumsformat> },
 }
 
-/// The person's answers to the questions of a recognition, or changes to its mapping: the column
-/// (from 1) of a field, and the date format.
+/// Answers to a recognition: the column (from 1) of a field, the date format.
 #[derive(Clone, Debug, Default, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Antworten {
@@ -1752,12 +1752,8 @@ pub fn erkennen(bytes: &[u8], antworten: &Antworten) -> Result<Erkennung, Error>
                 .all(|z| z.len() == n && daten(z))
                 .then_some((t, saetze, von, bis))
         })
-        .ok_or_else(|| {
-            nicht_erkannt(
-                "no block of lines with a date and an amount",
-                "kein Block von Zeilen mit Datum und Betrag",
-            )
-        })?;
+        // Not a statement table at all (a PDF, a letter): the format is unknown.
+        .ok_or_else(unbekannt)?;
     let zeilen = &saetze[von..=bis];
     let n = zeilen[0].len();
     let kopf = von

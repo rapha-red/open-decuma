@@ -1595,6 +1595,15 @@ pub struct AntwortVorschlag {
     pub reason: String,
 }
 
+/// Answers to a recognition: the column (from 1) of a field, the date format.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct Antworten {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<AntwortenColumns>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date_format: Option<Datumsformat>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnwendenPayload {
     /// The analyse_hash of migration.analysis that the person looked at.
@@ -4450,6 +4459,9 @@ pub struct DateiEntfernenPayload {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DateiImport {
+    /// CSV without profile_id: answers to the questions of bank_file.recognize; open ones refuse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<Antworten>,
     pub bank_account_id: uuid::Uuid,
     /// For a CSV file without a balance column: the closing balance of the statement, which
     /// completes the balance check at once (a file that does not lead to it is refused).
@@ -5981,6 +5993,15 @@ pub struct ErgaenzenPayload {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ErkennungAnfrage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answers: Option<Antworten>,
+    pub bank_account_id: uuid::Uuid,
+    /// The CSV file, base64.
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Erklaerung {
     pub abschluss: rust_decimal::Decimal,
     pub abstimmung: Abstimmung,
@@ -6761,6 +6782,25 @@ pub enum Feiertagspruefung {
     Bundesfeiertage,
     #[serde(rename = "verschiebung_nicht_angewandt")]
     VerschiebungNichtAngewandt,
+}
+
+/// A field of a mapping profile, by its name in `columns`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Feld {
+    #[serde(rename = "posting_date")]
+    PostingDate,
+    #[serde(rename = "value_date")]
+    ValueDate,
+    #[serde(rename = "amount")]
+    Amount,
+    #[serde(rename = "saldo")]
+    Saldo,
+    #[serde(rename = "name")]
+    Name,
+    #[serde(rename = "iban")]
+    Iban,
+    #[serde(rename = "remittance_info")]
+    RemittanceInfo,
 }
 
 /// The fields of one Belegdaten record; a field that is absent was not read.
@@ -13028,6 +13068,11 @@ pub struct ProfilAenderung {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProfilId {
+    pub profile_id: uuid::Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProfilNeu {
     pub name: String,
     pub profile: Profil,
@@ -14840,6 +14885,36 @@ pub struct Spalten {
     pub saldo: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value_date: Option<u64>,
+}
+
+/// How a CSV file's columns are read: by a saved profile, or by one proposed from the file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Spaltenerkennung {
+    /// The headings of the file, one per column; empty for a file without a header row.
+    pub headings: Vec<String>,
+    pub profile: Profil,
+    /// The saved profile that reads the file; none: the profile is proposed from the file and
+    /// saved with the first import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<uuid::Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_name: Option<String>,
+    /// Empty: the profile is certain.
+    pub questions: Vec<Spaltenfrage>,
+    /// The cells of the first line read.
+    pub sample: Vec<String>,
+}
+
+/// What a recognition could not settle; the profile holds the first option until it is answered.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Spaltenfrage {
+    /// Which of these columns (from 1) holds the field.
+    #[serde(rename = "column")]
+    Column { columns: Vec<u64>, field: Feld },
+    /// Which date format the date columns are in.
+    #[serde(rename = "date_format")]
+    DateFormat { formats: Vec<Datumsformat> },
 }
 
 /// One row of the Anlagenspiegel (§ 284 Abs. 3 HGB), per position of the Anlagevermögen.
@@ -18304,6 +18379,24 @@ pub struct ZweiterFaktor {
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct AntwortenColumns {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub posting_date: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remittance_info: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saldo: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_date: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct GrundlageNeu {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lohnsteuer_erster_voller_monat: Option<rust_decimal::Decimal>,
@@ -18412,6 +18505,8 @@ pub type BankImportSetStartDatePayload = AnfangsdatumFestlegung;
 pub type BankImportSetStartDateOutput = VorgelegtEntschieden;
 pub type BankProfileCreatePayload = ProfilNeu;
 pub type BankProfileCreateOutput = Bankprofil;
+pub type BankProfileDeletePayload = ProfilId;
+pub type BankProfileDeleteOutput = ProfilId;
 pub type BankProfileUpdatePayload = ProfilAenderung;
 pub type BankProfileUpdateOutput = Bankprofil;
 pub type BankTransactionAssignPayload = AbgleichZuordnenPayload;
@@ -19069,6 +19164,8 @@ pub type BankConnectionListPayload = Leer;
 pub type BankConnectionListOutput = Vec<BankConnection>;
 pub type BankConnectionPreparationPayload = PreparationOf;
 pub type BankConnectionPreparationOutput = PreparationState;
+pub type BankFileRecognizePayload = ErkennungAnfrage;
+pub type BankFileRecognizeOutput = Spaltenerkennung;
 pub type BankProfileListPayload = Leer;
 pub type BankProfileListOutput = Vec<Bankprofil>;
 pub type BankTransactionGetPayload = UmsatzId;
@@ -19830,6 +19927,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Bankprofil>, crate::Error> {
         self.command("bank_profile.create", payload, opts).await
+    }
+    /// Remove a saved mapping profile; its next CSV file is recognised afresh.
+    pub async fn bank_profile_delete(
+        &self,
+        payload: &ProfilId,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<ProfilId>, crate::Error> {
+        self.command("bank_profile.delete", payload, opts).await
     }
     /// Change a mapping profile of the Mandant; the example profile is copied, never changed.
     pub async fn bank_profile_update(
@@ -22437,6 +22542,13 @@ impl crate::Client {
         payload: &PreparationOf,
     ) -> Result<crate::Outcome<PreparationState>, crate::Error> {
         self.query("bank_connection.preparation", payload).await
+    }
+    /// The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers).
+    pub async fn bank_file_recognize(
+        &self,
+        payload: &ErkennungAnfrage,
+    ) -> Result<crate::Outcome<Spaltenerkennung>, crate::Error> {
+        self.query("bank_file.recognize", payload).await
     }
     /// The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
     pub async fn bank_profile_list(&self, payload: &Leer) -> Result<crate::Outcome<Vec<Bankprofil>>, crate::Error> {

@@ -82,3 +82,4 @@ clippy.toml -
 .gitignore -
 .gitattributes -
 .dockerignore -
+app/src/lib/strings/spalten.ts books2

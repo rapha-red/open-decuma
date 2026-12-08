@@ -905,6 +905,22 @@ class AntwortVorschlag(TypedDict):
     reason: str
 
 
+class AntwortenColumns(TypedDict):
+    amount: NotRequired[int]
+    iban: NotRequired[int]
+    name: NotRequired[int]
+    posting_date: NotRequired[int]
+    remittance_info: NotRequired[int]
+    saldo: NotRequired[int]
+    value_date: NotRequired[int]
+
+
+class Antworten(TypedDict):
+    "Answers to a recognition: the column (from 1) of a field, the date format."
+    columns: NotRequired[AntwortenColumns]
+    date_format: NotRequired[Datumsformat | None]
+
+
 class AnwendenPayload(TypedDict):
     analyse_hash: str
     umstieg_id: str
@@ -2473,6 +2489,7 @@ class DateiEntfernenPayload(TypedDict):
 
 
 class DateiImport(TypedDict):
+    answers: NotRequired[Antworten]
     bank_account_id: str
     closing_balance: NotRequired[Decimal | str | None]
     content: str
@@ -3302,6 +3319,12 @@ class ErgaenzenPayload(TypedDict):
     angaben: FixkostenAngaben
     beleg_id: str
     recurring_expense_id: str
+
+
+class ErkennungAnfrage(TypedDict):
+    answers: NotRequired[Antworten]
+    bank_account_id: str
+    content: str
 
 
 class Erklaerung(TypedDict):
@@ -7387,6 +7410,10 @@ class ProfilAenderung(TypedDict):
     profile_id: str
 
 
+class ProfilId(TypedDict):
+    profile_id: str
+
+
 class ProfilNeu(TypedDict):
     name: str
     profile: Profil
@@ -8383,6 +8410,29 @@ class Spalten(TypedDict):
     remittance_info: NotRequired[int | None]
     saldo: NotRequired[int | None]
     value_date: NotRequired[int | None]
+
+
+class Spaltenerkennung(TypedDict):
+    "How a CSV file's columns are read: by a saved profile, or by one proposed from the file."
+    headings: list[str]
+    profile: Profil
+    profile_id: NotRequired[str | None]
+    profile_name: NotRequired[str | None]
+    questions: list[Spaltenfrage]
+    sample: list[str]
+
+
+class SpaltenfrageColumn(TypedDict):
+    "Which of these columns (from 1) holds the field."
+    columns: list[int]
+    field: Feld
+    kind: Literal["column"]
+
+
+class SpaltenfrageDateFormat(TypedDict):
+    "Which date format the date columns are in."
+    formats: list[Datumsformat]
+    kind: Literal["date_format"]
 
 
 class Spiegelzeile(TypedDict):
@@ -10468,6 +10518,7 @@ Ersatz = ErsatzBuchung | ErsatzErfassung
 ErtragsteuerHerkunft = Literal["berechnet", "angabe", "markierung", "rechenschritt"]
 FaultKind = Literal["content", "previous", "gap"]
 Feiertagspruefung = Literal["landesfeiertage", "ohne_feiertagspruefung", "bundesfeiertage", "verschiebung_nicht_angewandt"]
+Feld = Literal["posting_date", "value_date", "amount", "saldo", "name", "iban", "remittance_info"]
 Feldtyp = Literal["text", "betrag", "datum", "id"]
 FlagCode = Literal["useful_life_choice", "description_too_vague", "already_paid", "handwritten_addition", "invoice_to_request", "image_part_differs", "tax_shown_without_basis"]
 Form = Literal["gross", "klein", "kleinst"]
@@ -10542,6 +10593,7 @@ Side = Literal["debit", "credit"]
 Sitz = Literal["inland", "eu", "drittland"]
 SonderbereichArt = Literal["sonderbetriebseinnahme", "sonderbetriebsausgabe"]
 Spalte = Literal["teammitglied", "regel", "agent", "api_schluessel"]
+Spaltenfrage = SpaltenfrageColumn | SpaltenfrageDateFormat
 Sprache = Literal["de", "en"]
 StartKind = Literal["new", "vorratsgesellschaft", "firmenmantel", "takeover", "relocation"]
 StartStep = Literal["consent", "prepare"]
@@ -10659,6 +10711,8 @@ BankImportSetStartDatePayload = AnfangsdatumFestlegung
 BankImportSetStartDateOutput = VorgelegtEntschieden
 BankProfileCreatePayload = ProfilNeu
 BankProfileCreateOutput = Bankprofil
+BankProfileDeletePayload = ProfilId
+BankProfileDeleteOutput = ProfilId
 BankProfileUpdatePayload = ProfilAenderung
 BankProfileUpdateOutput = Bankprofil
 BankTransactionAssignPayload = AbgleichZuordnenPayload
@@ -11316,6 +11370,8 @@ BankConnectionListPayload = Leer
 BankConnectionListOutput = list[BankConnection]
 BankConnectionPreparationPayload = PreparationOf
 BankConnectionPreparationOutput = PreparationState
+BankFileRecognizePayload = ErkennungAnfrage
+BankFileRecognizeOutput = Spaltenerkennung
 BankProfileListPayload = Leer
 BankProfileListOutput = list[Bankprofil]
 BankTransactionGetPayload = UmsatzId
@@ -11890,6 +11946,10 @@ class Methods:
     def bank_profile_create(self, payload: ProfilNeu, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankprofil:
         "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data."
         return self.command("bank_profile.create", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_profile_delete(self, payload: ProfilId, *, idempotency_key: str | None = None, rationale: str | None = None) -> ProfilId:
+        "Remove a saved mapping profile; its next CSV file is recognised afresh."
+        return self.command("bank_profile.delete", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_profile_update(self, payload: ProfilAenderung, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bankprofil:
         "Change a mapping profile of the Mandant; the example profile is copied, never changed."
@@ -13218,6 +13278,10 @@ class Methods:
     def bank_connection_preparation(self, payload: PreparationOf) -> PreparationState:
         "Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell). Only the person who started it, on its Mandant."
         return self.query("bank_connection.preparation", payload)
+
+    def bank_file_recognize(self, payload: ErkennungAnfrage) -> Spaltenerkennung:
+        "The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers)."
+        return self.query("bank_file.recognize", payload)
 
     def bank_profile_list(self, payload: Leer | None = None) -> list[Bankprofil]:
         "The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own."

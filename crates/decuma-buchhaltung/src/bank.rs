@@ -850,7 +850,7 @@ impl Command for BankprofilEntfernen {
     const NAME: &'static str = "bank_profile.delete";
     const FREIGABEKLASSE: Option<decuma_commands::Freigabeklasse> =
         Some(decuma_commands::Freigabeklasse::Administration);
-    const DESCRIPTION: &'static str = "Remove a saved mapping profile; a Bankkonto that remembered it forgets it, and its next CSV file is recognised afresh.";
+    const DESCRIPTION: &'static str = "Remove a saved mapping profile; its next CSV file is recognised afresh.";
     type Payload = ProfilId;
     type Output = ProfilId;
     async fn handle(p: ProfilId, ctx: &mut Ctx) -> Result<ProfilId, Error> {
@@ -1025,7 +1025,7 @@ pub struct BankdateiErkennen;
 
 impl Command for BankdateiErkennen {
     const NAME: &'static str = "bank_file.recognize";
-    const DESCRIPTION: &'static str = "Recognise the columns of a CSV bank file before its import: the saved profile that reads it, else a profile proposed from its headings and values with a question for each column it is unsure of. Answers go to bank_file.import as answers.";
+    const DESCRIPTION: &'static str = "The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers).";
     const KIND: Kind = Kind::Query;
     type Payload = ErkennungAnfrage;
     type Output = Spaltenerkennung;
@@ -2329,8 +2329,7 @@ pub struct DateiImport {
     #[serde(default)]
     #[serde(rename = "encoding", alias = "kodierung")]
     pub kodierung: Option<bankformat::Kodierung>,
-    /// For a CSV file without profile_id: the answers to the questions of bank_file.recognize (the
-    /// column of a field, the date format). Without them a file with open questions is refused.
+    /// CSV without profile_id: answers to the questions of bank_file.recognize; open ones refuse.
     #[serde(default)]
     pub answers: bankformat::Antworten,
     /// Confirms the headings of this file for a saved profile that names none: they are saved in the

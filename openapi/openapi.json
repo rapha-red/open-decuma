@@ -4744,6 +4744,66 @@
         ],
         "type": "object"
       },
+      "Antworten": {
+        "additionalProperties": false,
+        "description": "Answers to a recognition: the column (from 1) of a field, the date format.",
+        "properties": {
+          "columns": {
+            "additionalProperties": false,
+            "default": {},
+            "properties": {
+              "amount": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "iban": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "name": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "posting_date": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "remittance_info": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "saldo": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "value_date": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "date_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Datumsformat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "type": "object"
+      },
       "AnwendenPayload": {
         "additionalProperties": false,
         "properties": {
@@ -12648,6 +12708,10 @@
       "DateiImport": {
         "additionalProperties": false,
         "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/Antworten",
+            "description": "CSV without profile_id: answers to the questions of bank_file.recognize; open ones refuse."
+          },
           "bank_account_id": {
             "format": "uuid",
             "type": "string"
@@ -16786,6 +16850,28 @@
         ],
         "type": "object"
       },
+      "ErkennungAnfrage": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/Antworten"
+          },
+          "bank_account_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "content": {
+            "contentEncoding": "base64",
+            "description": "The CSV file, base64.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_account_id",
+          "content"
+        ],
+        "type": "object"
+      },
       "Erklaerung": {
         "properties": {
           "abschluss": {
@@ -19261,6 +19347,19 @@
             "type": "string"
           }
         ]
+      },
+      "Feld": {
+        "description": "A field of a mapping profile, by its name in `columns`.",
+        "enum": [
+          "posting_date",
+          "value_date",
+          "amount",
+          "saldo",
+          "name",
+          "iban",
+          "remittance_info"
+        ],
+        "type": "string"
       },
       "Felder": {
         "additionalProperties": false,
@@ -37578,6 +37677,19 @@
         ],
         "type": "object"
       },
+      "ProfilId": {
+        "additionalProperties": false,
+        "properties": {
+          "profile_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "profile_id"
+        ],
+        "type": "object"
+      },
       "ProfilNeu": {
         "additionalProperties": false,
         "properties": {
@@ -42519,6 +42631,107 @@
           "amount"
         ],
         "type": "object"
+      },
+      "Spaltenerkennung": {
+        "description": "How a CSV file's columns are read: by a saved profile, or by one proposed from the file.",
+        "properties": {
+          "headings": {
+            "description": "The headings of the file, one per column; empty for a file without a header row.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profil"
+          },
+          "profile_id": {
+            "description": "The saved profile that reads the file; none: the profile is proposed from the file and\nsaved with the first import.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "profile_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "questions": {
+            "description": "Empty: the profile is certain.",
+            "items": {
+              "$ref": "#/components/schemas/Spaltenfrage"
+            },
+            "type": "array"
+          },
+          "sample": {
+            "description": "The cells of the first line read.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "profile",
+          "questions",
+          "headings",
+          "sample"
+        ],
+        "type": "object"
+      },
+      "Spaltenfrage": {
+        "description": "What a recognition could not settle; the profile holds the first option until it is answered.",
+        "oneOf": [
+          {
+            "description": "Which of these columns (from 1) holds the field.",
+            "properties": {
+              "columns": {
+                "items": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "field": {
+                "$ref": "#/components/schemas/Feld"
+              },
+              "kind": {
+                "const": "column",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "field",
+              "columns"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Which date format the date columns are in.",
+            "properties": {
+              "formats": {
+                "items": {
+                  "$ref": "#/components/schemas/Datumsformat"
+                },
+                "type": "array"
+              },
+              "kind": {
+                "const": "date_format",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "formats"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Spiegelzeile": {
         "description": "One row of the Anlagenspiegel (§ 284 Abs. 3 HGB), per position of the Anlagevermögen.",
@@ -57025,6 +57238,103 @@
           }
         ],
         "summary": "Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.",
+        "tags": [
+          "bank_profile"
+        ],
+        "x-decuma": {
+          "approvalClass": "administration",
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_profile.delete": {
+      "post": {
+        "operationId": "bank_profile.delete",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ProfilId"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfilId"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Remove a saved mapping profile; its next CSV file is recognised afresh.",
         "tags": [
           "bank_profile"
         ],
@@ -88924,6 +89234,89 @@
         "summary": "Whether the preparing step that bank_connection.start answered with step prepare is done for this pending Bankzugang: ready (start again with the same choice for the consent), pending, or unknown (the provider cannot tell). Only the person who started it, on its Mandant.",
         "tags": [
           "bank_connection"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/bank_file.recognize": {
+      "post": {
+        "operationId": "bank_file.recognize",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/ErkennungAnfrage"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spaltenerkennung"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers).",
+        "tags": [
+          "bank_file"
         ],
         "x-decuma": {
           "approvalClass": null,
