@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/anlage-s-g-35.toml of the knowledge base
-# (decuma-plugin 0734dbb). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 7e16bd1). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Gewinneinkünfte in der Einkommensteuer 2025 (Anlage S, Anlage G) und Steuerermäßigung nach § 35 EStG.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -242,9 +242,12 @@ taetigkeit = "Softwareentwicklung und Verkauf eigener Vorlagen im Internet, kein
 [[fall]]
 id = "est-sg-017"
 klasse = "Veräußerung oder Aufgabe des Betriebs mit Freibetrag nach § 16 Abs. 4 EStG."
-quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Veräußerung und Aufgabe des Betriebs (nur genannt)“"
+quelle_kb = "kb/einkommensteuer/anlage-s-g-aus-euer.md, Abschnitt „Veräußerung und Aufgabe des Betriebs (nur genannt)“; kb/einkommensteuer/est-erklaerung-ausfuellen-und-elster-datensatz.md, Ergebnis 16 (Veräußerung oder Aufgabe eines Betriebs)"
 norm = "§ 16 Abs. 4, § 34 Abs. 3 EStG"
-erwartet_ablehnung = "Freibetrag und ermäßigter Steuersatz sind in der Wissensbasis StB-Frage; das Programm erfasst nur die Zeilen und rechnet die Begünstigung nicht."
+erwartet_ablehnung = "Freibetrag und ermäßigter Steuersatz sind in der Wissensbasis StB-Frage; das Programm rechnet weder den Veräußerungsgewinn noch die Begünstigung. Es nimmt die eigene Eintragung der Person auf den Zeilen der Veräußerung unverändert in die Erklärung, jede gezeigte Steuer trägt den Zustand, dass sie die Veräußerung auslässt, und die Freigabe bleibt offen. Abgelehnt wird nur der offene Teil, nie die Erklärung."
+thema_nicht_berechnet = "Veräußerung oder Aufgabe des Betriebs (§ 16 EStG)"
+zeilen_eigene_eintragung = ["Anlage G Zeilen 58 bis 65 (mit Antrag auf den Freibetrag; Gewinn vor Freibetrag Zeile 61, ermäßigter Steuersatz beantragt Zeile 65)", "Anlage S Zeilen 32 bis 39 (bei selbständiger Arbeit)"]
+schaetzung_ohne = "Veräußerung oder Aufgabe des Betriebs"
 [fall.gegeben]
 jahr = 2025
 veraeusserungsgewinn = "120000.00"

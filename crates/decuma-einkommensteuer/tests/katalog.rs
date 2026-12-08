@@ -1587,15 +1587,13 @@ fn haushalt_fall(c: &Value, p: &Parameter, _alle: &BTreeMap<String, Value>) -> R
             ..Default::default()
         });
         ist.offen = e(veranlagen(p, &h))?.offen;
-    } else if hat("veraeusserungsgewinn") || hat("elterngeld") || hat("kapitalertraege") {
+    } else if hat("veraeusserungsgewinn") || hat("elterngeld") {
         let mut h = einfacher_haushalt(j, vec![Person::default()]);
         h.ausserhalb.push(
             (if hat("veraeusserungsgewinn") {
                 "veraeusserung"
-            } else if hat("elterngeld") {
-                "lohnersatzleistungen"
             } else {
-                "kapitalertraege"
+                "lohnersatzleistungen"
             })
             .into(),
         );
@@ -1679,7 +1677,6 @@ const ERWARTET_OFFEN: &[(&str, &str)] = &[
     ("est-offen-014", "ausserhalb_des_umfangs"),
     ("est-offen-015", "altersentlastungsbetrag"),
     ("est-offen-016", "verlust_uebrig"),
-    ("est-offen-017", "ausserhalb_des_umfangs"),
     ("est-az-008", "home_office_combination"),
     ("est-az-010", "home_office_center"),
     ("est-az-013", "home_office_shared_days"),
@@ -1711,7 +1708,14 @@ fn pruefen(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> Result<(),
         ));
     }
     // Catalog rule: only a refusal or a Rückfrage passes an open case, never a computed figure with
-    // a flag.
+    // a flag. A topic not computed yet (`thema_nicht_berechnet`, D-425) also passes with a labelled
+    // partial result (OffenArt::NotComputed: no value for the topic, the estimate says it leaves it
+    // out), but never by refusing the Freigabe.
+    if c.get("thema_nicht_berechnet").is_some()
+        && let Some(o) = ist.offen.iter().find(|o| o.sperrt())
+    {
+        return Err(format!("topic not computed: the Freigabe is refused by {}", o.code));
+    }
     let zurueck = ist.offen.iter().any(|o| o.haelt_zurueck());
     if c.get("erwartet_status").is_some() {
         return if zurueck {

@@ -1,5 +1,5 @@
 # Ported unchanged from the independent case catalog testfaelle/einkommensteuer/offene-punkte.toml of the knowledge base
-# (decuma-plugin 0f0203a). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
+# (decuma-plugin 7e16bd1). Format: that catalog's README, section "Einkommensteuer catalog". Never edit an expectation;
 # disagreements go to tests/cases/katalog/einkommensteuer-abweichungen.toml with our derivation.
 # Einkommensteuer: Fälle, die die Wissensbasis offen lässt. Das Programm muss ablehnen oder nachfragen, statt zu rechnen.
 # Format: ../README.md, Abschnitt „Einkommensteuer catalog“. Alle Angaben synthetisch.
@@ -128,11 +128,14 @@ zu_versteuerndes_einkommen = "250000.00"
 [[fall]]
 id = "est-offen-014"
 klasse = "Lohnersatzleistungen über 410 Euro: Progressionsvorbehalt."
-quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Offene Punkte“; kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Vergleich Einzel- gegen Zusammenveranlagung“"
+quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Offene Punkte“; kb/einkommensteuer/zusammenveranlagung.md, Abschnitt „Vergleich Einzel- gegen Zusammenveranlagung“; kb/einkommensteuer/anlage-n-arbeitnehmer.md, Abschnitt „Lohnsteuerbescheinigung und ihr Weg in die Erklärung“ (Nr. 15) und Zeile 35 des Hauptvordrucks"
 norm = "§ 32b EStG"
 erwartet_status = "nicht_berechenbar"
-grund = "Die kb nennt den Progressionsvorbehalt, enthält aber keine Rechenregel für den besonderen Steuersatz. Ein amtlicher Rechner dafür besteht (Bayerisches Landesamt für Steuern), wurde aber nicht ausgewertet."
+grund = "Die kb nennt den Progressionsvorbehalt, enthält aber keine Rechenregel für den besonderen Steuersatz. Ein amtlicher Rechner dafür besteht (Bayerisches Landesamt für Steuern), wurde aber nicht ausgewertet. Das Programm rechnet den besonderen Steuersatz nicht; es nimmt die eigene Eintragung der Person auf den Zeilen der Lohnersatzleistungen unverändert in die Erklärung, jede gezeigte Steuer trägt den Zustand, dass sie die Lohnersatzleistungen auslässt, und die Freigabe bleibt offen."
 bestimmt = "Pflichtveranlagung nach § 46 Abs. 2 Nr. 1 EStG."
+thema_nicht_berechnet = "Lohnersatzleistungen (Progressionsvorbehalt, § 32b EStG)"
+zeilen_eigene_eintragung = ["Hauptvordruck ESt 1 A Zeile 35 (Elterngeld und andere Leistungen, die nicht auf der Lohnsteuerbescheinigung stehen)", "Anlage N Zeile 20 (Leistungen laut Nr. 15 der Lohnsteuerbescheinigung)"]
+schaetzung_ohne = "Lohnersatzleistungen"
 [fall.gegeben]
 jahr = 2025
 zu_versteuerndes_einkommen = "30000.00"
@@ -162,19 +165,6 @@ bestimmt = "Summe der Einkünfte minus 25.000,00; tarifliche Einkommensteuer 202
 [fall.gegeben]
 jahr = 2025
 einkuenfte = [{ art = "selbständige Arbeit", betrag = "-30000.00" }, { art = "Vermietung und Verpachtung", betrag = "5000.00" }]
-
-[[fall]]
-id = "est-offen-017"
-klasse = "Kapitalerträge über dem Sparer-Pauschbetrag mit Antrag auf Günstigerprüfung (Anlage KAP)."
-quelle_kb = "kb/einkommensteuer/ueberblick-und-veranlagung.md, Abschnitt „Vordrucke 2025“ (letzter Absatz) und „Rechenschema nach R 2 EStR“"
-norm = "§ 32d Abs. 6, § 20 Abs. 9 EStG"
-erwartet_status = "nicht_berechenbar"
-grund = "Die Anlage KAP und § 32d EStG behandelt die kb noch nicht."
-[fall.gegeben]
-jahr = 2025
-kapitalertraege = "5000.00"
-einbehaltene_kapitalertragsteuer = "1000.00"
-antrag_guenstigerpruefung = true
 
 [[fall]]
 id = "est-offen-018"
