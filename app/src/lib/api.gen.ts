@@ -1033,7 +1033,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retires one Bankumsatz stored a second time for the same payment (for example after the Rückfrage bankumsatz_doppelt was answered dieselbe_zahlung), with the line it repeats (same Bankkonto and amount) and the reason: the line leaves balances, lists and matching, and its open Vorgänge are closed with reason bankumsatz_doppelt. Nothing is deleted: the line stays in the data access export with its mark and the reason. Refused while a Buchung, an assignment, a tax payment or a payout names the line (reverse it first). Taken back with bank_transaction.unmark_duplicate. A decision of the person: run by the Inhaber alone (not Verwalten), or by an API-Schlüssel the Inhaber granted the class decision, with a rationale. */
+        /** Retires a Bankumsatz stored twice for one payment (the Rückfrage bankumsatz_doppelt answered dieselbe_zahlung), naming the line it repeats (same Bankkonto and amount) and the reason: it leaves balances, lists and matching, its open Vorgänge close; nothing is deleted (the export keeps it with its mark). Refused while a Buchung or an assignment names it. Undone by bank_transaction.unmark_duplicate. Inhaber only, or a key with the class decision */
         post: operations["bank_transaction.retire_duplicate"];
         delete?: never;
         options?: never;
