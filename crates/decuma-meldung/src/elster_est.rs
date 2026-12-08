@@ -1325,7 +1325,8 @@ pub fn est(stand: &Value, mode: Mode) -> Result<DataSet, Refusal> {
     // ELSTER key; 11 is "nicht kirchensteuerpflichtig" (E10 2025, Religionsschluessel_ab_VZ_2014).
     // Without a key, 11 only where no Kirchensteuer appears: a church member, Kirchensteuer on a
     // Lohnsteuerbescheinigung or paid in Sonderausgaben Zeile 4 (also on Kapitalerträge taxed at the
-    // normal rate) is refused, never sent as not kirchensteuerpflichtig.
+    // normal rate; in a Zusammenveranlagung by either spouse) is refused, never sent as not
+    // kirchensteuerpflichtig.
     let religion = |p: &Value| -> Result<String, Refusal> {
         let r = text(p, "religion");
         let wer = text(p, "first_name");
@@ -1334,9 +1335,11 @@ pub fn est(stand: &Value, mode: Mode) -> Result<DataSet, Refusal> {
             let lohn = p["wage_statements"].as_array().into_iter().flatten().any(|l| {
                 l["church_tax"].as_str().is_some_and(positiv) || l["church_tax"].as_f64().is_some_and(|x| x != 0.0)
             });
+            // Zeile 4 is one line of the Erklärung (E0107601, no Person): in a Zusammenveranlagung
+            // it does not say whose Kirchensteuer it is, so any spouse's entry counts for both.
             let gezahlt = werte
-                .get(&format!("sa.{}.z4.gezahlt", text(p, "key")))
-                .is_some_and(|v| positiv(v));
+                .iter()
+                .any(|(k, v)| k.starts_with("sa.") && k.ends_with(".z4.gezahlt") && positiv(v));
             if p["church_member"].as_bool() == Some(true) || lohn || gezahlt {
                 return Err(nein(
                     Wo::Personen,
@@ -1590,6 +1593,20 @@ mod tests {
             let r = est(&s, Mode::Test).unwrap_err();
             assert!(
                 r.de.starts_with("Es fehlt die Religionszugehörigkeit von") && r.de.contains("> Personen"),
+                "{}",
+                r.de
+            );
+        }
+        // Zusammenveranlagung: Anlage Sonderausgaben Zeile 4 is one line of both (E0107601 without
+        // Person), so Kirchensteuer paid under either spouse needs the religion of both.
+        let (_, zv) = staende().remove(6);
+        for (ohne, mit, wer) in [(0, "b", "Max"), (1, "a", "Erika")] {
+            let mut s = zv.clone();
+            s["declarant"]["persons"][ohne]["religion"] = Value::Null;
+            s["werte"][format!("sa.{mit}.z4.gezahlt")] = json!("50");
+            let r = est(&s, Mode::Test).unwrap_err();
+            assert!(
+                r.de.starts_with(&format!("Es fehlt die Religionszugehörigkeit von {wer}")),
                 "{}",
                 r.de
             );
