@@ -414,11 +414,7 @@ impl Command for MeldungLesen {
         wege.extend(decuma_meldung::befehle::wege_der(ctx, MELDUNGSART).await?);
         for w in wege.iter_mut().filter(|w| w.weg == "eric" && w.refusal.is_none()) {
             if let Err(why) = decuma_meldung::elster_est::est(&s.stand, decuma_ports::eric::Mode::Test) {
-                let e = decuma_meldung::eric::no_data_set(why);
-                w.refusal = Some(
-                    sp.pick(&e.message, e.message_de.as_deref().unwrap_or_default())
-                        .to_string(),
-                );
+                w.refusal = Some(sp.pick(&why.en, &why.de).to_string());
             }
         }
         let begun_by_hand = decuma_meldung::eric::begun_by_hand(ctx, &s.meldung, 1).await?;
@@ -472,7 +468,8 @@ fn kinder(g: &Geladen) -> Result<Vec<Value>, Error> {
         out.push(
             json!({ "first_name": k.name, "birth_date": k.geburtsdatum, "id_number": k.identifikationsnummer,
             "family_benefits_office": k.family_benefits_office, "relation": k.relation, "both_parents": k.zu_beiden,
-            "other_parent": k.other_parent, "in_household": k.im_haushalt, "lives_abroad": k.lives_abroad,
+            "other_parent": k.other_parent, "other_parent_died_on": k.other_parent_died_on,
+            "other_parent_unknown": k.other_parent_unknown, "in_household": k.im_haushalt, "lives_abroad": k.lives_abroad,
             "care": care }),
         );
     }
@@ -869,7 +866,7 @@ impl Command for Uebermitteln {
             decuma_meldung::eric::nothing_open(ctx, MELDUNGSART, &s.meldung, von, bis, None).await?;
             let mode = weg.electronic().ok_or_else(|| internal("eric is electronic"))?;
             let datensatz =
-                decuma_meldung::elster_est::est(&x.stand, mode).map_err(decuma_meldung::eric::no_data_set)?;
+                decuma_meldung::elster_est::est(&x.stand, mode).map_err(decuma_meldung::elster_est::Refusal::error)?;
             let released_by: Value = sqlx::query_scalar("select actor from meldung_freigabe where id = $1")
                 .bind(x.id)
                 .fetch_one(ctx.db())
@@ -953,7 +950,7 @@ impl Command for FreizeichnungLesen {
         let s = stand(ctx, &p.meldung).await?;
         let installed = ctx.services.get::<decuma_ports::eric::Installed>()?;
         let d = decuma_meldung::elster_est::est(&s.stand, installed.worker.mode())
-            .map_err(decuma_meldung::eric::no_data_set)?;
+            .map_err(decuma_meldung::elster_est::Refusal::error)?;
         let a = installed
             .worker
             .call(decuma_ports::eric::Request::Preview {

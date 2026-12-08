@@ -185,6 +185,14 @@ pub struct KindStamm {
     /// of one parent only.
     #[serde(default)]
     pub other_parent: Option<String>,
+    /// Instead of the other parent's name: the relation to the other parent ended by death on this
+    /// day (Anlage Kind, line 14).
+    #[serde(default)]
+    pub other_parent_died_on: Option<NaiveDate>,
+    /// Instead of the other parent's name: the other parent's whereabouts are unknown or the father
+    /// cannot be determined (Anlage Kind, line 15).
+    #[serde(default)]
+    pub other_parent_unknown: bool,
     /// Lived abroad during the year (the Anlage Kind then needs the state and period).
     #[serde(default)]
     pub lives_abroad: bool,
@@ -318,6 +326,10 @@ pub struct VorsorgeAngabe {
     pub zuschuss: Option<bool>,
     #[serde(default)]
     pub ohne_eigene_beitraege: bool,
+    /// Kirchensteuer paid in the year besides the Lohnsteuerbescheinigung: Voraus- and
+    /// Nachzahlungen, the Kirchensteuer on Kapitalerträge taxed at the normal rate, Kirchgeld; not
+    /// the Kirchensteuer levied with the Abgeltungsteuer (Anleitung zur Anlage Sonderausgaben 2025,
+    /// line 4).
     #[serde(default)]
     pub kirchensteuer_gezahlt: Decimal,
     #[serde(default)]

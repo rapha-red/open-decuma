@@ -258,8 +258,9 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
                 R,
             );
         }
-        // Line 4 holds the Kirchensteuer withheld with the Lohnsteuer as well (ERiC rule 101180001 of
-        // E10 2025, Anleitung zur Anlage Sonderausgaben), apart from what was refunded.
+        // Line 4 holds the Kirchensteuer withheld with the Lohnsteuer as well as what was paid besides
+        // it, including the Kirchensteuer on Kapitalerträge taxed at the normal rate (ERiC rule
+        // 101180001 of E10 2025, Anleitung zur Anlage Sonderausgaben), apart from what was refunded.
         let gezahlt = p.kirchensteuer_gezahlt + p.lohn.iter().map(|l| l.kirchensteuer).sum::<Decimal>();
         for (name, b, bez) in [
             ("gezahlt", gezahlt, "Gezahlte Kirchensteuer"),
