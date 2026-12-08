@@ -7,7 +7,9 @@ pub mod prepare;
 #[doc(hidden)]
 pub mod synthetic;
 
+use std::cell::Cell;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, bail};
 use base64::Engine;
@@ -15,6 +17,9 @@ use chrono::{DateTime, Utc};
 use decuma_commands::{Code, Command, Ctx, Entry, Error, Kind, Target, entry};
 use decuma_core::MandantId;
 use futures::{StreamExt, TryStreamExt};
+use object_store::client::{
+    ClientOptions, HttpClient, HttpConnector, HttpError, HttpRequest, HttpResponse, HttpService, ReqwestConnector,
+};
 use object_store::path::Path;
 use object_store::{ObjectStore, ObjectStoreExt};
 use serde::{Deserialize, Serialize};
@@ -216,6 +221,7 @@ impl Ablage {
 /// up on a refusal that a fresh request would pass, so [`retry`] is the one retry policy.
 fn s3(builder: object_store::aws::AmazonS3Builder) -> object_store::Result<object_store::aws::AmazonS3> {
     builder
+        .with_http_connector(RetryAfterConnector)
         .with_retry(object_store::RetryConfig {
             max_retries: 0,
             ..Default::default()
@@ -224,6 +230,45 @@ fn s3(builder: object_store::aws::AmazonS3Builder) -> object_store::Result<objec
 }
 
 const TRIES: u32 = 3;
+/// The longest wait a 429's `Retry-After` gets.
+const RETRY_AFTER_CAP: Duration = Duration::from_secs(5);
+
+tokio::task_local! {
+    /// The `Retry-After` of a 429 answer within the current try of [`retry`].
+    static RETRY_AFTER: Cell<Option<Duration>>;
+}
+
+/// The default HTTP client, noting a 429's `Retry-After` (in seconds) for [`retry`]; the client's
+/// errors carry no headers.
+#[derive(Debug)]
+struct RetryAfterConnector;
+
+impl HttpConnector for RetryAfterConnector {
+    fn connect(&self, options: &ClientOptions) -> object_store::Result<HttpClient> {
+        Ok(HttpClient::new(NoteRetryAfter(
+            ReqwestConnector::default().connect(options)?,
+        )))
+    }
+}
+
+#[derive(Debug)]
+struct NoteRetryAfter(HttpClient);
+
+#[async_trait::async_trait]
+impl HttpService for NoteRetryAfter {
+    async fn call(&self, req: HttpRequest) -> Result<HttpResponse, HttpError> {
+        let res = self.0.execute(req).await?;
+        if res.status() == 429 {
+            let after = res
+                .headers()
+                .get("retry-after")
+                .and_then(|v| v.to_str().ok()?.trim().parse().ok());
+            // Outside a `retry` there is nobody to tell.
+            let _ = RETRY_AFTER.try_with(|c| c.set(after.map(Duration::from_secs)));
+        }
+        Ok(res)
+    }
+}
 
 /// Runs an idempotent storage operation (GET, HEAD, PUT of a content-addressed key, DELETE) up to
 /// [`TRIES`] times while it fails transiently; each try is a new, newly signed request. A short
@@ -231,11 +276,15 @@ const TRIES: u32 = 3;
 async fn retry<T, F: Future<Output = object_store::Result<T>>>(mut op: impl FnMut() -> F) -> object_store::Result<T> {
     let mut tried = 1;
     loop {
-        match op().await {
+        let (result, after) = RETRY_AFTER
+            .scope(Cell::new(None), async { (op().await, RETRY_AFTER.with(Cell::get)) })
+            .await;
+        match result {
             Err(e) if tried < TRIES && transient(&e) => {
                 use std::hash::BuildHasher;
                 let jitter = std::collections::hash_map::RandomState::new().hash_one(tried) % 100;
-                tokio::time::sleep(std::time::Duration::from_millis(100 * u64::from(tried) + jitter)).await;
+                let backoff = Duration::from_millis(100 * u64::from(tried) + jitter);
+                tokio::time::sleep(after.map_or(backoff, |a| a.min(RETRY_AFTER_CAP))).await;
                 tried += 1;
             }
             r => return r,
@@ -243,14 +292,14 @@ async fn retry<T, F: Future<Output = object_store::Result<T>>>(mut op: impl FnMu
     }
 }
 
-/// A failure a new request may pass: the connection failed, or the server answered 5xx, 400 with
+/// A failure a new request may pass: the connection failed, or the server answered 5xx, 408, 429, 400 with
 /// an empty body, or 403 `SignatureDoesNotMatch` (some S3-compatible services refuse a fraction of
 /// valid requests so; a HEAD answer has no body to tell, so a 403 without one counts too). Never a
-/// 404 or any other 4xx.
+/// 404 or any other 4xx. A 429 waits for its `Retry-After`, at most [`RETRY_AFTER_CAP`].
 fn transient(e: &object_store::Error) -> bool {
     let mut source: Option<&(dyn std::error::Error + 'static)> = Some(e);
     while let Some(s) = source {
-        if s.is::<object_store::client::HttpError>() {
+        if s.is::<HttpError>() {
             return true;
         }
         source = s.source();
@@ -263,6 +312,8 @@ fn transient(e: &object_store::Error) -> bool {
     };
     let (status, body) = answer.split_once(": ").unwrap_or((answer, ""));
     status.starts_with('5')
+        || status.starts_with("408 ")
+        || status.starts_with("429 ")
         || (status.starts_with("400 ") && body.trim().is_empty())
         || (status.starts_with("403 ") && (body.contains("SignatureDoesNotMatch") || body.trim().is_empty()))
 }
@@ -327,8 +378,8 @@ mod tests {
     use axum::response::IntoResponse;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// An Ablage on a fake S3 endpoint that gives `refusals` in order and then the object `body`;
-    /// with the number of requests it got.
+    /// An Ablage on a fake S3 endpoint that gives `refusals` in order (each with `Retry-After: 1`;
+    /// an OK among them is the object) and then the object `body`; with the number of requests it got.
     async fn fake(refusals: Vec<(StatusCode, &'static str)>, body: &'static [u8]) -> (Ablage, Arc<AtomicUsize>) {
         let requests = Arc::new(AtomicUsize::new(0));
         let count = requests.clone();
@@ -336,8 +387,10 @@ mod tests {
             let answer = refusals.get(count.fetch_add(1, Ordering::SeqCst)).copied();
             async move {
                 match answer {
-                    Some((status, text)) => (status, text).into_response(),
-                    None => (
+                    Some((status, text)) if status != StatusCode::OK => {
+                        (status, [(header::RETRY_AFTER, "1")], text).into_response()
+                    }
+                    _ => (
                         [
                             (header::ETAG, "\"1\""),
                             (header::LAST_MODIFIED, "Tue, 08 Dec 2026 12:00:00 GMT"),
@@ -372,6 +425,9 @@ mod tests {
                     StatusCode::FORBIDDEN,
                     "<Error><Code>SignatureDoesNotMatch</Code></Error>",
                 ),
+                (StatusCode::OK, ""),
+                (StatusCode::REQUEST_TIMEOUT, ""),
+                (StatusCode::TOO_MANY_REQUESTS, ""),
             ],
             body,
         )
@@ -379,6 +435,11 @@ mod tests {
         let hash: Hash = Sha256::digest(body).into();
         assert_eq!(ablage.content(MandantId::new(), &hash).await.unwrap(), body);
         assert_eq!(requests.load(Ordering::SeqCst), 3);
+        // Again, refused with 408 and then 429: the 429's Retry-After is waited for.
+        let started = std::time::Instant::now();
+        assert_eq!(ablage.content(MandantId::new(), &hash).await.unwrap(), body);
+        assert_eq!(requests.load(Ordering::SeqCst), 6);
+        assert!(started.elapsed() >= Duration::from_secs(1));
     }
 
     #[tokio::test]
