@@ -1054,7 +1054,9 @@ async fn a_topic_not_computed_takes_the_persons_own_entry() {
         &t,
         &m,
         "tax_return.configure",
-        json!({ "year": 2025, "ausserhalb": ["kapitalertraege"] }),
+        // Person A set to p[0]: by the rule of the form Erika comes first, and both Personen are
+        // created at once, so p[0] is either of them.
+        json!({ "year": 2025, "ausserhalb": ["kapitalertraege"], "person_a": p[0] }),
     )
     .await;
     let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
