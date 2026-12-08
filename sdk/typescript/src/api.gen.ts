@@ -56,6 +56,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/access.leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Give up your own Zugriff on this Mandant (team member or Berater): you can no longer open it, your API-Schlüssel of the Mandant stop working, what you did stays in the history. The Inhaber is notified and can invite you again. The Inhaber cannot leave: transfer the ownership first (ownership.transfer). */
+        post: operations["access.leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/access.revoke": {
         parameters: {
             query?: never;
@@ -3847,6 +3864,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/commands/mandant.set_client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set or remove the client label of the Mandant: the Kunde by which you group the Mandanten of your Account in the list of all Mandanten (mandant.overview, mandant.list). Free text; only the Inhaber in person. */
+        post: operations["mandant.set_client"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/commands/master_data.set": {
         parameters: {
             query?: never;
@@ -6236,7 +6270,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. */
+        /** The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. Every Mandant of your Account, also those you hold, with search and filters: mandant.overview. */
         post: operations["advisor_firm.list"];
         delete?: never;
         options?: never;
@@ -8346,6 +8380,23 @@ export interface paths {
         put?: never;
         /** List the Mandanten of your Account: filter, sort, page, or export as CSV. */
         post: operations["mandant.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/queries/mandant.overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Every Mandant of your Account, those you hold and those you reach through a Zugriff, with its kind (household or business), its Kunde (your client label, or the Account a Mandant of a Zugriff belongs to) and what waits there (open questions; for a Zugriff also Voranmeldungen without a Prüfvermerk; the next Frist). Search over name and Kunde; filter by household, client and kind. A list only; open a Mandant to work in it. */
+        post: operations["mandant.overview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13861,6 +13912,13 @@ export interface components {
             inputs: components["schemas"]["ChoiceInput"][];
             text: string;
         };
+        Client: {
+            client?: string | null;
+        };
+        ClientPayload: {
+            /** @description The client label, 1 to 100 characters; none or empty removes it. */
+            client?: string | null;
+        };
         Code6: {
             code: string;
         };
@@ -18609,16 +18667,33 @@ export interface components {
             text: string;
         };
         KanzleiZeile: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Since when: the Zugriff was granted, or the Mandant created for its Inhaber.
+             */
             access_since: string;
             beruf?: components["schemas"]["Beruf"] | null;
+            /**
+             * @description The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach
+             *     through a Zugriff, the Account it belongs to.
+             */
+            client?: string | null;
             display_name: string;
-            kind: components["schemas"]["Zugriffsart"];
+            /** @description A household (Haushalt); otherwise a business (Unternehmen). */
+            household: boolean;
+            /** @description How you reach the Mandant: inhaber, teammitglied or berater. */
+            kind: components["schemas"]["MandantRolle"];
+            /**
+             * @description You may manage the Mandant's team and Zugriffe page: the Inhaber, or a Zugriff with
+             *     Verwalten that is not switched to "Nur lesen".
+             */
+            manages: boolean;
             /** Format: uuid */
             mandant_id: string;
             /**
              * Format: int64
-             * @description Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.
+             * @description Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current
+             *     values; 0 for the Inhaber.
              */
             meldungen_ohne_pruefvermerk: number;
             /** @description The earliest Frist of a Meldung not transmitted yet (also a passed one). */
@@ -19644,6 +19719,28 @@ export interface components {
             /** Format: uint32 */
             per_page: number;
             rows: components["schemas"]["Info"][];
+            /**
+             * Format: uint
+             * @description Rows after the filters.
+             */
+            total: number;
+        };
+        /** @description One page of a list. */
+        ListeKanzleiZeile: {
+            /**
+             * Format: uint
+             * @description Rows before the filters.
+             */
+            all: number;
+            /** @description With format csv: every filtered row in the sorted order, as CSV (RFC 4180). */
+            csv?: string | null;
+            /** @description With format csv, xlsx or pdf: the file of these rows, added by the command layer. */
+            file?: components["schemas"]["ExportDatei"] | null;
+            /** Format: uint32 */
+            page: number;
+            /** Format: uint32 */
+            per_page: number;
+            rows: components["schemas"]["KanzleiZeile"][];
             /**
              * Format: uint
              * @description Rows after the filters.
@@ -20768,6 +20865,13 @@ export interface components {
             };
         };
         MandantKurz: {
+            /** @description Your access to the Mandant; none when you hold no active one. */
+            access?: components["schemas"]["MandantRolle"] | null;
+            /**
+             * @description The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach
+             *     through a Zugriff, the Account it belongs to.
+             */
+            client?: string | null;
             /** Format: date-time */
             created_at: string;
             display_name: string;
@@ -20775,6 +20879,11 @@ export interface components {
             mandant_id: string;
             mandantenart: components["schemas"]["Mandantenart"];
         };
+        /**
+         * @description How a person reaches a Mandant: as its Inhaber, or through a Zugriff as team member or Berater.
+         * @enum {string}
+         */
+        MandantRolle: "inhaber" | "teammitglied" | "berater";
         MandantVerlaufseintrag: {
             feld: string;
             /** Format: date-time */
@@ -27816,6 +27925,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Eingeladen"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "access.leave": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Leer"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entzogen"];
                 };
             };
             /** @description Problem */
@@ -38443,6 +38600,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Brands"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mandant.set_client": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["ClientPayload"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
                 };
             };
             /** @description Problem */
@@ -50157,6 +50362,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ListeMandantKurz"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "mandant.overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["Listenabfrage"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListeKanzleiZeile"];
                 };
             };
             /** @description Problem */

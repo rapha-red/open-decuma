@@ -330,6 +330,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("mandant.set_brands", "Own brands set", "Eigene Marken eingetragen"),
     (
+        "mandant.set_client",
+        "Client label set",
+        "Kundenbezeichnung eingetragen",
+    ),
+    (
         "betrieb.set_activity",
         "Beginning or end of activity set",
         "Beginn oder Ende der Tätigkeit eingetragen",
@@ -1062,6 +1067,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ),
     ("access.invite", "Person invited", "Person eingeladen"),
     ("access.revoke", "Access removed", "Zugriff entzogen"),
+    ("access.leave", "Access given up", "Zugriff abgegeben"),
     (
         "access.set_read_only",
         "Access set to read only",

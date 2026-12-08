@@ -8,7 +8,7 @@
   // The six screens of sign-in and registration, in one bare layout without the shell.
   import { onMount } from 'svelte'
   import { command, query, Problem } from '../lib/api'
-  import { app, laden } from '../lib/app.svelte'
+  import { app, laden, startPfad } from '../lib/app.svelte'
   import { t, lang, setLang } from '../lib/i18n.svelte'
   import { route, go, seg } from '../lib/router.svelte'
   import Passwort from '../lib/Passwort.svelte'
@@ -80,7 +80,7 @@
     // Only an app route counts as the way back, never a sign-in screen.
     const z = route.query.zurueck
     const ziel = z && !PUBLIC.includes(z.split(/[/?]/).filter(Boolean)[0]) ? z : undefined
-    go(app.mandanten.length ? (ziel ?? '/startseite') : '/start')
+    go(app.mandanten.length ? (ziel ?? startPfad()) : '/start')
   }
 
   const anmelden = (e: SubmitEvent) => {
@@ -139,7 +139,7 @@
   async function faktorFertig() {
     merk.passwort = ''
     await laden()
-    go(app.mandanten.length ? '/startseite' : '/start')
+    go(app.mandanten.length ? startPfad() : '/start')
   }
 
   // Without SMTP: a recovery code instead of the mailed link.

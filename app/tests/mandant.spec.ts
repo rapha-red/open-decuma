@@ -1,7 +1,7 @@
 // Mandant: Privat with two Personen, questionnaire and readiness, switcher, table, flags, deletion.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { test, expect, a11y, api, konto, keinQuerscrollen, faktorAn, link, neueAdresse, PASSWORT } from './hilfe'
+import { test, expect, a11y, api, konto, anmelden, keinQuerscrollen, faktorAn, link, neueAdresse, PASSWORT } from './hilfe'
 import { ROUTES } from '../src/lib/routes'
 import { S } from '../src/lib/strings'
 
@@ -168,6 +168,31 @@ test('Zwei Mandanten: der Umschalter wechselt die Karte, keine Anfrage trägt da
   expect(nachher.length).toBeGreaterThan(0)
   expect(nachher.filter((h) => h === erster)).toEqual([])
   await a11y(page)
+})
+
+test('Alle Mandanten: mit einem Mandanten die Startseite und kein Eintrag, mit zweien nach der Anmeldung Alle Mandanten, die Suche filtert (#62)', async ({ page, isMobile }) => {
+  const { email } = await konto(page, { mandant: 'Muster Handel GmbH' })
+  await page.context().clearCookies()
+  await anmelden(page, email)
+  await expect(page).toHaveURL(/#\/startseite$/)
+  if (isMobile) await page.goto('/#/mehr')
+  await expect(page.getByRole('link', { name: 'Alle Mandanten' })).toHaveCount(0)
+
+  await api(page.request, 'commands', 'mandant.create', { display_name: 'Beispiel Bau GmbH', mandantenart: 'juristische_person', rechtsform: 'gmbh' })
+  await page.context().clearCookies()
+  await anmelden(page, email)
+  await expect(page).toHaveURL(/#\/kanzlei$/)
+  await expect(page.getByRole('heading', { name: 'Alle Mandanten' })).toBeVisible()
+  await expect(page.getByRole('row', { name: /Muster Handel GmbH/ })).toContainText('Unternehmen')
+  await page.getByRole('searchbox', { name: 'Alle Mandanten durchsuchen' }).fill('bau')
+  await expect(page.getByRole('row', { name: /Beispiel Bau GmbH/ })).toHaveCount(1)
+  await expect(page.getByRole('row', { name: /Muster Handel GmbH/ })).toHaveCount(0)
+  await a11y(page)
+  await keinQuerscrollen(page)
+  // The entry comes first: in the sidebar, on the phone in Mehr.
+  if (isMobile) await page.goto('/#/mehr')
+  const erster = page.locator(isMobile ? '.mehr-liste a' : 'nav.side ul a').first()
+  await expect(erster).toContainText('Alle Mandanten')
 })
 
 test('Tabelle: Sortierung, Textfilter und Seite in der URL, CSV mit dem Filter, Liste am Telefon', async ({ page, isMobile }) => {

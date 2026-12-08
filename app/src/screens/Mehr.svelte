@@ -1,7 +1,7 @@
 <script lang="ts">
   // Phone: what the bottom bar does not reach, as one grouped list: the Mandant switch, Bücher,
   // "Auf einen Blick" (Zu erledigen, Benachrichtigungen, Verlauf), Ansicht and Konto.
-  import { app, privat, setProfi, verwaltet, inhaber, zaehler, kanzleiDa } from '../lib/app.svelte'
+  import { app, privat, setProfi, verwaltet, inhaber, zaehler, alleMandanten } from '../lib/app.svelte'
   import { t, lang } from '../lib/i18n.svelte'
   import Icon, { isIconName, type IconName } from '../lib/Icon.svelte'
   import Mandantwahl from './Mandantwahl.svelte'
@@ -27,7 +27,6 @@
     ...(privat() ? [] : ([['#/verlauf', t('start.verlauf'), 'uhr']] as Zeile[])),
   ])
   const konto = $derived<Zeile[]>([
-    ...(kanzleiDa() ? ([['#/kanzlei', t('nav.kanzlei'), null]] as Zeile[]) : []),
     ...(verwaltet()
       ? ([
           ['#/konto/unternehmen', app.mandant?.mandantenart === 'natuerliche_person' ? t('konto.tab.privat') : t('konto.tab.unternehmen'), null],
@@ -42,6 +41,8 @@
     ['#/konto/du', t('konto.tab.du'), null],
   ])
   const gruppen = $derived<[string, Zeile[]][]>([
+    // first, as at the top of the sidebar
+    ['', alleMandanten() ? [['#/kanzlei', t('nav.kanzlei'), 'mandanten']] : []],
     [t('mehr.buecher'), buecher],
     [t('mehr.blick'), blick],
     [t('nav.konto'), konto],
@@ -56,7 +57,7 @@
   </div>
   {#each gruppen as [titel, zeilen] (titel)}
     {#if zeilen.length}
-      <h2 class="list-head">{titel}</h2>
+      {#if titel}<h2 class="list-head">{titel}</h2>{/if}
       <ul class="rows mehr-liste">
         {#each zeilen as [href, label, icon, n] (href)}
           <li>

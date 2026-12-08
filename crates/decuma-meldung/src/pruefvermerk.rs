@@ -4,10 +4,11 @@
 //! holds an active Zugriff, with what waits in each; nothing is computed across Mandanten.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use decuma_commands::liste::Listenabfrage;
+use decuma_commands::liste::{Liste as Seite, Listenabfrage, Spalten};
 use decuma_commands::{Actor, Code, Command, Ctx, Error, Kind, Scope, Target};
 use decuma_core::{MandantId, Uuid};
-use decuma_mandant::team::{Beruf, Zugriffsart};
+use decuma_mandant::mandant::MandantRolle;
+use decuma_mandant::team::Beruf;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -239,23 +240,35 @@ pub struct KanzleiZeile {
     pub mandant_id: MandantId,
     #[serde(rename = "display_name")]
     pub anzeigename: String,
+    /// How you reach the Mandant: inhaber, teammitglied or berater.
     #[serde(rename = "kind")]
-    pub art: Zugriffsart,
+    pub art: MandantRolle,
     pub beruf: Option<Beruf>,
+    /// Since when: the Zugriff was granted, or the Mandant created for its Inhaber.
     #[serde(rename = "access_since")]
     pub zugriff_seit: DateTime<Utc>,
     #[serde(rename = "questions_open")]
     pub rueckfragen_offen: i64,
-    /// Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current values.
+    /// Voranmeldungen of ended periods, not transmitted, without a Prüfvermerk on their current
+    /// values; 0 for the Inhaber.
     pub meldungen_ohne_pruefvermerk: i64,
     /// The earliest Frist of a Meldung not transmitted yet (also a passed one).
     pub naechste_frist: Option<NaechsteFrist>,
+    /// A household (Haushalt); otherwise a business (Unternehmen).
+    pub household: bool,
+    /// The Kunde: on a Mandant you hold, its client label (`mandant.set_client`); on one you reach
+    /// through a Zugriff, the Account it belongs to.
+    pub client: Option<String>,
+    /// You may manage the Mandant's team and Zugriffe page: the Inhaber, or a Zugriff with
+    /// Verwalten that is not switched to "Nur lesen".
+    pub manages: bool,
 }
 
 pub use decuma_commands::chain::Leer;
 
-/// What waits in the Mandant of the transaction for the person.
-async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {
+/// What waits in the Mandant of the transaction for the person: Voranmeldungen without a
+/// Prüfvermerk (counted only with `pruefvermerk`) and the next Frist.
+async fn wartet(ctx: &mut Ctx, pruefvermerk: bool) -> Result<(i64, Option<NaechsteFrist>), Error> {
     let q = Listenabfrage {
         filter: [(
             "state".to_string(),
@@ -272,7 +285,7 @@ async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {
     // Prüfvermerk here (and whose Meldungsstand `stand` does not compute).
     for z in zeilen
         .iter()
-        .filter(|z| z.bis < heute && z.meldung.starts_with("ustva-"))
+        .filter(|z| pruefvermerk && z.bis < heute && z.meldung.starts_with("ustva-"))
     {
         // ponytail: the Meldungsstand is computed a second time; a hash on the list row saves it.
         let hash = stand(ctx, &z.meldung).await?.b.hash;
@@ -296,11 +309,77 @@ async fn wartet(ctx: &mut Ctx) -> Result<(i64, Option<NaechsteFrist>), Error> {
     Ok((ohne, frist))
 }
 
+/// Sets the transaction to the Mandant `m`.
+async fn zu(ctx: &mut Ctx, m: MandantId) -> Result<(), Error> {
+    sqlx::query("select set_config('decuma.mandant_id', $1, true)")
+        .bind(m.to_string())
+        .execute(ctx.db())
+        .await?;
+    ctx.target = Target::Mandant(m);
+    Ok(())
+}
+
+/// The row of Mandant `m` for `account`, without what waits in its Meldungen ([`warten`]); none
+/// without an active access (a revoked Zugriff shows nothing).
+async fn zeile(ctx: &mut Ctx, account: Uuid, m: Uuid) -> Result<Option<KanzleiZeile>, Error> {
+    zu(ctx, MandantId(m)).await?;
+    let Some(seite) = decuma_mandant::mandant::seite(ctx, account).await? else {
+        return Ok(None);
+    };
+    let (anzeigename, erstellt_am): (String, DateTime<Utc>) =
+        sqlx::query_as("select anzeigename, erstellt_am from mandant")
+            .fetch_one(ctx.db())
+            .await?;
+    let (beruf, seit, lohn) = match seite.rolle {
+        MandantRolle::Inhaber => (None, erstellt_am, true),
+        _ => {
+            let (beruf, seit, lohn): (Option<String>, DateTime<Utc>, bool) = sqlx::query_as(
+                "select beruf, erteilt_am, coalesce((rechte->>'lohn')::boolean, false) from zugriff
+                 where mitglied = $1 and zustand = 'erteilt'",
+            )
+            .bind(account)
+            .fetch_one(ctx.db())
+            .await?;
+            (beruf, seit, lohn)
+        }
+    };
+    // Counted with the rights of the Zugriff: payroll Rückfragen only with "Sieht Lohn".
+    let arten: Vec<String> = sqlx::query_scalar("select art from rueckfrage where zustand = 'offen'")
+        .fetch_all(ctx.db())
+        .await?;
+    let rueckfragen_offen = arten
+        .iter()
+        .filter(|a| lohn || !decuma_mandant::richtlinie::ist_lohn(a))
+        .count() as i64;
+    Ok(Some(KanzleiZeile {
+        mandant_id: MandantId(m),
+        anzeigename,
+        art: seite.rolle,
+        beruf: beruf.as_deref().and_then(Beruf::parse),
+        zugriff_seit: seit,
+        rueckfragen_offen,
+        meldungen_ohne_pruefvermerk: 0,
+        naechste_frist: None,
+        household: seite.haushalt,
+        client: seite.kunde,
+        manages: seite.verwaltet,
+    }))
+}
+
+/// Fills in what waits in the Meldungen of the row's Mandant. Never read as zero: a refusal here is
+/// reported, not counted as "nothing waits" (a Mandant without a Voranmeldungszeitraum lists no
+/// Meldung and so has none).
+async fn warten(ctx: &mut Ctx, z: &mut KanzleiZeile) -> Result<(), Error> {
+    zu(ctx, z.mandant_id).await?;
+    (z.meldungen_ohne_pruefvermerk, z.naechste_frist) = wartet(ctx, z.art != MandantRolle::Inhaber).await?;
+    Ok(())
+}
+
 pub struct Kanzlei;
 
 impl Command for Kanzlei {
     const NAME: &'static str = "advisor_firm.list";
-    const DESCRIPTION: &'static str = "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only.";
+    const DESCRIPTION: &'static str = "The Kanzlei view: every Mandant where you hold an active Zugriff, with what waits there (open questions, Voranmeldungen without a Prüfvermerk, the next Frist). A list only; open a Mandant to work in it. With an API-Schlüssel: the row of the key's Mandant only. Every Mandant of your Account, also those you hold, with search and filters: mandant.overview.";
     const KIND: Kind = Kind::Query;
     const SCOPE: Scope = Scope::Account;
     type Payload = Leer;
@@ -319,11 +398,7 @@ impl Command for Kanzlei {
                 .await?;
         let mut out = vec![];
         for m in ids {
-            sqlx::query("select set_config('decuma.mandant_id', $1, true)")
-                .bind(m.to_string())
-                .execute(ctx.db())
-                .await?;
-            ctx.target = Target::Mandant(MandantId(m));
+            zu(ctx, MandantId(m)).await?;
             if let Some(k) = schluessel {
                 let eigener: bool = sqlx::query_scalar("select exists(select 1 from api_schluessel where id = $1)")
                     .bind(k)
@@ -333,41 +408,54 @@ impl Command for Kanzlei {
                     continue;
                 }
             }
-            // Only an active Zugriff of this person counts; a revoked one shows nothing.
-            let z: Option<(String, Option<String>, DateTime<Utc>, bool)> = sqlx::query_as(
-                "select art, beruf, erteilt_am, coalesce((rechte->>'lohn')::boolean, false) from zugriff
-                 where mitglied = $1 and zustand = 'erteilt'",
-            )
-            .bind(account)
-            .fetch_optional(ctx.db())
-            .await?;
-            let Some((art, beruf, seit, lohn)) = z else { continue };
-            let anzeigename: String = sqlx::query_scalar("select anzeigename from mandant")
-                .fetch_one(ctx.db())
-                .await?;
-            // Counted with the rights of the Zugriff: payroll Rückfragen only with "Sieht Lohn".
-            let arten: Vec<String> = sqlx::query_scalar("select art from rueckfrage where zustand = 'offen'")
-                .fetch_all(ctx.db())
-                .await?;
-            let rueckfragen_offen = arten
-                .iter()
-                .filter(|a| lohn || !decuma_mandant::richtlinie::ist_lohn(a))
-                .count() as i64;
-            // Never read as zero: a refusal here is reported, not counted as "nothing waits"
-            // (a Mandant without a Voranmeldungszeitraum lists no Meldung and so has none).
-            let (meldungen_ohne_pruefvermerk, naechste_frist) = wartet(ctx).await?;
-            out.push(KanzleiZeile {
-                mandant_id: MandantId(m),
-                anzeigename,
-                art: serde_json::from_value(Value::String(art)).map_err(crate::internal)?,
-                beruf: beruf.as_deref().and_then(Beruf::parse),
-                zugriff_seit: seit,
-                rueckfragen_offen,
-                meldungen_ohne_pruefvermerk,
-                naechste_frist,
-            });
+            let Some(mut z) = zeile(ctx, account, m).await? else {
+                continue;
+            };
+            if z.art == MandantRolle::Inhaber {
+                continue;
+            }
+            warten(ctx, &mut z).await?;
+            out.push(z);
         }
         out.sort_by(|a, b| a.anzeigename.cmp(&b.anzeigename));
         Ok(out)
+    }
+}
+
+const UEBERSICHT: Spalten = Spalten {
+    text: &["display_name", "client"],
+    datum: None,
+    kategorien: &["household", "client", "kind"],
+    sortierbar: &["display_name", "client"],
+    csv: None,
+};
+
+/// "Alle Mandanten": every Mandant of the Account, held or reached through a Zugriff, in one list.
+pub struct Uebersicht;
+
+impl Command for Uebersicht {
+    const NAME: &'static str = "mandant.overview";
+    const DESCRIPTION: &'static str = "Every Mandant of your Account, those you hold and those you reach through a Zugriff, with its kind (household or business), its Kunde (your client label, or the Account a Mandant of a Zugriff belongs to) and what waits there (open questions; for a Zugriff also Voranmeldungen without a Prüfvermerk; the next Frist). Search over name and Kunde; filter by household, client and kind. A list only; open a Mandant to work in it.";
+    const KIND: Kind = Kind::Query;
+    const SCOPE: Scope = Scope::Account;
+    const COLUMNS: Option<&'static Spalten> = Some(&UEBERSICHT);
+    type Payload = Listenabfrage;
+    type Output = Seite<KanzleiZeile>;
+    async fn handle(q: Listenabfrage, ctx: &mut Ctx) -> Result<Seite<KanzleiZeile>, Error> {
+        let account = ctx.target.id();
+        let ids: Vec<Uuid> = sqlx::query_scalar("select mandant from account_mandant order by mandant")
+            .fetch_all(ctx.db())
+            .await?;
+        let mut alle = vec![];
+        for m in ids {
+            alle.extend(zeile(ctx, account, m).await?);
+        }
+        alle.sort_by(|a, b| a.anzeigename.cmp(&b.anzeigename));
+        // What waits only for the rows of the page: it reads every open Meldung of a Mandant.
+        let mut l = q.anwenden(alle, &UEBERSICHT)?;
+        for z in &mut l.zeilen {
+            warten(ctx, z).await?;
+        }
+        Ok(l)
     }
 }

@@ -131,6 +131,12 @@ pub const TYPEN: &[Typ] = &[
         felder: &[("meldung", Text), ("account_id", Id), ("name", Text)],
     },
     Typ {
+        typ: "access.left",
+        beschreibung: "eine Person ihren Zugriff abgegeben hat",
+        beschreibung_en: "a person gave up their Zugriff",
+        felder: &[("access_id", Id), ("account_id", Id), ("name", Text)],
+    },
+    Typ {
         typ: "frist.reminder",
         beschreibung: "eine Frist naht",
         beschreibung_en: "a Frist is near",

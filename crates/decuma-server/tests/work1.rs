@@ -10334,6 +10334,161 @@ async fn the_kanzlei_lists_only_mandanten_with_an_active_zugriff() {
     i.ende().await;
 }
 
+/// #62: the client label is the Inhaber's alone (not a team member with Verwalten, not the
+/// Inhaber's own key) and is returned by mandant.list; mandant.overview lists every Mandant of the
+/// Account, held or reached through a Zugriff, and searches and filters by name and Kunde. A
+/// Mandant of a Zugriff shows the Account it belongs to as its Kunde.
+#[tokio::test]
+async fn the_client_label_is_the_inhabers_and_the_overview_finds_it() {
+    let i = start().await;
+    let (t, a) = i.gmbh("chef@example.com").await;
+    let (s, b) = i
+        .post(
+            "/v1/commands/mandant.create",
+            &t,
+            None,
+            json!({ "payload": { "display_name": "Beispiel Bau GmbH", "mandantenart": "juristische_person", "rechtsform": "gmbh" } }),
+        )
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let b = b["mandant_id"].as_str().unwrap().to_string();
+    let (tm, _) = i
+        .mitglied(&t, &a, "team@example.com", json!({ "verwalten": true }))
+        .await;
+    let key = i
+        .ok(
+            &t,
+            &a,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["administration"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for wer in [&tm, &key] {
+        let (s, r) = i
+            .cmd(wer, &a, "mandant.set_client", json!({ "client": "Familie Muster" }))
+            .await;
+        assert_eq!((s, r["code"].as_str()), (403, Some("not_allowed")), "{r}");
+    }
+    let r = i
+        .ok(&t, &a, "mandant.set_client", json!({ "client": " Familie Muster " }))
+        .await;
+    assert_eq!(r["client"], "Familie Muster");
+    let liste = |t: String, name: &'static str, p: Value| {
+        let i = &i;
+        async move {
+            let (s, r) = i
+                .post(&format!("/v1/queries/{name}"), &t, None, json!({ "payload": p }))
+                .await;
+            assert_eq!(s, 200, "{r}");
+            r["rows"].as_array().unwrap().clone()
+        }
+    };
+    let rows = liste(t.clone(), "mandant.list", json!({})).await;
+    let zeile = |id: &str| rows.iter().find(|z| z["mandant_id"] == id).unwrap().clone();
+    assert_eq!(
+        (&zeile(&a)["client"], &zeile(&a)["access"], &zeile(&b)["client"]),
+        (&json!("Familie Muster"), &json!("inhaber"), &Value::Null)
+    );
+    let bau = liste(t.clone(), "mandant.overview", json!({ "text": "bau" })).await;
+    assert_eq!(bau.len(), 1, "{bau:?}");
+    assert_eq!(
+        (
+            &bau[0]["mandant_id"],
+            &bau[0]["kind"],
+            &bau[0]["manages"],
+            &bau[0]["household"]
+        ),
+        (&json!(b), &json!("inhaber"), &json!(true), &json!(false))
+    );
+    let kunde = liste(
+        t.clone(),
+        "mandant.overview",
+        json!({ "filter": { "client": ["Familie Muster"] } }),
+    )
+    .await;
+    assert_eq!(kunde.len(), 1, "{kunde:?}");
+    assert_eq!(kunde[0]["mandant_id"], a);
+    // The team member: the Inhaber's Account is the Kunde, the label stays the Inhaber's.
+    let als_team = liste(tm.clone(), "mandant.overview", json!({})).await;
+    assert_eq!(als_team.len(), 1, "{als_team:?}");
+    assert_eq!(
+        (&als_team[0]["kind"], &als_team[0]["client"]),
+        (&json!("teammitglied"), &json!("chef@example.com"))
+    );
+    i.ende().await;
+}
+
+/// #62, tenant isolation: a Berater gives up a Zugriff (access.leave, the person only, never the
+/// Inhaber or a program); the Mandant leaves the Berater's lists, the Berater can no longer open it,
+/// their API-Schlüssel of it stops working, and the Inhaber is notified.
+#[tokio::test]
+async fn a_berater_who_gives_up_a_zugriff_can_no_longer_open_the_mandant() {
+    let i = start().await;
+    let (ta, a) = i.gmbh("a@example.com").await;
+    let (bt, _) = i
+        .berater(&ta, &a, "petra@example.com", Value::Null, None, "steuerberater")
+        .await;
+    let key = i
+        .ok(
+            &bt,
+            &a,
+            "api_key.create",
+            json!({ "name": "Agent", "approval_classes": ["ledger_write"] }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let uebersicht = || async {
+        let (s, r) = i
+            .post("/v1/queries/mandant.overview", &bt, None, json!({ "payload": {} }))
+            .await;
+        assert_eq!(s, 200, "{r}");
+        r["rows"].as_array().unwrap().clone()
+    };
+    let vorher = uebersicht().await;
+    assert_eq!(
+        (vorher.len(), &vorher[0]["kind"], &vorher[0]["client"]),
+        (1, &json!("berater"), &json!("a@example.com")),
+        "{vorher:?}"
+    );
+    for wer in [&ta, &key] {
+        let (s, r) = i.cmd(wer, &a, "access.leave", json!({})).await;
+        assert_eq!(s, 403, "{r}");
+    }
+    let r = i.ok(&bt, &a, "access.leave", json!({})).await;
+    assert_eq!(
+        (&r["state"], &r["schluessel_widerrufen"]),
+        (&json!("widerrufen"), &json!(1)),
+        "{r}"
+    );
+    assert_eq!(uebersicht().await.len(), 0);
+    let (s, r) = i
+        .post("/v1/queries/mandant.list", &bt, None, json!({ "payload": {} }))
+        .await;
+    assert_eq!((s, r["total"].as_u64()), (200, Some(0)), "{r}");
+    for wer in [&bt, &key] {
+        let (s, r) = i
+            .post("/v1/queries/mandant.get", wer, Some(&a), json!({ "payload": {} }))
+            .await;
+        assert!([401, 403, 404].contains(&s), "{s} {r}");
+    }
+    i.zustellen().await;
+    let n = i
+        .q(
+            &ta,
+            &a,
+            "notification.list",
+            json!({ "filter": { "occasion": ["access.left"] } }),
+        )
+        .await;
+    assert_eq!(n["total"], 1, "{n}");
+    i.ende().await;
+}
+
 /// The ceiling of persons counts the Inhaber and open invitations; the 10th person is
 /// invited, the 11th refused with the next step; withdrawing an invitation frees a place;
 /// lowering the ceiling removes no one.
