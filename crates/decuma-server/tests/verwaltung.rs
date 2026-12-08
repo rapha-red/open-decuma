@@ -4618,7 +4618,14 @@ async fn slow_einkommensteuer_schaetzung() {
     assert!(e.is_object(), "{o}");
     assert_eq!(schritt(e, "zu_versteuerndes_einkommen"), "59928");
     assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "8412");
-    assert!(e["notes"].as_array().unwrap().iter().any(|n| n["code"] == "estimate_joint"), "{e}");
+    assert!(
+        e["notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["code"] == "estimate_joint"),
+        "{e}"
+    );
     i.ende().await;
 }
 
