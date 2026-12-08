@@ -35,6 +35,10 @@ pub enum InputKind {
     Vorsorge,
     /// Church membership, Land of residence, and in Baden-Württemberg denomination and postcode.
     Church,
+    /// The spouse under Zusammenveranlagung: income outside these books, contributions, church
+    /// membership and whether both belong to the same church (`income`, `vorsorge`,
+    /// `church_member`, `same_church`). The Betriebe of the books count for the couple.
+    Spouse,
     /// No Vorauszahlungsbescheid exists because none were fixed: `{ "fixed": false }`. Without it
     /// and without a Bescheid there is no monthly reserve ("already paid" would be a guess).
     Prepayments,
@@ -52,6 +56,7 @@ impl InputKind {
             Self::Vorsorge => "vorsorge",
             Self::Church => "church",
             Self::Prepayments => "prepayments",
+            Self::Spouse => "spouse",
         }
     }
     fn per_betrieb(self) -> bool {
@@ -124,6 +129,7 @@ fn pruefen(kind: InputKind, v: &Value) -> Result<(), Error> {
         InputKind::CapitalIncome => serde_json::from_value::<es::CapitalIncome>(v.clone()).map(drop),
         InputKind::Vorsorge => serde_json::from_value::<es::VorsorgeInput>(v.clone()).map(drop),
         InputKind::Prepayments => serde_json::from_value::<Fixed>(v.clone()).map(drop),
+        InputKind::Spouse => serde_json::from_value::<es::Spouse>(v.clone()).map(drop),
         InputKind::Church => {
             let c = serde_json::from_value::<ChurchFacts>(v.clone()).map_err(falsch)?;
             if c.member && !c.land.as_deref().is_some_and(|l| LAENDER.contains(&l)) {
@@ -183,7 +189,7 @@ pub struct EingabeSetzen;
 
 impl Command for EingabeSetzen {
     const NAME: &'static str = "tax_payment.set_estimate_input";
-    const DESCRIPTION: &'static str = "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.";
+    const DESCRIPTION: &'static str = "Stores a statement the tax estimate of a natürliche Person reads besides the books, for one year: the own forecast or the Fragebogen estimate of the profit of a Betrieb, facts of a Gewerbebetrieb (financing costs, holdings, real estate), wages with the tax withheld, other income in the tariff, capital income with Abgeltungsteuer (kept, never counted), Vorsorge contributions, church membership, the spouse under Zusammenveranlagung, that no Vorauszahlungen were fixed. The newest statement per kind holds; value null takes it back.";
     const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::Administration);
     type Payload = EstimateInputPayload;
     type Output = Vec<StoredInput>;
@@ -372,16 +378,26 @@ pub async fn schaetzung(
     };
     let par = decuma_einkommensteuer::Parameter::aus_inhalt(jahr, &r.inhalt);
     let pid = person(ctx, None).await?;
-    let joint: bool = sqlx::query_scalar(
-        "select (select count(*) from person) > 1 or exists(select 1 from est_stamm where art = 'ehe')",
+    let (joint, ehe, separat): (bool, Option<Value>, bool) = sqlx::query_as(
+        "select (select count(*) from person) > 1 or exists(select 1 from est_stamm where art = 'ehe'),
+                (select werte from est_stamm where art = 'ehe' limit 1),
+                exists(select 1 from est_erklaerung where jahr = $1
+                        and veranlagungsart in ('einzelveranlagung', 'einzelveranlagung_ehegatten'))",
     )
+    .bind(jahr)
     .fetch_one(ctx.db())
     .await?;
-    // One person alone: a household of two is asked before anything is read.
-    if joint {
+    let inputs = stored(ctx, pid, jahr).await?;
+    // A household of two: Zusammenveranlagung with the spouse's statement, when the marriage allows it
+    // (§ 26 Abs. 1 EStG) and the return of the year does not choose Einzelveranlagung; else asked.
+    let spouse = ehe
+        .and_then(|v| serde_json::from_value::<decuma_einkommensteuer::veranlagung::Ehe>(v).ok())
+        .filter(|e| joint && !separat && decuma_einkommensteuer::veranlagung::ehe_im_jahr(jahr, e))
+        .and_then(|_| inputs.iter().find(|x| x.kind == InputKind::Spouse))
+        .and_then(|x| serde_json::from_value::<es::Spouse>(x.value.clone()).ok());
+    if joint && spouse.is_none() {
         return Ok(Err(frage(sp, es::MARRIED)));
     }
-    let inputs = stored(ctx, pid, jahr).await?;
     let angabe = |k: InputKind, b: Option<Uuid>| -> Option<&Value> {
         inputs
             .iter()
@@ -532,6 +548,7 @@ pub async fn schaetzung(
         church,
         children: children as u32,
         joint,
+        spouse,
         gewerbe,
     };
     let e = match es::estimate(&par, &input).map_err(|f| internal(f.to_string()))? {

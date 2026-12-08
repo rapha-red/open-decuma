@@ -22,11 +22,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Not expressible as a pure case: the Voranmeldung carries the Steuernummer and writes the Wirtschafts-Identifikationsnummer only where one is recorded (elster::w_idnr); no readiness check of a Meldung asks for it, so a missing one is never an error."
 
 [[abweichung]]
-id = "vw-sch-012"
-urteil = "nicht_gebaut"
-herleitung = "Not built: the estimate computes one person alone and asks first for every household of two (estimate_married, vw-sch-018), so a couple sees no figure at all rather than Einkommensteuer and Gewerbesteuer without the Kirchensteuer; the protective side of the catalog's expectation (no Kirchensteuer guessed, a Rückfrage) holds."
-
-[[abweichung]]
 id = "vw-sch-014"
 urteil = "nicht_vergleichbar"
 herleitung = "Not expressible as a pure case: the estimate takes the steuerpflichtiger Gewinn of line 98 of the Anlage EÜR (decuma_erklaerung::euer_befehle::rechnen_bis), which keeps Gewerbesteuer booked as an expense in Zeile 68 nicht abziehbar and so out of the profit; that rule is the case est-ba-001 and est-ba-010 of the Betriebsausgaben catalog."

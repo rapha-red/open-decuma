@@ -1359,12 +1359,14 @@ pub fn person_a(personen: &[(&str, &str, Option<&str>, Option<NaiveDate>)]) -> u
 
 /// May the two Personen be assessed together (§ 26 Abs. 1 EStG)?
 pub fn zusammen_moeglich(h: &Haushalt) -> bool {
-    let ende = NaiveDate::from_ymd_opt(h.jahr, 12, 31).unwrap_or_default();
-    let anfang = NaiveDate::from_ymd_opt(h.jahr, 1, 1).unwrap_or_default();
-    h.personen.len() == 2
-        && h.ehe
-            .as_ref()
-            .is_some_and(|e| e.verheiratet_am <= ende && e.dauernd_getrennt_seit.is_none_or(|g| g > anfang))
+    h.personen.len() == 2 && h.ehe.as_ref().is_some_and(|e| ehe_im_jahr(h.jahr, e))
+}
+
+/// Married at some time in the year and not permanently separated from its start (§ 26 Abs. 1 EStG).
+pub fn ehe_im_jahr(jahr: i32, e: &Ehe) -> bool {
+    let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or_default();
+    let anfang = NaiveDate::from_ymd_opt(jahr, 1, 1).unwrap_or_default();
+    e.verheiratet_am <= ende && e.dauernd_getrennt_seit.is_none_or(|g| g > anfang)
 }
 
 #[derive(Clone)]

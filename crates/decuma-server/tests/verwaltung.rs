@@ -4582,6 +4582,35 @@ async fn slow_einkommensteuer_schaetzung() {
     let o = i.q(&t, &m2, "tax_payment.outlook", json!({ "year": 2026 })).await;
     assert!(o["income_tax"].is_null(), "{o}");
     assert_eq!(o["income_tax_question"]["code"], "estimate_married", "{o}");
+    // Married, with the spouse's statement: Zusammenveranlagung (#32), 2 x 4.206 on half of 59.928
+    // (§ 32a Abs. 5 EStG, 72 Euro Pauschbetrag).
+    i.ok(
+        &t,
+        &m2,
+        "private.set_master_record",
+        json!({ "kind": "ehe", "werte": { "verheiratet_am": "2010-06-01" } }),
+    )
+    .await;
+    for (kind, value) in [
+        (
+            "spouse",
+            json!({ "income": { "in_tariff": "60000" }, "church_member": false }),
+        ),
+        ("church", json!({ "member": false })),
+    ] {
+        i.ok(
+            &t,
+            &m2,
+            "tax_payment.set_estimate_input",
+            json!({ "year": 2026, "kind": kind, "value": value }),
+        )
+        .await;
+    }
+    let o = i.q(&t, &m2, "tax_payment.outlook", json!({ "year": 2026 })).await;
+    let e = &o["income_tax"];
+    assert_eq!(schritt(e, "zu_versteuerndes_einkommen"), "59928", "{o}");
+    assert_eq!(schritt(e, "tarifliche_einkommensteuer"), "8412");
+    assert!(e["notes"].as_array().unwrap().iter().any(|n| n["code"] == "estimate_joint"), "{e}");
     i.ende().await;
 }
 

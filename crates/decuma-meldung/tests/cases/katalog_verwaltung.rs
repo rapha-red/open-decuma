@@ -3603,9 +3603,44 @@ fn schaetzung(f: &Value) -> Result<(), String> {
         }
         "vw-sch-011" => {
             let land = land_code(s(g, &["wohnsitz_land"]).unwrap_or_default()).ok_or("land")?;
-            let (bem, kist) = es::kirchensteuer(&p, z(g, "zu_versteuerndes_einkommen"), 1, land).map_err(fehlt)?;
+            let (bem, kist) =
+                es::kirchensteuer(&p, z(g, "zu_versteuerndes_einkommen"), 1, land, false).map_err(fehlt)?;
             soll(e, "bemessung", bem, &mut diff);
             soll(e, "kirchensteuer", kist, &mut diff);
+        }
+        // Zusammenveranlagung, one spouse a church member: Einkommensteuer and Gewerbesteuer are
+        // estimated, the Kirchensteuer is not, and the estimate asks for it.
+        "vw-sch-012" => {
+            let land = land_code(s(g, &["wohnsitz_land"]).unwrap_or_default()).ok_or("land")?;
+            let mitglied = |k: &str| at(g, k).get("kirchenmitglied").and_then(Value::as_bool);
+            let r = rechne(&es::EstimateInput {
+                year: 2026,
+                betriebe: vec![gewerbe(Betrag::from(60000))],
+                church: match mitglied("person_a") {
+                    Some(true) => Church::Member {
+                        land: land.into(),
+                        roman_catholic: None,
+                        postcode: None,
+                    },
+                    _ => Church::NoMember,
+                },
+                joint: s(g, &["veranlagung"]) == Some("Zusammenveranlagung"),
+                spouse: Some(es::Spouse {
+                    church_member: mitglied("person_b"),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })?
+            .map_err(|o| o.code.to_string())?;
+            if r.festzusetzende_einkommensteuer.is_zero() || r.gewerbesteuer.is_zero() || !r.kirchensteuer.is_zero() {
+                diff.push(format!(
+                    "Einkommensteuer {} Gewerbesteuer {} Kirchensteuer {}",
+                    r.festzusetzende_einkommensteuer, r.gewerbesteuer, r.kirchensteuer
+                ));
+            }
+            if !r.notes.iter().any(|n| n.code == es::CHURCH_JOINT.code) {
+                diff.push("no Rückfrage on the Kirchensteuer".into());
+            }
         }
         "vw-sch-013" | "vw-sch-015" => {
             let gewinn = bt(g, "steuerpflichtiger_gewinn").ok_or("gewinn")?;
