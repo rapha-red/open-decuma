@@ -1663,13 +1663,18 @@ async fn est_on_the_way_eric() {
         )
         .await;
     };
-    // The screen names the missing detail on the way before the Freigabe.
+    // The screen names the missing detail and where it is entered, in the language of the request.
     let w = i.q(&t, &m, "est.get_filing", mel.clone()).await["wege"].clone();
-    assert!(w[1]["refusal"].as_str().is_some_and(|r| r.contains("recipient")), "{w}");
+    assert!(
+        w[1]["refusal"]
+            .as_str()
+            .is_some_and(|r| r.contains("Spende bekommen") && r.contains("> Spenden und Kirchensteuer")),
+        "{w}"
+    );
     freigeben().await;
     let (s, e) = i.cmd(&t, &m, "est.transmit", eric.clone()).await;
     assert_eq!(s, 409, "{e}");
-    assert!(e.to_string().contains("recipient"), "{e}");
+    assert!(e.to_string().contains("Spende"), "{e}");
     let mut mit = spende(json!({ "art": "spende", "betrag": "100.40", "recipient": "germany" }));
     mit["id"] = id;
     i.ok(&t, &m, "input.set", mit).await;

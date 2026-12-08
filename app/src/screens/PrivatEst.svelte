@@ -149,7 +149,7 @@
   </fieldset>
 {/snippet}
 {#snippet wahl(name: string, frage: string, optionen: readonly string[], prefix: string, wert: string, schreibe: (v: string) => void)}
-  <fieldset class="frage" data-frage={name}>
+  <fieldset class="wahl" data-frage={name}>
     <legend>{frage}</legend>
     {#each optionen as o (o)}<label class="check"><input type="radio" {name} checked={wert === o} onchange={() => schreibe(o)} /> {t(`${prefix}.${o}` as Key)}</label>{/each}
   </fieldset>
@@ -250,7 +250,7 @@
               <label class="field" for="bic"><span><span class="term" use:tip={t('es.pe.bic.tip')}>{t('es.pe.bic')}</span></span><input id="bic" class="mono" autocomplete="off" maxlength="11" value={konto.bic} onchange={(ev) => kontoSetze(konto.iban, ev.currentTarget.value, konto.inhaber)} /></label>
             {/if}
             {#if ihr && konto.iban}
-              <fieldset class="frage" data-frage="kontoinhaber">
+              <fieldset class="wahl" data-frage="kontoinhaber">
                 <legend>{t('es.pe.inhaber')}</legend>
                 {#each e.persons as p (p.id)}<label class="check"><input type="radio" name="kontoinhaber" checked={konto.inhaber.length === 1 && konto.inhaber[0] === p.id} onchange={() => kontoSetze(konto.iban, konto.bic, [p.id])} /> {p.name}</label>{/each}
                 <label class="check"><input type="radio" name="kontoinhaber" checked={konto.inhaber.length === 2} onchange={() => kontoSetze(konto.iban, konto.bic, e!.persons.map((p) => p.id))} /> {t('es.pe.inhaber.beide')}</label>
@@ -615,6 +615,10 @@
   }
   .merke {
     margin: 0;
+  }
+  .wahl legend {
+    margin-bottom: var(--s2);
+    font-weight: var(--fw-semibold);
   }
   .zeitraum {
     display: grid;

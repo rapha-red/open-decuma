@@ -448,8 +448,8 @@ fn fehlt(anlage: &str, rest: &str) -> Option<Refusal> {
     Some(match (anlage, rest) {
         ("sa", "spenden") => nein(
             Wo::Spenden,
-            "the recipient of the Spende (in Germany, in the EU/EEA, a party, a voters' association) is missing",
-            "Es fehlt, wer die Spende bekommen hat (in Deutschland, in der EU oder im EWR, eine Partei, eine Wählervereinigung)",
+            "the recipient of the Spende is missing",
+            "Es fehlt, wer die Spende bekommen hat",
         ),
         ("vorsorge", "sonstige") => nein(
             Wo::Vorsorge,
