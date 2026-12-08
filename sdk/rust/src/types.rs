@@ -3365,6 +3365,146 @@ pub struct Bescheid {
     pub year: i32,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidAssigned {
+    pub outcome: BescheidAssignment,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<BescheidFiled>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum BescheidAssignment {
+    #[serde(rename = "proposed")]
+    Proposed,
+    #[serde(rename = "no_match")]
+    NoMatch,
+    #[serde(rename = "ambiguous")]
+    Ambiguous,
+    #[serde(rename = "steuernummer_differs")]
+    SteuernummerDiffers,
+}
+
+/// A filed Meldung a Bescheid can belong to: transmitted, or recorded as filed elsewhere.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidFiled {
+    pub meldung: String,
+    /// For an Einkommensteuererklärung of one spouse: a or b (`angaben.person` of `bescheid.record`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    pub steuerart: String,
+    /// The Steuernummer it was filed under, where known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuernummer: Option<String>,
+    pub year: i32,
+}
+
+/// Where a value stands: the page (1-based) and its box as fractions of the page (0 to 1, from
+/// the top left corner).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidPosition {
+    pub height: f64,
+    pub page: u64,
+    pub width: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidRead {
+    /// The filed Meldung the reading belongs to; None without a read Steuerart and year.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assignment: Option<BescheidAssigned>,
+    /// The document in the Belegablage, one Beleg with its pages (`bescheid.record` `beleg_id`).
+    pub beleg_id: uuid::Uuid,
+    /// Every filed Meldung, newest year first: the choice when the proposal is not the right one.
+    pub filed: Vec<BescheidFiled>,
+    pub pages: u64,
+    /// What the installation's Bescheid reader read; None without one or when it failed: the
+    /// values are typed. Nothing read is recorded before `bescheid.record`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading: Option<BescheidReading>,
+    /// The label of each read line by its key.
+    pub row_names: std::collections::BTreeMap<String, String>,
+}
+
+/// One value read, with the provider's confidence (0 to 1) and its position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidReadDecimal {
+    pub confidence: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<BescheidPosition>,
+    pub value: rust_decimal::Decimal,
+}
+
+/// One value read, with the provider's confidence (0 to 1) and its position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidReadNaiveDate {
+    pub confidence: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<BescheidPosition>,
+    pub value: chrono::NaiveDate,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidReadPayload {
+    /// The SHA-256 of the stored files (`file.store`), in page order: a PDF, a scan, or several
+    /// photos of one Bescheid.
+    pub pages: Vec<String>,
+    /// Store pictures below the quality limits anyway: the Bescheid is not read, its values are typed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_quality_check: Option<bool>,
+}
+
+/// What a reader read of one Bescheid; a value it could not read is absent.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct BescheidReading {
+    /// The date of the Bescheid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<BescheidReadNaiveDate>,
+    /// The kind as `bescheid.record` takes it (`jahresbescheid`, `vorauszahlungsbescheid`,
+    /// `geaendert`, `gemeinde`, `zinsbescheid`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<BescheidReadstring>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rows: Option<Vec<BescheidRow>>,
+    /// The Steuerart key (`koerperschaftsteuer`, `gewerbesteuer`, `umsatzsteuer`, `einkommensteuer`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuerart: Option<BescheidReadstring>,
+    /// As printed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steuernummer: Option<BescheidReadstring>,
+    /// The year the tax is assessed for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<BescheidReadint32>,
+}
+
+/// One value read, with the provider's confidence (0 to 1) and its position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidReadint32 {
+    pub confidence: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<BescheidPosition>,
+    pub value: i32,
+}
+
+/// One value read, with the provider's confidence (0 to 1) and its position.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidReadstring {
+    pub confidence: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<BescheidPosition>,
+    pub value: String,
+}
+
+/// One line of the Bescheid: `key` is the key of the Bescheid line as `bescheid.record`
+/// `angaben.rows` takes it (`zu_versteuerndes_einkommen`, `koerperschaftsteuer`, ...). The label
+/// printed on a Bescheid is not prescribed; mapping it to the key is the reader's part.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BescheidRow {
+    pub amount: BescheidReadDecimal,
+    pub key: String,
+}
+
 /// One line of the comparison.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BescheidZeile {
@@ -19335,6 +19475,7 @@ pub type BelegDataCorrectPayload = KorrekturPayload;
 pub type BelegDataCorrectOutput = ErfassungKorrigiert;
 pub type BescheidConfirmPayload = BescheideIdPayload;
 pub type BescheidConfirmOutput = Bescheid;
+pub type BescheidReadOutput = BescheidRead;
 pub type BescheidRecordPayload = ErfassenPayload;
 pub type BescheidRecordOutput = Bescheid;
 pub type BetriebCreatePayload = BetriebNeu;
@@ -20911,6 +21052,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<Bescheid>, crate::Error> {
         self.command("bescheid.confirm", payload, opts).await
+    }
+    /// Step 2 of capturing a Bescheid: stores the uploaded files (file.store; a PDF, a scan or several photos) as one document with pages, has the installation's Bescheid reader read it if one is configured, and proposes the filed Meldung it belongs to by Steuerart, year and Steuernummer. Records nothing: the read values are taken over with bescheid.record (beleg_id, the chosen Meldung's steuerart and year, angaben.rows). Without a reader the values are typed.
+    pub async fn bescheid_read(
+        &self,
+        payload: &BescheidReadPayload,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<BescheidRead>, crate::Error> {
+        self.command("bescheid.read", payload, opts).await
     }
     /// Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values.
     pub async fn bescheid_record(

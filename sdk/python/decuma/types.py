@@ -1858,6 +1858,87 @@ class Bescheid(TypedDict):
     year: int
 
 
+class BescheidAssigned(TypedDict):
+    outcome: BescheidAssignment
+    proposed: NotRequired[BescheidFiled | None]
+
+
+class BescheidFiled(TypedDict):
+    "A filed Meldung a Bescheid can belong to: transmitted, or recorded as filed elsewhere."
+    meldung: str
+    person: NotRequired[str | None]
+    steuerart: str
+    steuernummer: NotRequired[str | None]
+    year: int
+
+
+class BescheidPosition(TypedDict):
+    "Where a value stands: the page (1-based) and its box as fractions of the page (0 to 1, from\nthe top left corner)."
+    height: float
+    page: int
+    width: float
+    x: float
+    y: float
+
+
+class BescheidRead(TypedDict):
+    assignment: NotRequired[BescheidAssigned | None]
+    beleg_id: str
+    filed: list[BescheidFiled]
+    pages: int
+    reading: NotRequired[BescheidReading | None]
+    row_names: dict[str, str]
+
+
+class BescheidReadDecimal(TypedDict):
+    "One value read, with the provider's confidence (0 to 1) and its position."
+    confidence: float
+    position: NotRequired[BescheidPosition | None]
+    value: Decimal | str
+
+
+class BescheidReadNaiveDate(TypedDict):
+    "One value read, with the provider's confidence (0 to 1) and its position."
+    confidence: float
+    position: NotRequired[BescheidPosition | None]
+    value: str
+
+
+class BescheidReadPayload(TypedDict):
+    pages: list[str]
+    skip_quality_check: NotRequired[bool]
+
+
+class BescheidReading(TypedDict):
+    "What a reader read of one Bescheid; a value it could not read is absent."
+    date: NotRequired[BescheidReadNaiveDate | None]
+    kind: NotRequired[BescheidReadstring | None]
+    rows: NotRequired[list[BescheidRow]]
+    steuerart: NotRequired[BescheidReadstring | None]
+    steuernummer: NotRequired[BescheidReadstring | None]
+    year: NotRequired[BescheidReadint32 | None]
+
+
+class BescheidReadint32(TypedDict):
+    "One value read, with the provider's confidence (0 to 1) and its position."
+    confidence: float
+    position: NotRequired[BescheidPosition | None]
+    value: int
+
+
+class BescheidReadstring(TypedDict):
+    "One value read, with the provider's confidence (0 to 1) and its position."
+    confidence: float
+    position: NotRequired[BescheidPosition | None]
+    value: str
+
+
+class BescheidRow(TypedDict):
+    "One line of the Bescheid: `key` is the key of the Bescheid line as `bescheid.record`\n`angaben.rows` takes it (`zu_versteuerndes_einkommen`, `koerperschaftsteuer`, ...). The label\nprinted on a Bescheid is not prescribed; mapping it to the key is the reader's part."
+    amount: BescheidReadDecimal
+    key: str
+
+
 class BescheidZeile(TypedDict):
     "One line of the comparison."
     bescheid: Decimal | str
@@ -10755,6 +10836,7 @@ Bekanntgabeweg = Literal["post", "elektronisch", "datenabruf"]
 Belegart = Literal["rechnung", "kleinbetragsrechnung", "fahrausweis", "vertrag", "sonstiges", "eigenbeleg", "lohnsteuerbescheinigung", "kontoauszug", "versicherungsbescheinigung", "spendenquittung", "handwerkerrechnung", "mietunterlage", "rentenbescheinigung", "betriebsunterlage", "credit_note", "dunning_notice", "bewirtung_beleg"]
 BelegdatenClearField = Literal["belegart", "issuer", "belegdatum", "leistungsdatum", "supply_from", "supply_to", "prepaid_credit", "rechnungsnummer", "rechnung_erhalten_am", "received_latest", "brutto", "currency", "issuer_postal_address", "issuer_steuernummer", "issuer_ust_idnr", "recipient_ust_idnr", "empfaenger", "recipient_postal_address", "leistung", "skonto", "rows", "positions"]
 Beruf = Literal["steuerberater", "wirtschaftspruefer", "rechtsanwalt", "buchhalter"]
+BescheidAssignment = Literal["proposed", "no_match", "ambiguous", "steuernummer_differs"]
 Besteuerung = Literal["soll", "ist_umsatz", "ist_befreiung", "ist_freier_beruf"]
 Besteuerungsart = Literal["ist", "soll"]
 BetragIst = Literal["netto", "brutto"]
@@ -11043,6 +11125,7 @@ BelegDataCorrectPayload = KorrekturPayload
 BelegDataCorrectOutput = ErfassungKorrigiert
 BescheidConfirmPayload = BescheideIdPayload
 BescheidConfirmOutput = Bescheid
+BescheidReadOutput = BescheidRead
 BescheidRecordPayload = ErfassenPayload
 BescheidRecordOutput = Bescheid
 BetriebCreatePayload = BetriebNeu
@@ -12336,6 +12419,10 @@ class Methods:
     def bescheid_confirm(self, payload: BescheideIdPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
         "Confirms a Bescheid (\"Passt\"): closes the check and puts its payments and new Vorauszahlungen into the payment plan. Allowed with open deviations, which the warning names."
         return self.command("bescheid.confirm", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bescheid_read(self, payload: BescheidReadPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> BescheidRead:
+        "Step 2 of capturing a Bescheid: stores the uploaded files (file.store; a PDF, a scan or several photos) as one document with pages, has the installation's Bescheid reader read it if one is configured, and proposes the filed Meldung it belongs to by Steuerart, year and Steuernummer. Records nothing: the read values are taken over with bescheid.record (beleg_id, the chosen Meldung's steuerart and year, angaben.rows). Without a reader the values are typed."
+        return self.command("bescheid.read", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bescheid_record(self, payload: ErfassenPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> Bescheid:
         "Records a Bescheid typed or from its document: Steuerart, year, kind, date, way of Bekanntgabe, the lines, credited amounts, Nebenbestimmungen, payments and new Vorauszahlungen. Returns the Einspruchsfrist step by step and the comparison with the declared values."
