@@ -778,7 +778,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held. */
+        /** Import a bank statement file (camt.053.001.08, MT940, CSV by a saved or recognised profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held. */
         post: operations["bank_file.import"];
         delete?: never;
         options?: never;
@@ -831,6 +831,23 @@ export interface paths {
         put?: never;
         /** Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data. */
         post: operations["bank_profile.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/commands/bank_profile.delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove a saved mapping profile; its next CSV file is recognised afresh. */
+        post: operations["bank_profile.delete"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6532,6 +6549,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/queries/bank_file.recognize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers). */
+        post: operations["bank_file.recognize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/queries/bank_profile.list": {
         parameters: {
             query?: never;
@@ -11479,6 +11513,28 @@ export interface components {
             kategorie_text?: string | null;
             reason: string;
         };
+        /** @description Answers to a recognition: the column (from 1) of a field, the date format. */
+        Antworten: {
+            /** @default {} */
+            columns?: {
+                /** Format: uint */
+                amount?: number;
+                /** Format: uint */
+                iban?: number;
+                /** Format: uint */
+                name?: number;
+                /** Format: uint */
+                posting_date?: number;
+                /** Format: uint */
+                remittance_info?: number;
+                /** Format: uint */
+                saldo?: number;
+                /** Format: uint */
+                value_date?: number;
+            };
+            /** @default null */
+            date_format?: components["schemas"]["Datumsformat"] | null;
+        };
         AnwendenPayload: {
             /** @description The analyse_hash of migration.analysis that the person looked at. */
             analyse_hash: string;
@@ -14118,6 +14174,8 @@ export interface components {
             umstieg_id: string;
         };
         DateiImport: {
+            /** @description CSV without profile_id: answers to the questions of bank_file.recognize; open ones refuse. */
+            answers?: components["schemas"]["Antworten"];
             /** Format: uuid */
             bank_account_id: string;
             /**
@@ -15714,6 +15772,13 @@ export interface components {
             /** Format: uuid */
             recurring_expense_id: string;
         };
+        ErkennungAnfrage: {
+            answers?: components["schemas"]["Antworten"];
+            /** Format: uuid */
+            bank_account_id: string;
+            /** @description The CSV file, base64. */
+            content: string;
+        };
         Erklaerung: {
             abschluss: string | number;
             abstimmung: components["schemas"]["Abstimmung"];
@@ -16466,6 +16531,11 @@ export interface components {
             reason: string;
         };
         Feiertagspruefung: "landesfeiertage" | "ohne_feiertagspruefung" | "bundesfeiertage" | "verschiebung_nicht_angewandt";
+        /**
+         * @description A field of a mapping profile, by its name in `columns`.
+         * @enum {string}
+         */
+        Feld: "posting_date" | "value_date" | "amount" | "saldo" | "name" | "iban" | "remittance_info";
         /** @description The fields of one Belegdaten record; a field that is absent was not read. */
         Felder: {
             /**
@@ -22643,6 +22713,10 @@ export interface components {
             /** Format: uuid */
             profile_id: string;
         };
+        ProfilId: {
+            /** Format: uuid */
+            profile_id: string;
+        };
         ProfilNeu: {
             name: string;
             profile: components["schemas"]["Profil"];
@@ -24268,6 +24342,34 @@ export interface components {
             saldo?: number | null;
             /** Format: uint */
             value_date?: number | null;
+        };
+        /** @description How a CSV file's columns are read: by a saved profile, or by one proposed from the file. */
+        Spaltenerkennung: {
+            /** @description The headings of the file, one per column; empty for a file without a header row. */
+            headings: string[];
+            profile: components["schemas"]["Profil"];
+            /**
+             * Format: uuid
+             * @description The saved profile that reads the file; none: the profile is proposed from the file and
+             *     saved with the first import.
+             */
+            profile_id?: string | null;
+            profile_name?: string | null;
+            /** @description Empty: the profile is certain. */
+            questions: components["schemas"]["Spaltenfrage"][];
+            /** @description The cells of the first line read. */
+            sample: string[];
+        };
+        /** @description What a recognition could not settle; the profile holds the first option until it is answered. */
+        Spaltenfrage: {
+            columns: number[];
+            field: components["schemas"]["Feld"];
+            /** @constant */
+            kind: "column";
+        } | {
+            formats: components["schemas"]["Datumsformat"][];
+            /** @constant */
+            kind: "date_format";
         };
         /** @description One row of the Anlagenspiegel (§ 284 Abs. 3 HGB), per position of the Anlagevermögen. */
         Spiegelzeile: {
@@ -30068,6 +30170,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bankprofil"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_profile.delete": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A repeated key returns the first result without running the Command again. */
+                "Idempotency-Key"?: string;
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.
+                     * @default false
+                     */
+                    dry_run?: boolean;
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["ProfilId"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfilId"];
                 };
             };
             /** @description Problem */
@@ -45922,6 +46072,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreparationState"];
+                };
+            };
+            /** @description Problem */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    "bank_file.recognize": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The Mandant a session acts on; an API-Schlüssel is bound to its own. */
+                "Decuma-Mandant"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    origin?: components["schemas"]["Origin"];
+                    payload?: components["schemas"]["ErkennungAnfrage"];
+                    /** @description Why the Actor issues this; stored in the Command-Log. */
+                    rationale?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spaltenerkennung"];
                 };
             };
             /** @description Problem */

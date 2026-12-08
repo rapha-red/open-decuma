@@ -160,13 +160,17 @@ Commands:
   bank_connection.sync
           Read the accounts of an active Bankzugang now: new lines from 7 days before the last delivered day, all history the first time; delivered like bank_transaction.deliver (known lines skipped).
   bank_file.import
-          Import a bank statement file (camt.053.001.08, MT940, CSV with a mapping profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
+          Import a bank statement file (camt.053.001.08, MT940, CSV by a saved or recognised profile) into a Bankkonto: kept unchanged as a Beleg, known lines skipped, refused as a whole when its opening balance does not continue the lines held.
+  bank_file.recognize
+          The columns of a CSV bank file before its import: the saved profile that reads it, else one proposed from the file, with a question per uncertain field (answer in bank_file.import answers).
   bank_import.check_balance
           Complete the balance check of a file imported without balances (saldo_nicht_geprueft on the Bankkonto): the closing balance of the statement must equal the opening balance of the Bankkonto plus every line held up to the file's last booking day, else refused.
   bank_import.set_start_date
           Answer the question anfangsdatum_fehlt of an MT940 import whose opening balance has no date: the day of the opening balance.
   bank_profile.create
           Add a mapping profile for CSV bank files (columns, date and number format, sign, skipped lines, encoding); a copy is this Command with another profile's data.
+  bank_profile.delete
+          Remove a saved mapping profile; its next CSV file is recognised afresh.
   bank_profile.list
           The mapping profiles for CSV bank files: the example profile of the build first, then the Mandant's own.
   bank_profile.update

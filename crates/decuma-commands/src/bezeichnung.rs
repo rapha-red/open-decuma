@@ -176,6 +176,7 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
     ("bank_account.close", "Bankkonto closed", "Bankkonto geschlossen"),
     ("bank_profile.update", "Bank profile changed", "Bankprofil geändert"),
     ("bank_profile.create", "Bank profile created", "Bankprofil angelegt"),
+    ("bank_profile.delete", "Bank profile removed", "Bankprofil entfernt"),
     (
         "bank_transaction.set_posting_date",
         "Booking days of Bankumsätze set",

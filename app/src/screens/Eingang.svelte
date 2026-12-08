@@ -2,7 +2,7 @@
   // Eingang: the queue of Vorgänge with state, one line, amount and the next step per row.
   // "Beleg hochladen" leads to the scanning view. A Vorgang opens as a sheet below the queue and
   // closes back to it with its filters; `neu` is the capture form, `import` the bank file import,
-  // `einstellungen` the duplicates and the mapping profiles. The tab "Zahlungen" is Zahlungen.svelte.
+  // `einstellungen` the duplicates (the mapping profiles live under Konto > Automatisierung > Schnittstellen > Bankkonto). The tab "Zahlungen" is Zahlungen.svelte.
   // Vorschläge can be selected (one by one or all of the page shown) and booked together, each as
   // proposed; questions one answer fits stand above the queue.
   import Glosse from '../lib/Glosse.svelte'
@@ -24,7 +24,6 @@
   import Refusal from '../lib/Refusal.svelte'
   import Icon from '../lib/Icon.svelte'
   import Import from './Import.svelte'
-  import Profile from './Profile.svelte'
   import Vorgang from './Vorgang.svelte'
   import Erfassen from './Erfassen.svelte'
   import Rechnungsbesitz from '../lib/Rechnungsbesitz.svelte'
@@ -234,7 +233,6 @@
       </label>
     {/if}
     <Refusal {error} />
-    <Profile />
   </Sheet>
 {:else if s[1] === 'import'}
   <Import />

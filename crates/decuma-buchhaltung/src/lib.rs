@@ -127,6 +127,8 @@ pub fn commands() -> Vec<Entry> {
         entry::<bank::BankprofilListe>(),
         entry::<bank::BankprofilAnlegen>(),
         entry::<bank::BankprofilAendern>(),
+        entry::<bank::BankprofilEntfernen>(),
+        entry::<bank::BankdateiErkennen>(),
         entry::<bank::BankdateiImportieren>(),
         entry::<bank::BankumsaetzeEinliefern>(),
         entry::<bank_port::BankTransactionFetch>(),
