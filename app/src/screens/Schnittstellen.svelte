@@ -58,7 +58,8 @@
 </nav>
 {#if tab === 'bankkonto'}
   {#if app.mandant}
-    <Bank />
+    <!-- The picker and the duplicate check open over this tab: closing them shows it freshly loaded (a new Bankzugang and its Bankkonten). -->
+    {#key s[4]}<Bank />{/key}
     <Profile />
     {#if s[4] === 'verbinden' && startbar()}<BankWahl />{:else if s[4] === 'doppelt' && verwaltet()}<Doppelt id={s[5]} />{/if}
   {:else}
