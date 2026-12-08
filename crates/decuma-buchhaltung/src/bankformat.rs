@@ -341,13 +341,13 @@ impl Profil {
         if self.ueberschriften.is_some() == self.ohne_ueberschriften {
             return Err(validation(
                 "a profile names the headings of the file word for word (ueberschriften) or states that it has no header row (ohne_ueberschriften)",
-                "Ein Profil nennt die Überschriften der Datei wörtlich (ueberschriften) oder sagt, dass sie keine Überschriftenzeile hat (ohne_ueberschriften).",
+                "Ein Profil nennt die Spaltenbezeichnungen der Datei wörtlich (ueberschriften) oder gibt an, dass sie keine hat (ohne_ueberschriften).",
             ));
         }
         if self.ueberschriften.is_some() && self.kopfzeilen == 0 {
             return Err(validation(
                 "headings are the last of the skipped lines; kopfzeilen is 0",
-                "Die Überschriften sind die letzte der übersprungenen Zeilen; kopfzeilen ist 0.",
+                "Die Spaltenbezeichnungen stehen in der letzten übersprungenen Zeile; kopfzeilen ist 0.",
             ));
         }
         if self.dezimaltrenner == self.trennzeichen || Some(self.dezimaltrenner) == self.tausendertrenner {
@@ -1395,10 +1395,10 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
         let k = ueberschriften_der_datei(&saetze, p).unwrap_or_default();
         return Err(validation(
             format!("the mapping profile names no headings; this file has {k:?} in line {}", p.kopfzeilen),
-            format!("Das Zuordnungsprofil nennt keine Überschriften; diese Datei hat in Zeile {} {k:?}.", p.kopfzeilen),
+            format!("Das Zuordnungsprofil nennt keine Spaltenbezeichnungen; diese Datei hat in Zeile {} {k:?}.", p.kopfzeilen),
         )
         .next("Check the headings and confirm them: import again with ueberschriften_uebernehmen true, which saves them in the profile; or set them in the profile (bank_profile.update).")
-        .next_de("Prüfe die Überschriften und bestätige sie: importiere erneut und übernimm die Überschriften dieser Datei ins Profil; oder trage sie im Profil ein."));
+        .next_de("Prüfe die Spaltenbezeichnungen und bestätige sie: Importiere erneut und übernimm sie ins Profil, oder trag sie im Profil ein."));
     }
     if let Some(u) = &p.ueberschriften {
         let ist: Vec<&str> = p
@@ -1416,7 +1416,7 @@ fn csv(bytes: &[u8], p: &Profil) -> Result<Auszug, Error> {
                     p.kopfzeilen
                 ),
                 format!(
-                    "Zeile {} hat die Überschriften {ist:?}, das Profil nennt {u:?}.",
+                    "Zeile {} hat die Spaltenbezeichnungen {ist:?}, das Profil nennt {u:?}.",
                     p.kopfzeilen
                 ),
             ));

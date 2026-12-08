@@ -1304,7 +1304,7 @@ impl Command for DifferenzAkzeptieren {
                 "Eine Differenz wird nur mit Begründung akzeptiert.",
             )
             .next("Say in a sentence why the balance differs.")
-            .next_de("Sag in einem Satz, warum der Saldo abweicht."));
+            .next_de("Begründe in einem Satz, warum der Saldo abweicht."));
         }
         let mut a: BTreeMap<String, String> = von(&r.akzeptiert);
         a.insert(p.konto, p.begruendung.trim().into());

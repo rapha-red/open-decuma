@@ -474,7 +474,7 @@ test('Eingang: nachträglich hochgeladene Rechnungen stehen unter ihrem Zeitraum
   await page.goto('/#/eingang')
   const karte = page.getByTestId('rechnungsbesitz')
   // collapsed: one line, no confirmation while the rows are hidden
-  await expect(karte).toContainText('3 Rechnungen, nachträglich hochgeladen')
+  await expect(karte).toContainText('3 Belege offen')
   await expect(karte).toContainText('Januar 2026: 2 · Februar 2026: 1')
   await expect(karte.getByRole('button', { name: 'Alle bestätigen' })).toHaveCount(0)
   await karte.getByRole('button', { name: 'Ansehen und bestätigen' }).click()

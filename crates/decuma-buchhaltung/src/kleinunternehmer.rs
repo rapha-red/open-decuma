@@ -579,7 +579,7 @@ pub(crate) async fn beantworten(ctx: &mut Ctx, id: Uuid, art: &str, antwort: &st
                 .ok_or_else(|| {
                     validation(
                         "say why in the begruendung of the Command",
-                        "Sag in der Begründung des Commands, warum.",
+                        "Nenne den Grund in der Begründung des Commands.",
                     )
                     .next("Send the answer again with a begruendung.")
                     .next_de("Schick die Antwort noch einmal mit Begründung.")

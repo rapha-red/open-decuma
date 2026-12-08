@@ -1308,7 +1308,7 @@ pub async fn eigenbeleg_anlegen(
                 format!("Ein Eigenbeleg braucht {feld}."),
             )
             .next("Say who received the payment, what it was for, and why no document from outside exists.")
-            .next_de("Sag, wer das Geld bekam, wofür, und warum es keinen fremden Beleg gibt."));
+            .next_de("Gib an, wer das Geld bekam, wofür und warum es keinen fremden Beleg gibt."));
         }
     }
     let n: i64 = sqlx::query_scalar("select count(*) + 1 from beleg where eigenbeleg is not null")

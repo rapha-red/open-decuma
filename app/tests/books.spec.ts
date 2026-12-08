@@ -225,7 +225,7 @@ test('Belege ohne Buchung: Buchen, Zu einer Buchung hinzufügen, Nicht relevant 
   await page.goto('/#/belege/ohne-buchung')
   const tabelle = page.getByRole('table', { name: 'Ohne Buchung' })
   await expect(tabelle.locator('tbody tr')).toHaveCount(3)
-  await expect(page.getByText('Jeder wartet auf einen Schritt von dir')).toBeVisible()
+  await expect(page.getByText('Noch nicht gebucht. Erfasse den Beleg')).toBeVisible()
   await expect(tabelle).toContainText('noch nicht erfasst')
   await a11y(page)
   await keinQuerscrollen(page)

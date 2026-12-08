@@ -222,8 +222,8 @@ pub const MARRIED: Offen = offen(
 pub const NEGATIVE_INCOME: Offen = offen(
     "estimate_negative_income",
     OffenArt::Rueckfrage,
-    "Einen Verlust außerhalb der Bücher rechnet die Schätzung nicht: ob und wie weit er ausgeglichen wird, hängt von seiner Art ab. Sag uns, welcher Art der Verlust ist, oder gib die übrigen Einkünfte ab null an.",
-    "The estimate does not compute a loss outside the books: whether and how far it is offset depends on its kind. Tell us the kind of the loss, or state the other income as zero or more.",
+    "Einen Verlust außerhalb der Bücher rechnet die Schätzung nicht: ob und wie weit er ausgeglichen wird, hängt von seiner Art ab. Gib an, welcher Art der Verlust ist, oder gib die übrigen Einkünfte ab null an.",
+    "The estimate does not compute a loss outside the books: whether and how far it is offset depends on its kind. State the kind of the loss, or state the other income as zero or more.",
 );
 pub const PROFIT_BASIS: Offen = offen(
     "estimate_profit_basis",
