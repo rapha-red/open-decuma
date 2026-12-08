@@ -2750,7 +2750,8 @@ impl Command for EinstellungenSetzen {
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
 #[schemars(rename = "EingangSchritt")]
 pub struct Schritt {
-    /// erfassen, pruefen, buchen, beantworten, korrigieren or keiner.
+    /// erfassen, pruefen, buchen, beantworten, korrigieren, retire_duplicate (case.get: the
+    /// Vorgang's line was read twice, `duplicate_of`) or keiner.
     pub code: String,
     pub text: String,
 }
@@ -3618,6 +3619,10 @@ pub struct Vorgang {
     /// The Bankumsatz this Vorgang asks about (Rückfrage `bankumsatz_ohne_beleg`), else null.
     #[serde(rename = "bank_transaction_id", alias = "umsatz_id")]
     pub umsatz_id: Option<Uuid>,
+    /// With next step `retire_duplicate`: the line `bank_transaction_id` repeats (the Rückfrage
+    /// `bankumsatz_doppelt` answered `dieselbe_zahlung`), for bank_transaction.retire_duplicate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duplicate_of: Option<Uuid>,
     /// The Bankumsätze of the case: the one it asks about and those linked to its Buchungen (its
     /// payments), oldest first.
     pub bank_transactions: Vec<CaseBankLine>,
@@ -3739,6 +3744,10 @@ impl Command for VorgangLesen {
         .filter(|r: &RueckfrageRow| !auszuege.contains(&r.0) && !verborgen.contains_key(&r.0))
         .collect::<Vec<_>>();
         let s = ctx.sprache;
+        let doppelt_von: Option<Uuid> = rf
+            .iter()
+            .find(|r| r.1 == "bankumsatz_doppelt" && r.4.as_deref() == Some("dieselbe_zahlung"))
+            .and_then(|r| r.6.as_ref()?["erster_umsatz_id"].as_str()?.parse().ok());
         let bezug0 = rf.iter().find_map(|r| r.6.clone()).unwrap_or(Value::Null);
         let um = umsatz_bezug(&bezug0);
         let ibans = decuma_mandant::richtlinie::lohn_ibans_verborgen(ctx).await?;
@@ -3900,8 +3909,33 @@ impl Command for VorgangLesen {
                 hints.push(h.clone());
             }
         }
+        // Answered "the same payment" and the line still counts (a retired line is not read):
+        // retiring it is the next step (#44).
+        let duplicate_of = match (doppelt_von, umsatz_id) {
+            (Some(d), Some(u)) => {
+                sqlx::query_scalar::<_, bool>("select exists(select 1 from bankumsatz where id = $1)")
+                    .bind(u)
+                    .fetch_one(ctx.db())
+                    .await?
+                    .then_some(d)
+            }
+            _ => None,
+        };
+        let naechster = match duplicate_of {
+            Some(_) => Schritt {
+                code: "retire_duplicate".into(),
+                text: s
+                    .pick(
+                        "The second line still counts in the balance: retire it as a duplicate; it stays stored as evidence.",
+                        "Der zweite Umsatz zählt noch im Kontostand: Lege ihn als doppelt still; er bleibt als Nachweis gespeichert.",
+                    )
+                    .into(),
+            },
+            None => naechster_schritt(&zustand, s),
+        };
         let versteckt = |b: &Uuid| verborgen.contains_key(b) || auszuege.contains(b);
         Ok(Vorgang {
+            duplicate_of,
             hints,
             held,
             titel,
@@ -3910,7 +3944,7 @@ impl Command for VorgangLesen {
             umsatz_id,
             bank_transactions,
             vorgang_id: p.vorgang_id,
-            naechster_schritt: naechster_schritt(&zustand, s),
+            naechster_schritt: naechster,
             zustand,
             erstellt_am,
             erstellt_von,
@@ -4869,6 +4903,16 @@ impl Command for RueckfrageBeantworten {
             || art == "bankumsatz_doppelt"
         {
             erledigen(ctx, vorgang, "rueckfrage_beantwortet", None).await?;
+            if art == "bankumsatz_doppelt" && p.antwort == "dieselbe_zahlung" {
+                // The second line still counts in the balance: retiring it is the next step (#44).
+                let id = |k: &str| bezug[k].as_str().unwrap_or_default().to_owned();
+                let (zweiter, erster) = (id("umsatz_id"), id("erster_umsatz_id"));
+                ctx.warn(
+                    "retire_duplicate",
+                    &format!("The second line still counts in the balance. Next step: retire it with bank_transaction.retire_duplicate (bank_transaction_id {zweiter}, original_id {erster}, and your reason)."),
+                    "Der zweite Umsatz zählt noch im Kontostand. Nächster Schritt: Lege ihn als doppelt still; er bleibt als Nachweis gespeichert.",
+                );
+            }
         } else if art == crate::reading::NOT_A_BELEG && p.antwort == crate::reading::CLOSE_NOT_RELEVANT {
             // The file stays filed with the person's reason; nothing is booked.
             erledigen(ctx, vorgang, "kein_beleg", p.inputs.get("reason").map(|r| r.trim())).await?;

@@ -217,6 +217,11 @@ const BEZEICHNUNGEN: &[(&str, &str, &str)] = &[
         "Markierung eines doppelt eingelesenen Bankumsatzes zurückgenommen",
     ),
     (
+        "bank_transaction.retire_duplicate",
+        "Duplicate Bankumsatz retired",
+        "Doppelten Bankumsatz stillgelegt",
+    ),
+    (
         "bank_transaction.propose_category",
         "Kategorie proposed",
         "Kategorie vorgeschlagen",

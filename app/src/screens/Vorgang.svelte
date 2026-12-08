@@ -5,7 +5,7 @@
   // A Mandant without a Betrieb sees the Beleg and its original only.
   import Glosse from '../lib/Glosse.svelte'
   import { command, query, hochladen, type Warnung, type Schemas } from '../lib/api'
-  import { app, privat, zaehlen } from '../lib/app.svelte'
+  import { app, inhaber, privat, zaehlen } from '../lib/app.svelte'
   import { t, datum, lang } from '../lib/i18n.svelte'
   import { go, href } from '../lib/router.svelte'
   import { toast } from '../lib/toast.svelte'
@@ -226,6 +226,16 @@
     zaehlen()
     await laden()
   }
+
+  /** A line read twice, answered "the same payment": retired with the person's reason, kept as evidence (#44). */
+  let stillGrund = $state(t('stilllegen.grund_vorschlag'))
+  const stilllegen = () =>
+    tun(async () => {
+      await command('bank_transaction.retire_duplicate', { bank_transaction_id: v!.bank_transaction_id!, original_id: v!.duplicate_of!, reason: stillGrund.trim() })
+      toast(t('stilllegen.ok'))
+      zaehlen()
+      await laden()
+    })
 
   /** An unread Beleg (its reading failed or found nothing) is read again through the port. */
   const erneutLesen = () =>
@@ -576,6 +586,16 @@
               <button type="button" class="btn primary" disabled={busy} onclick={erneutLesen}>{t('lesen.erneut')}</button>
               <a class="btn" href={href('/eingang/neu', { beleg: beleg.beleg_id, vorgang: v.case_id, von: location.hash.slice(1) })}>{t('karte.erfassen')}</a>
             </div>
+          </div>
+        {:else if v.next_step.code === 'retire_duplicate' && v.duplicate_of}
+          <div class="naechster attn" role="group" aria-label={t('naechster.label')} data-testid="stilllegen">
+            <p><span class="label">{t('naechster.label')}</span> {v.next_step.text}</p>
+            {#if inhaber()}
+              <form class="actions left" onsubmit={(e) => (e.preventDefault(), stilllegen())}>
+                <label class="field"><span>{t('stilllegen.grund')}</span><input bind:value={stillGrund} required autocomplete="off" /></label>
+                <button class="btn primary unten" disabled={busy || !stillGrund.trim()}>{t('stilllegen.aktion')}</button>
+              </form>
+            {:else}<p class="quiet small">{t('stilllegen.nur_inhaber')}</p>{/if}
           </div>
         {:else if v.next_step.code === 'erfassen'}
           <Naechster text={leer ? t('vorgang.neu.schritt') : v.next_step.text} action={t('karte.erfassen')} href={href('/eingang/neu', { beleg: beleg?.beleg_id, vorgang: v.case_id, von: location.hash.slice(1) })} attn />

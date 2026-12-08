@@ -8042,6 +8042,10 @@ async fn verwalten_manages_everything_but_the_team_the_mandant_and_the_meldung_r
                 "bank_transaction.mark_duplicates",
                 json!({ "bank_account_id": Uuid::new_v4(), "digest": "" }),
             ),
+            (
+                "bank_transaction.retire_duplicate",
+                json!({ "bank_transaction_id": Uuid::new_v4(), "original_id": Uuid::new_v4(), "reason": "x" }),
+            ),
         ] {
             let (s, r) = i.cmd(wer, &m, name, p).await;
             assert!(
