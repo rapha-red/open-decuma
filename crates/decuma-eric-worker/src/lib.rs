@@ -59,6 +59,12 @@ pub enum Request {
         datenart: String,
         xml: String,
     },
+    /// The plausibility check with the print preview (EBV-9): for an Erklärung the
+    /// Freizeichnungsdokument as it will be sent, marked as preview; no certificate, no network.
+    Preview {
+        datenart: String,
+        xml: String,
+    },
     /// Opens the certificate and reads until when it is valid; no network.
     Certificate {
         /// PKCS#12, base64.

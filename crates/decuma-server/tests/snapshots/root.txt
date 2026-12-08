@@ -462,7 +462,7 @@ Commands:
   est.release
           Gives the Freigabe for exactly the values of the Einkommensteuererklärung the person saw (its hash): a human of the Mandant only.
   est.transmit
-          Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
+          Starts the Übermittlung of the released Erklärung: von_hand returns the input sheet; eric sends it with the own certificate.
   euer.get
           The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release.
   euer.mark_as_transmitted

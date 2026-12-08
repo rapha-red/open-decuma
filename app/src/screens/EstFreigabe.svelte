@@ -1,7 +1,8 @@
 <script lang="ts">
   // The Freigabe of an Einkommensteuererklärung inside the shared Freigabe screen: the values by
   // form and Anlage with the hash, the estimate labelled as such, the open points with their
-  // checkbox, the way "Von Hand in Mein ELSTER", the joint liability and the confirmation for both
+  // checkbox, the way "Von Hand in Mein ELSTER" or (flag eric) "Direkt an ELSTER" with the
+  // Freizeichnungsdokument shown before the button, the joint liability and the confirmation for both
   // Personen; then the input sheet with "Kopieren", the Transferticket, and the state after filing.
   import { command, query } from '../lib/api'
   import { t, datum } from '../lib/i18n.svelte'
@@ -13,6 +14,8 @@
   import Refusal from '../lib/Refusal.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
   import ErweiterungEinschub from '../lib/ErweiterungEinschub.svelte'
+  import ElsterWeg from '../lib/ElsterWeg.svelte'
+  import { flag } from '../lib/app.svelte'
 
   let { id, druck = false }: { id: string; druck?: boolean } = $props()
   let m = $state<EstMeldung | null>(null)
@@ -35,6 +38,20 @@
   let gelesen = $state(false)
   let beide = $state(false)
   let busy = $state(false)
+  // Directly to ELSTER (flag eric), as on the Freigabe of a Voranmeldung.
+  let weg = $state('von_hand')
+  let wieder = $state(false)
+  const probe = $derived(m?.wege.some((w) => w.weg === weg && w.mode === 'test') ?? false)
+  // The Freizeichnungsdokument: what ELSTER receives, read by the official library, nothing sent.
+  let fz = $state<{ url: string | null; findings: string[] } | null>(null)
+  let fzError = $state<unknown>(null)
+  $effect(() => {
+    if (weg !== 'eric' || !m || fz) return
+    query('est.release_document', { meldung: id }).then(
+      (d) => (fz = { url: d.pdf ? URL.createObjectURL(new Blob([Uint8Array.from(atob(d.pdf), (c) => c.charCodeAt(0))], { type: 'application/pdf' })) : null, findings: d.findings }),
+      (e) => (fzError = e),
+    )
+  })
   // A hosted build may charge the Erklärung before its Freigabe (ErweiterungEinschub).
   let bezahlt = $state(true)
   const zwei = $derived((m?.persons.length ?? 0) === 2 && !!m?.haftung)
@@ -45,6 +62,7 @@
     if (m.offene_punkte.length && !gelesen) return t('ef.fehlt.gelesen')
     if (zwei && !beide) return t('ef.fehlt.beide')
     if (!bezahlt) return t('ef.fehlt.einschub')
+    if (weg === 'eric' && !fz?.url) return t(fz ? 'ef.fz.keins' : 'ef.fehlt.fz')
     return null
   })
   const hash = $derived(m ? m.stand_hash.replace(/^sha256:/, '').slice(0, 12).replace(/(.{4})(?=.)/g, '$1 ') : '')
@@ -59,7 +77,8 @@
     try {
       const r = await command('est.release', { meldung: id, hash: m.stand_hash, offene_punkte_gelesen: true, ...(zwei ? { fuer_beide: true } : {}) })
       warnungen = r.warnings ?? []
-      await command('est.transmit', { meldung: id })
+      wieder = false
+      await command('est.transmit', { meldung: id, weg })
       await laden()
     } catch (x) {
       error = x
@@ -125,11 +144,12 @@
       {#if fertig}<section><h2 class="label">{t('ef.weiter')}</h2><p>{fertig.wie_es_weitergeht}</p></section>{/if}
       {#each m.deviations as a (a.schluessel)}<p class="note attn">{t('ef.abweichung', { was: a.schluessel, alt: a.transmitted ?? '', neu: a.berechnet ?? '' })}</p>{/each}
       <Naechster text={t('ef.fertig')} action={t('es.ergebnis.open')} href="#/privat/est/ergebnis" />
-    {:else if m && m.state === 'freigegeben' && blatt}
+    {:else if m && m.state === 'freigegeben' && blatt && !wieder}
       <h1>{t('hand.titel')}</h1>
       <Warnungen {warnungen} />
-      <Naechster text={t('hand.naechster')} attn />
+      <Naechster text={t(m.wege.some((w) => w.weg === 'eric' && !w.refusal) ? 'fr.eric.naechster' : 'hand.naechster')} attn />
       {#if blatt.outdated}<p class="note attn">{t('fr.veraltet')}</p>{/if}
+      {#if flag('eric')}<ElsterWeg meldung={id} befehl="est.transmit" wege={m.wege} release={m.release} begonnen={m.begun_by_hand} veraltet={blatt.outdated} {laden} erneut={() => (wieder = true)} />{/if}
       <section>
         <h2 class="label"><span class="term" use:tip={t('hand.blatt.tip')}>{t('hand.blatt')}</span><a class="link-btn" href={`#/steuern/${id}/freigabe/druck`}>{t('hand.druck')}</a></h2>
         {@render eingabeblatt(blatt)}
@@ -169,8 +189,22 @@
       {#each m.anlage_euer as a (a)}<p class="note">{a}</p>{/each}
       <fieldset class="wege">
         <legend class="label">{t('fr.weg')}</legend>
-        <label class="opt on"><input type="radio" name="weg" checked /> <strong>{m.weg}</strong></label>
+        {#each flag('eric') ? m.wege : m.wege.filter((w) => w.weg === 'von_hand') as w (w.weg)}
+          <label class="opt" class:on={weg === w.weg}>
+            <input type="radio" name="weg" value={w.weg} bind:group={weg} disabled={!!w.refusal} />
+            <strong>{w.weg === 'eric' ? t('fr.weg.eric') : m.weg}</strong>
+            {#if w.weg === 'eric'}<span class="quiet" data-testid="eric-weg">{w.refusal ?? t(w.mode === 'test' ? 'fr.eric.probe' : 'fr.weg.eric.side')}</span>{/if}
+          </label>
+        {/each}
       </fieldset>
+      {#if weg === 'eric'}
+        <section data-testid="freizeichnung">
+          <h2 class="label"><span class="term" use:tip={t('ef.fz.tip')}>{t('ef.fz')}</span>{#if fz?.url}<a class="link-btn" href={fz.url} target="_blank" rel="noopener">{t('ef.fz.oeffnen')}</a>{/if}</h2>
+          <Refusal error={fzError} />
+          {#if fz?.url}<object class="fz" data={fz.url} type="application/pdf" title={t('ef.fz')}><p class="small"><a href={fz.url} target="_blank" rel="noopener">{t('ef.fz.oeffnen')}</a></p></object>{:else if fz}<p class="note attn">{t('ef.fz.keins')}</p>{:else if !fzError}<p class="quiet">{t('ef.fz.laedt')}</p>{/if}
+          {#each fz?.findings ?? [] as f (f)}<p class="note">{f}</p>{/each}
+        </section>
+      {/if}
       {#if zwei}
         <section>
           <p data-testid="haftung">{m.haftung}</p>
@@ -179,8 +213,8 @@
       {/if}
       <ErweiterungEinschub ort="est.freigabe" daten={{ meldung: id }} bind:frei={bezahlt} />
       <div class="knopf">
-        <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t('fr.knopf')}</button>
-        <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t('ef.danach')}</p>
+        <button type="button" class="btn primary large" disabled={!!fehlt || busy} onclick={freigeben}>{t(probe ? 'fr.eric.knopf.probe' : weg === 'eric' ? 'fr.eric.knopf' : 'fr.knopf')}</button>
+        <p class="quiet" aria-live="polite" data-testid="fehlt">{fehlt ?? t(probe ? 'fr.eric.danach.probe' : weg === 'eric' ? 'ef.eric.danach' : 'ef.danach')}</p>
       </div>
     {/if}
   </main>
@@ -245,12 +279,25 @@
     margin: 0;
     padding: 0;
   }
+  .fz {
+    width: 100%;
+    height: 32rem;
+    border: var(--hairline);
+  }
+  @media (max-width: 760px) {
+    .fz {
+      height: 20rem;
+    }
+  }
   .knopf p {
     margin: var(--s2) 0 0;
   }
   @media (max-width: 760px) {
     .blatt li {
       grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .blatt li > :first-child {
+      grid-column: 1 / -1;
     }
   }
 </style>

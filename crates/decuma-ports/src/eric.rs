@@ -192,7 +192,11 @@ impl Uebermittlungsweg for Way {
         "Direkt an ELSTER mit deinem Zertifikat"
     }
     fn meldungsarten(&self) -> &'static [&'static str] {
-        &["umsatzsteuer_voranmeldung", "zusammenfassende_meldung"]
+        &[
+            "umsatzsteuer_voranmeldung",
+            "zusammenfassende_meldung",
+            "einkommensteuer",
+        ]
     }
     fn electronic(&self) -> Option<Mode> {
         Some(self.0.mode())
@@ -543,6 +547,7 @@ impl Fake {
 pub enum Seen {
     Version,
     Validate(DataSet),
+    Preview(DataSet),
     Send(Mode, DataSet),
 }
 
@@ -605,6 +610,16 @@ impl Eric for Fake {
                     }
                     saw(Seen::Validate(DataSet { datenart, xml }));
                     next(&self.verdicts).unwrap_or(Answer::of(Outcome::Valid))
+                }
+                Request::Preview { datenart, xml } => {
+                    if let Err(e) = decuma_eric_worker::plain(&xml) {
+                        return Answer::with(Outcome::Setup, "setup", e);
+                    }
+                    saw(Seen::Preview(DataSet { datenart, xml }));
+                    next(&self.verdicts).unwrap_or(Answer {
+                        protocol_pdfs: vec![base64::engine::general_purpose::STANDARD.encode(b"%PDF-vorschau")],
+                        ..Answer::of(Outcome::Valid)
+                    })
                 }
                 Request::Send {
                     mode, datenart, xml, ..

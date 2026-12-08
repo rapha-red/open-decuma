@@ -231,6 +231,8 @@ def datenartversion(daten):
         return f"UStVA_{v}", f"UStVA_{v}", f"UStVA-{v}"
     if (verfahren, art) == ("ElsterExtern", "ZMDO"):
         return "ZMDO", "ZMDO", "ZMDO"
+    if (verfahren, art) == ("ElsterErklaerung", "ESt"):
+        return f"ESt_{v}", f"ESt_{v}", f"ESt-{v}"
     if verfahren == "ElsterFSE":
         return f"ElsterFSE_{art}_{v}", f"ElsterFSE_{v[:4]}", f"{art}-{v}"
     if (verfahren, art) == ("ElsterBilanz", "Bilanz"):
@@ -268,6 +270,7 @@ GESAET = {
     "KapG": (rb"<FragebogenTyp>[^<]*</FragebogenTyp>", b"", "180000001"),
     "EUn": (rb"<FragebogenTyp>[^<]*</FragebogenTyp>", b"", "180000001"),
     "Bilanz": (rb"(<ebilanz:stichtag>)\d{8}", rb"\g<1>20250101", "170205022"),
+    "ESt": (rb"<E0102102>[^<]*</E0102102>", b"", "1037"),
 }
 
 

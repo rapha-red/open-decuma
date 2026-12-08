@@ -7,12 +7,12 @@
 
 app/src/lib/reiter.ts erweiterung daten
 # Screens no spec names by their file name: their routes (App.svelte) and the specs walking them.
-app/src/screens/PrivatEst.svelte privat
+app/src/screens/PrivatEst.svelte privat est-eric
 app/src/screens/PrivatErgebnis.svelte privat
 app/src/screens/PrivatAnlagen.svelte privat
 app/src/screens/PrivatAnlageEingabe.svelte privat
 app/src/screens/PrivatBelege.svelte privat
-app/src/screens/EstFreigabe.svelte privat
+app/src/screens/EstFreigabe.svelte privat est-eric
 app/src/screens/ElsterZertifikat.svelte mandant
 app/src/screens/ZmFreigabe.svelte zm
 app/src/screens/JahrFreigabe.svelte jahreserklaerung

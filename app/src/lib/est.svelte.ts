@@ -80,6 +80,20 @@ function schreiben(art: string, bezug: string | null, patch: Record<string, unkn
   return tun(() => command('input.set', { year: JAHR, ...(a ? { id: a.id } : {}), kind: art, ...(bezug ? { bezug } : {}), werte, beleg_ids }))
 }
 
+/** The master record of a kind: a Person's by `bezug`, a Kind's by `id`, the marriage by its kind alone. */
+export const stamm = (e: Erklaerung | null, kind: string, bezug?: string, id?: string) =>
+  e?.stamm.find((s) => s.kind === kind && (id ? s.id === id : !bezug || s.bezug === bezug))
+/** Writes fields of a master record (creating it when absent): the record as it is, with the change. */
+export function stammSetze(kind: string, patch: Record<string, unknown>, bezug?: string, id?: string) {
+  const r = kette.then(() => {
+    const s = stamm(est.e, kind, bezug, id)
+    const werte = { ...((s?.werte as object) ?? {}), ...patch }
+    return tun(() => command('private.set_master_record', { kind, ...(bezug ? { bezug } : {}), ...(s ? { id: s.id } : {}), werte }))
+  })
+  kette = r.catch(() => null)
+  return r
+}
+
 /** A value of an Angabe field as typed text (German or English decimal), or '' when absent. */
 export function feld(a: Angabe | undefined, k: string): string {
   const v = (a?.werte as Record<string, unknown> | undefined)?.[k]

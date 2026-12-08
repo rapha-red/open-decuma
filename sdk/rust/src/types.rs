@@ -6446,6 +6446,16 @@ pub struct EstFreigegeben {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstFreizeichnungsdokument {
+    pub findings: Vec<String>,
+    pub hash: String,
+    pub meldung: String,
+    /// PDF, base64.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstFrist {
     /// None while the duty cannot be determined (an open Rückfrage).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -6495,6 +6505,8 @@ pub struct EstJahr {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EstMeldung {
     pub anlage_euer: Vec<String>,
+    /// The input sheet of this version was opened (the way eric then asks that it was not filed).
+    pub begun_by_hand: bool,
     pub deviations: Vec<EstAbweichung>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haftung: Option<String>,
@@ -6517,6 +6529,9 @@ pub struct EstMeldung {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transmitted: Option<EstVermerkt>,
     pub weg: String,
+    /// The ways of this installation: von_hand, and eric where offered; the refusal of eric names
+    /// what keeps it from sending (no certificate, a detail the data set lacks).
+    pub wege: Vec<MeldungWeg>,
     pub werte: Vec<Formularwert>,
     pub year: i32,
 }
@@ -6618,6 +6633,17 @@ pub struct EstSchritt {
 pub struct EstTeil {
     pub amount: rust_decimal::Decimal,
     pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstUebermittelnPayload {
+    pub meldung: String,
+    /// Not filed by hand although its input sheet was opened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_filed_by_hand: Option<bool>,
+    /// von_hand or eric.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weg: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -11443,6 +11469,13 @@ pub struct Meldung {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MeldungBegonnen {
     pub eingabeblatt: EstEingabeblatt,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Way eric: the outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transferticket: Option<String>,
     pub uebermittlung_id: uuid::Uuid,
 }
 
@@ -12699,6 +12732,9 @@ pub struct PersonSetIdnrPayload {
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct PersonStamm {
+    /// BIC of a foreign account, needed for an IBAN of AL, CH, MC, MD, ME, MK, RS and SM.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bic: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geburtsdatum: Option<chrono::NaiveDate>,
     /// männlich, weiblich, divers: decides Person A on the form together with the names.
@@ -12706,6 +12742,9 @@ pub struct PersonStamm {
     pub geschlecht: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub haushaltsgemeinschaft: Option<bool>,
+    /// Account for a refund; the same IBAN on both spouses is their joint account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iban: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identifikationsnummer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -12713,6 +12752,9 @@ pub struct PersonStamm {
     /// Two letters of the Land of residence (BY, BW, NW, ...).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub land: Option<String>,
+    /// ELSTER key (02, 03, ...) when kirchensteuerpflichtig.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub religion: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -18760,7 +18802,7 @@ pub type EstRecordBescheidPayload = EstBescheidErfassen;
 pub type EstRecordBescheidOutput = Bescheid;
 pub type EstReleasePayload = EstFreigebenPayload;
 pub type EstReleaseOutput = EstFreigegeben;
-pub type EstTransmitPayload = EstMeldungPayload;
+pub type EstTransmitPayload = EstUebermittelnPayload;
 pub type EstTransmitOutput = MeldungBegonnen;
 pub type EuerMarkAsTransmittedPayload = JahrMeldungVermerkenPayload;
 pub type EuerMarkAsTransmittedOutput = JahrMeldungVermerkt;
@@ -19329,6 +19371,8 @@ pub type EstGetFilingPayload = EstMeldungPayload;
 pub type EstGetFilingOutput = EstMeldung;
 pub type EstInputSheetPayload = EstMeldungPayload;
 pub type EstInputSheetOutput = EstEingabeblatt;
+pub type EstReleaseDocumentPayload = EstMeldungPayload;
+pub type EstReleaseDocumentOutput = EstFreizeichnungsdokument;
 pub type EuerGetPayload = JahrMeldungJahrPayload;
 pub type EuerGetOutput = Jahresmeldung;
 pub type EventListPayload = Listenabfrage;
@@ -20782,10 +20826,10 @@ impl crate::Client {
     ) -> Result<crate::Outcome<EstFreigegeben>, crate::Error> {
         self.command("est.release", payload, opts).await
     }
-    /// Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.
+    /// Starts the Übermittlung of the released Erklärung: von_hand returns the input sheet; eric sends it with the own certificate.
     pub async fn est_transmit(
         &self,
-        payload: &EstMeldungPayload,
+        payload: &EstUebermittelnPayload,
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<MeldungBegonnen>, crate::Error> {
         self.command("est.transmit", payload, opts).await
@@ -22921,6 +22965,13 @@ impl crate::Client {
         payload: &EstMeldungPayload,
     ) -> Result<crate::Outcome<EstEingabeblatt>, crate::Error> {
         self.query("est.input_sheet", payload).await
+    }
+    /// Preview of the Freizeichnungsdokument (way eric); nothing is sent.
+    pub async fn est_release_document(
+        &self,
+        payload: &EstMeldungPayload,
+    ) -> Result<crate::Outcome<EstFreizeichnungsdokument>, crate::Error> {
+        self.query("est.release_document", payload).await
     }
     /// The Einnahmenüberschussrechnung (Anlage EÜR and Anlage AVEÜR) of a year as a Meldung, from the payments of the Journal: lines with their payments, the effect of the Umsatzsteuer, the ten-day rule, the Frist, the state and the hash to release. Refused for a Betrieb that keeps a balance sheet.
     pub async fn euer_get(

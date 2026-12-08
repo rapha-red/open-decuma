@@ -258,18 +258,17 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
                 R,
             );
         }
-        let kist = p.kirchensteuer_gezahlt - p.kirchensteuer_erstattet;
-        if kist != Decimal::ZERO {
-            add(
-                "Sonderausgaben",
-                pp,
-                None,
-                Some(4),
-                "",
-                "Gezahlte Kirchensteuer",
-                betrag(kist),
-                UEBERBLICK,
-            );
+        // Line 4 holds the Kirchensteuer withheld with the Lohnsteuer as well as what was paid besides
+        // it, including the Kirchensteuer on Kapitalerträge taxed at the normal rate (ERiC rule
+        // 101180001 of E10 2025, Anleitung zur Anlage Sonderausgaben), apart from what was refunded.
+        let gezahlt = p.kirchensteuer_gezahlt + p.lohn.iter().map(|l| l.kirchensteuer).sum::<Decimal>();
+        for (name, b, bez) in [
+            ("gezahlt", gezahlt, "Gezahlte Kirchensteuer"),
+            ("erstattet", p.kirchensteuer_erstattet, "Erstattete Kirchensteuer"),
+        ] {
+            if b != Decimal::ZERO {
+                add("Sonderausgaben", pp, None, Some(4), name, bez, betrag(b), UEBERBLICK);
+            }
         }
         for (ri, r) in p.renten.iter().enumerate() {
             let o = Some(ri);
@@ -407,13 +406,25 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             _ => Decimal::ZERO,
         }
     };
-    let summe = |art: AufwandArt| -> Decimal {
-        h.aufwendungen
-            .iter()
-            .filter(|a| a.art == art)
-            .map(|a| a.betrag * anteil(a.getragen))
-            .sum()
-    };
+    // One value per child, recipient and kind of insurance: each goes to its own line or Anlage Kind.
+    // A cost without that detail keeps the plain key; the official data set cannot place it.
+    let mut summen: Vec<(AufwandArt, Option<usize>, String, Decimal)> = vec![];
+    for a in &h.aufwendungen {
+        let unter = match a.art {
+            AufwandArt::Spende => a.recipient.map(snake),
+            AufwandArt::SonstigeVorsorge => a.insurance.map(snake),
+            _ => None,
+        };
+        let objekt = (a.art == AufwandArt::Kinderbetreuung).then_some(a.kind).flatten();
+        let b = a.betrag * anteil(a.getragen);
+        match summen
+            .iter_mut()
+            .find(|s| s.0 == a.art && s.1 == objekt && s.2 == unter.clone().unwrap_or_default())
+        {
+            Some(s) => s.3 += b,
+            None => summen.push((a.art, objekt, unter.unwrap_or_default(), b)),
+        }
+    }
     for (art, anlage, name, bez, q) in [
         (
             AufwandArt::Kinderbetreuung,
@@ -465,9 +476,17 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
             SA,
         ),
     ] {
-        let b = summe(art);
-        if b != Decimal::ZERO {
-            add(anlage, None, None, None, name, bez, betrag(b), q);
+        for (_, objekt, unter, b) in summen.iter().filter(|s| s.0 == art) {
+            if *b != Decimal::ZERO {
+                let name = if unter.is_empty() {
+                    name.to_string()
+                } else {
+                    format!("{name}.{unter}")
+                };
+                // The key keeps its name (the line number would change it); the label names the line.
+                let bez = bezeichnung_nach_art(unter).unwrap_or(bez);
+                add(anlage, None, *objekt, None, &name, bez, betrag(*b), q);
+            }
         }
     }
     if h.haelftig
@@ -486,6 +505,33 @@ pub fn werte_fuer(h: &Haushalt, e: &Ergebnis, fuer: Option<usize>) -> Vec<Formul
         );
     }
     out
+}
+
+/// The label of a Spende by recipient (Anlage Sonderausgaben 2025, lines 5 to 8) and of a weitere
+/// sonstige Vorsorgeaufwendung by insurance (Anlage Vorsorgeaufwand 2025, lines 44 to 48).
+fn bezeichnung_nach_art(unter: &str) -> Option<&'static str> {
+    Some(match unter {
+        "germany" => "Zuwendungen für steuerbegünstigte Zwecke an Empfänger im Inland",
+        "eu_eea" => "Zuwendungen für steuerbegünstigte Zwecke an Empfänger im EU-/EWR-Ausland",
+        "political_party" => "Mitgliedsbeiträge und Spenden an politische Parteien",
+        "voters_association" => "Mitgliedsbeiträge und Spenden an unabhängige Wählervereinigungen",
+        "unemployment" => "Beiträge zu Versicherungen gegen Arbeitslosigkeit",
+        "disability" => "Beiträge zu Erwerbs- und Berufsunfähigkeitsversicherungen",
+        "accident_liability_risk" => "Beiträge zu Unfall-, Haftpflicht- und Risikoversicherungen",
+        "pension_with_capital_option_before2005" => {
+            "Rentenversicherungen mit Kapitalwahlrecht und Kapitallebensversicherungen (Beginn vor 2005)"
+        }
+        "pension_before2005" => "Rentenversicherungen ohne Kapitalwahlrecht (Beginn vor 2005)",
+        _ => return None,
+    })
+}
+
+/// The serde name of a unit enum value (`eu_eea`).
+fn snake<T: Serialize>(v: T) -> String {
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
 fn anlage_key(a: &str) -> &'static str {

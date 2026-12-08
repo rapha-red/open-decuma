@@ -73,7 +73,8 @@ def einwaende(daten):
     v = []
     if texte("Testmerker") != [TESTMERKER] or doc.findtext(f"{P.E}TransferHeader/{P.E}Testmerker") != TESTMERKER:
         v.append(f"Testmerker {texte('Testmerker')}, only {TESTMERKER} is sent")
-    if texte("Vorgang") != ["send-Auth"]:
+    # The Vorsatz of an Erklärung has a Vorgang of its own (01); the one of the transfer header counts.
+    if doc.findtext(f"{P.E}TransferHeader/{P.E}Vorgang") != "send-Auth" or texte("Vorgang").count("send-Auth") != 1:
         v.append("Vorgang is not send-Auth")
     if not texte("Empfaenger") or any(x != FINANZAMT for x in texte("Empfaenger")):
         v.append(f"Empfaenger {texte('Empfaenger')}, only the test Finanzamt {FINANZAMT}")

@@ -130,7 +130,7 @@ async fn steuernummer(ctx: &mut Ctx, eingabe: &str, am: NaiveDate) -> Result<Str
     })
 }
 
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -214,7 +214,7 @@ fn text<'a>(d: &'a Value, key: &str) -> &'a str {
     d[key].as_str().unwrap_or_default()
 }
 
-fn envelope(
+pub(crate) fn envelope(
     verfahren: &str,
     art: &str,
     empfaenger: (&str, &str),

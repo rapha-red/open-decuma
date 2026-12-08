@@ -17,7 +17,7 @@
     erneut,
   }: {
     meldung: string
-    befehl: 'filing.transmit' | 'zusammenfassende_meldung.transmit'
+    befehl: 'filing.transmit' | 'zusammenfassende_meldung.transmit' | 'est.transmit'
     wege: Schemas['MeldungWeg'][]
     release?: { release_id: string } | null
     begonnen?: boolean

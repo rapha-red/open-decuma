@@ -18274,6 +18274,35 @@
         ],
         "type": "object"
       },
+      "EstFreizeichnungsdokument": {
+        "properties": {
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "meldung": {
+            "type": "string"
+          },
+          "pdf": {
+            "description": "PDF, base64.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "meldung",
+          "hash",
+          "findings"
+        ],
+        "type": "object"
+      },
       "EstFrist": {
         "properties": {
           "date": {
@@ -18411,6 +18440,10 @@
             },
             "type": "array"
           },
+          "begun_by_hand": {
+            "description": "The input sheet of this version was opened (the way eric then asks that it was not filed).",
+            "type": "boolean"
+          },
           "deviations": {
             "items": {
               "$ref": "#/components/schemas/EstAbweichung"
@@ -18494,6 +18527,13 @@
           "weg": {
             "type": "string"
           },
+          "wege": {
+            "description": "The ways of this installation: von_hand, and eric where offered; the refusal of eric names\nwhat keeps it from sending (no certificate, a detail the data set lacks).",
+            "items": {
+              "$ref": "#/components/schemas/MeldungWeg"
+            },
+            "type": "array"
+          },
           "werte": {
             "items": {
               "$ref": "#/components/schemas/Formularwert"
@@ -18517,7 +18557,9 @@
           "offene_punkte",
           "anlage_euer",
           "deviations",
-          "weg"
+          "weg",
+          "wege",
+          "begun_by_hand"
         ],
         "type": "object"
       },
@@ -18913,6 +18955,28 @@
         "required": [
           "label",
           "amount"
+        ],
+        "type": "object"
+      },
+      "EstUebermittelnPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "meldung": {
+            "type": "string"
+          },
+          "not_filed_by_hand": {
+            "default": false,
+            "description": "Not filed by hand although its input sheet was opened.",
+            "type": "boolean"
+          },
+          "weg": {
+            "default": "von_hand",
+            "description": "von_hand or eric.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meldung"
         ],
         "type": "object"
       },
@@ -32845,6 +32909,25 @@
           "eingabeblatt": {
             "$ref": "#/components/schemas/EstEingabeblatt"
           },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "Way eric: the outcome.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "transferticket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "uebermittlung_id": {
             "format": "uuid",
             "type": "string"
@@ -36442,6 +36525,14 @@
       "PersonStamm": {
         "additionalProperties": false,
         "properties": {
+          "bic": {
+            "default": null,
+            "description": "BIC of a foreign account, needed for an IBAN of AL, CH, MC, MD, ME, MK, RS and SM.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "geburtsdatum": {
             "default": null,
             "format": "date",
@@ -36462,6 +36553,14 @@
             "default": false,
             "type": "boolean"
           },
+          "iban": {
+            "default": null,
+            "description": "Account for a refund; the same IBAN on both spouses is their joint account.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "identifikationsnummer": {
             "default": null,
             "type": [
@@ -36476,6 +36575,14 @@
           "land": {
             "default": null,
             "description": "Two letters of the Land of residence (BY, BW, NW, ...).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "religion": {
+            "default": null,
+            "description": "ELSTER key (02, 03, ...) when kirchensteuerpflichtig.",
             "type": [
               "string",
               "null"
@@ -66926,7 +67033,7 @@
                     "$ref": "#/components/schemas/Origin"
                   },
                   "payload": {
-                    "$ref": "#/components/schemas/EstMeldungPayload"
+                    "$ref": "#/components/schemas/EstUebermittelnPayload"
                   },
                   "rationale": {
                     "description": "Why the Actor issues this; stored in the Command-Log.",
@@ -66969,7 +67076,7 @@
             "cookie": []
           }
         ],
-        "summary": "Starts the Übermittlung by hand in Mein ELSTER: returns the input sheet; the Übermittlung waits for the Transferticket.",
+        "summary": "Starts the Übermittlung of the released Erklärung: von_hand returns the input sheet; eric sends it with the own certificate.",
         "tags": [
           "est"
         ],
@@ -93709,6 +93816,89 @@
         "x-decuma": {
           "approvalClass": null,
           "flag": null,
+          "humanOwnerOnly": false,
+          "idempotent": false,
+          "kind": "query",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/queries/est.release_document": {
+      "post": {
+        "operationId": "est.release_document",
+        "parameters": [
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/EstMeldungPayload"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstFreizeichnungsdokument"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Preview of the Freizeichnungsdokument (way eric); nothing is sent.",
+        "tags": [
+          "est"
+        ],
+        "x-decuma": {
+          "approvalClass": null,
+          "flag": "eric",
           "humanOwnerOnly": false,
           "idempotent": false,
           "kind": "query",
