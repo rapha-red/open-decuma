@@ -34,6 +34,8 @@
   bind:this={dialog}
   aria-labelledby="sheet-title"
   oncancel={(e) => {
+    // A file input's closed chooser also fires a bubbling `cancel`: only the dialog's own (Escape) leaves.
+    if (e.target !== dialog) return
     e.preventDefault()
     leave()
   }}
