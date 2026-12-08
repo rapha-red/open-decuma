@@ -705,6 +705,7 @@ class AnlageNeu(TypedDict):
 
 class AnlageTotals(TypedDict):
     anlage_g: NotRequired[Decimal | str | None]
+    anlage_kap: NotRequired[Decimal | str | None]
     anlage_r: NotRequired[Decimal | str | None]
     anlage_s: NotRequired[Decimal | str | None]
     anlage_v: NotRequired[Decimal | str | None]
@@ -2978,6 +2979,7 @@ class Eingetragen(TypedDict):
 
 class Einkuenfte(TypedDict):
     gewerbe: Decimal | str
+    kapital: Decimal | str
     nichtselbstaendig: Decimal | str
     selbstaendig: Decimal | str
     sonstige: Decimal | str
@@ -3731,6 +3733,8 @@ class EstRechnung(TypedDict):
     haerteausgleich: Decimal | str
     hinzurechnung_kindergeld: Decimal | str
     hoechstbetrag_handwerker: NotRequired[Decimal | str | None]
+    kapital: NotRequired[KapErgebnis | None]
+    kapital_guenstigerpruefung: NotRequired[KapGuenstiger | None]
     kirchensteuer: NotRequired[Decimal | str | None]
     kirchensteuer_einbehalten: Decimal | str
     krankheitskosten: Decimal | str
@@ -5148,6 +5152,51 @@ class KanzleiZeile(TypedDict):
     meldungen_ohne_pruefvermerk: int
     naechste_frist: NotRequired[NaechsteFrist | None]
     questions_open: int
+
+
+class KapErgebnis(TypedDict):
+    "The Anlage KAP of one computation (one Person, or both under the Zusammenveranlagung)."
+    anrechnung_kapitalertragsteuer: Decimal | str
+    anrechnung_kirchensteuer: Decimal | str
+    anrechnung_solidaritaetszuschlag: Decimal | str
+    einkommensteuer: Decimal | str
+    einkuenfte: Decimal | str
+    guenstigerpruefung: bool
+    kirchensteuer: Decimal | str
+    offen: list[Offen]
+    personen: list[KapPerson]
+    quellensteuer: Decimal | str
+    quellensteuer_anrechenbar: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+
+
+class KapGuenstiger(TypedDict):
+    "The Günstigerprüfung of § 32d Abs. 6 EStG: Einkommensteuer with Solidaritätszuschlag with the\nKapitaleinkünfte in the tariff and with the tax of § 32d Abs. 1 EStG; the lower applies."
+    abgeltend_gesamt: Decimal | str
+    angerechnete_quellensteuer: Decimal | str
+    hoechstbetrag_quellensteuer: Decimal | str
+    tariflich: bool
+    tariflich_gesamt: Decimal | str
+
+
+class KapPerson(TypedDict):
+    "One Person's Anlage KAP."
+    anlass: Anlass
+    anrechnung_kapitalertragsteuer: Decimal | str
+    anrechnung_kirchensteuer: Decimal | str
+    anrechnung_solidaritaetszuschlag: Decimal | str
+    antraege: dict[str, bool]
+    einkommensteuer: Decimal | str
+    einkuenfte: Decimal | str
+    kirchensteuer: Decimal | str
+    neu_berechnet: bool
+    person: int
+    quellensteuer: Decimal | str
+    solidaritaetszuschlag: Decimal | str
+    sparer_pauschbetrag: Decimal | str
+    verlustvortrag_aktien: Decimal | str
+    verlustvortrag_sonstige: Decimal | str
+    zeilen: dict[str, Decimal | str]
 
 
 class Kasse(TypedDict):
@@ -10540,6 +10589,7 @@ Activity = Literal["gewerbe", "freier_beruf"]
 AfaHerkunft = Literal["tabelle", "bmf_computer", "eigene_schaetzung"]
 AndererWeg = Literal["post", "eigenes_mailprogramm", "persoenlich"]
 AngebotZustand = Literal["offen", "angenommen", "abgelehnt"]
+Anlass = Literal["nicht_noetig", "pflicht", "antrag_lohnt", "antrag"]
 Anmeldungszeitraum = Literal["monat", "vierteljahr", "jahr"]
 Antrag = AntragFristverlaengerung | AntragVorauszahlungAnpassen | AntragBankverbindung | AntragAdresse | AntragSonstigeNachricht
 Antwort = Literal["beleg_folgt", "kein_beleg", "privat", "refund_of_payment"]

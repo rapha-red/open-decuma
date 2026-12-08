@@ -14,7 +14,7 @@ export type EstBlatt = Schemas['EstEingabeblatt']
 /** The one Veranlagungsjahr with rule data and forms. */
 export const JAHR = 2025
 
-export const SCHRITTE = ['personen', 'arbeit', 'wege', 'arbeitsmittel', 'vorsorge', 'kinder', 'spenden', 'haushalt', 'agb', 'pruefung'] as const
+export const SCHRITTE = ['personen', 'arbeit', 'wege', 'arbeitsmittel', 'vorsorge', 'kinder', 'spenden', 'haushalt', 'agb', 'kapital', 'pruefung'] as const
 export type Schritt = (typeof SCHRITTE)[number]
 export const ERGEBNIS = '#/privat/est/ergebnis'
 export const pfad = (s: string) => '#/privat/est/' + s
@@ -124,12 +124,13 @@ export const KB = {
   v: 'einkommensteuer/anlage-v-vermietung.md',
   r: 'einkommensteuer/anlage-r-renten.md',
   sg: 'einkommensteuer/anlage-s-g-aus-euer.md',
+  kap: 'einkommensteuer/anlage-kap.md',
 } as const
 export type KbDok = keyof typeof KB
 export const kbKey = (path: string) => (Object.entries(KB).find(([, p]) => p === path.replace(/^kb\//, ''))?.[0] ?? null) as KbDok | null
 
 /** The sources of each step of the interview. */
-export const QUELLEN: Record<Schritt, KbDok[]> = { personen: ['zv'], arbeit: ['n'], wege: ['n'], arbeitsmittel: ['n'], vorsorge: ['n', 'sa'], kinder: ['sa'], spenden: ['sa', 'ueberblick'], haushalt: ['sa'], agb: ['sa'], pruefung: ['ueberblick', 'beispiel'] }
+export const QUELLEN: Record<Schritt, KbDok[]> = { personen: ['zv'], arbeit: ['n'], wege: ['n'], arbeitsmittel: ['n'], vorsorge: ['n', 'sa'], kinder: ['sa'], spenden: ['sa', 'ueberblick'], haushalt: ['sa'], agb: ['sa'], kapital: ['kap'], pruefung: ['ueberblick', 'beispiel'] }
 
 /** "Im Detail" or "Einfach", remembered for the session; the Profi-Ansicht turns detail on while no choice was made. */
 export function imDetail(profi: boolean): boolean {

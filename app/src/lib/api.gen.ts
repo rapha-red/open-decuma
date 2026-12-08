@@ -11215,6 +11215,11 @@ export interface components {
         };
         AnlageTotals: {
             anlage_g?: string | number | null;
+            /**
+             * @description The Kapitaleinkünfte after loss offsetting and Sparer-Pauschbetrag (§ 20 Abs. 6, 9 EStG) of
+             *     the chosen Veranlagungsart.
+             */
+            anlage_kap?: string | number | null;
             anlage_r?: string | number | null;
             anlage_s?: string | number | null;
             anlage_v?: string | number | null;
@@ -11329,6 +11334,8 @@ export interface components {
             /** @description The kinds with their Konten in the Kontenplan of the Betrieb. */
             arten: components["schemas"]["Anlageart"][];
         };
+        /** @description Why the Anlage KAP is filed (§ 32d Abs. 3, 4, 6 EStG, § 43 Abs. 5 EStG). */
+        Anlass: "nicht_noetig" | "pflicht" | "antrag_lohnt" | "antrag";
         AnmeldenPayload: {
             /**
              * @description The six-digit code, if the second factor is on.
@@ -15098,6 +15105,11 @@ export interface components {
         };
         Einkuenfte: {
             gewerbe: string | number;
+            /**
+             * @description Einkünfte aus Kapitalvermögen in the tariff: only when the Günstigerprüfung applies them
+             *     (§ 32d Abs. 6 EStG); else they stay outside the Summe der Einkünfte (§ 2 Abs. 5b EStG).
+             */
+            kapital: string | number;
             nichtselbstaendig: string | number;
             selbstaendig: string | number;
             sonstige: string | number;
@@ -16386,6 +16398,10 @@ export interface components {
             hinzurechnung_kindergeld: string | number;
             /** @description Under Einzelveranlagung of spouses: this spouse's ceiling for Handwerkerleistungen. */
             hoechstbetrag_handwerker?: string | number | null;
+            /** @description The Anlage KAP of the Personen; none without Kapitalerträge. */
+            kapital?: components["schemas"]["KapErgebnis"] | null;
+            /** @description The Günstigerprüfung of § 32d Abs. 6 EStG, when applied for. */
+            kapital_guenstigerpruefung?: components["schemas"]["KapGuenstiger"] | null;
             kirchensteuer?: string | number | null;
             kirchensteuer_einbehalten: string | number;
             krankheitskosten: string | number;
@@ -18826,6 +18842,71 @@ export interface components {
             naechste_frist?: components["schemas"]["NaechsteFrist"] | null;
             /** Format: int64 */
             questions_open: number;
+        };
+        /** @description The Anlage KAP of one computation (one Person, or both under the Zusammenveranlagung). */
+        KapErgebnis: {
+            /** @description Rounded up to full euro per tax (§ 36 Abs. 3 EStG). */
+            anrechnung_kapitalertragsteuer: string | number;
+            anrechnung_kirchensteuer: string | number;
+            anrechnung_solidaritaetszuschlag: string | number;
+            einkommensteuer: string | number;
+            /** @description Sums over the Personen. */
+            einkuenfte: string | number;
+            /** @description The Günstigerprüfung is applied for (line 4, both Personen under the Zusammenveranlagung). */
+            guenstigerpruefung: boolean;
+            kirchensteuer: string | number;
+            offen: components["schemas"]["Offen"][];
+            personen: components["schemas"]["KapPerson"][];
+            quellensteuer: string | number;
+            /** @description Foreign tax creditable before the cap of the tax of § 32d Abs. 1 (for the Günstigerprüfung). */
+            quellensteuer_anrechenbar: string | number;
+            solidaritaetszuschlag: string | number;
+        };
+        /**
+         * @description The Günstigerprüfung of § 32d Abs. 6 EStG: Einkommensteuer with Solidaritätszuschlag with the
+         *     Kapitaleinkünfte in the tariff and with the tax of § 32d Abs. 1 EStG; the lower applies.
+         */
+        KapGuenstiger: {
+            abgeltend_gesamt: string | number;
+            angerechnete_quellensteuer: string | number;
+            /** @description Foreign tax credited on the tariff: at most the additional tariff tax (§ 32d Abs. 6 Satz 2). */
+            hoechstbetrag_quellensteuer: string | number;
+            /** @description The tariff is lower: the Kapitaleinkünfte are taxed in it. */
+            tariflich: boolean;
+            tariflich_gesamt: string | number;
+        };
+        /** @description One Person's Anlage KAP. */
+        KapPerson: {
+            anlass: components["schemas"]["Anlass"];
+            /** @description Withheld taxes credited (lines 37 to 39), when the certificates are assessed. */
+            anrechnung_kapitalertragsteuer: string | number;
+            anrechnung_kirchensteuer: string | number;
+            anrechnung_solidaritaetszuschlag: string | number;
+            /** @description Lines 4, 5, 6 (true when ticked). */
+            antraege: {
+                [key: string]: boolean;
+            };
+            /** @description The tax of § 32d Abs. 1 EStG on `einkuenfte` and its Zuschläge. */
+            einkommensteuer: string | number;
+            /** @description Einkünfte aus Kapitalvermögen after loss offsetting and Sparer-Pauschbetrag. */
+            einkuenfte: string | number;
+            kirchensteuer: string | number;
+            /** @description The certificates are assessed again (line 4 or 5); with line 6 alone only the Kirchensteuer is. */
+            neu_berechnet: boolean;
+            /** Format: uint */
+            person: number;
+            /** @description Foreign tax credited (§ 32d Abs. 5 EStG). */
+            quellensteuer: string | number;
+            solidaritaetszuschlag: string | number;
+            /** @description The share of the Sparer-Pauschbetrag deducted in the Veranlagung. */
+            sparer_pauschbetrag: string | number;
+            /** @description Remaining loss carry-forwards: shares, other. */
+            verlustvortrag_aktien: string | number;
+            verlustvortrag_sonstige: string | number;
+            /** @description The amount lines by their number ("7", "19", "41"); a line not filled is absent. */
+            zeilen: {
+                [key: string]: string | number;
+            };
         };
         Kasse: {
             anfangsbestand: string | number;
@@ -22629,7 +22710,7 @@ export interface components {
             beleg_ids?: string[];
             /**
              * Format: uuid
-             * @description The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,
+             * @description The Person (lohnsteuerbescheinigung, arbeit, vorsorge, the Anlage KAP kinds, own_entry), the master record (mietobjekt_jahr,
              *     rente_jahr) or the Betrieb (gewinn).
              * @default null
              */
@@ -22642,7 +22723,8 @@ export interface components {
             id?: string | null;
             /**
              * @description lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
-             *     own_entry (a line of a topic not computed, `result.not_computed`).
+             *     steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line
+             *     of a topic not computed, `result.not_computed`).
              */
             kind: string;
             /**

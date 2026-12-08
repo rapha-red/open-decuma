@@ -8,7 +8,7 @@
   import { go, seg } from '../lib/router.svelte'
   import { tip } from '../lib/tip'
   import type { Key } from '../lib/strings'
-  import { est, laden, tun, setze, stamm, stammSetze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, type Schritt, type Angabe } from '../lib/est.svelte'
+  import { est, laden, tun, setze, stamm, stammSetze, angaben, feld, betrag, eur, zwei, vorname, offen, punkt, SCHRITTE, QUELLEN, KB, ERGEBNIS, JAHR, pfad, gewaehlt, type Schritt, type Angabe } from '../lib/est.svelte'
   import { cent, dezimal } from '../lib/buch'
   import Icon from '../lib/Icon.svelte'
   import Quelle from '../lib/Quelle.svelte'
@@ -148,6 +148,18 @@
   // The choice before its detail: "Ist gestorben" shows the day before one is typed.
   let andereWahl = $state<Record<string, string>>({})
   const kid = (x: string) => 'f-' + x.replace(/[^a-z0-9]/gi, '-')
+
+  // Anlage KAP (kb anlage-kap.md): several Steuerbescheinigungen and items abroad per Person, each
+  // its own Angabe written by id; the Anträge and carry-forwards in one Angabe `kapitalvermoegen`.
+  const BESCHEINIGUNG = ['kapitalertraege', 'aktiengewinne', 'verlust_ohne_aktien', 'verlust_aktien', 'verlust_termingeschaefte', 'verlust_ausfall', 'sparer_pauschbetrag', 'kapitalertragsteuer', 'solidaritaetszuschlag', 'kirchensteuer', 'quellensteuer_angerechnet', 'quellensteuer_nicht_angerechnet'] as const
+  const VORTRAG = ['sparer_pauschbetrag_nicht_erklaert', 'verlustvortrag_aktien', 'verlustvortrag_sonstige'] as const
+  const AUSLAND = ['interest', 'dividend', 'share_sale', 'other_sale', 'investment_fund'] as const
+  const alle = (art: string, p: string) => (e ? angaben(e, art, p) : [])
+  const neu = (art: string, p: string, werte: Record<string, unknown>) => tun(() => command('input.set', { year: JAHR, kind: art, bezug: p, werte }))
+  const andern = (a: Angabe, patch: Record<string, unknown>) => tun(() => command('input.set', { year: JAHR, id: a.id, kind: a.kind, bezug: a.bezug, werte: { ...(a.werte as object), ...patch }, beleg_ids: a.beleg_ids }))
+  const kurs = (s: string) => (s.trim() ? betrag(s) : null)
+  type Umger = { amount: string; rate?: string | null }
+  const z5 = (a: Angabe | undefined) => ({ true: 'ja', false: 'nein' })[roh(a, 'ueberpruefung') as 'true' | 'false'] ?? 'auto'
 </script>
 
 {#snippet geldfeld(fid: string, k: string, a: Angabe | undefined, schreibe: (v: string) => void, wer = '')}
@@ -438,6 +450,58 @@
             {@render geldfeld('betrag:krankheit', 'krankheit', aufwand('krankheitskosten'), (v) => setze('aufwand', null, { betrag: v }, 'krankheitskosten'))}
             {@render merke(t('es.ag.fall'), true)}
             {@render merke(t('es.ag.ohne'))}
+          {:else if id === 'kapital'}
+            {#each e.persons as p (p.id)}
+              {@const kv = alle('kapitalvermoegen', p.id)[0]}
+              <section class="person" data-testid={'kap-' + p.id}>
+                {#if ihr}<h2>{p.name}</h2>{/if}
+                {#each alle('steuerbescheinigung', p.id) as a (a.id)}
+                  <fieldset class="karte">
+                    <legend class="label">{t('es.ka.bescheinigung')} {roh(a, 'issuer')}</legend>
+                    <label class="field" for={kid('issuer-' + a.id)}><span>{t('es.ka.bank')}</span><input id={kid('issuer-' + a.id)} autocomplete="off" value={roh(a, 'issuer')} onchange={(ev) => andern(a, { issuer: ev.currentTarget.value.trim() })} /></label>
+                    {#each BESCHEINIGUNG as k (k)}
+                      {@render geldfeld(`${k}:${a.id}`, 'ka.' + k, a, (v) => andern(a, { [k]: v }), p.name)}
+                      {#if k === 'verlust_aktien'}<label class="check"><input type="checkbox" checked={roh(a, 'verlustbescheinigung') === 'true'} onchange={(ev) => andern(a, { verlustbescheinigung: ev.currentTarget.checked })} /> <span>{t('es.ka.vb')}</span></label>{/if}
+                    {/each}
+                    <button type="button" class="btn" onclick={() => tun(() => command('input.remove', { id: a.id }))}>{t('es.ka.entfernen')}<span class="sr"> {t('es.ka.bescheinigung')} {roh(a, 'issuer')}</span></button>
+                  </fieldset>
+                {/each}
+                <button type="button" class="btn" onclick={() => neu('steuerbescheinigung', p.id, {})}>{t('es.ka.hinzu')}<span class="sr"> {p.name}</span></button>
+
+                <h3 class="label">{t('es.ka.ausland')}</h3>
+                {#each alle('foreign_capital_income', p.id) as a (a.id)}
+                  {@const w = a.werte as { kind: string; amount: string; rate?: string | null; acquisition?: Umger | null; quellensteuer?: string | null; ermaessigungsanspruch?: string | null }}
+                  {@const verkauf = w.kind === 'share_sale' || w.kind === 'other_sale'}
+                  <fieldset class="karte">
+                    {@render wahl('art-' + a.id, t('es.ka.art'), AUSLAND, 'es.ka.art', w.kind, (v) => andern(a, { kind: v, ...(v === 'share_sale' || v === 'other_sale' ? {} : { acquisition: null }) }))}
+                    <label class="field" for={kid('amt-' + a.id)}><span>{t(verkauf ? 'es.ka.erloes' : 'es.ka.betrag')}</span><input id={kid('amt-' + a.id)} inputmode="decimal" autocomplete="off" value={feld(a, 'amount')} onchange={(ev) => andern(a, { amount: betrag(ev.currentTarget.value) })} /></label>
+                    <label class="field" for={kid('rate-' + a.id)}><span><span class="term" use:tip={t('es.ka.kurs.tip')}>{t('es.ka.kurs')}</span></span><input id={kid('rate-' + a.id)} inputmode="decimal" autocomplete="off" value={w.rate ?? ''} onchange={(ev) => andern(a, { rate: kurs(ev.currentTarget.value) })} /></label>
+                    {#if verkauf}
+                      <label class="field" for={kid('acq-' + a.id)}><span>{t('es.ka.anschaffung')}</span><input id={kid('acq-' + a.id)} inputmode="decimal" autocomplete="off" value={w.acquisition?.amount ?? ''} onchange={(ev) => andern(a, { acquisition: ev.currentTarget.value.trim() ? { amount: betrag(ev.currentTarget.value), rate: w.acquisition?.rate ?? null } : null })} /></label>
+                      {#if w.acquisition}<label class="field" for={kid('acqr-' + a.id)}><span>{t('es.ka.anschaffung.kurs')}</span><input id={kid('acqr-' + a.id)} inputmode="decimal" autocomplete="off" value={w.acquisition.rate ?? ''} onchange={(ev) => andern(a, { acquisition: { ...w.acquisition, rate: kurs(ev.currentTarget.value) } })} /></label>{/if}
+                    {:else}
+                      <label class="field" for={kid('qst-' + a.id)}><span>{t('es.ka.qst')}</span><input id={kid('qst-' + a.id)} inputmode="decimal" autocomplete="off" value={w.quellensteuer ?? ''} onchange={(ev) => andern(a, { quellensteuer: kurs(ev.currentTarget.value) })} /></label>
+                      {#if w.quellensteuer}<label class="field" for={kid('erm-' + a.id)}><span>{t('es.ka.erm')}</span><input id={kid('erm-' + a.id)} inputmode="decimal" autocomplete="off" value={w.ermaessigungsanspruch ?? ''} onchange={(ev) => andern(a, { ermaessigungsanspruch: kurs(ev.currentTarget.value) })} /></label>{/if}
+                    {/if}
+                    <button type="button" class="btn" onclick={() => tun(() => command('input.remove', { id: a.id }))}>{t('es.ka.entfernen')}<span class="sr"> {t(`es.ka.art.${w.kind}` as Key)}</span></button>
+                  </fieldset>
+                {/each}
+                <button type="button" class="btn" onclick={() => neu('foreign_capital_income', p.id, { kind: 'dividend', amount: '0' })}>{t('es.ka.ausland.hinzu')}<span class="sr"> {p.name}</span></button>
+
+                <h3 class="label">{t('es.ka.antraege')}</h3>
+                <label class="check"><input type="checkbox" checked={roh(kv, 'guenstigerpruefung') === 'true'} onchange={(ev) => (kv ? andern(kv, { guenstigerpruefung: ev.currentTarget.checked }) : neu('kapitalvermoegen', p.id, { guenstigerpruefung: ev.currentTarget.checked }))} /> <span class="term" use:tip={t('es.ka.z4.tip')}>{t('es.ka.z4')}</span></label>
+                {@render wahl('z5-' + p.id, t('es.ka.z5'), ['auto', 'ja', 'nein'], 'es.ka.z5', z5(kv), (v) => { const x = { ueberpruefung: v === 'auto' ? null : v === 'ja' }; return kv ? andern(kv, x) : neu('kapitalvermoegen', p.id, x) })}
+                {#each VORTRAG as k (k)}
+                  {@render geldfeld(`${k}:${p.id}`, 'ka.' + k, kv, (v) => (kv ? andern(kv, { [k]: v }) : neu('kapitalvermoegen', p.id, { [k]: v })), p.name)}
+                {/each}
+              </section>
+            {/each}
+            {@const r = gewaehlt(e)}
+            {#if r?.kapital_guenstigerpruefung}
+              {@const g = r.kapital_guenstigerpruefung}
+              <p class="note" data-testid="guenstiger">{t('es.ka.guenstiger', { tarif: eur(g.tariflich_gesamt), abg: eur(g.abgeltend_gesamt) })} {t(g.tariflich ? 'es.ka.guenstiger.ja' : 'es.ka.guenstiger.nein')}</p>
+            {/if}
+            <p class="small"><a href="#/privat/est/anlagen/kap">{t('anl.oeffnen', { anlage: 'KAP' })}</a></p>
           {:else}
             <ul class="plain liste">
               {#each e.abschnitte.filter((a) => a.abschnitt !== 'pruefung') as a (a.abschnitt)}
@@ -574,6 +638,17 @@
   .person h2 {
     margin: 0;
     font-size: var(--fs-md);
+  }
+  .karte {
+    display: grid;
+    gap: var(--s3);
+    border: var(--hairline);
+    border-radius: 8px;
+    padding: var(--s3) var(--s4) var(--s4);
+    margin: 0;
+  }
+  .karte .btn {
+    justify-self: start;
   }
   .eingabe {
     display: flex;

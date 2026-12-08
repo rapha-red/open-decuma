@@ -40,6 +40,7 @@
         { id: 'gewerbe', op: '+', betrag: k.gewerbe, norm: '§ 15 EStG', kb: 'sg' as KbDok, name, anlage: 'g' },
         { id: 'vermietung', op: '+', betrag: k.vermietung, norm: '§ 21 EStG', kb: 'v' as KbDok, name, anlage: 'v' },
         { id: 'sonstige', op: '+', betrag: k.sonstige, norm: '§ 22 EStG', kb: 'r' as KbDok, name, anlage: 'r' },
+        { id: 'kapital', op: '+', betrag: k.kapital, norm: '§ 20 EStG, § 32d Abs. 6 EStG', kb: 'kap' as KbDok, name, anlage: 'kap' },
       ].filter((p) => z(p.betrag) !== 0 || p.id === 'nsa')
     })
     const sa = r.sonderausgaben
@@ -65,10 +66,12 @@
       ...(r.ermaessigung_35 ? [{ id: 'p35', op: '−', betrag: r.ermaessigung_35.ermaessigung, norm: '§ 35 Abs. 1 EStG', kb: 'sg' as KbDok, anlage: 'g', ...(e!.result.betriebe.some((b) => b.gewerbesteuer && !b.aus_bescheid) ? { vermerk: t('anl.gs.berechnet') } : {}) }] : []),
       ...(z(r.ermaessigung_35a) ? [{ id: 'p35a', op: '−', betrag: r.ermaessigung_35a, norm: '§ 35a Abs. 2, 3 EStG', kb: 'sa' as KbDok }] : []),
       ...(z(r.hinzurechnung_kindergeld) ? [{ id: 'kg', op: '+', betrag: r.hinzurechnung_kindergeld, norm: '§ 31 Satz 4 EStG', kb: 'sa' as KbDok }] : []),
+      ...(z(r.kapital?.einkommensteuer) ? [{ id: 'p32d', op: '+', betrag: r.kapital!.einkommensteuer, norm: '§ 32d Abs. 1 EStG', kb: 'kap' as KbDok, anlage: 'kap' }] : []),
       { id: 'fest', op: '=', betrag: r.festzusetzende_einkommensteuer, norm: '§ 2 Abs. 6 EStG', kb: 'ueberblick' },
       { id: 'soli', op: '+', betrag: r.solidaritaetszuschlag, norm: '§ 3 Abs. 2, 3, § 4 SolZG', kb: 'ueberblick' },
       ...(z(r.kirchensteuer) ? [{ id: 'kirchensteuer', op: '+', betrag: r.kirchensteuer ?? 0, kb: 'ueberblick' as KbDok }] : []),
       { id: 'lst', op: '−', betrag: z(r.lohnsteuer) + z(r.solz_einbehalten) + z(r.kirchensteuer_einbehalten), norm: '§ 36 Abs. 2 Nr. 2 EStG', kb: 'n' },
+      ...(r.kapital && z(r.kapital.anrechnung_kapitalertragsteuer) + z(r.kapital.anrechnung_solidaritaetszuschlag) + z(r.kapital.anrechnung_kirchensteuer) ? [{ id: 'kapest', op: '−', betrag: z(r.kapital.anrechnung_kapitalertragsteuer) + z(r.kapital.anrechnung_solidaritaetszuschlag) + z(r.kapital.anrechnung_kirchensteuer), norm: '§ 36 Abs. 2 Nr. 2 EStG', kb: 'kap' as KbDok, anlage: 'kap', ...(r.kapital_guenstigerpruefung ? { vermerk: t('es.ka.guenstiger', { tarif: eur(r.kapital_guenstigerpruefung.tariflich_gesamt), abg: eur(r.kapital_guenstigerpruefung.abgeltend_gesamt) }) + ' ' + t(r.kapital_guenstigerpruefung.tariflich ? 'es.ka.guenstiger.ja' : 'es.ka.guenstiger.nein') } : {}) }] : []),
       { id: z(r.erstattung) < 0 ? 'nachzahlung' : 'erstattung', op: '=', betrag: Math.abs(z(r.erstattung)), norm: '§ 36 Abs. 2, 4 EStG', kb: 'ueberblick' },
     ]
   }

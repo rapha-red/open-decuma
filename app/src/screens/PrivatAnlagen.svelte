@@ -7,7 +7,7 @@
   import { t } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
   import type { Key } from '../lib/strings'
-  import { est, laden, eur, setze, feld, betrag, offen as frage, meldungenLesen, imDetail, setDetail, vorname, KB, type EstMeldung, type KbDok } from '../lib/est.svelte'
+  import { est, laden, eur, setze, feld, betrag, offen as frage, meldungenLesen, imDetail, setDetail, vorname, gewaehlt, KB, type EstMeldung, type KbDok } from '../lib/est.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import { tip } from '../lib/tip'
   import Quelle from '../lib/Quelle.svelte'
@@ -18,9 +18,9 @@
   let ms = $state<EstMeldung[]>([])
   laden().then((e) => e && meldungenLesen(e).then((x) => (ms = x), (x) => (est.error = x)))
   const e = $derived(est.e)
-  const ANLAGEN = ['v', 's', 'g', 'r'] as const
+  const ANLAGEN = ['v', 's', 'g', 'r', 'kap'] as const
   type A = (typeof ANLAGEN)[number]
-  const KBA: Record<A, KbDok> = { v: 'v', s: 'sg', g: 'sg', r: 'r' }
+  const KBA: Record<A, KbDok> = { v: 'v', s: 'sg', g: 'sg', r: 'r', kap: 'kap' }
   const anlage = $derived((ANLAGEN as readonly string[]).includes(seg()[3] ?? '') ? (seg()[3] as A) : null)
   let detail = $state(imDetail(app.profi))
   const ansicht = (on: boolean) => (setDetail(on), (detail = on))
@@ -32,8 +32,10 @@
     return s == null ? null : Number(s)
   }
   const zahl = (w: string) => (/^-?\d+(\.\d+)?$/.test(w) ? eur(w) : w)
+  /** The Anlage KAP of the chosen computation (each spouse's own under Einzelveranlagung). */
+  const kap = $derived(e ? (gewaehlt(e) ? [gewaehlt(e)!] : e.result.einzeln).filter((r) => r.kapital) : [])
   const offen = (a: A) => {
-    const codes: Record<A, string[]> = { v: ['afa', 'verteilung', 'verbilligt', 'fahrten', 'miete'], r: ['rente', 'folgerente', 'steuerfreier'], s: ['einkunftsart'], g: ['einkunftsart', 'hoechstbetrag_35', 'gewerbe'] }
+    const codes: Record<A, string[]> = { v: ['afa', 'verteilung', 'verbilligt', 'fahrten', 'miete'], r: ['rente', 'folgerente', 'steuerfreier'], s: ['einkunftsart'], g: ['einkunftsart', 'hoechstbetrag_35', 'gewerbe'], kap: ['kap_'] }
     return e?.offene_punkte.filter((p) => codes[a].some((c) => p.code.startsWith(c))) ?? []
   }
 </script>
@@ -67,6 +69,7 @@
         <dl class="kurz">
           {#if anlage === 'v'}{#each e.result.anlagen_v as v (v.objekt)}{#each v.zurechnung as z, i (i)}{#if Number(z)}<div><dt>{t('anl.zurechnung', { name: name(i) })}</dt><dd class="num">{eur(z)}</dd></div>{/if}{/each}{/each}{/if}
           {#if anlage === 's' || anlage === 'g'}{#each e.result.betriebe.filter((b) => b.einkunftsart === (anlage === 's' ? 'selbstaendige_arbeit' : 'gewerbebetrieb')) as b (b.bezeichnung)}<div><dt>{b.bezeichnung}, {name(b.person)}</dt><dd class="num">{eur(b.gewinn)}</dd></div>{#if b.gewerbesteuer}<div data-testid="gewerbesteuer"><dt>{t('anl.gewerbesteuer')}{#if !b.aus_bescheid}<br /><span class="small quiet" use:tip={t('anl.gs.berechnet.tip')}>{t('anl.gs.berechnet')}</span>{/if}</dt><dd class="num">{eur(b.gewerbesteuer.gewerbesteuer)}</dd></div>{/if}{/each}{/if}
+          {#if anlage === 'kap'}{#each kap as r, i (i)}{#each r.kapital?.personen ?? [] as kp (kp.person)}{#if kp.anlass !== 'nicht_noetig'}<div><dt>{t('anl.kap.steuer', { name: name(kp.person) })}</dt><dd class="num">{eur(Number(kp.einkommensteuer) + Number(kp.solidaritaetszuschlag) + Number(kp.kirchensteuer))}</dd></div><div><dt>{t('anl.kap.einbehalten', { name: name(kp.person) })}</dt><dd class="num">{eur(Number(kp.anrechnung_kapitalertragsteuer) + Number(kp.anrechnung_solidaritaetszuschlag) + Number(kp.anrechnung_kirchensteuer))}</dd></div>{/if}{/each}{#if r.kapital_guenstigerpruefung}<p class="small" data-testid="guenstiger">{t('es.ka.guenstiger', { tarif: eur(r.kapital_guenstigerpruefung.tariflich_gesamt), abg: eur(r.kapital_guenstigerpruefung.abgeltend_gesamt) })} {t(r.kapital_guenstigerpruefung.tariflich ? 'es.ka.guenstiger.ja' : 'es.ka.guenstiger.nein')}</p>{/if}{/each}{#if kap.every((r) => r.kapital?.personen.every((kp) => kp.anlass === 'nicht_noetig'))}<p class="small">{t('anl.kap.ohne')}</p>{/if}{/if}
           {#if anlage === 'r'}{#each e.result.renten as r, i (i)}{#if r.renten.length}<div><dt>{t('anl.rente', { name: name(i) })}</dt><dd class="num">{eur(r.einkuenfte)}</dd></div>{/if}{/each}{/if}
         </dl>
         {#if offen(anlage).length}<p class="note attn">{t('anl.offen', { n: offen(anlage).length })} <button type="button" class="link-btn" onclick={() => ansicht(true)}>{t('es.details')}</button></p>{/if}
@@ -104,7 +107,7 @@
           {/if}
         {/each}
       {/if}
-      <PrivatAnlageEingabe {anlage} />
+      {#if anlage === 'kap'}<p><a class="btn" href="#/privat/est/kapital">{t('anl.kap.eingeben')}</a></p>{:else}<PrivatAnlageEingabe {anlage} />{/if}
       <p class="small">{t('es.quelle')}: <Quelle kb={KB[KBA[anlage]]} label={false} /></p>
     {/if}
   {/if}

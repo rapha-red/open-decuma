@@ -439,7 +439,10 @@ pub struct Vergleichsmiete {
 // --- Open points the Angaben can touch ----------------------------------------------------------
 
 pub const AUSSERHALB: &[(&str, &str)] = &[
-    ("kapitalertraege", "Kapitalerträge, die in die Anlage KAP gehören"),
+    (
+        "kapitalertraege",
+        "Kapitalerträge außerhalb der Steuerbescheinigung und des Brokers im Ausland: Fonds im Ausland, Erträge im Inland ohne Steuerabzug, Prozess- und Verzugszinsen",
+    ),
     (
         "lohnersatzleistungen",
         "Lohnersatzleistungen wie Elterngeld, Krankengeld oder Arbeitslosengeld",
@@ -516,8 +519,8 @@ pub const NOT_COMPUTED: &[NotComputed] = &[
         topic: "kapitalertraege",
         form: "Anlage KAP",
         lines: "17 bis 26a, 41",
-        next_step: "Das rechnet Decuma noch nicht. Trag es in Anlage KAP, Zeilen 18 bis 26a, ein: Erträge ohne deutschen Steuerabzug, etwa bei einem Broker im Ausland. Dazu kommen der verbrauchte Sparer-Pauschbetrag in Zeile 17 und ausländische Steuern in Zeile 41. Fonds im Ausland gehören in die Anlage KAP-INV.",
-        next_step_en: "Decuma does not compute this yet. Enter it in Anlage KAP, lines 18 to 26a: income without German tax withheld, for example at a broker abroad. Add the Sparer-Pauschbetrag used in line 17 and foreign taxes in line 41. Funds held abroad belong in Anlage KAP-INV.",
+        next_step: "Das rechnet Decuma noch nicht. Trag es in Anlage KAP, Zeilen 18 bis 26a, ein: Erträge im Inland ohne Steuerabzug, Prozess- und Verzugszinsen. Dazu kommen der verbrauchte Sparer-Pauschbetrag in Zeile 17 und ausländische Steuern in Zeile 41. Fonds im Ausland gehören in die Anlage KAP-INV. Steuerbescheinigungen und Zinsen, Dividenden und Verkäufe bei einem Broker im Ausland rechnet Decuma: trag sie unter Kapitalvermögen ein.",
+        next_step_en: "Decuma does not compute this yet. Enter it in Anlage KAP, lines 18 to 26a: income in Germany without tax withheld, interest on court awards and late payment. Add the Sparer-Pauschbetrag used in line 17 and foreign taxes in line 41. Funds held abroad belong in Anlage KAP-INV. Decuma computes Steuerbescheinigungen and interest, dividends and sales at a broker abroad: enter them under Kapitalvermögen.",
         entry_lines: &[
             el(
                 "kap",
@@ -1147,6 +1150,9 @@ pub struct AnlageTotals {
     pub anlage_s: Option<Decimal>,
     pub anlage_g: Option<Decimal>,
     pub anlage_r: Option<Decimal>,
+    /// The Kapitaleinkünfte after loss offsetting and Sparer-Pauschbetrag (§ 20 Abs. 6, 9 EStG) of
+    /// the chosen Veranlagungsart.
+    pub anlage_kap: Option<Decimal>,
 }
 
 fn individually_total(einzeln: &[Rechnung]) -> Option<IndividualTotal> {
@@ -1177,6 +1183,7 @@ fn anlage_totals(anlagen_v: &[AnlageV], renten: &[Renteneinkuenfte], betriebe: &
             .iter()
             .any(|r| !r.renten.is_empty())
             .then(|| renten.iter().map(|r| r.einkuenfte).sum()),
+        anlage_kap: None,
     }
 }
 
@@ -1608,7 +1615,7 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
             pflicht,
         })
         .collect();
-    Ok(Ergebnis {
+    let mut e = Ergebnis {
         individually_total: individually_total(&einzeln),
         anlage_totals: anlage_totals(&anlagen_v, &renten, &betriebe),
         jahr: h.jahr,
@@ -1627,7 +1634,14 @@ pub fn veranlagen(p: &Parameter, h: &Haushalt) -> Result<Ergebnis, Fehlt> {
             .filter(|n| h.ausserhalb.iter().any(|a| a == n.topic))
             .copied()
             .collect(),
-    })
+    };
+    let gewaehlte: Vec<&Rechnung> = e.gewaehlte().map_or(e.einzeln.iter().collect(), |r| vec![r]);
+    let kap: Vec<Decimal> = gewaehlte
+        .iter()
+        .filter_map(|r| r.kapital.as_ref().map(|k| k.einkuenfte))
+        .collect();
+    e.anlage_totals.anlage_kap = (!kap.is_empty()).then(|| kap.iter().sum());
+    Ok(e)
 }
 
 /// Share of a cost for the Personen of a computation: all for the Zusammenveranlagung; alone, the

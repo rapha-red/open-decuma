@@ -19,7 +19,7 @@ const Z: Decimal = Decimal::ZERO;
 // --- Angaben ----------------------------------------------------------------------------------
 
 /// A Steuerbescheinigung of a German bank for 2025 (Muster I, Fassung BMF vom 23.05.2022): the
-/// fields the Anlage KAP 2025 takes (kb anlage-kap.md, "Steuerbescheinigung und Zeilen").
+/// fields the Anlage KAP 2025 takes.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Steuerbescheinigung {
@@ -124,7 +124,7 @@ impl ForeignItem {
     }
 }
 
-/// The Kapitalerträge of one Person (kb anlage-kap.md, "Eingaben").
+/// The Kapitalerträge of one Person.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Kapital {
@@ -270,7 +270,7 @@ pub const VERLUST_BEI_BANK: Offen = offen(
 
 // --- Result -------------------------------------------------------------------------------------
 
-/// Why the Anlage KAP is filed (kb anlage-kap.md, "Ergebnis", table).
+/// Why the Anlage KAP is filed (§ 32d Abs. 3, 4, 6 EStG, § 43 Abs. 5 EStG).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Anlass {

@@ -3734,6 +3734,15 @@
               "null"
             ]
           },
+          "anlage_kap": {
+            "description": "The Kapitaleinkünfte after loss offsetting and Sparer-Pauschbetrag (§ 20 Abs. 6, 9 EStG) of\nthe chosen Veranlagungsart.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number",
+              "null"
+            ]
+          },
           "anlage_r": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -4098,6 +4107,31 @@
           "arten"
         ],
         "type": "object"
+      },
+      "Anlass": {
+        "description": "Why the Anlage KAP is filed (§ 32d Abs. 3, 4, 6 EStG, § 43 Abs. 5 EStG).",
+        "oneOf": [
+          {
+            "const": "nicht_noetig",
+            "description": "The withholding settles the tax (§ 43 Abs. 5 EStG).",
+            "type": "string"
+          },
+          {
+            "const": "pflicht",
+            "description": "Income without withholding or Kirchensteuer not withheld (§ 32d Abs. 3, § 51a Abs. 2d EStG).",
+            "type": "string"
+          },
+          {
+            "const": "antrag_lohnt",
+            "description": "The Antrag of line 5 lowers the tax (§ 32d Abs. 4 EStG).",
+            "type": "string"
+          },
+          {
+            "const": "antrag",
+            "description": "An Antrag of line 4 or 5 is made.",
+            "type": "string"
+          }
+        ]
       },
       "AnmeldenPayload": {
         "additionalProperties": false,
@@ -15090,6 +15124,14 @@
               "number"
             ]
           },
+          "kapital": {
+            "description": "Einkünfte aus Kapitalvermögen in the tariff: only when the Günstigerprüfung applies them\n(§ 32d Abs. 6 EStG); else they stay outside the Summe der Einkünfte (§ 2 Abs. 5b EStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
           "nichtselbstaendig": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
             "type": [
@@ -15140,6 +15182,7 @@
           "gewerbe",
           "vermietung",
           "sonstige",
+          "kapital",
           "summe"
         ],
         "type": "object"
@@ -18801,6 +18844,28 @@
               "number",
               "null"
             ]
+          },
+          "kapital": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KapErgebnis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Anlage KAP of the Personen; none without Kapitalerträge."
+          },
+          "kapital_guenstigerpruefung": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KapGuenstiger"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Günstigerprüfung of § 32d Abs. 6 EStG, when applied for."
           },
           "kirchensteuer": {
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -26137,6 +26202,291 @@
           "meldungen_ohne_pruefvermerk",
           "household",
           "manages"
+        ],
+        "type": "object"
+      },
+      "KapErgebnis": {
+        "description": "The Anlage KAP of one computation (one Person, or both under the Zusammenveranlagung).",
+        "properties": {
+          "anrechnung_kapitalertragsteuer": {
+            "description": "Rounded up to full euro per tax (§ 36 Abs. 3 EStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anrechnung_kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anrechnung_solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "einkommensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "einkuenfte": {
+            "description": "Sums over the Personen.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "guenstigerpruefung": {
+            "description": "The Günstigerprüfung is applied for (line 4, both Personen under the Zusammenveranlagung).",
+            "type": "boolean"
+          },
+          "kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "offen": {
+            "items": {
+              "$ref": "#/components/schemas/Offen"
+            },
+            "type": "array"
+          },
+          "personen": {
+            "items": {
+              "$ref": "#/components/schemas/KapPerson"
+            },
+            "type": "array"
+          },
+          "quellensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "quellensteuer_anrechenbar": {
+            "description": "Foreign tax creditable before the cap of the tax of § 32d Abs. 1 (for the Günstigerprüfung).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "personen",
+          "einkuenfte",
+          "quellensteuer",
+          "quellensteuer_anrechenbar",
+          "einkommensteuer",
+          "solidaritaetszuschlag",
+          "kirchensteuer",
+          "anrechnung_kapitalertragsteuer",
+          "anrechnung_solidaritaetszuschlag",
+          "anrechnung_kirchensteuer",
+          "guenstigerpruefung",
+          "offen"
+        ],
+        "type": "object"
+      },
+      "KapGuenstiger": {
+        "description": "The Günstigerprüfung of § 32d Abs. 6 EStG: Einkommensteuer with Solidaritätszuschlag with the\nKapitaleinkünfte in the tariff and with the tax of § 32d Abs. 1 EStG; the lower applies.",
+        "properties": {
+          "abgeltend_gesamt": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "angerechnete_quellensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "hoechstbetrag_quellensteuer": {
+            "description": "Foreign tax credited on the tariff: at most the additional tariff tax (§ 32d Abs. 6 Satz 2).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "tariflich": {
+            "description": "The tariff is lower: the Kapitaleinkünfte are taxed in it.",
+            "type": "boolean"
+          },
+          "tariflich_gesamt": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "required": [
+          "tariflich_gesamt",
+          "abgeltend_gesamt",
+          "tariflich",
+          "hoechstbetrag_quellensteuer",
+          "angerechnete_quellensteuer"
+        ],
+        "type": "object"
+      },
+      "KapPerson": {
+        "description": "One Person's Anlage KAP.",
+        "properties": {
+          "anlass": {
+            "$ref": "#/components/schemas/Anlass"
+          },
+          "anrechnung_kapitalertragsteuer": {
+            "description": "Withheld taxes credited (lines 37 to 39), when the certificates are assessed.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anrechnung_kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "anrechnung_solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "antraege": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Lines 4, 5, 6 (true when ticked).",
+            "type": "object"
+          },
+          "einkommensteuer": {
+            "description": "The tax of § 32d Abs. 1 EStG on `einkuenfte` and its Zuschläge.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "einkuenfte": {
+            "description": "Einkünfte aus Kapitalvermögen after loss offsetting and Sparer-Pauschbetrag.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "kirchensteuer": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "neu_berechnet": {
+            "description": "The certificates are assessed again (line 4 or 5); with line 6 alone only the Kirchensteuer is.",
+            "type": "boolean"
+          },
+          "person": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quellensteuer": {
+            "description": "Foreign tax credited (§ 32d Abs. 5 EStG).",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "solidaritaetszuschlag": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "sparer_pauschbetrag": {
+            "description": "The share of the Sparer-Pauschbetrag deducted in the Veranlagung.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "verlustvortrag_aktien": {
+            "description": "Remaining loss carry-forwards: shares, other.",
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "verlustvortrag_sonstige": {
+            "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "zeilen": {
+            "additionalProperties": {
+              "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "description": "The amount lines by their number (\"7\", \"19\", \"41\"); a line not filled is absent.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "person",
+          "anlass",
+          "antraege",
+          "zeilen",
+          "sparer_pauschbetrag",
+          "einkuenfte",
+          "quellensteuer",
+          "verlustvortrag_aktien",
+          "verlustvortrag_sonstige",
+          "einkommensteuer",
+          "solidaritaetszuschlag",
+          "kirchensteuer",
+          "anrechnung_kapitalertragsteuer",
+          "anrechnung_solidaritaetszuschlag",
+          "anrechnung_kirchensteuer",
+          "neu_berechnet"
         ],
         "type": "object"
       },
@@ -37390,7 +37740,7 @@
           },
           "bezug": {
             "default": null,
-            "description": "The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,\nrente_jahr) or the Betrieb (gewinn).",
+            "description": "The Person (lohnsteuerbescheinigung, arbeit, vorsorge, the Anlage KAP kinds, own_entry), the master record (mietobjekt_jahr,\nrente_jahr) or the Betrieb (gewinn).",
             "format": "uuid",
             "type": [
               "string",
@@ -37407,7 +37757,7 @@
             ]
           },
           "kind": {
-            "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,\nown_entry (a line of a topic not computed, `result.not_computed`).",
+            "description": "lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,\nsteuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line\nof a topic not computed, `result.not_computed`).",
             "type": "string"
           },
           "origin": {

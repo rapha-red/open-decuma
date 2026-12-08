@@ -1278,6 +1278,10 @@ pub struct AnlageNeu {
 pub struct AnlageTotals {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anlage_g: Option<rust_decimal::Decimal>,
+    /// The Kapitaleinkünfte after loss offsetting and Sparer-Pauschbetrag (§ 20 Abs. 6, 9 EStG) of
+    /// the chosen Veranlagungsart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anlage_kap: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anlage_r: Option<rust_decimal::Decimal>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1378,6 +1382,19 @@ pub struct Anlageart {
 pub struct Anlagearten {
     /// The kinds with their Konten in the Kontenplan of the Betrieb.
     pub arten: Vec<Anlageart>,
+}
+
+/// Why the Anlage KAP is filed (§ 32d Abs. 3, 4, 6 EStG, § 43 Abs. 5 EStG).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Anlass {
+    #[serde(rename = "nicht_noetig")]
+    NichtNoetig,
+    #[serde(rename = "pflicht")]
+    Pflicht,
+    #[serde(rename = "antrag_lohnt")]
+    AntragLohnt,
+    #[serde(rename = "antrag")]
+    Antrag,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5368,6 +5385,9 @@ pub struct Eingetragen {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Einkuenfte {
     pub gewerbe: rust_decimal::Decimal,
+    /// Einkünfte aus Kapitalvermögen in the tariff: only when the Günstigerprüfung applies them
+    /// (§ 32d Abs. 6 EStG); else they stay outside the Summe der Einkünfte (§ 2 Abs. 5b EStG).
+    pub kapital: rust_decimal::Decimal,
     pub nichtselbstaendig: rust_decimal::Decimal,
     pub selbstaendig: rust_decimal::Decimal,
     pub sonstige: rust_decimal::Decimal,
@@ -6608,6 +6628,12 @@ pub struct EstRechnung {
     /// Under Einzelveranlagung of spouses: this spouse's ceiling for Handwerkerleistungen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hoechstbetrag_handwerker: Option<rust_decimal::Decimal>,
+    /// The Anlage KAP of the Personen; none without Kapitalerträge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kapital: Option<KapErgebnis>,
+    /// The Günstigerprüfung of § 32d Abs. 6 EStG, when applied for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kapital_guenstigerpruefung: Option<KapGuenstiger>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kirchensteuer: Option<rust_decimal::Decimal>,
     pub kirchensteuer_einbehalten: rust_decimal::Decimal,
@@ -9138,6 +9164,70 @@ pub struct KanzleiZeile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub naechste_frist: Option<NaechsteFrist>,
     pub questions_open: i64,
+}
+
+/// The Anlage KAP of one computation (one Person, or both under the Zusammenveranlagung).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KapErgebnis {
+    /// Rounded up to full euro per tax (§ 36 Abs. 3 EStG).
+    pub anrechnung_kapitalertragsteuer: rust_decimal::Decimal,
+    pub anrechnung_kirchensteuer: rust_decimal::Decimal,
+    pub anrechnung_solidaritaetszuschlag: rust_decimal::Decimal,
+    pub einkommensteuer: rust_decimal::Decimal,
+    /// Sums over the Personen.
+    pub einkuenfte: rust_decimal::Decimal,
+    /// The Günstigerprüfung is applied for (line 4, both Personen under the Zusammenveranlagung).
+    pub guenstigerpruefung: bool,
+    pub kirchensteuer: rust_decimal::Decimal,
+    pub offen: Vec<Offen>,
+    pub personen: Vec<KapPerson>,
+    pub quellensteuer: rust_decimal::Decimal,
+    /// Foreign tax creditable before the cap of the tax of § 32d Abs. 1 (for the Günstigerprüfung).
+    pub quellensteuer_anrechenbar: rust_decimal::Decimal,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+}
+
+/// The Günstigerprüfung of § 32d Abs. 6 EStG: Einkommensteuer with Solidaritätszuschlag with the
+/// Kapitaleinkünfte in the tariff and with the tax of § 32d Abs. 1 EStG; the lower applies.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KapGuenstiger {
+    pub abgeltend_gesamt: rust_decimal::Decimal,
+    pub angerechnete_quellensteuer: rust_decimal::Decimal,
+    /// Foreign tax credited on the tariff: at most the additional tariff tax (§ 32d Abs. 6 Satz 2).
+    pub hoechstbetrag_quellensteuer: rust_decimal::Decimal,
+    /// The tariff is lower: the Kapitaleinkünfte are taxed in it.
+    pub tariflich: bool,
+    pub tariflich_gesamt: rust_decimal::Decimal,
+}
+
+/// One Person's Anlage KAP.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct KapPerson {
+    pub anlass: Anlass,
+    /// Withheld taxes credited (lines 37 to 39), when the certificates are assessed.
+    pub anrechnung_kapitalertragsteuer: rust_decimal::Decimal,
+    pub anrechnung_kirchensteuer: rust_decimal::Decimal,
+    pub anrechnung_solidaritaetszuschlag: rust_decimal::Decimal,
+    /// Lines 4, 5, 6 (true when ticked).
+    pub antraege: std::collections::BTreeMap<String, bool>,
+    /// The tax of § 32d Abs. 1 EStG on `einkuenfte` and its Zuschläge.
+    pub einkommensteuer: rust_decimal::Decimal,
+    /// Einkünfte aus Kapitalvermögen after loss offsetting and Sparer-Pauschbetrag.
+    pub einkuenfte: rust_decimal::Decimal,
+    pub kirchensteuer: rust_decimal::Decimal,
+    /// The certificates are assessed again (line 4 or 5); with line 6 alone only the Kirchensteuer is.
+    pub neu_berechnet: bool,
+    pub person: u64,
+    /// Foreign tax credited (§ 32d Abs. 5 EStG).
+    pub quellensteuer: rust_decimal::Decimal,
+    pub solidaritaetszuschlag: rust_decimal::Decimal,
+    /// The share of the Sparer-Pauschbetrag deducted in the Veranlagung.
+    pub sparer_pauschbetrag: rust_decimal::Decimal,
+    /// Remaining loss carry-forwards: shares, other.
+    pub verlustvortrag_aktien: rust_decimal::Decimal,
+    pub verlustvortrag_sonstige: rust_decimal::Decimal,
+    /// The amount lines by their number ("7", "19", "41"); a line not filled is absent.
+    pub zeilen: std::collections::BTreeMap<String, rust_decimal::Decimal>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -13041,7 +13131,7 @@ pub enum PrepaymentFor {
 pub struct PrivatAngabePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beleg_ids: Option<Vec<uuid::Uuid>>,
-    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge, own_entry), the master record (mietobjekt_jahr,
+    /// The Person (lohnsteuerbescheinigung, arbeit, vorsorge, the Anlage KAP kinds, own_entry), the master record (mietobjekt_jahr,
     /// rente_jahr) or the Betrieb (gewinn).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bezug: Option<uuid::Uuid>,
@@ -13049,7 +13139,8 @@ pub struct PrivatAngabePayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<uuid::Uuid>,
     /// lohnsteuerbescheinigung, arbeit, vorsorge, aufwand, mietobjekt_jahr, rente_jahr, gewinn,
-    /// own_entry (a line of a topic not computed, `result.not_computed`).
+    /// steuerbescheinigung, foreign_capital_income, kapitalvermoegen (Anlage KAP), own_entry (a line
+    /// of a topic not computed, `result.not_computed`).
     pub kind: String,
     /// getippt (default), beleg, hinweis, api.
     #[serde(default, skip_serializing_if = "Option::is_none")]

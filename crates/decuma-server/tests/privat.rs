@@ -1105,6 +1105,90 @@ async fn a_topic_not_computed_takes_the_persons_own_entry() {
     i.ende().await;
 }
 
+/// The Angaben of the Anlage KAP (issue #53) go in and come back as stored; the lines the engine
+/// computes from them are values of the Meldung, not own entries.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_anlage_kap_angaben_round_trip_into_computed_lines() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("erika.zinsen@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt mit Zinsen").await;
+    for (name, payload) in basis(&p) {
+        i.ok(&t, &m, name, payload).await;
+    }
+    i.ok(
+        &t,
+        &m,
+        "tax_return.configure",
+        json!({ "year": 2025, "person_a": p[0] }),
+    )
+    .await;
+    let set =
+        |kind: &str, werte: serde_json::Value| json!({ "year": 2025, "kind": kind, "bezug": p[0], "werte": werte });
+    // Synthetic: a bank without Freistellungsauftrag (25 % of 500 and 5.5 % of it), a dividend abroad.
+    let bescheinigung = json!({ "issuer": "Musterbank", "kapitalertraege": "500", "kapitalertragsteuer": "125", "solidaritaetszuschlag": "6.87" });
+    let (s, r) = i
+        .cmd(
+            &t,
+            &m,
+            "input.set",
+            set(
+                "steuerbescheinigung",
+                json!({ "kapitalertraege": "500", "aktiengewinne": "600" }),
+            ),
+        )
+        .await;
+    assert_eq!((s, r["code"].as_str()), (422, Some("validation")), "{r}");
+    i.ok(&t, &m, "input.set", set("steuerbescheinigung", bescheinigung))
+        .await;
+    let ausland = json!({ "kind": "dividend", "amount": "110", "rate": "1.1", "quellensteuer": "16.5", "ermaessigungsanspruch": "0" });
+    i.ok(&t, &m, "input.set", set("foreign_capital_income", ausland)).await;
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        set("kapitalvermoegen", json!({ "guenstigerpruefung": false })),
+    )
+    .await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    let werte = |kind: &str| {
+        e["angaben"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["kind"] == kind)
+            .map(|a| a["werte"].clone())
+            .unwrap()
+    };
+    assert_eq!(werte("steuerbescheinigung")["issuer"], "Musterbank");
+    assert_eq!(n(&werte("steuerbescheinigung")["kapitalertragsteuer"]), "125");
+    assert_eq!(n(&werte("foreign_capital_income")["rate"]), "1.1");
+    assert_eq!(werte("foreign_capital_income")["kind"], "dividend");
+    assert!(
+        e["abschnitte"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["abschnitt"] == "kapital")
+    );
+    let l = i.q(&t, &m, "est.get_filing", json!({ "meldung": "est-2025" })).await;
+    let zeile = |k: &str| {
+        l["werte"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["schluessel"] == k)
+            .cloned()
+            .unwrap_or_else(|| panic!("{k}: {l}"))
+    };
+    // Line 5 lowers the tax: the Sparer-Pauschbetrag the bank did not grant. Line 19: 110 / 1.1.
+    assert_eq!(zeile("kap.a.z5")["wert"], "1");
+    assert_eq!(n(&zeile("kap.a.z7")["wert"]), "500");
+    assert_eq!(n(&zeile("kap.a.z19")["wert"]), "100");
+    assert_eq!(zeile("kap.a.z37")["own_entry"], json!(false));
+    assert_eq!(l["stand"]["own_entries"], json!(null), "{l}");
+    i.ende().await;
+}
+
 /// A Betrieb that keeps its books here says so (`has_bookings`, so the app hides the profit form)
 /// and refuses a typed profit: its profit comes from its Gewinnermittlung.
 #[tokio::test(flavor = "multi_thread")]
