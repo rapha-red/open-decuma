@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Konto > Unternehmen > Bank: the ways bank data arrives in this build, exactly as the instance
+  // Konto > Automatisierung > Schnittstellen > Bankkonto (a tab, no sheet): the ways bank data arrives in this build, exactly as the instance
   // names them (file import and the API; no connection that does not exist), the Bankzugänge where
   // the installation has a provider for them (#42), and the Bankkonten with Konto, balance and the
   // remembered profile: add, change, close.
@@ -10,7 +10,6 @@
   import { cent, dezimal, eingabe, geld } from '../lib/buch'
   import { heute } from '../lib/mandant'
   import type { Bankkonto, Bankprofil } from '../lib/bank'
-  import Sheet from '../lib/Sheet.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Confirm from '../lib/Confirm.svelte'
   import Warnungen from '../lib/Warnungen.svelte'
@@ -18,7 +17,6 @@
   import { verfuegbar } from '../lib/bankzugang'
   import { verwaltet } from '../lib/app.svelte'
 
-  const zurueck = '#/konto/unternehmen'
   let konten = $state<Bankkonto[]>([])
   let wege = $state<Schemas['BankWeg'][]>([])
   let profile = $state<Bankprofil[]>([])
@@ -96,81 +94,80 @@
   }
 </script>
 
-<Sheet title={t('bank.titel')} sub={t('bank.sub')} close={zurueck} trail={[[t('konto.titel'), zurueck], [t('konto.tab.unternehmen'), zurueck]]}>
-  <h3 class="list-head">{t('bank.wege')}</h3>
-  <ul class="rows">
-    {#each wege as w (w.code)}
-      <li class="row static weg" data-weg={w.code}>
-        <span>{w.text}</span>
-        {#if WEG[w.code]}<a class="btn" href={WEG[w.code][0]}>{t(WEG[w.code][1] as 'bank.weg.datei')}</a>{/if}
-      </li>
-    {/each}
-  </ul>
+<p class="lead">{t('bank.sub')}</p>
+<h3 class="list-head">{t('bank.wege')}</h3>
+<ul class="rows">
+  {#each wege as w (w.code)}
+    <li class="row static weg" data-weg={w.code}>
+      <span>{w.text}</span>
+      {#if WEG[w.code]}<a class="btn" href={WEG[w.code][0]}>{t(WEG[w.code][1] as 'bank.weg.datei')}</a>{/if}
+    </li>
+  {/each}
+</ul>
 
-  {#if verfuegbar()}
-    <h3 class="list-head">{t('bzg.titel.mehrere')}</h3>
-    <Bankzugaenge geaendert={laden} />
-  {/if}
+{#if verfuegbar()}
+  <h3 class="list-head">{t('bzg.titel.mehrere')}</h3>
+  <Bankzugaenge geaendert={laden} />
+{/if}
 
-  <h3 class="list-head">{t('bank.konten')}</h3>
-  <ul class="rows">
-    {#each konten as k (k.bank_account_id)}
-      <li class="konto" data-testid="bankkonto">
-        <div>
-          <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.closed_on}{' · '}<span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.closed_on) })}</span>{/if}<br />
-          <span class="mono small">{k.iban}</span><br />
-          <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.amount, k.currency), datum: datum(k.saldo.date) })}{#if k.euro_saldo != null}{' · '}<span use:tip={t('b6.euro_saldo.tip')}>{t('b6.euro_saldo', { betrag: geld(k.euro_saldo) })}</span>{/if}{#if profilName(k.profile_id)}{' · '}{t('bank.profil', { name: profilName(k.profile_id)! })}{/if}</span>
-          {#each k.balance_not_checked as o (o.delivery_id)}
-            <form class="pruefung" data-testid="saldo-nicht-geprueft" onsubmit={(e) => pruefen(e, k.bank_account_id, o.delivery_id)}>
-              <p><span class="mark attn">{t('bank.saldo_nicht_geprueft', { von: datum(o.von ?? ''), bis: datum(o.bis ?? '') })}</span></p>
-              <label class="field"><span>{t('bank.endsaldo', { datum: datum(o.bis ?? '') })}</span><input bind:value={endsaldo[o.delivery_id]} inputmode="decimal" required /></label>
-              <button class="btn">{t('bank.pruefen')}</button>
-            </form>
-          {/each}
-        </div>
-        {#if !k.closed_on}
-          <div class="actions">
-            {#if verwaltet()}<a class="link-btn" href={`#/konto/unternehmen/bank/doppelt/${k.bank_account_id}`}>{t('bank.doppelt')}<span class="sr"> {k.name}</span></a>{/if}
-            <button type="button" class="link-btn" onclick={() => aendern(k)}>{t('bank.aendern')}<span class="sr"> {k.name}</span></button>
-            <button type="button" class="link-btn" onclick={() => ((schliessen = k), (zu = true))}>{t('bank.schliessen')}<span class="sr"> {k.name}</span></button>
-          </div>
-        {/if}
-      </li>
-    {:else}
-      <li class="quiet">{t('bank.keine')}</li>
-    {/each}
-  </ul>
-
-  {#if form}
-    <form id="bank-form" onsubmit={speichern}>
-      <h3>{form.id ? t('bank.aendern') : t('bank.anlegen')}</h3>
-      <label class="field"><span>{t('bank.feld.name')}</span><input bind:value={form.name} required autocomplete="off" /></label>
-      <label class="field"><span>{t('bank.feld.iban')}</span><input bind:value={form.iban} required autocomplete="off" class="mono" /></label>
-      <label class="field"><span use:tip={t('bank.konto.tip')}>{t('bank.feld.konto')}</span><input bind:value={form.konto} inputmode="numeric" autocomplete="off" /></label>
-      <div class="satz zwei">
-        <label class="field"><span use:tip={t('bank.feld.anfangssaldo.tip')}>{t('bank.feld.anfangssaldo')}</span><input bind:value={form.anfangssaldo} inputmode="decimal" required /></label>
-        <label class="field"><span>{t('bank.feld.eroeffnet_am')}</span><input type="date" bind:value={form.eroeffnet_am} required /></label>
+<h3 class="list-head">{t('bank.konten')}</h3>
+<ul class="rows">
+  {#each konten as k (k.bank_account_id)}
+    <li class="konto" data-testid="bankkonto">
+      <div>
+        <strong>{k.name}</strong> · <span class="quiet" use:tip={t('bank.konto.tip')}>{t('bank.konto', { konto: k.konto })}</span>{#if k.closed_on}{' · '}<span class="quiet">{t('bank.geschlossen_am', { datum: datum(k.closed_on) })}</span>{/if}<br />
+        <span class="mono small">{k.iban}</span><br />
+        <span class="small">{t('bank.saldo', { betrag: geld(k.saldo.amount, k.currency), datum: datum(k.saldo.date) })}{#if k.euro_saldo != null}{' · '}<span use:tip={t('b6.euro_saldo.tip')}>{t('b6.euro_saldo', { betrag: geld(k.euro_saldo) })}</span>{/if}{#if profilName(k.profile_id)}{' · '}{t('bank.profil', { name: profilName(k.profile_id)! })}{/if}</span>
+        {#each k.balance_not_checked as o (o.delivery_id)}
+          <form class="pruefung" data-testid="saldo-nicht-geprueft" onsubmit={(e) => pruefen(e, k.bank_account_id, o.delivery_id)}>
+            <p><span class="mark attn">{t('bank.saldo_nicht_geprueft', { von: datum(o.von ?? ''), bis: datum(o.bis ?? '') })}</span></p>
+            <label class="field"><span>{t('bank.endsaldo', { datum: datum(o.bis ?? '') })}</span><input bind:value={endsaldo[o.delivery_id]} inputmode="decimal" required /></label>
+            <button class="btn">{t('bank.pruefen')}</button>
+          </form>
+        {/each}
       </div>
-      {#if !form.id}
-        <div class="satz zwei">
-          <label class="field"><span use:tip={t('b6.waehrung.tip')}>{t('b6.waehrung')}</span><input bind:value={form.waehrung} maxlength="3" autocomplete="off" class="mono" /></label>
-          {#if form.waehrung.trim().toUpperCase() !== 'EUR'}<label class="field"><span>{t('b6.anfangssaldo_eur')}</span><input bind:value={form.anfangssaldo_eur} inputmode="decimal" /></label>{/if}
+      {#if !k.closed_on}
+        <div class="actions">
+          {#if verwaltet()}<a class="link-btn" href={`#/konto/automatisierung/schnittstellen/bankkonto/doppelt/${k.bank_account_id}`}>{t('bank.doppelt')}<span class="sr"> {k.name}</span></a>{/if}
+          <button type="button" class="link-btn" onclick={() => aendern(k)}>{t('bank.aendern')}<span class="sr"> {k.name}</span></button>
+          <button type="button" class="link-btn" onclick={() => ((schliessen = k), (zu = true))}>{t('bank.schliessen')}<span class="sr"> {k.name}</span></button>
         </div>
       {/if}
-    </form>
-  {/if}
-  <Warnungen {warnungen} />
-  <Refusal {error} />
+    </li>
+  {:else}
+    <li class="quiet">{t('bank.keine')}</li>
+  {/each}
+</ul>
 
-  {#snippet foot()}
-    {#if form}
-      <button type="button" class="btn" onclick={() => (form = null)}>{t('aktion.abbrechen')}</button>
-      <button type="submit" form="bank-form" class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
-    {:else}
-      <button type="button" class="btn primary" onclick={neu}>{t('bank.anlegen')}</button>
+{#if form}
+  <form id="bank-form" onsubmit={speichern}>
+    <h3>{form.id ? t('bank.aendern') : t('bank.anlegen')}</h3>
+    <label class="field"><span>{t('bank.feld.name')}</span><input bind:value={form.name} required autocomplete="off" /></label>
+    <label class="field"><span>{t('bank.feld.iban')}</span><input bind:value={form.iban} required autocomplete="off" class="mono" /></label>
+    <label class="field"><span use:tip={t('bank.konto.tip')}>{t('bank.feld.konto')}</span><input bind:value={form.konto} inputmode="numeric" autocomplete="off" /></label>
+    <div class="satz zwei">
+      <label class="field"><span use:tip={t('bank.feld.anfangssaldo.tip')}>{t('bank.feld.anfangssaldo')}</span><input bind:value={form.anfangssaldo} inputmode="decimal" required /></label>
+      <label class="field"><span>{t('bank.feld.eroeffnet_am')}</span><input type="date" bind:value={form.eroeffnet_am} required /></label>
+    </div>
+    {#if !form.id}
+      <div class="satz zwei">
+        <label class="field"><span use:tip={t('b6.waehrung.tip')}>{t('b6.waehrung')}</span><input bind:value={form.waehrung} maxlength="3" autocomplete="off" class="mono" /></label>
+        {#if form.waehrung.trim().toUpperCase() !== 'EUR'}<label class="field"><span>{t('b6.anfangssaldo_eur')}</span><input bind:value={form.anfangssaldo_eur} inputmode="decimal" /></label>{/if}
+      </div>
     {/if}
-  {/snippet}
-</Sheet>
+  </form>
+{/if}
+<Warnungen {warnungen} />
+<Refusal {error} />
+
+<p class="actions left">
+  {#if form}
+    <button type="button" class="btn" onclick={() => (form = null)}>{t('aktion.abbrechen')}</button>
+    <button type="submit" form="bank-form" class="btn primary" disabled={busy}>{t('aktion.speichern')}</button>
+  {:else}
+    <button type="button" class="btn primary" onclick={neu}>{t('bank.anlegen')}</button>
+  {/if}
+</p>
 
 <Confirm bind:open={zu} title={t('bank.schliessen.frage', { name: schliessen?.name ?? '' })} action={t('bank.schliessen')} onconfirm={schliessenBestaetigt}>
   <p>{t('bank.schliessen.zeile')}</p>

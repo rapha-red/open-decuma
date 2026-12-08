@@ -60,13 +60,13 @@ test('API-Schlüssel: auf dem Screen erstellt, ruft über die CLI eine Query, ei
 })
 
 // The ZIP verified from its files alone: zugang.rs export_of_the_seeded_mandant_has_every_table_and_verifies_from_the_files_alone.
-test('API & Agenten: Konto führt hin, Agent verbinden Schritt für Schritt, die Liste zeigt Rechte und markiert weitreichende Schlüssel', async ({ page, isMobile }) => {
+test('Schnittstellen: Konto führt über Automatisierung hin, Agent verbinden Schritt für Schritt, die Liste zeigt Rechte und markiert weitreichende Schlüssel', async ({ page, isMobile }) => {
   const { mandant } = await konto(page, { mandant: 'Agent Muster GmbH' })
   await page.goto('/#/startseite/erledigen')
   await expect(page.getByRole('link', { name: 'Agent verbinden' })).toBeVisible()
   await page.goto('/#/konto/unternehmen')
-  await page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'API & Agenten' }).click()
-  await expect(page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'API & Agenten' })).toHaveAttribute('aria-current', 'page')
+  await page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'Automatisierung' }).click()
+  await expect(page.getByRole('navigation', { name: 'Konto' }).getByRole('link', { name: 'Automatisierung' })).toHaveAttribute('aria-current', 'page')
   await page.getByRole('main').getByRole('link', { name: 'Agent verbinden' }).last().click()
   const schritte = page.getByRole('list', { name: 'Agent verbinden' }).getByRole('listitem')
   await expect(schritte).toContainText([/Agent Muster GmbH/, /fehlt noch/, /fehlt noch/])
@@ -92,6 +92,22 @@ test('API & Agenten: Konto führt hin, Agent verbinden Schritt für Schritt, die
   if (!isMobile) expect(knopf.x).toBeGreaterThan(page.viewportSize()!.width / 2)
   await a11y(page)
   await keinQuerscrollen(page)
+})
+
+// D-426 (10): three Konto groups; Team und Zugriffe is a section of Unternehmen, Bank a tab of the Schnittstellen.
+test('Konto: alte Adressen landen am neuen Ort mit ihrer Query, #/konto/team zeigt den Abschnitt unter Unternehmen @desktop', async ({ page }) => {
+  await konto(page, { mandant: 'Umzug Muster GmbH' })
+  const gruppen = page.getByRole('navigation', { name: 'Konto' })
+  await page.goto('/#/konto/unternehmen/bank/verbinden?von=/konto/du')
+  await expect(page).toHaveURL(/#\/konto\/automatisierung\/schnittstellen\/bankkonto\/verbinden\?von=%2Fkonto%2Fdu$/)
+  await page.goto('/#/konto/unternehmen/bank')
+  await expect(page).toHaveURL(/#\/konto\/automatisierung\/schnittstellen\/bankkonto$/)
+  await expect(page.getByRole('navigation', { name: 'Schnittstellen' }).getByRole('link', { name: 'Bankkonto' })).toHaveAttribute('aria-current', 'page')
+  await expect(gruppen.getByRole('link')).toHaveText(['Unternehmen', 'Automatisierung', 'Du'])
+  await page.goto('/#/konto/team')
+  await expect(gruppen.getByRole('link', { name: 'Unternehmen' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Team und Zugriffe' })).toBeInViewport()
+  await expect(page.getByRole('table', { name: 'Team und Zugriffe' })).toContainText('Inhaber')
 })
 
 test('Export der Muster GmbH: erstellen, herunterladen, der Löschdialog nennt ihn', async ({ page }) => {

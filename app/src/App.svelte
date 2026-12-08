@@ -8,7 +8,7 @@
   import ErweiterungSeite from './lib/ErweiterungSeite.svelte'
   import { seiteVon, seitenZaehlen, onboardingOffen } from './lib/app.svelte'
   import { app, installation, laden, abgemeldet, istProblem, privat, setProfi, zaehler, zaehlen, glocke, berater, kanzleiDa, startseiteSeite } from './lib/app.svelte'
-  import { BARE, PUBLIC, REDIRECTS, known, vollbild } from './lib/routes'
+  import { BARE, PUBLIC, umleitung, known, vollbild } from './lib/routes'
   import Icon, { isIconName } from './lib/Icon.svelte'
   import Toast from './lib/Toast.svelte'
   import Refusal from './lib/Refusal.svelte'
@@ -106,12 +106,14 @@
   })
   $effect(() => {
     // A household's Belege are the expected Belege of its Erklärung, not the Belegarchiv.
-    if (REDIRECTS[route.path] && !(route.path === '/belege' && privat())) go(REDIRECTS[route.path])
+    // an old route keeps its query (a deep link's `renews`, `von`)
+    const ziel = umleitung(route.path)
+    if (ziel && !(route.path === '/belege' && privat())) go(ziel, route.query)
   })
   // A route that needs a session loads the Account once; the public routes do not.
   $effect(() => {
     // after `installation`, which says which routes an extension makes public
-    if (app.installiert && !offen && !bereit && !naechster && (!REDIRECTS[route.path] || route.path === '/belege')) start()
+    if (app.installiert && !offen && !bereit && !naechster && (!umleitung(route.path) || route.path === '/belege')) start()
   })
 
   /** Screens of a Mandant's books: without a Mandant they show one next step, not a refusal per query. */

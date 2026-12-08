@@ -80,9 +80,9 @@ test('Bankzugang: Bank verbinden aus den Bankumsätzen, Rückkehr mit den Zahlen
   await expect(wahl.getByRole('status')).toHaveText(/Musterbank ist verbunden\./)
   await expect(wahl.getByRole('button', { name: /Musterbank/ })).toHaveCount(0)
 
-  // The Bank sheet: Aktiv with the last and the next fetch; a second read within 5 minutes waits.
+  // The Bankkonto tab: Aktiv with the last and the next fetch; a second read within 5 minutes waits.
   await page.getByRole('link', { name: 'Zu den Bankkonten' }).click()
-  const bank = page.getByRole('dialog', { name: 'Bank', exact: true })
+  const bank = page.getByRole('main')
   const zugang = bank.getByTestId('bankzugang')
   await expect(zugang).toContainText('Musterbank')
   await expect(zugang).toContainText('Aktiv')
@@ -166,12 +166,12 @@ test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten 
   await page.goto(`/#/auswertungen/kontenplan/${kontonummer}`)
   await expect(page.getByTestId('bankzugang')).toContainText('Läuft ab am')
   await expect(verbinden).toHaveCount(0)
-  await page.goto('/#/konto/unternehmen/bank')
-  await expect(page.getByRole('dialog', { name: 'Bank', exact: true }).getByTestId('bankzugang')).toContainText('Musterbank')
+  await page.goto('/#/konto/automatisierung/schnittstellen/bankkonto')
+  await expect(page.getByTestId('bankzugang')).toContainText('Musterbank')
   await expect(verbinden).toHaveCount(0)
-  // The picker's own address shows the Bank sheet, not the picker.
-  await page.goto('/#/konto/unternehmen/bank/verbinden')
-  await expect(page.getByRole('dialog', { name: 'Bank', exact: true })).toBeVisible()
+  // The picker's own address shows the Bankkonto tab, not the picker.
+  await page.goto('/#/konto/automatisierung/schnittstellen/bankkonto/verbinden')
+  await expect(page.getByRole('heading', { name: 'Bankkonten', exact: true })).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Bank verbinden' })).toHaveCount(0)
 
   // Allowed again: the same screens offer it.
@@ -179,8 +179,8 @@ test('Bankzugang: lässt die Richtlinie bank_connection.start auf dem Mandanten 
   await page.goto('/#/ausgaben/zahlungen')
   await page.reload()
   await expect(page.getByTestId('bankzugang').getByRole('link', { name: 'Neu verbinden' })).toBeVisible()
-  await page.goto('/#/konto/unternehmen/bank')
-  await expect(page.getByRole('dialog', { name: 'Bank', exact: true }).getByRole('link', { name: 'Bank verbinden' })).toBeVisible()
+  await page.goto('/#/konto/automatisierung/schnittstellen/bankkonto')
+  await expect(page.getByRole('main').getByRole('link', { name: 'Bank verbinden' })).toBeVisible()
 })
 
 test('Bankzugang: eine Rückkehr ohne Bankzugang zeigt die Hinweise der Antwort über "Erneut versuchen" @desktop', async ({ page }) => {
@@ -236,7 +236,7 @@ test('Bankzugang: ein vorbereitender Schritt des Anbieters läuft im neuen Tab, 
   expect((await page.request.put('/dev/bank_consent', { data: konto2 })).status()).toBe(200)
   // The next start answers a preparing step (a page without a way back); the provider cannot tell yet.
   expect((await page.request.put('/dev/bank_consent/prepare', { data: { starts: 1, prepared: 'pending' } })).status()).toBe(200)
-  await page.goto('/#/konto/unternehmen/bank/verbinden')
+  await page.goto('/#/konto/automatisierung/schnittstellen/bankkonto/verbinden')
   const wahl = page.getByRole('dialog', { name: 'Bank verbinden' })
   await wahl.getByRole('button', { name: 'Musterbank', exact: true }).click()
   const [tab] = await Promise.all([page.context().waitForEvent('page'), wahl.getByRole('button', { name: 'Weiter zu Musterbank' }).click()])

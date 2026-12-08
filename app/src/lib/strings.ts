@@ -1666,7 +1666,8 @@ export const S = {
   ...EINNAHMEN,
 
   // Work 1: Team and Zugriffe
-  'konto.tab.team': { de: 'Team', en: 'Team' },
+  'konto.tab.team': { de: 'Team und Zugriffe', en: 'Team and access' },
+  'konto.team.zeile': { de: 'Wer mit dir arbeitet, auch ein Berater oder eine Kanzlei, und mit welchen Rechten:', en: 'Who works with you, a Berater or a Kanzlei too, and with which rights:' },
   'konto.tab.team.tip': { de: 'Wer in {m_dem_dat} mitarbeitet, mit welchen Rechten', en: 'Who works in {m_dem_nom}, with which rights' },
   'team.kein_verwalten': { de: 'Das legt der Inhaber fest. Deine Rechte in {m_dem_dat} umfassen das Verwalten nicht.', en: 'The Inhaber decides this. Your rights in {m_dem_nom} do not include managing it.' },
   'team.person': { de: 'Person', en: 'Person' },
@@ -2006,6 +2007,8 @@ export const S = {
   'schnittstellen.tab.ereignisse.tip': { de: 'Alle Ereignisse mit dem Stand ihrer Zustellung', en: 'All events with the state of their delivery' },
   'schnittstellen.tab.cli': { de: 'CLI und MCP', en: 'CLI and MCP' },
   'schnittstellen.tab.cli.tip': { de: 'Decuma vom Terminal oder aus einem Agenten', en: 'Decuma from the terminal or an agent' },
+  'schnittstellen.tab.bankkonto': { de: 'Bankkonto', en: 'Bank account' },
+  'schnittstellen.tab.bankkonto.tip': { de: 'Bankumsätze per Datei, API oder Bankzugang, deine Bankkonten und die Zuordnungsprofile für CSV-Dateien', en: 'Bank transactions by file, API or bank access, your bank accounts and the mapping profiles for CSV files' },
   'ereignis.lead': { de: 'Jedes Ereignis {m_def_gen} mit dem Stand seiner Zustellung an die Webhooks.', en: 'Every event of {m_def_nom} with the state of its delivery to the webhooks.' },
   'ereignis.leer': { de: 'Keine Ereignisse für diese Auswahl.', en: 'No events for this selection.' },
   'ereignis.typ': { de: 'Ereignis', en: 'Event' },

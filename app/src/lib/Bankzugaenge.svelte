@@ -25,7 +25,7 @@
   const gezeigt = $derived((liste ?? []).filter((z) => !konten || z.bank_accounts.some((k) => konten.includes(k.bank_account_id))))
 
   /** The picker over the screen this was opened from, which it closes back to. */
-  const verbinden = (renews?: string) => href('/konto/unternehmen/bank/verbinden', { renews, von: location.hash.slice(1) })
+  const verbinden = (renews?: string) => href('/konto/automatisierung/schnittstellen/bankkonto/verbinden', { renews, von: location.hash.slice(1) })
 
   async function abrufen(z: Zugang) {
     busy = z.bank_connection_id
@@ -79,7 +79,7 @@
         <strong>{t('bzg.titel')} {z.aspsp_name}</strong> <span class="status" class:an={s === 'aktiv'} class:attn={s !== 'aktiv'}>{standText(z)}</span><br />
         <span class="small">{zeile(z)}</span>
       </p>
-      <span class="actions left">{@render aktionen(z)}<a class="link-btn" href="#/konto/unternehmen/bank">{t('bank.konten')}</a></span>
+      <span class="actions left">{@render aktionen(z)}<a class="link-btn" href="#/konto/automatisierung/schnittstellen/bankkonto">{t('bank.konten')}</a></span>
     </div>
   {/each}
   <Refusal {error} />

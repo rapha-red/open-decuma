@@ -100,7 +100,7 @@
 
 <Sheet title={t('import.titel')} sub={t('import.sub')} close={schliessen} trail={[[t('nav.eingang'), schliessen]]}>
   {#if konten && !konten.length}
-    <Naechster text={t('import.ohne_konto')} action={t('bank.anlegen')} href="#/konto/unternehmen/bank" attn />
+    <Naechster text={t('import.ohne_konto')} action={t('bank.anlegen')} href="#/konto/automatisierung/schnittstellen/bankkonto" attn />
   {:else if konten}
     {#if !ergebnis}
       <div class="field">
@@ -174,7 +174,7 @@
         {#if ergebnis.closing_balance}<p class="quiet">{t('import.lueckenlos')}</p>{/if}
         <!-- Without balances the warning says it once; the closing balance is entered at the Bankkonto. -->
         <Warnungen warnungen={ergebnis.warnings} />
-        {#if !ergebnis.closing_balance}<p><a class="btn" href="#/konto/unternehmen/bank" data-testid="schlusssaldo-eintragen">{t('import.schlusssaldo_eintragen')}</a></p>{/if}
+        {#if !ergebnis.closing_balance}<p><a class="btn" href="#/konto/automatisierung/schnittstellen/bankkonto" data-testid="schlusssaldo-eintragen">{t('import.schlusssaldo_eintragen')}</a></p>{/if}
       </section>
     {/if}
   {/if}

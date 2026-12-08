@@ -98,9 +98,10 @@ test('Berater: Zugriff erteilen, Kanzlei, Prüfvermerk festhalten, Konto ohne Te
   await expect(b.p.getByTestId('pruefvermerk')).toContainText('gilt für diese Werte')
   await keinQuerscrollen(b.p)
 
-  // Konto with Verwalten: Unternehmen and Automatisierung, no Team.
+  // Konto with Verwalten: Unternehmen and Automatisierung, no Team section.
   await b.p.goto('/#/konto/unternehmen')
-  await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Unternehmen', 'Automatisierung', 'API & Agenten', 'Du'])
+  await expect(b.p.getByRole('navigation', { name: 'Konto' }).getByRole('link')).toHaveText(['Unternehmen', 'Automatisierung', 'Du'])
+  await expect(b.p.getByRole('heading', { name: 'Team und Zugriffe' })).toHaveCount(0)
   await foto(b.p, 'konto', projekt)
   await b.close()
 

@@ -22,8 +22,6 @@ export const VERBINDEN = {
   'cli.remote_schluessel': { de: 'MCP mit Schlüssel', en: 'MCP with key' },
   'cli.remote.text': { de: 'Trag die MCP-Adresse in deiner KI-App als eigenen Connector ein (Claude: Einstellungen > Connectors, ChatGPT: Entwicklermodus). Du meldest dich dann bei Decuma an und wählst {m_def_akk} und was die App darf.', en: 'Enter the MCP address in your AI app as a custom connector (Claude: Settings > Connectors, ChatGPT: developer mode). You then sign in to Decuma and choose the {m} and what the app may do.' },
   'cli.remote.text.einer': { de: 'Trag die MCP-Adresse in deiner KI-App als eigenen Connector ein (Claude: Einstellungen > Connectors, ChatGPT: Entwicklermodus). Du meldest dich dann bei Decuma an und wählst, was die App darf.', en: 'Enter the MCP address in your AI app as a custom connector (Claude: Settings > Connectors, ChatGPT: developer mode). You then sign in to Decuma and choose what the app may do.' },
-  'konto.tab.api': { de: 'API & Agenten', en: 'API & Agents' },
-  'konto.tab.api.tip': { de: 'API-Schlüssel, Agenten über MCP, Webhooks', en: 'API-Schlüssel, agents over MCP, webhooks' },
   'schnittstellen.tab.agent': { de: 'Agent verbinden', en: 'Connect an agent' },
   'schnittstellen.tab.agent.tip': { de: 'Schritt für Schritt zu einem Agenten, der über MCP mitarbeitet', en: 'Step by step to an agent that works over MCP' },
   'agent.lead': { de: 'Dein Agent arbeitet über MCP in {m_dem_dat} mit, mit einem Schlüssel, der nur darf, was du erlaubst.', en: 'Your agent works in {m_dem_nom} over MCP, with a key that may do only what you allow.' },
