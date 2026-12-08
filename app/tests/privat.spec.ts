@@ -211,9 +211,15 @@ test('Privat-Startseite: Chat, Belege, Erklärung; das Panel schätzt aus dersel
   await expect(page.getByTestId('ext')).toHaveText('/startseite')
   const schaetzung = (await page.getByTestId('panel-schaetzung').innerText()).trim()
   expect(schaetzung).toMatch(/^\d[\d.]*,\d\d\s€$/)
+  // the slot's event: an input changed elsewhere shows once the extension dispatches `decuma-tax-return`
+  expect((await api(page.request, 'commands', 'input.set', { year: 2025, kind: 'lohnsteuerbescheinigung', bezug: max, werte: { bruttoarbeitslohn: '60000.00', lohnsteuer: '12000.00' } }, h)).status).toBe(200)
+  await expect(page.getByTestId('panel-schaetzung')).toHaveText(schaetzung)
+  await page.evaluate(() => window.dispatchEvent(new Event('decuma-tax-return')))
+  await expect(page.getByTestId('panel-schaetzung')).not.toHaveText(schaetzung)
+  const neu = (await page.getByTestId('panel-schaetzung').innerText()).trim()
   await a11y(page)
   await page.getByRole('link', { name: 'Erklärung', exact: true }).click()
-  await expect(page.getByTestId('satz')).toContainText(schaetzung)
+  await expect(page.getByTestId('satz')).toContainText(neu)
 })
 
 test('Konto > Haushalt, Anlagen ohne Einträge, englisch', async ({ page }) => {

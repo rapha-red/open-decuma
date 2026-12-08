@@ -17,7 +17,14 @@
   import EstZurueck from '../lib/EstZurueck.svelte'
 
   let ms = $state<EstMeldung[]>([])
-  laden().then((e) => e && meldungenLesen(e).then((x) => (ms = x), () => {}))
+  const lesen = () => laden().then((e) => e && meldungenLesen(e).then((x) => (ms = x), () => {}))
+  lesen()
+  // An extension that changed the Erklärung (a Command through its `call`) dispatches the window
+  // event `decuma-tax-return`: the estimate and the steps are read again, without a reload.
+  $effect(() => {
+    window.addEventListener('decuma-tax-return', lesen)
+    return () => window.removeEventListener('decuma-tax-return', lesen)
+  })
   const e = $derived(est.e)
   const chat = $derived(startseiteSeite())
   const schmal = new MediaQuery('max-width: 1100px')
