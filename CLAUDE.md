@@ -29,7 +29,7 @@ Everything committed here is world-readable forever, including git history. A le
 
 ## Knowledge and sources
 
-- The knowledge base (`kb/`, OKF v0.2) is kept in a separate repository, not public yet; `quelle` paths in the app point into it. Rule data in this repository (Kontenrahmen, Steuerschlüssel, form definitions, deadlines) carries its primary source itself: URL and retrieval date per entry, enforced by the Regelwerk check of the local gate.
+- The knowledge base (`kb/`, OKF v0.2) is kept in a separate repository; its verified documents are published at https://decuma.de/kb. `quelle` paths in the app point into it. Rule data in this repository (Kontenrahmen, Steuerschlüssel, form definitions, deadlines) carries its primary source itself: URL and retrieval date per entry, enforced by the Regelwerk check of the local gate.
 - No German tax law, deadline, threshold, ELSTER Kennzahl or portal behaviour from memory: cite the primary source (gesetze-im-internet.de, BMF, UStAE, AEAO, ELSTER) with URL and retrieval date. Unverified statements carry "[nicht verifiziert]"; judgment calls carry "StB-Frage".
 
 ## Tests
