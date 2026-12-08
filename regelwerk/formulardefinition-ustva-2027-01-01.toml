@@ -1,0 +1,739 @@
+# Formulardefinition of the Umsatzsteuer-Voranmeldung for the form year 2027, its own version (not a
+# carry-over of 2026), read by the Meldung engine (crate decuma-meldung, ADR 0025). Built from the
+# productive ERiC documentation 45.2.6.0 (Jahresdokumentation UStVA 2027, sheets "Felder", "Kennzahlen"
+# and "Regeln"; UStVA-2027.xsd) as the knowledge base documents it (kb umsatzsteuer/ustva-2027-vordruck.md):
+# every Kennzahl, line and format as in 2026; the differences of 2027 (WIdNr of 17 characters, Kennzahl
+# 09 of exactly five digits, namespace and version, the Hinweise to Kennzahl 44 and 500) are fields this
+# definition does not compute and belong to the writer of the data set (decuma_meldung::elster). The
+# entries of 2026 and its Nachträge 1 and 2 are taken over unchanged in content; a test compares the
+# two years (crates/decuma-meldung/src/formular.rs, tests).
+#
+# The parameter freigabe_ab: the day from which a Voranmeldung of 2027 is built. Until the BMF letter
+# with the Vordruckmuster 2027 is published and checked, the productive interface is the source; it
+# suffices from 01.02.2027 (kb umsatzsteuer/ustva-2027-vordruck.md, "Regel für das Programm" Nr. 2 and 3).
+# Before that day the Meldung refuses and names the form in Mein ELSTER as the next step.
+#
+# Entries by `typ`:
+# - parameter: a named parameter (name in `schluessel`, value in `wert`), with `verifiziert` and
+#   `hinweis`: the roundings and settings, and the release day `freigabe_ab`. A change is a new
+#   version of this file.
+# - feld: one field of the form. `kennzahl` (absent: a field without a Kennzahl, such as the tax
+#   column of line 13), `zeile`, `art` (bemessungsgrundlage, steuer, vorsteuer, summe, angabe),
+#   `einheit` (euro: full euros, rounded by the parameter `bemessungsgrundlage`; cent), `label`
+#   (key of the app's plain label), `bezeichnung` (official wording), `fundstelle`.
+#   Values: `auswahl` (Buchungszeilen by Steuerschlüssel, role and the side that counts as plus;
+#   a line counts in the Meldezeitraum of its deciding day), `aus` (a tax computed from the
+#   Bemessungsgrundlage of that field, per rate of the key, by the parameter `steuer_basis`; the
+#   booked tax of `auswahl` is its exact value), `abzug_von` (a Vorsteuer that is the deductible
+#   part of the tax declared in the named fields, § 15 Abs. 1 Satz 1 Nr. 3 and 4 UStG, per named
+#   field: when the lines of its keys in the period with the role nicht_abziehbar sum to zero and
+#   the booked Vorsteuer of its keys equals its booked tax, that field's reported value; otherwise
+#   the booked Vorsteuer of its keys; `auswahl` selects the Vorsteuer lines and must name the
+#   same keys as those fields),
+#   `plus` and `minus` (a sum of reported values),
+#   `quelle_wert` (berichtigte_anmeldung: 1 on a Berichtigung; sondervorauszahlung: the record of
+#   the year in the Meldung that deducts it).
+# - pruefung: a check over fields (`code` vorzeichen: not negative, or pflicht: always filled; `felder`), run on every
+#   computation; a failed check blocks the Freigabe.
+# - vordruck: every Kennzahl of the official form with its line(s), so that the lines this
+#   definition does not cover are listed (`grund`).
+art = "formulardefinition"
+kennung = "ustva"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://download.elster.de/download/eric/eric_45/ERiC-45.2.6.0-Dokumentation.zip"
+abgerufen_am = 2026-12-07
+
+[verifikation]
+quelle = false # rounding direction of the Bemessungsgrundlage and the base of a computed tax: not verified (kb rundung-und-berechnung-voranmeldung.md)
+zweite_ableitung = false
+golden_tests = true
+
+# ---------- Rounding parameters ----------
+
+[[eintrag]]
+schluessel = "freigabe_ab"
+typ = "parameter"
+# The first day a Voranmeldung of this form year is built (decuma_meldung::definition); before it the
+# Meldung refuses with the next step to file in Mein ELSTER. Not a rounding: it decides whether a
+# Voranmeldung is built at all (ADR 0039, gated).
+wert = "2027-02-01"
+verifiziert = true
+fundstelle = "§ 18 Abs. 1 Satz 1 UStG (amtlich vorgeschriebener Datensatz über die amtlich bestimmte Schnittstelle); § 87b Abs. 2 AO; ERiC 45.2.6.0, Datenartversion UStVA_2027"
+hinweis = "Die Voranmeldung 2027 wird ab dem 01.02.2027 erstellt."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__18.html"
+abgerufen_am = 2026-12-07
+
+[[eintrag]]
+schluessel = "bemessungsgrundlage"
+typ = "parameter"
+wert = "abschneiden"
+verifiziert = false
+fundstelle = "ELSTER-Anleitung zur UStVA 2027, allgemeiner Teil und Zeilen 13 bis 16: Bemessungsgrundlagen in vollen Euro (ohne Centbeträge)"
+# internal (ADR 0039, not shown): Richtung nicht geregelt [nicht verifiziert]. Produktentscheidung 26.11.2026 (kb rundung-und-berechnung-voranmeldung.md, Variante _abgeschnitten): die Cent weglassen, zur Null hin, auch bei negativen Summen (-100,60 wird -100), wie Anleitung und ELSTER-Anleitung wörtlich „in vollen Euro (ohne Centbeträge)“; vorher kaufmännisch. Vor der ersten Übermittlung über die amtliche Schnittstelle gegen deren Plausibilitätsprüfung prüfen.
+hinweis = "In vollen Euro ohne Centbeträge: die Cent werden weggelassen, auch bei negativen Summen."
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2027"
+abgerufen_am = 2026-12-07
+
+[[eintrag]]
+schluessel = "steuer_basis"
+typ = "parameter"
+# Values: exakte_summe (rate times the exact sum per rate) or gerundete_bmg (rate times that sum
+# in full euros by `bemessungsgrundlage`); a rounding parameter, not gated (ADR 0039).
+wert = "exakte_summe"
+verifiziert = false
+fundstelle = "§ 16 Abs. 1 Satz 3 in Verbindung mit § 18 Abs. 1 Satz 3 UStG: von der Summe der Umsätze ausgehen"
+# internal (ADR 0039, not shown): Ob die Steuer aus der gerundeten oder der centgenauen Bemessungsgrundlage zu rechnen ist, regeln Vordruck und Anleitung nicht [nicht verifiziert]. Vorläufig: Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersatz, auf Cent kaufmännisch gerundet (Größe 2 des kb).
+hinweis = "Steuersatz mal centgenaue Summe der Bemessungsgrundlagen je Steuersatz, auf Cent kaufmännisch gerundet."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__16.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "kz70_folgemeldungen"
+typ = "parameter"
+# Values: nicht_wiederholen (Kennzahl 70 only in the Meldung of the period with the change) or
+# wiederholen (also in every later Meldung of that calendar year). A named setting, never a block
+# (owner decision 2026-11-24; kb kleinunternehmer-19-ustg.md, "Folgen für die Software" Nr. 6).
+wert = "nicht_wiederholen"
+verifiziert = false
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 12; ELSTER-Anleitung zur UStVA 2027 zu Zeile 12"
+# internal (ADR 0039, not shown): Ob spätere Voranmeldungen desselben Kalenderjahres das Datum wiederholen, sagen Vordruck, Anleitung und UStAE nicht [nicht verifiziert]; das kb verlangt dafür eine Einstellung.
+hinweis = "Kennzahl 70 steht in der Voranmeldung des Zeitraums, in dem der Wechsel liegt."
+[eintrag.quelle]
+url = "https://download.elster.de/download/eric/eric_45/ERiC-45.2.6.0-Dokumentation.zip"
+abgerufen_am = 2026-12-07
+
+[[eintrag]]
+schluessel = "sondervorauszahlung_rundung"
+typ = "parameter"
+# Values: kaufmaennisch (half euros away from zero) or abgerundet: the eleventh of Kennzahl 38 of
+# the Antrag USt 1 H in full euros (decuma_meldung::formular::sondervorauszahlung). A rounding
+# parameter, not gated and never shown (ADR 0039, D-262; owner decision 2026-11-24): the
+# difference is one euro moved between February and December, the yearly sum is the same.
+wert = "kaufmaennisch"
+verifiziert = false
+fundstelle = "§ 47 Abs. 1 Satz 2 UStDV; Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Feld Kz38, Vordruckzeile 9 (ganze Euro)"
+# internal (ADR 0039, not shown): Rundungsrichtung des Elftels in keiner Quelle geregelt (kb umsatzsteuer/dauerfristverlaengerung.md, Offene Punkte); Voreinstellung Variante B des kb (kaufmännisch), Fall vw-svz-001 variante_kaufmaennisch.
+hinweis = ""
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__47.html"
+abgerufen_am = 2026-11-24
+
+# ---------- Fields, in the order of the form ----------
+
+[[eintrag]]
+schluessel = "10"
+typ = "feld"
+kennzahl = "10"
+zeile = 10
+art = "angabe"
+einheit = "angabe"
+label = "ustva.kz10"
+bezeichnung = "Berichtigte Anmeldung (1 = Ja)"
+quelle_wert = "berichtigte_anmeldung"
+# internal (ADR 0039, not shown): Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 10; kb umsatzsteuer/berichtigte-voranmeldung-und-153-ao.md
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 10"
+
+[[eintrag]]
+schluessel = "70"
+typ = "feld"
+kennzahl = "70"
+zeile = 12
+art = "angabe"
+einheit = "datum"
+label = "ustva.kz70"
+bezeichnung = "Datum des Wechsels von der Kleinunternehmer-Regelung zur Regelbesteuerung"
+quelle_wert = "datum_wechsel"
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 12; ELSTER-Anleitung zur UStVA 2027 zu Zeile 12 (das Datum des Umsatzes, mit dem die Grenze überschritten wurde; bei Verzicht der 1. Januar; kein Datum, wenn schon der Vorjahresumsatz die Grenze überschritt)"
+# internal (ADR 0039, not shown): Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält; spätere Meldungen des Jahres nach dem Parameter kz70_folgemeldungen.
+hinweis = "Eingetragen in der Meldung des Zeitraums, der den Tag des Wechsels enthält."
+[eintrag.quelle]
+url = "https://download.elster.de/download/eric/eric_45/ERiC-45.2.6.0-Dokumentation.zip"
+abgerufen_am = 2026-12-07
+
+[[eintrag]]
+schluessel = "81"
+typ = "feld"
+kennzahl = "81"
+zeile = 13
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz81"
+bezeichnung = "Steuerpflichtige Umsätze zum Steuersatz von 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_19"], rolle = "basis", plus = "haben" }, { schluessel = ["UST_19_WERTABGABE"], rolle = "basis", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 13"
+
+[[eintrag]]
+schluessel = "z13.steuer"
+typ = "feld"
+zeile = 13
+art = "steuer"
+einheit = "cent"
+label = "ustva.z13.steuer"
+bezeichnung = "Steuer zu Kennzahl 81 (Feld ohne Kennzahl)"
+aus = "81"
+auswahl = [{ schluessel = ["UST_19"], rolle = "steuer", plus = "haben" }, { schluessel = ["UST_19_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 13, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "86"
+typ = "feld"
+kennzahl = "86"
+zeile = 14
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz86"
+bezeichnung = "Steuerpflichtige Umsätze zum Steuersatz von 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["UST_7"], rolle = "basis", plus = "haben" }, { schluessel = ["UST_7_WERTABGABE"], rolle = "basis", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 14"
+
+[[eintrag]]
+schluessel = "z14.steuer"
+typ = "feld"
+zeile = 14
+art = "steuer"
+einheit = "cent"
+label = "ustva.z14.steuer"
+bezeichnung = "Steuer zu Kennzahl 86 (Feld ohne Kennzahl)"
+aus = "86"
+auswahl = [{ schluessel = ["UST_7"], rolle = "steuer", plus = "haben" }, { schluessel = ["UST_7_WERTABGABE"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 14, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "41"
+typ = "feld"
+kennzahl = "41"
+zeile = 19
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz41"
+bezeichnung = "Steuerfreie innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr."
+auswahl = [{ schluessel = ["FREI_IGL"], rolle = "basis", plus = "haben" }]
+# internal (ADR 0039, not shown): Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 19; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 19"
+
+[[eintrag]]
+schluessel = "43"
+typ = "feld"
+kennzahl = "43"
+zeile = 22
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz43"
+bezeichnung = "Weitere steuerfreie Umsätze mit Vorsteuerabzug (z. B. Ausfuhrlieferungen, Umsätze nach § 4 Nummer 2 bis 7 UStG, Umsätze nach Verordnungen der EU)"
+auswahl = [{ schluessel = ["FREI_MIT_VST"], rolle = "basis", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 22"
+
+[[eintrag]]
+schluessel = "48"
+typ = "feld"
+kennzahl = "48"
+zeile = 23
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz48"
+bezeichnung = "Steuerfreie Umsätze ohne Vorsteuerabzug (z. B. Umsätze nach § 4 Nummer 8 bis 29 oder § 19 Absatz 1 UStG)"
+auswahl = [{ schluessel = ["FREI_OHNE_VST", "KLEINUNTERNEHMER"], rolle = "basis", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 23; ELSTER-Anleitung zur UStVA 2027 zu Zeile 22 (Kleinunternehmer in Zeile 23)"
+
+[[eintrag]]
+schluessel = "91"
+typ = "feld"
+kennzahl = "91"
+zeile = 24
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz91"
+bezeichnung = "Steuerfreie innergemeinschaftliche Erwerbe von bestimmten Gegenständen und Anlagegold (§§ 4b und 25c UStG)"
+auswahl = [{ schluessel = ["IGE_FREI"], rolle = "basis", plus = "soll" }]
+# internal (ADR 0039, not shown): Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 24; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 24"
+
+[[eintrag]]
+schluessel = "89"
+typ = "feld"
+kennzahl = "89"
+zeile = 25
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz89"
+bezeichnung = "Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 19 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["IGE_19"], rolle = "basis", plus = "soll" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 25"
+
+[[eintrag]]
+schluessel = "z25.steuer"
+typ = "feld"
+zeile = 25
+art = "steuer"
+einheit = "cent"
+label = "ustva.z25.steuer"
+bezeichnung = "Steuer zu Kennzahl 89 (Feld ohne Kennzahl)"
+aus = "89"
+auswahl = [{ schluessel = ["IGE_19"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 25, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "93"
+typ = "feld"
+kennzahl = "93"
+zeile = 26
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz93"
+bezeichnung = "Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 7 Prozent, Bemessungsgrundlage"
+auswahl = [{ schluessel = ["IGE_7"], rolle = "basis", plus = "soll" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 26"
+
+[[eintrag]]
+schluessel = "z26.steuer"
+typ = "feld"
+zeile = 26
+art = "steuer"
+einheit = "cent"
+label = "ustva.z26.steuer"
+bezeichnung = "Steuer zu Kennzahl 93 (Feld ohne Kennzahl)"
+aus = "93"
+auswahl = [{ schluessel = ["IGE_7"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 26, Spalte Steuer"
+
+[[eintrag]]
+schluessel = "46"
+typ = "feld"
+kennzahl = "46"
+zeile = 30
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz46"
+bezeichnung = "Sonstige Leistungen nach § 3a Abs. 2 UStG eines im übrigen Gemeinschaftsgebiet ansässigen Unternehmers (§ 13b Abs. 1 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7"], rolle = "basis", plus = "soll" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 30"
+
+[[eintrag]]
+schluessel = "47"
+typ = "feld"
+kennzahl = "47"
+zeile = 30
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz47"
+bezeichnung = "Steuer zu Kennzahl 46"
+aus = "46"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 30; Abschnitt 13b.13 Abs. 1 und 4 UStAE"
+
+[[eintrag]]
+schluessel = "73"
+typ = "feld"
+kennzahl = "73"
+zeile = 31
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz73"
+bezeichnung = "Umsätze, die unter das Grunderwerbsteuergesetz fallen (§ 13b Abs. 2 Nr. 3 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_GRESTG"], rolle = "basis", plus = "soll" }]
+# internal (ADR 0039, not shown): Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 31; kb umsatzsteuer/steuerschluessel-und-kennzahlen.md
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 31"
+
+[[eintrag]]
+schluessel = "74"
+typ = "feld"
+kennzahl = "74"
+zeile = 31
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz74"
+bezeichnung = "Steuer zu Kennzahl 73"
+aus = "73"
+auswahl = [{ schluessel = ["RC_GRESTG"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 31"
+
+[[eintrag]]
+schluessel = "84"
+typ = "feld"
+kennzahl = "84"
+zeile = 32
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz84"
+bezeichnung = "Andere Leistungen (§ 13b Abs. 2 Nr. 1, 2, 4 bis 12 UStG), Bemessungsgrundlage"
+auswahl = [{ schluessel = ["RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST"], rolle = "basis", plus = "soll" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 32"
+
+[[eintrag]]
+schluessel = "85"
+typ = "feld"
+kennzahl = "85"
+zeile = 32
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz85"
+bezeichnung = "Steuer zu Kennzahl 84"
+aus = "84"
+auswahl = [{ schluessel = ["RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 32"
+
+[[eintrag]]
+schluessel = "60"
+typ = "feld"
+kennzahl = "60"
+zeile = 34
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz60"
+bezeichnung = "Steuerpflichtige Umsätze, für die der Leistungsempfänger die Steuer nach § 13b Abs. 5 UStG schuldet"
+auswahl = [{ schluessel = ["UST_13B_AUSGANG"], rolle = "basis", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 34; ELSTER-Anleitung zur UStVA 2027 zu Zeile 34"
+# internal (ADR 0039, not shown): In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind.
+hinweis = "Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag; die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
+
+[[eintrag]]
+schluessel = "21"
+typ = "feld"
+kennzahl = "21"
+zeile = 35
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz21"
+bezeichnung = "Nicht steuerbare sonstige Leistungen nach § 18b Satz 1 Nr. 2 UStG"
+auswahl = [{ schluessel = ["NSTB_EU_B2B"], rolle = "basis", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 35; ELSTER-Anleitung zur UStVA 2027 zu Zeile 35"
+
+[[eintrag]]
+schluessel = "45"
+typ = "feld"
+kennzahl = "45"
+zeile = 36
+art = "bemessungsgrundlage"
+einheit = "euro"
+label = "ustva.kz45"
+bezeichnung = "Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)"
+auswahl = [{ schluessel = ["NSTB_AUSLAND"], rolle = "basis", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 36; ELSTER-Anleitung zur UStVA 2027 zu Zeile 36"
+# internal (ADR 0039, not shown): In welchem Voranmeldungszeitraum der Umsatz anzugeben ist, regeln kb und Anleitung nicht [nicht verifiziert]; Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag, und die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind.
+hinweis = "Zeilen mit diesem Schlüssel tragen keinen maßgeblichen Tag; die Prüfung zeitraum_offen sperrt die Freigabe des Zeitraums, in dem sie gebucht sind."
+
+[[eintrag]]
+schluessel = "z37"
+typ = "feld"
+zeile = 37
+art = "summe"
+einheit = "cent"
+label = "ustva.z37"
+bezeichnung = "Umsatzsteuer (Summe der Zeilen 13 bis 18 und 25 bis 32)"
+plus = ["z13.steuer", "z14.steuer", "z25.steuer", "z26.steuer", "47", "74", "85"]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 37"
+
+[[eintrag]]
+schluessel = "66"
+typ = "feld"
+kennzahl = "66"
+zeile = 38
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz66"
+bezeichnung = "Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG), aus Leistungen im Sinne des § 27 Abs. 40a UStG und aus innergemeinschaftlichen Dreiecksgeschäften (§ 25b Abs. 5 UStG)"
+auswahl = [{ schluessel = ["VST_19", "VST_7"], rolle = "vorsteuer", plus = "soll" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 38; ELSTER-Anleitung zur UStVA 2027 zu den Zeilen 38 bis 42"
+
+[[eintrag]]
+schluessel = "61"
+typ = "feld"
+kennzahl = "61"
+zeile = 39
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz61"
+bezeichnung = "Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen (§ 15 Abs. 1 Satz 1 Nr. 3 UStG)"
+auswahl = [{ schluessel = ["IGE_19", "IGE_7"], rolle = "vorsteuer", plus = "soll" }]
+abzug_von = ["z25.steuer", "z26.steuer"]
+# internal (ADR 0039, not shown): Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 39; ELSTER-Anleitung zur UStVA 2027 zu den Zeilen 38 bis 42 (Zeile 39); § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 15.10 Abs. 2 Satz 1 UStAE; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“)
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 39; ELSTER-Anleitung zur UStVA 2027 zu den Zeilen 38 bis 42 (Zeile 39); § 15 Abs. 1 Satz 1 Nr. 3 UStG; Abschnitt 15.10 Abs. 2 Satz 1 UStAE"
+# internal (ADR 0039, not shown): Abziehbar ist die für den Erwerb geschuldete Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 61 die Steuer der Zeilen 25 und 26, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer; die Rundung eines abziehbaren Teils ist nicht verifiziert [nicht verifiziert]. Die Vorsteuer zählt im Zeitraum der Erwerbsteuer; dass sie in denselben Zeitraum gehört, belegt das kb nur für § 13b (Abschnitt 13b.15 Abs. 5 UStAE), nicht für den Erwerb [nicht verifiziert].
+hinweis = "Abziehbar ist die für den Erwerb geschuldete Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 61 die Steuer der Zeilen 25 und 26, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer. Die Vorsteuer zählt in derselben Voranmeldung wie die Erwerbsteuer (Abschnitt 15.10 Abs. 3 UStAE)."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "62"
+typ = "feld"
+kennzahl = "62"
+zeile = 40
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz62"
+bezeichnung = "Entstandene Einfuhrumsatzsteuer (§ 15 Abs. 1 Satz 1 Nr. 2 UStG)"
+auswahl = [{ schluessel = ["EUST"], rolle = "basis", plus = "soll" }]
+# internal (ADR 0039, not shown): kb umsatzsteuer/steuerschluessel-und-kennzahlen.md, row EUST: Kz 62 (Zeile 40), not in Zeile 37; ELSTER-Anleitung zur UStVA 2027 zu den Zeilen 38 bis 42 (Zeile 40). The deciding day is the day the EUSt arose (§ 15 Abs. 1 Satz 1 Nr. 2 UStG: "die entstandene Einfuhrumsatzsteuer"); catalog ustva-vst-012.
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 40; ELSTER-Anleitung zur UStVA 2027 zu den Zeilen 38 bis 42; § 15 Abs. 1 Satz 1 Nr. 2 UStG"
+
+[[eintrag]]
+schluessel = "67"
+typ = "feld"
+kennzahl = "67"
+zeile = 41
+art = "vorsteuer"
+einheit = "cent"
+label = "ustva.kz67"
+bezeichnung = "Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG (§ 15 Abs. 1 Satz 1 Nr. 4 UStG)"
+auswahl = [{ schluessel = ["RC_EU_19", "RC_EU_7", "RC_AUSLAND_19", "RC_AUSLAND_7", "RC_INLAND_SONST", "RC_GRESTG"], rolle = "vorsteuer", plus = "soll" }]
+abzug_von = ["47", "74", "85"]
+# internal (ADR 0039, not shown): Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 41; ELSTER-Anleitung zur UStVA 2027 zu den Zeilen 38 bis 42 (Zeile 41); § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.15 Abs. 1 Satz 1 und Abs. 3 Satz 2 UStAE; kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md (Abschnitt „§ 13b und innergemeinschaftlicher Erwerb: Steuer und Vorsteuer“)
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 41; ELSTER-Anleitung zur UStVA 2027 zu den Zeilen 38 bis 42 (Zeile 41); § 15 Abs. 1 Satz 1 Nr. 4 UStG; Abschnitt 13b.15 Abs. 1 Satz 1 und Abs. 3 Satz 2 UStAE"
+# internal (ADR 0039, not shown): Abziehbar ist die angemeldete § 13b-Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 67 die Summe der Kennzahlen 47, 74 und 85, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer; die Rundung eines abziehbaren Teils ist nicht verifiziert [nicht verifiziert].
+hinweis = "Abziehbar ist die angemeldete § 13b-Steuer selbst: Bei vollem Vorsteuerabzug ist Kennzahl 67 die Summe der Kennzahlen 47, 74 und 85, die Differenz ist null (die gebuchte Summe steht daneben). Entschieden wird je angemeldetem Feld: Heben sich dessen als nicht abziehbar gebuchte Zeilen nicht auf (ein Storno im selben Zeitraum hebt seine Buchung auf) oder weicht dessen gebuchte Vorsteuer von der gebuchten Steuer ab, gilt dafür die gebuchte Vorsteuer."
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__15.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "z45"
+typ = "feld"
+zeile = 45
+art = "summe"
+einheit = "cent"
+label = "ustva.z45"
+bezeichnung = "Verbleibender Betrag (Zeile 37 abzüglich der Zeilen 38 bis 44)"
+plus = ["z37"]
+minus = ["66", "61", "62", "67"]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 45"
+
+[[eintrag]]
+schluessel = "65"
+typ = "feld"
+kennzahl = "65"
+zeile = 46
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz65"
+bezeichnung = "Steuer infolge Wechsels der Besteuerungsform, Nachsteuer auf versteuerte Anzahlungen"
+auswahl = [{ schluessel = ["UST_19", "UST_7"], rolle = "nachsteuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 46; ELSTER-Anleitung zur UStVA 2027 zu Zeile 46"
+
+[[eintrag]]
+schluessel = "69"
+typ = "feld"
+kennzahl = "69"
+zeile = 47
+art = "steuer"
+einheit = "cent"
+label = "ustva.kz69"
+bezeichnung = "In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuerbeträge (§ 14c UStG)"
+# The excess over the tax owed (§ 14c Abs. 1: shown minus owed, the tax owed stays in the line of
+# the turnover) or the whole amount shown (Abs. 2), in the period the invoice is issued (§ 13
+# Abs. 1 Nr. 3 UStG), also under Istversteuerung (kb umsatzsteuer/storno-und-14c.md, Entscheidungstabelle
+# b1 and c, "Voranmeldung 2026"; catalog ustva-kor-14c-001, 002, 005). A reduction after the
+# correction is a Soll line in the period it is due: the sum of the period, negative with a minus
+# (kb "Minderung der Kennzahl 69", inference; catalog ustva-kor-14c-004, 006 to 008).
+auswahl = [{ schluessel = ["UST_14C"], rolle = "steuer", plus = "haben" }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 47; ELSTER-Anleitung zur UStVA 2027 zu Zeile 47; § 14c Abs. 1 und 2 UStG"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__14c.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "z48"
+typ = "feld"
+zeile = 48
+art = "summe"
+einheit = "cent"
+label = "ustva.z48"
+bezeichnung = "Umsatzsteuer-Vorauszahlung/Überschuss (Summe der Zeilen 45 bis 47)"
+plus = ["z45", "69", "65"]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 48"
+
+[[eintrag]]
+schluessel = "39"
+typ = "feld"
+kennzahl = "39"
+zeile = 49
+art = "angabe"
+einheit = "cent"
+label = "ustva.kz39"
+bezeichnung = "Abzug der festgesetzten Sondervorauszahlung für Dauerfristverlängerung"
+quelle_wert = "sondervorauszahlung"
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 49; § 48 Abs. 4 UStDV; Abschnitt 18.4 Abs. 5 UStAE"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustdv_1980/__48.html"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "83"
+typ = "feld"
+kennzahl = "83"
+zeile = 50
+art = "summe"
+einheit = "cent"
+label = "ustva.kz83"
+bezeichnung = "Verbleibende Umsatzsteuer-Vorauszahlung bzw. verbleibender Überschuss"
+plus = ["z48"]
+minus = ["39"]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 50 (Bitte in jedem Fall ausfüllen)"
+
+# Ergänzende Angaben zu Minderungen nach § 17 Abs. 1 Satz 1 und 2 in Verbindung mit Abs. 2 Nr. 1
+# Satz 1 UStG (kb buchfuehrung/skonto-anzahlung-forderungsausfall.md, "Forderungsausfall",
+# Voranmeldung): the reduction is already contained in Kennzahl 81 / 86 (Zeilen 13 bis 18) or 66;
+# these lines repeat it as a positive amount (the electronic record allows no minus sign, kb
+# umsatzsteuer/rundung-und-berechnung-voranmeldung.md). Only the lines of a write-off for
+# uncollectability count (`uneinbringlich`), not a Skonto or a later reversal.
+[[eintrag]]
+schluessel = "50"
+typ = "feld"
+kennzahl = "50"
+zeile = 51
+art = "angabe"
+einheit = "euro"
+label = "ustva.kz50"
+bezeichnung = "Minderung der Bemessungsgrundlage (in den Zeilen 13 bis 18 enthalten)"
+auswahl = [{ schluessel = ["UST_19", "UST_7"], rolle = "basis", plus = "soll", uneinbringlich = true }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 51; ELSTER-Anleitung zur UStVA 2027 zu Zeile 51"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+abgerufen_am = 2026-11-24
+
+[[eintrag]]
+schluessel = "37"
+typ = "feld"
+kennzahl = "37"
+zeile = 52
+art = "angabe"
+einheit = "cent"
+label = "ustva.kz37"
+bezeichnung = "Minderung der abziehbaren Vorsteuerbeträge (in den Zeilen 38 und 42 bis 43 enthalten)"
+auswahl = [{ schluessel = ["VST_19", "VST_7"], rolle = "vorsteuer", plus = "haben", uneinbringlich = true }]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 52; ELSTER-Anleitung zur UStVA 2027 zu Zeile 52"
+[eintrag.quelle]
+url = "https://www.gesetze-im-internet.de/ustg_1980/__17.html"
+abgerufen_am = 2026-11-24
+
+# ---------- Checks ----------
+
+[[eintrag]]
+schluessel = "39.nicht_negativ"
+typ = "pruefung"
+code = "vorzeichen"
+felder = ["39"]
+# internal (ADR 0039, not shown): kb umsatzsteuer/dauerfristverlaengerung.md: Kennzahl 39 GeldBetragMitCent ohne Vorzeichen (Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0))
+fundstelle = "Kennzahl 39 GeldBetragMitCent ohne Vorzeichen (Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0))"
+
+[[eintrag]]
+schluessel = "83.pflicht"
+typ = "pruefung"
+code = "pflicht"
+felder = ["83"]
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Vordruckzeile 50: Bitte in jedem Fall ausfüllen"
+
+[[eintrag]]
+schluessel = "46_47.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["46", "47"]
+fundstelle = "Kennzahl 46 und 47 nur gemeinsam (Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Regel UStVA_Kz46_47_Gemeinsam: „Die Felder Kz46 und Kz47 sind gemeinsam einzugeben.“)"
+
+[[eintrag]]
+schluessel = "73_74.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["73", "74"]
+fundstelle = "Kennzahl 73 und 74 nur gemeinsam (Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Regel UStVA_Kz73_74_Gemeinsam: „Die Felder Kz73 und Kz74 sind gemeinsam einzugeben.“)"
+
+[[eintrag]]
+schluessel = "84_85.paar"
+typ = "pruefung"
+code = "paar"
+felder = ["84", "85"]
+fundstelle = "Kennzahl 84 und 85 nur gemeinsam (Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Regel UStVA_Kz84_85_Gemeinsam: „Die Felder Kz84 und Kz85 sind gemeinsam einzugeben.“)"
+
+# ---------- Every Kennzahl of the form (kb rundung-und-berechnung-voranmeldung.md, read from the form) ----------
+
+[[eintrag]]
+schluessel = "vordruck"
+typ = "vordruck"
+# internal (ADR 0039, not shown): Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Blätter „Felder“ und „Kennzahlen“ (kb umsatzsteuer/rundung-und-berechnung-voranmeldung.md und ustva-2026-kennzahlen.md)
+fundstelle = "Jahresdokumentation UStVA 2027 (ERiC 45.2.6.0), Blätter „Felder“ und „Kennzahlen“"
+kennzahlen = [
+  { kennzahl = "10", zeilen = "10" },
+  { kennzahl = "22", zeilen = "11", grund = "Angabe der Person (Belege beigefügt), in diesem Block nicht angeboten" },
+  { kennzahl = "70", zeilen = "12" },
+  { kennzahl = "81", zeilen = "13" },
+  { kennzahl = "86", zeilen = "14" },
+  { kennzahl = "87", zeilen = "15", grund = "Umsatz zum Satz von 0 Prozent: kein Steuerschlüssel UST_0 im Regelwerk" },
+  { kennzahl = "35", zeilen = "16", grund = "Umsätze zu anderen Steuersätzen: kein Steuerschlüssel UST_ANDERER_SATZ im Regelwerk" },
+  { kennzahl = "36", zeilen = "16", grund = "Steuer zu Kennzahl 35: kein Steuerschlüssel im Regelwerk" },
+# internal (ADR 0039, not shown): { kennzahl = "77", zeilen = "17", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "77", zeilen = "17", grund = "Land- und Forstwirte: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "76", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "76", zeilen = "18", grund = "Land- und Forstwirte: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "80", zeilen = "18", grund = "Land- und Forstwirte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "80", zeilen = "18", grund = "Land- und Forstwirte: nicht unterstützt" },
+  { kennzahl = "41", zeilen = "19" },
+# internal (ADR 0039, not shown): { kennzahl = "44", zeilen = "20", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "44", zeilen = "20", grund = "Neue Fahrzeuge: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "49", zeilen = "21", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "49", zeilen = "21", grund = "Neue Fahrzeuge: nicht unterstützt" },
+  { kennzahl = "43", zeilen = "22" },
+  { kennzahl = "48", zeilen = "23" },
+  { kennzahl = "91", zeilen = "24" },
+  { kennzahl = "89", zeilen = "25" },
+  { kennzahl = "93", zeilen = "26" },
+  { kennzahl = "90", zeilen = "27", grund = "Erwerb zum Satz von 0 Prozent: kein Steuerschlüssel im Regelwerk" },
+# internal (ADR 0039, not shown): { kennzahl = "95", zeilen = "28", grund = "im kb ohne Steuerschlüssel" },
+  { kennzahl = "95", zeilen = "28", grund = "nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "98", zeilen = "28", grund = "Steuer zu Kennzahl 95: im kb ohne Steuerschlüssel" },
+  { kennzahl = "98", zeilen = "28", grund = "Steuer zu Kennzahl 95: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "94", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "94", zeilen = "29", grund = "Neue Fahrzeuge: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "96", zeilen = "29", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "96", zeilen = "29", grund = "Neue Fahrzeuge: nicht unterstützt" },
+  { kennzahl = "46", zeilen = "30" },
+  { kennzahl = "47", zeilen = "30" },
+  { kennzahl = "73", zeilen = "31" },
+  { kennzahl = "74", zeilen = "31" },
+  { kennzahl = "84", zeilen = "32" },
+  { kennzahl = "85", zeilen = "32" },
+# internal (ADR 0039, not shown): { kennzahl = "42", zeilen = "33", grund = "Innergemeinschaftliche Dreiecksgeschäfte: im kb ohne Steuerschlüssel" },
+  { kennzahl = "42", zeilen = "33", grund = "Innergemeinschaftliche Dreiecksgeschäfte: nicht unterstützt" },
+  { kennzahl = "60", zeilen = "34" },
+  { kennzahl = "21", zeilen = "35" },
+  { kennzahl = "45", zeilen = "36" },
+  { kennzahl = "66", zeilen = "38" },
+  { kennzahl = "61", zeilen = "39" },
+  { kennzahl = "62", zeilen = "40" },
+  { kennzahl = "67", zeilen = "41" },
+# internal (ADR 0039, not shown): { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: im kb ohne Steuerschlüssel" },
+  { kennzahl = "63", zeilen = "42", grund = "Durchschnittssätze: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "59", zeilen = "43", grund = "Neue Fahrzeuge: im kb ohne Steuerschlüssel" },
+  { kennzahl = "59", zeilen = "43", grund = "Neue Fahrzeuge: nicht unterstützt" },
+# internal (ADR 0039, not shown): { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): StB-Frage, kein kb-Dokument" },
+  { kennzahl = "64", zeilen = "44", grund = "Berichtigung des Vorsteuerabzugs (§ 15a UStG): nicht unterstützt" },
+  { kennzahl = "65", zeilen = "46" },
+  { kennzahl = "69", zeilen = "47" },
+  { kennzahl = "39", zeilen = "49" },
+  { kennzahl = "83", zeilen = "50" },
+  { kennzahl = "50", zeilen = "51" },
+  { kennzahl = "37", zeilen = "52" },
+  { kennzahl = "29", zeilen = "53", grund = "Angabe der Person (Verrechnung, Abtretung), in diesem Block nicht angeboten" },
+  { kennzahl = "26", zeilen = "54", grund = "Angabe der Person (SEPA-Lastschriftmandat), in diesem Block nicht angeboten" },
+  { kennzahl = "500", zeilen = "55", grund = "Angabe der Person (Ergänzende Angaben), in diesem Block nicht angeboten" },
+]
+
+# ---------- Upload file ----------
+
+# internal (ADR 0039, ADR 0034, not shown): which XML the upload of the form in Mein ELSTER expects
+# is open in the kb (foundation/elster-datenarten-und-uebermittlungswege.md, open points); no file is
+# offered until a trial in the portal confirms it.
+[[eintrag]]
+schluessel = "datei"
+typ = "datei"
+format = "xml"
+bestaetigt = false
+norm = "Mein ELSTER, Formular Umsatzsteuer-Voranmeldung 2027: Upload einer XML-Datei"
+[eintrag.quelle]
+url = "https://www.elster.de/eportal/formulare-leistungen/alleformulare/ustvaeru"
+abgerufen_am = 2026-11-23

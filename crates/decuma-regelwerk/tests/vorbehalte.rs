@@ -103,6 +103,20 @@ const VORBEHALTE: &[(&str, &str)] = &[
         "rounding: the eleventh of Kennzahl 38 in full euros, commercial by default (owner decision 2026-11-24, kb variant B); one euro moves between February and December, never shown",
     ),
     (
+        "formulardefinition-ustva-2027-01-01",
+        "rounding: version quelle = false, the same reservations as 2026 (rounding direction and base of computed tax)",
+    ),
+    ("formulardefinition-ustva-2027-01-01/bemessungsgrundlage", "rounding"),
+    ("formulardefinition-ustva-2027-01-01/steuer_basis", "rounding"),
+    (
+        "formulardefinition-ustva-2027-01-01/kz70_folgemeldungen",
+        "setting: as 2026",
+    ),
+    (
+        "formulardefinition-ustva-2027-01-01/sondervorauszahlung_rundung",
+        "rounding: as 2026",
+    ),
+    (
         "verwaltung-ausschuettung-2026-01-01/kirchensteuer_rundung",
         "rounding: Kapitalertragsteuer and Kirchensteuer to the cent, kaufmaennisch (default, the BMF example) or abgeschnitten; one cent; both variants run against vw-aus-006",
     ),

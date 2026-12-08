@@ -67,6 +67,15 @@ pub async fn declarant(ctx: &mut Ctx, eingabe: Option<&str>, am: NaiveDate, zm: 
     if let Some(p) = person.filter(|_| !zm) {
         d["person"] = p;
     }
+    // The Wirtschafts-Identifikationsnummer, only where one is recorded (the ZM has no field for it).
+    if !zm
+        && let Some(w) = sqlx::query_scalar::<_, Option<String>>("select wirtschafts_idnr from mandant")
+            .fetch_one(ctx.db())
+            .await?
+            .filter(|w| decuma_mandant::merkmale::w_idnr_ok(w))
+    {
+        d["w_idnr"] = json!(w.trim());
+    }
     if let Some((en, de)) = misfit(&d, zm) {
         ctx.warn("declarant_name", &en, &de);
     }
@@ -310,8 +319,11 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
         .iter()
         .map(|(_, n, w)| format!("<Kz{n}>{}</Kz{n}>", esc(w)))
         .collect();
+    let widnr = w_idnr(d, jahr)
+        .map(|w| format!("<WIdNr>{w}</WIdNr>"))
+        .unwrap_or_default();
     let body = format!(
-        r#"<Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>{}</Erstellungsdatum><DatenLieferant>{lieferant}</DatenLieferant><Steuerfall><Unternehmer>{unternehmer}</Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer><Kz09>{PLACEHOLDER}</Kz09>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern>"#,
+        r#"<Anmeldungssteuern xmlns="http://finkonsens.de/elster/elsteranmeldung/ustva/v{jahr}" version="{jahr}"><Erstellungsdatum>{}</Erstellungsdatum><DatenLieferant>{lieferant}</DatenLieferant><Steuerfall><Unternehmer>{unternehmer}</Unternehmer><Umsatzsteuervoranmeldung><Jahr>{jahr}</Jahr><Zeitraum>{z}</Zeitraum><Steuernummer>{steuernummer}</Steuernummer>{widnr}<Kz09>{PLACEHOLDER}</Kz09>{kz}</Umsatzsteuervoranmeldung></Steuerfall></Anmeldungssteuern>"#,
         erstellt.format("%Y%m%d")
     );
     let fa = text(&d["recipient"], "number");
@@ -322,6 +334,19 @@ pub fn ustva(def: &Definition, stand: &Value, erstellt: NaiveDate, mode: Mode) -
         datenart: format!("UStVA_{jahr}"),
         xml: envelope("ElsterAnmeldung", "UStVA", ("F", fa), name(d, 256)?, mode, &body)?,
     })
+}
+
+/// The Wirtschafts-Identifikationsnummer in the form of the data set's year (kb foundation/
+/// steuerliche-identifikationsmerkmale.md, "W-IdNr. im Datensatz"): up to 2026 the eleven characters
+/// without the Unterscheidungsmerkmal, from 2027 all 17 with one other than 00000. Nothing else is
+/// written and nothing is made up; without one ERiC gives the Hinweis 11085154 only.
+fn w_idnr(d: &Value, jahr: &str) -> Option<String> {
+    let w = text(d, "w_idnr").trim();
+    let (nr, u) = w.split_once('-').filter(|_| decuma_mandant::merkmale::w_idnr_ok(w))?;
+    match jahr {
+        "2025" | "2026" => Some(nr.into()),
+        _ => (u != "00000").then(|| w.into()),
+    }
 }
 
 /// The Zusammenfassende Meldung from its released Meldungsstand. The choices of § 18a Abs. 1 Satz 2
@@ -389,9 +414,15 @@ mod tests {
     }
 
     fn definition() -> Definition {
+        form(include_str!(
+            "../../../regelwerk/formulardefinition-ustva-2026-01-01.toml"
+        ))
+    }
+
+    fn form(text: &str) -> Definition {
         let datei = decuma_regelwerk::Datei {
             name: "ustva.toml".into(),
-            text: include_str!("../../../regelwerk/formulardefinition-ustva-2026-01-01.toml").into(),
+            text: text.into(),
         };
         let (_, kennung, ab, inhalt) = decuma_regelwerk::inhalte(&[datei]).remove(0);
         Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap()
@@ -463,6 +494,65 @@ mod tests {
             }
             assert!(d(&s, Mode::Test).is_err(), "{path}");
         }
+    }
+
+    /// The data set follows the year of the period, not the day it is written (kb umsatzsteuer/
+    /// ustva-2027-vordruck.md, "Folgen für die Software"; catalog ustva-zr-006, ustva-zr-007 Nr. 1 and
+    /// 2, vw-idm-009 Nr. 1, 2, 4 and 5): December 2026 written in February 2027 stays UStVA_2026 with
+    /// the W-IdNr. of eleven characters; January 2027 is UStVA_2027 with all 17 and a Kennzahl 09 of
+    /// five digits; a W-IdNr. without Unterscheidungsmerkmal is not written.
+    #[test]
+    fn data_set_of_the_form_year_of_the_period() {
+        let nr = format!("{}0{}", 9198, "11310010");
+        let w = format!("DE{}-00001", "000000003");
+        let tag = NaiveDate::from_ymd_opt(2027, 2, 10).unwrap();
+        let stand = |z: &str, w: &str| {
+            let mut d = muster("9198", &nr);
+            d["w_idnr"] = json!(w);
+            json!({ "zeitraum": z, "declarant": d, "werte": { "81": "1000", "83": "190.00" } })
+        };
+        let neu = form(include_str!(
+            "../../../regelwerk/formulardefinition-ustva-2027-01-01.toml"
+        ));
+        let dez = ustva(&definition(), &stand("2026-12", &w), tag, Mode::Test).unwrap();
+        assert_eq!(dez.datenart, "UStVA_2026");
+        golden(
+            "ustva-2026-12-eric.xml",
+            &dez.xml
+                .replace(&nr, "NR")
+                .replace(&w[..11], "WIDNR")
+                .replace("<Empfaenger id=\"F\">9198", "<Empfaenger id=\"F\">FA"),
+        );
+        assert!(dez.xml.contains(r#"ustva/v2026" version="2026""#), "{}", dez.xml);
+        assert!(dez.xml.contains(&format!(
+            "<Jahr>2026</Jahr><Zeitraum>12</Zeitraum><Steuernummer>{nr}</Steuernummer><WIdNr>{}</WIdNr><Kz09>",
+            &w[..11]
+        )));
+        let jan = ustva(&neu, &stand("2027-01", &w), tag, Mode::Test).unwrap();
+        assert_eq!(jan.datenart, "UStVA_2027");
+        golden(
+            "ustva-2027-eric.xml",
+            &jan.xml
+                .replace(&nr, "NR")
+                .replace(&w, "WIDNR")
+                .replace("<Empfaenger id=\"F\">9198", "<Empfaenger id=\"F\">FA"),
+        );
+        assert!(
+            jan.xml
+                .contains(&format!("<WIdNr>{w}</WIdNr><Kz09>{PLACEHOLDER}</Kz09>"))
+                && PLACEHOLDER.len() == 5
+        );
+        assert!(decuma_ports::eric::sendable(&jan.xml, Mode::Test, Mode::Test).is_ok());
+        for x in [&w[..11], "", &w.replace("00001", "00000")] {
+            assert!(
+                !ustva(&neu, &stand("2027-01", x), tag, Mode::Test)
+                    .unwrap()
+                    .xml
+                    .contains("WIdNr"),
+                "{x}"
+            );
+        }
+        assert!(form_year(&neu, &stand("2026-12", &w)).is_err());
     }
 
     /// A registered name longer than a field takes the short name there, the full name wherever it

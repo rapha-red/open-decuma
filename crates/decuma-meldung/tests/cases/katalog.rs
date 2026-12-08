@@ -96,7 +96,9 @@ struct KGegeben {
     /// The Buchung the product makes of the events (a split by private share, a partner's Konto).
     #[serde(default)]
     buchung_erwartet: Option<toml::Value>,
-    /// "keine": the forms of 2027 are no rule data yet (ustva-zr-005); the build's rule data say it.
+    /// "keine": the rule data of 2027 are not released (ustva-zr-005), the runner's year stays 2026 and
+    /// the Meldung of a 2027 period refuses; "angelegt und freigegeben" (ustva-zr-006): the rule data
+    /// valid in 2027.
     #[serde(default)]
     regeldaten_vordruck_2027: Option<String>,
     /// Periods named without events (the line 55 case of the 2025 catalog).
@@ -483,6 +485,9 @@ struct Periode {
     /// false: the transmitted Voranmeldung of the period stays as it is (no corrected one).
     #[serde(default)]
     berichtigung: Option<bool>,
+    /// The data set written for the period: Datenart version, namespace, version, Jahr, Zeitraum.
+    #[serde(default)]
+    datensatz: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Deserialize)]
@@ -2913,10 +2918,34 @@ fn vergleichen(r: &Regeln, id: &str, p: &Periode, lauf: &Lauf) -> Vec<String> {
     if p.warnung.as_deref().is_some_and(|w| w.contains("Kennzahl 61")) && !formular::kz61_ohne_erwerb(&lauf.ergebnis) {
         diff.push("expected the warning about Kz 61 without an acquisition".into());
     }
-    if offen_ist.is_empty()
-        && let Err(x) = crate::struktur::meldungsstand_pruefen(&r.def, id, &p.zeitraum, &lauf.werte)
-    {
-        diff.push(x);
+    let satz = match offen_ist.is_empty() {
+        true => crate::struktur::meldungsstand_pruefen(&r.def, id, &p.zeitraum, &lauf.werte).unwrap_or_else(|x| {
+            diff.push(x);
+            None
+        }),
+        false => None,
+    };
+    if let Some(soll) = &p.datensatz {
+        let ist = satz.map(|d| {
+            let wurzel = d.xml.split_once("<Anmeldungssteuern ").map_or("", |x| x.1);
+            let teil = |a: &str, b: &str| {
+                wurzel
+                    .split_once(a)
+                    .and_then(|x| x.1.split_once(b))
+                    .map_or("", |x| x.0)
+                    .to_string()
+            };
+            BTreeMap::from([
+                ("datenartversion".to_string(), d.datenart.clone()),
+                ("namensraum".into(), teil("xmlns=\"", "\"")),
+                ("version".into(), teil(" version=\"", "\"")),
+                ("jahr".into(), teil("<Jahr>", "<")),
+                ("zeitraum".into(), teil("<Zeitraum>", "<")),
+            ])
+        });
+        if ist.as_ref() != Some(soll) {
+            diff.push(format!("data set: got {ist:?}, expected {soll:?}"));
+        }
     }
     let alle: BTreeSet<&String> = ist_kz.keys().chain(soll_kz.keys()).collect();
     for k in alle {
@@ -3564,6 +3593,13 @@ fn issuer_answers(k: &mut KFall) -> Result<(), String> {
 }
 
 fn fall(r: &Regeln, k: &KFall) -> Result<Gedeckt, String> {
+    let jahr_2027;
+    let r = if k.gegeben.regeldaten_vordruck_2027.as_deref() == Some("angelegt und freigegeben") {
+        jahr_2027 = Regeln::am(NaiveDate::from_ymd_opt(2027, 1, 1));
+        &jahr_2027
+    } else {
+        r
+    };
     if k.gegeben.dokument.is_some() || k.gegeben.dokumente.is_some() {
         return Err(nicht_abbildbar(
             "a document asked about, no Vorgang of the Voranmeldung",

@@ -124,28 +124,31 @@ pub fn aus_meldungsstand(def: &Definition, werte: &BTreeMap<String, String>) -> 
     out
 }
 
-/// The record check of the Meldungsstand of a period; with the oracles on, its data set for the official
-/// check as well.
+/// The record check of the Meldungsstand of a period and its data set (None outside the form year of
+/// the rule data); with the oracles on, the data set goes to the official check as well.
 pub fn meldungsstand_pruefen(
     def: &Definition,
     id: &str,
     zeitraum: &str,
     werte: &BTreeMap<String, String>,
-) -> Result<(), String> {
+) -> Result<Option<decuma_ports::eric::DataSet>, String> {
     let satz = aus_meldungsstand(def, werte);
     pruefen(&satz).map_err(|r| format!("the Meldungsstand fails the record check: {r}"))?;
     let jahr = zeitraum.get(..4).ok_or("zeitraum")?;
     // Only a period of the form year of the rule data has a data set.
     if jahr != def.gueltig_ab.format("%Y").to_string() {
-        return Ok(());
+        return Ok(None);
     }
-    // Synthetic declarant, an official test Steuernummer (ERiC-Entwicklerhandbuch, Tabelle 6-5).
+    // Synthetic declarant, an official test Steuernummer (ERiC-Entwicklerhandbuch, Tabelle 6-5) and a
+    // W-IdNr. of zeros with a check digit the official library accepts, written in the form of the
+    // year (vw-idm-009).
     let stand = json!({ "zeitraum": zeitraum, "werte": werte, "declarant": {
         "name": "Muster GmbH", "street": "Musterstrasse 1", "postal_code": "12345", "city": "Musterstadt",
-        "steuernummer": format!("{}0{}", 9198, "11310010"), "recipient": { "number": "9198" } } });
+        "steuernummer": format!("{}0{}", 9198, "11310010"), "recipient": { "number": "9198" },
+        "w_idnr": format!("DE{}-00001", "000000003") } });
     let erstellt = NaiveDate::from_ymd_opt(2027, 1, 15).ok_or("date")?;
     let d = decuma_meldung::elster::ustva(def, &stand, erstellt, decuma_ports::eric::Mode::Test)
         .map_err(|e| format!("the writer of the data set refuses the Meldungsstand: {e}"))?;
     crate::eric_satz(&format!("UStVA-{jahr}"), &format!("{id}-{zeitraum}"), &d.xml);
-    Ok(())
+    Ok(Some(d))
 }

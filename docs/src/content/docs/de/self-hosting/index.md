@@ -271,6 +271,8 @@ Standardmäßig aus (ADR 0055). Es braucht einen Linux-x86_64-Host und zwei Ding
 1. **Deine eigene Hersteller-ID.** Registriere dich als Softwareentwickler bei ELSTER (<https://www.elster.de/eportal/infoseite/entwickler>). Die Nummer gehört dir: Das Projekt hat keine zum Teilen, und Testübermittlungen brauchen sie auch.
 2. **Die Bibliothek.** Akzeptiere ihre Lizenz im Entwicklerbereich und lade dort das Linux-x86_64-Paket herunter. Entpacke es außerhalb jedes Repositorys und Images, im Besitz von root und lesbar für den Benutzer des Workers. Nie eine Beta verwenden. Senden, auch Testübermittlungen, braucht Release 45 oder neuer (das, mit dem dieses Produkt geprüft ist; die Steuerverwaltung nimmt seit dem 27. April 2026 Release 43, ein älteres lehnt ihr Server ab), alle Plugins und Bibliotheken aus einem Paket; schau regelmäßig in den Entwicklerbereich, jeden April steigt das Minimum.
 
+   **Ein neues Formularjahr.** Der Datensatz einer Voranmeldung folgt dem Jahr ihres Zeitraums: ein Dezember, der im Januar gesendet wird, bleibt beim alten Jahr. Die Voranmeldung 2027 (Datensatz `UStVA_2027`) braucht Release 45.2 oder neuer; dieses Produkt ist mit 45.2.6.0 geprüft und erstellt eine Voranmeldung 2027 ab dem 1. Februar 2027. Entpacke jedes Release in ein eigenes Verzeichnis neben dem laufenden (zum Beispiel `/opt/eric/45.2.6.0`), richte `DECUMA_ERIC_HOME` darauf, starte Worker und Server neu und übermittle dann je einen Testfall für Januar des neuen Jahres und für Dezember des alten. Behalte das alte Verzeichnis, bis beide gelingen.
+
 | Variable | Bedeutung |
 |---|---|
 | `DECUMA_FLAGS` | `eric` ergänzen. Das Einschalten fügt den Erklärenden dem Freigegebenen hinzu: Eine vorher erteilte Freigabe verfällt und wird neu erteilt |

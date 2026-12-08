@@ -29,7 +29,8 @@ pub struct Regeln {
 }
 
 impl Regeln {
-    /// The rule data of 2026 (the newest version of each rule set).
+    /// The rule data of 2026: the newest version of each rule set, the Formulardefinition of 2026 (a
+    /// period of 2027 refuses as long as the rule data of 2027 are not released, ustva-zr-005).
     pub fn laden() -> Self {
         Self::am(None)
     }
@@ -47,7 +48,13 @@ impl Regeln {
                 .unwrap_or_else(|| panic!("{art:?} {kennung}")))
             .clone()
         };
-        let (_, kennung, ab, inhalt) = eine(Art::Formulardefinition, "ustva");
+        let ustva_am = tag.unwrap_or(NaiveDate::from_ymd_opt(2026, 12, 31).expect("day"));
+        let (_, kennung, ab, inhalt) = (*alle
+            .iter()
+            .filter(|v| v.0 == Art::Formulardefinition && v.1 == "ustva" && v.2 <= ustva_am)
+            .max_by_key(|v| v.2)
+            .expect("ustva"))
+        .clone();
         let def = Definition::aus_eintraegen(&kennung, ab, inhalt.as_array().unwrap()).unwrap();
         let (_, _, schluessel_ab, s) = eine(Art::Steuerschluessel, "standard");
         let (_, _, _, f) = eine(Art::Frist, "umsatzsteuer_voranmeldung");

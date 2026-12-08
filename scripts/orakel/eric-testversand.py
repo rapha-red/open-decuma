@@ -8,8 +8,8 @@ Usage (python -I): eric-testversand.py [--worker <decuma-eric-worker>] [--send] 
   file and on a foreign certificate; needs no library and no certificate.
   --worker (absolute path): the same through the product's worker, started here as `--listen` on a private
   socket with DECUMA_ERIC_MODE=test, so confined as in the product; the dry run also opens the certificate in
-  it, without network. The placeholders NR and FA of the product's golden data set become the first official
-  test number and the test Finanzamt.
+  it, without network. The placeholders NR, FA and WIDNR of the product's golden data set become the first
+  official test number, the test Finanzamt and a synthetic W-IdNr. (zeros, check digit 3).
 Checks, each a refusal before the library is loaded:
   0. the pinned release of the library (eric-pruefen.py), and no DTD in the data set;
   1. exactly one Testmerker, 700000004 (deleted on arrival at the ELSTER Annahmeserver, no processing);
@@ -126,8 +126,12 @@ def senden(e, daten, pfx, pin):
 
 
 def fuellen(daten):
-    """The product's golden data set with the test Finanzamt and a test number in place of its placeholders."""
+    """The product's golden data set with the test Finanzamt, a test number and a W-IdNr. of zeros with a
+    check digit ERiC accepts (from 2027 with the Unterscheidungsmerkmal 00001) in place of its placeholders."""
     nr = min(STEUERNUMMERN).encode()
+    jahr = re.search(rb"<Jahr>(\d{4})<", daten)
+    w_idnr = b"DE" + b"0" * 8 + b"3" + (b"-00001" if jahr and int(jahr[1]) >= 2027 else b"")
+    daten = daten.replace(b"<WIdNr>WIDNR<", b"<WIdNr>" + w_idnr + b"<")
     return daten.replace(b"<Steuernummer>NR<", b"<Steuernummer>" + nr + b"<").replace(b">FA</Empfaenger>", b">" + FINANZAMT.encode() + b"</Empfaenger>")
 
 

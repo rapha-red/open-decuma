@@ -1096,28 +1096,28 @@ async fn slow_extern_abgegeben_and_the_sondervorauszahlung() {
 #[tokio::test]
 async fn slow_sondervorauszahlung_computed_stored_and_deducted() {
     let i = start("2028-01-05T09:00:00Z", None).await;
-    // A later Formulardefinition with the rounding switched (a parameter change is a new version).
-    let text = decuma_regelwerk::eingebaut()
-        .into_iter()
-        .find(|d| d.name.ends_with("formulardefinition-ustva-2026-01-01.toml"))
-        .unwrap()
-        .text
-        .replace(
-            "gueltig_ab = 2026-01-01\ngueltig_bis = 2026-12-31",
-            "gueltig_ab = 2027-01-01\ngueltig_bis = 2027-12-31",
-        )
-        .replace(
-            "the yearly sum is the same.\nwert = \"kaufmaennisch\"",
-            "the yearly sum is the same.\nwert = \"abgerundet\"",
-        );
-    assert!(text.contains("wert = \"abgerundet\""));
+    // The Formulardefinition of 2027 read with the rounding switched (a Nachtrag superseding the
+    // parameter, ADR 0019 fix26).
+    let quelle = "url = \"https://www.gesetze-im-internet.de/ustdv_1980/__47.html\"\nabgerufen_am = 2026-12-07\n";
+    let text = format!(
+        "art = \"formulardefinition\"\nkennung = \"ustva_nachtrag_1\"\ngueltig_ab = 2027-01-01\ngueltig_bis = 2027-12-31\n\n[quelle]\n{quelle}\n\
+         [verifikation]\nquelle = true\nzweite_ableitung = false\ngolden_tests = true\n\n\
+         [[eintrag]]\nschluessel = \"sondervorauszahlung_rundung\"\ntyp = \"parameter\"\nsupersedes = true\nwert = \"abgerundet\"\n\
+         verifiziert = true\nfundstelle = \"§ 47 Abs. 1 Satz 2 UStDV\"\nhinweis = \"\"\n[eintrag.quelle]\n{quelle}"
+    );
     let pool = decuma_store::connect_with(i.db.app.clone()).await.unwrap();
     let neu = decuma_regelwerk::laden(
         &pool,
-        &[decuma_regelwerk::Datei {
-            name: "formulardefinition-ustva-2027-01-01.toml".into(),
-            text,
-        }],
+        &[
+            decuma_regelwerk::eingebaut()
+                .into_iter()
+                .find(|d| d.name.ends_with("formulardefinition-ustva-2027-01-01.toml"))
+                .unwrap(),
+            decuma_regelwerk::Datei {
+                name: "formulardefinition-ustva_nachtrag_1-2027-01-01.toml".into(),
+                text,
+            },
+        ],
         i.clock.now(),
     )
     .await

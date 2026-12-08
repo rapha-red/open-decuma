@@ -19,7 +19,7 @@ herleitung = "Not expressible without the database: einspruch.prepare creates th
 [[abweichung]]
 id = "vw-idm-005"
 urteil = "nicht_vergleichbar"
-herleitung = "Not expressible as a pure case: no writer of a Meldung reads the Wirtschafts-Identifikationsnummer (the Voranmeldung and the yearly returns carry the Steuernummer, crates/decuma-meldung), and no readiness check of a Meldung asks for it, so a missing one is never an error."
+herleitung = "Not expressible as a pure case: the Voranmeldung carries the Steuernummer and writes the Wirtschafts-Identifikationsnummer only where one is recorded (elster::w_idnr); no readiness check of a Meldung asks for it, so a missing one is never an error."
 
 [[abweichung]]
 id = "vw-sch-012"
@@ -39,4 +39,9 @@ herleitung = "Built: the claim is the net of the opening balances, never booked 
 [[abweichung]]
 id = "vw-idm-008"
 urteil = "nicht_gebaut"
-herleitung = "Built: the W-IdNr. of the master data in the E-Bilanz (STWID, numbers 5 and 6; ja-ebilanz-055). Not built: its field in the Voranmeldung, the Dauerfristverlängerung and the Sondervorauszahlung; it is left out there, which the official library accepts (a hint only)."
+herleitung = "Built: the W-IdNr. of the master data in the E-Bilanz (STWID, numbers 5 and 6; ja-ebilanz-055) and in the Voranmeldung (numbers 1 to 3; elster::tests::data_set_of_the_form_year_of_the_period, vw-idm-009). Not built: a data set of the Dauerfristverlängerung (number 4), which is filed by hand."
+
+[[abweichung]]
+id = "vw-idm-009"
+urteil = "nicht_gebaut"
+herleitung = "Built: the W-IdNr. in the Voranmeldung by the year of the period, eleven characters up to 2026, 17 from 2027, none without a valid Unterscheidungsmerkmal (numbers 1, 2, 4 and 5; elster::w_idnr, test data_set_of_the_form_year_of_the_period; the data sets of the case runner carry one and go to the official schema check). Not built: the data set of the Sondervorauszahlung (number 3, filed by hand) and the Körperschaftsteuererklärung (numbers 6 and 7, field E8000102)."

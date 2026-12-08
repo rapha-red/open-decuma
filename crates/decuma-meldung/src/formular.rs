@@ -233,7 +233,7 @@ impl Definition {
         d.param("steuer_basis")?;
         // Optional: without it Kennzahl 70 is not repeated.
         // Optional: without them Kennzahl 70 is not repeated and Kennzahl 38 rounds commercially.
-        for name in ["kz70_folgemeldungen", "sondervorauszahlung_rundung"] {
+        for name in ["kz70_folgemeldungen", "sondervorauszahlung_rundung", "freigabe_ab"] {
             if d.parameter.iter().any(|p| p.schluessel == name) {
                 d.param(name)?;
             }
@@ -252,8 +252,15 @@ impl Definition {
             | ("steuer_basis", "exakte_summe" | "gerundete_bmg")
             | ("kz70_folgemeldungen", "nicht_wiederholen" | "wiederholen")
             | ("sondervorauszahlung_rundung", "kaufmaennisch" | "abgerundet") => Ok(&p.wert),
+            ("freigabe_ab", w) if w.parse::<NaiveDate>().is_ok() => Ok(&p.wert),
             _ => Err(format!("parameter {name}: unknown value {}", p.wert)),
         }
+    }
+
+    /// The first day a Voranmeldung of this form year is built (parameter `freigabe_ab`; none: from
+    /// the start of the version).
+    pub fn freigabe_ab(&self) -> Option<NaiveDate> {
+        self.param("freigabe_ab").ok()?.parse().ok()
     }
 
     /// The Kennzahlen of the form this definition does not cover, with the reason.
@@ -1363,5 +1370,49 @@ kennzahlen = [{{ kennzahl = "1", zeilen = "1" }}, {{ kennzahl = "3", zeilen = "3
         let r = berechnen(&def, &eingabe(&offen));
         let p = r.pruefungen.iter().find(|p| !p.ok).unwrap();
         assert_eq!((p.code.as_str(), p.kennzahl.as_deref()), ("zeitraum_offen", Some("1")));
+    }
+
+    /// The rule data of 2027 are their own version and equal those of 2026 with its Nachträge in every
+    /// field, line, selection, check and Kennzahl of the form; only the sources and the release day
+    /// differ (kb umsatzsteuer/ustva-2027-vordruck.md, "Unterschiede 2026 zu 2027": none of them is a
+    /// field this definition computes). The release day is 01.02.2027 (same document, "Regel für das
+    /// Programm" Nr. 2).
+    #[test]
+    fn form_year_2027_equals_2026_but_sources_and_release() {
+        let alle = decuma_regelwerk::inhalte(&decuma_regelwerk::eingebaut());
+        let jahr = |y: i32| {
+            let v = alle
+                .iter()
+                .find(|v| v.0 == decuma_regelwerk::Art::Formulardefinition && v.1 == "ustva" && v.2.year() == y)
+                .unwrap_or_else(|| panic!("ustva {y}"));
+            let def = Definition::aus_eintraegen(&v.1, v.2, v.3.as_array().unwrap()).unwrap();
+            let eintraege: Vec<Value> =
+                v.3.as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|e| e["schluessel"] != "freigabe_ab")
+                    .map(|e| {
+                        let mut e = e.clone();
+                        let o = e.as_object_mut().unwrap();
+                        for k in ["fundstelle", "quelle", "norm"] {
+                            o.remove(k);
+                        }
+                        for k in o
+                            .get_mut("kennzahlen")
+                            .and_then(Value::as_array_mut)
+                            .into_iter()
+                            .flatten()
+                        {
+                            k.as_object_mut().unwrap().remove("grund");
+                        }
+                        e
+                    })
+                    .collect();
+            (def.freigabe_ab(), eintraege)
+        };
+        let (frei26, a) = jahr(2026);
+        let (frei27, b) = jahr(2027);
+        assert_eq!(a, b);
+        assert_eq!((frei26, frei27), (None, Some(d("2027-02-01"))));
     }
 }
