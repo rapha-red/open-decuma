@@ -32,10 +32,10 @@ gegeben = { jahr = 2027, arbeitgeber = { sachsen = false }, arbeitnehmer = { kra
 
 [[fall]]
 id = "lohn-2027-005"
-quelle_kb = "kb/lohn/werte-2027.md, Abschnitte „Programmablaufplan 2027“ und „Nachprüfung am 27.11.2026“"
-norm = "§ 39b Abs. 6 EStG; Entwurf des BMF-Schreibens zum PAP 2027, Stand 8.10.2026 („rechtlich nicht verbindlich“)"
-erwartet_ablehnung = true
-gegeben = { jahr = 2027, arbeitnehmer = { steuerklasse = 1 }, abrechnung = { zeitraum = "2027-01", arbeitsentgelt = "3750.00" }, regeldaten_lohnsteuer_2027 = "nur Entwurf vom 08.10.2026" }
+quelle_kb = "kb/lohn/werte-2027.md, Abschnitte „Nachprüfung am 09.12.2026“, „Anwendung“ und „Folgen für die Software“; kb/lohn/lohnsteuer-berechnung.md, Abschnitt „Prüftabellen des PAP 2026 (Seiten 39 und 40)“"
+norm = "BMF-Schreiben vom 04.12.2026, GZ IV C 5 - S 2361/00025/017/034 (Lohnsteuer ab Januar 2027 nach den Programmablaufplänen 2026 vom 12.11.2025); § 41c Abs. 1 Satz 1 Nr. 2 und Satz 2 EStG; § 39b Abs. 2 EStG; §§ 3, 4 SolZG; PAP 2026 (BMF vom 12.11.2025, Anlage 1, Prüftabelle Seite 39); § 55 Abs. 1 bis 3 SGB XI; §§ 1, 2 BVV"
+gegeben = { jahr = 2027, herkunft = "Prüftabelle PAP 2026, Seite 39, Zeile 45.000 Euro, Steuerklasse I, laut kb", pap = { LZZ = 2, RE4 = 375000, STKL = 1, ZKF = "0.0", R = 1, KRV = 0, ALV = 0, PKV = 0, PVS = 0, PVA = 0, af = 0, f = "1.0", KVZ = "2.90", PVZ = 1 }, arbeitgeber = { sachsen = false }, arbeitnehmer = { krankenversicherung = "gesetzlich, pflichtversichert", rentenversicherung = true, arbeitslosenversicherung = true, zusatzbeitragssatz = "2.90", kinderlos_ueber_23 = true, kinder_unter_25 = 0 }, abrechnung = { zeitraum = "2027-01", sozialversicherungstage = 30, arbeitsentgelt = "3750.00" }, regeldaten_lohnsteuer_2027 = "kein PAP 2027 bekannt gemacht; Übergangsregelung BMF vom 04.12.2026", regeldaten_pflegeversicherung_2027 = "Zuschlag und Bemessungsgrenze nicht endgültig" }
+erwartet = { rechenvorschrift = "PAP 2026 vom 12.11.2025, Werte 2026", kennzeichnung = "Übergang, Korrektur nach § 41c EStG vorgesehen", lohnsteuer = "464.16", solidaritaetszuschlag = "0.00", bemessungsgrundlage_kirchensteuer = "464.16", kirchensteuer_8_prozent = "37.13", kirchensteuer_9_prozent = "41.77", pflegeversicherung = { status = "nicht_berechenbar" } }
 
 [[fall]]
 id = "lohn-2027-006"

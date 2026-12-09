@@ -209,26 +209,34 @@ fn jahr_2027_fall(id: &str, g: &Value, f: &Value) -> Result<(), String> {
             }
         }
         "lohn-2027-005" => {
+            // The transition of the BMF-Schreiben vom 04.12.2026: the PAP 2026 with its 2026 values,
+            // the Abrechnung marked; the Pflegeversicherung of a childless person stays open.
+            let e = f.get("erwartet").ok_or("erwartet")?;
             let p: Person = serde_json::from_value(serde_json::json!({
                 "nr": 1, "art": "angestellte", "arbeitslohn": ae.to_string(),
                 "lohnsteuer": { "steuerklasse": 1 },
-                "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true, "zusatzbeitragssatz": "2.90", "kinder_unter_25": 1 },
+                "sv": sv_merkmale(g.get("arbeitnehmer").ok_or("arbeitnehmer")?),
                 "einzugsstelle": "Muster-Kasse"
             }))
             .map_err(|x| x.to_string())?;
             let m = monat::abrechnen(&w, "NW", &[p]).map_err(|x| x.message)?;
-            offen(&m.offen, "Lohnsteuer", "Programmablaufplan")?;
+            // The PAP inputs of the case (R = 1 for the Bemessungsgrundlage), with the 2027 rule data.
+            lohnsteuer_fall(&w, g, e)?;
             let x = &m.abrechnungen[0];
-            if !(x.lohnsteuer.is_zero() && x.solidaritaetszuschlag.is_zero() && x.kirchensteuer.is_zero()) {
-                return Err("a Lohnsteuer was computed".into());
-            }
-            // The contributions are computed, the month is neither posted nor announced.
-            if m.offen.len() != 1 || x.beitraege.zeilen.is_empty() || !m.beitragsnachweise.contains_key("Muster-Kasse")
+            let mut diff = vec![];
+            vergleich(&mut diff, e, "lohnsteuer", x.lohnsteuer);
+            vergleich(&mut diff, e, "solidaritaetszuschlag", x.solidaritaetszuschlag);
+            if !x
+                .notes
+                .iter()
+                .any(|n| n.text_de.contains("PAP 2026") && n.text_de.contains("§ 41c EStG"))
             {
-                return Err(format!("contributions not computed: {:?}", m.offen));
+                diff.push(format!("no transition marker: {:?}", x.notes));
             }
-            if !m.buchungen.is_empty() || !m.lohnsteuer_anmeldung.is_empty() {
-                return Err("posted or announced with an open Lohnsteuer".into());
+            ergebnis(diff)?;
+            offen(&m.offen, "Pflegeversicherung", "Kinderlose")?;
+            if m.offen.iter().any(|o| o.part == "Lohnsteuer") {
+                return Err("Lohnsteuer left open".into());
             }
             Ok(())
         }
@@ -370,6 +378,7 @@ fn sv_fall(w: &Werte, id: &str, g: &Value, f: &Value) -> Result<(), String> {
                                 status: decuma_lohn::werte::Status::Endgueltig,
                                 norm: None,
                                 kandidaten: vec![],
+                                gilt_bis: None,
                             },
                         ))
                     })

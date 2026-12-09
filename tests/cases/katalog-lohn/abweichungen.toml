@@ -59,11 +59,6 @@ urteil = "nicht_vergleichbar"
 herleitung = "Needs the stored runs and the day of each Beitragsnachweis (database); the server test lohn::slow_beitragsschaetzung_restbeitrag checks the estimate, the Restbeitrag of the previous month and their sum on the Beitragsnachweis (sv_meldung.list)."
 
 [[abweichung]]
-id = "lohn-2027-005"
-urteil = "rueckfrage"
-herleitung = "Catalog behind its kb: kb lohn/werte-2027.md (09.12.2026, sections Nachprüfung am 09.12.2026, Anwendung, Folgen für die Software) applies the BMF-Schreiben vom 04.12.2026, GZ IV C 5 - S 2361/00025/017/034: a 2027 Lohnzahlungszeitraum is computed with the PAP 2026 until a date set after the PAP 2027 is published, marked for correction under § 41c EStG (\"Die Abrechnung ist damit vorläufig, nicht abzulehnen\"). The engine computes it (rule data lohn-lohnsteuer_nachtrag_1-2027-01-01.toml); the case still expects the refusal. Asked to restate the case at the source."
-
-[[abweichung]]
 id = "lohn-2027-001"
 urteil = "nicht_gebaut"
 herleitung = "Not built: the run pays no Sachbezüge (payroll.unsupported lists sachbezuege); the Sachbezugswerte 2027 become their own rule set when Sachbezüge are an input of a run (kb lohn/werte-2027.md, Folgen für die Software)."

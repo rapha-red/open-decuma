@@ -5,7 +5,7 @@
   // Entgeltbescheinigung of a person for the month as sheets, each with the PDF stored with the run.
   import { command, datei, query, type QueryResult, type Schemas } from '../../lib/api'
   import { speichern } from '../../lib/liste'
-  import { t, datum } from '../../lib/i18n.svelte'
+  import { t, datum, lang } from '../../lib/i18n.svelte'
   import { geld } from '../../lib/buch'
   import { href, route } from '../../lib/router.svelte'
   import { toast } from '../../lib/toast.svelte'
@@ -54,6 +54,8 @@
   const steuerOffen = (nr?: number) => offen.some((o) => (nr === undefined || o.person === nr) && /steuer/i.test(o.part))
   const svOffen = (nr?: number) => offen.some((o) => (nr === undefined || o.person === nr) && /versicherung|umlage/i.test(o.part))
   const zelle = (wert: Parameters<typeof geld>[0], nicht: boolean) => (nicht ? t('lohn.nicht_berechnet') : geld(wert))
+  /** Notes of the Abrechnungen, once each (a Lohnsteuer computed under a transition rule). */
+  const notes = $derived([...new Map((ergebnis?.abrechnungen ?? []).flatMap((a) => a.notes ?? []).map((n) => [n.code, n])).values()])
   const name = (nr: number) => personen.find((p) => p.personalnummer === nr)?.name ?? String(nr)
   const idVon = (nr: number) => personen.find((p) => p.personalnummer === nr)?.employee_id
 
@@ -187,6 +189,7 @@
         </tfoot>
       </table>
     </div>
+    {#each notes as n (n.code)}<p class="small" data-testid="lauf-hinweis">{lang() === 'de' ? n.text_de : n.text}</p>{/each}
     {#if ergebnis.abrechnungen.some((a) => Number(a.kirchensteuer) > 0)}<p class="small quiet" data-testid="kist-methode">{t('lohn.kist.methode')}</p>{/if}
   {:else}
     <p class="lead">{t('lohn.lauf.niemand')}</p>

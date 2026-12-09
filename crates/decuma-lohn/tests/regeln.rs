@@ -242,6 +242,15 @@ fn uebergang_2027_lohnsteuer_nach_pap_2026() {
         "the PAP values of 2027 are those of the PAP 2026 while the transition applies"
     );
     assert_eq!(januar_2027(2027).abrechnungen[0].lohnsteuer.to_string(), "464.16");
+    // A temporary rule: gone after the end a later Nachtrag announces, never before.
+    let mut w = werte(2027);
+    w.eintraege.insert(
+        "lohnsteuer.uebergang_pap.ende".into(),
+        serde_json::from_value(serde_json::json!({ "schluessel": "lohnsteuer.uebergang_pap.ende", "wert": "2027-03-31", "status": "endgueltig" })).unwrap(),
+    );
+    let tag = |m| chrono::NaiveDate::from_ymd_opt(2027, m, 1).unwrap();
+    assert!(lohnsteuer::uebergang(&w.clone().am(tag(3))).is_some());
+    assert!(lohnsteuer::uebergang(&w.am(tag(4))).is_none());
 }
 
 /// The payslip of a transition month carries the marker in German and English; a 2026 one none

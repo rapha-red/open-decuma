@@ -44,6 +44,10 @@ pub struct Eintrag {
     /// The values an entry that is not final can still take.
     #[serde(default)]
     pub kandidaten: Vec<String>,
+    /// A temporary rule of law: "bekanntmachung", valid until the end a later Nachtrag announces
+    /// as `<schluessel>.ende` (regelwerk/README.md, "Temporary entry"; [`Werte::am`]).
+    #[serde(default)]
+    pub gilt_bis: Option<String>,
 }
 
 /// A part of a run that a value not final yet would change: not computed, with the refusal that
@@ -214,6 +218,27 @@ impl Werte {
             eintraege,
             gelesen: Default::default(),
         })
+    }
+
+    /// The values on a day: a temporary entry (`gilt_bis = "bekanntmachung"`) is gone after the
+    /// last day its `<schluessel>.ende` names.
+    pub fn am(mut self, tag: chrono::NaiveDate) -> Self {
+        let vorbei: Vec<String> = self
+            .eintraege
+            .values()
+            .filter(|e| e.gilt_bis.as_deref() == Some("bekanntmachung"))
+            .filter(|e| {
+                self.eintraege
+                    .get(&format!("{}.ende", e.schluessel))
+                    .and_then(|x| x.wert.as_deref()?.parse::<chrono::NaiveDate>().ok())
+                    .is_some_and(|ende| tag > ende)
+            })
+            .map(|e| e.schluessel.clone())
+            .collect();
+        for k in vorbei {
+            self.eintraege.remove(&k);
+        }
+        self
     }
 
     /// A value for a calculation: final, or a parameter of the reservation list.

@@ -135,7 +135,9 @@ pub async fn werte(ctx: &mut Ctx, tag: NaiveDate) -> Result<Werte, Error> {
     .fetch_all(ctx.db())
     .await?;
     let saetze = decuma_regelwerk::mit_nachtraegen(saetze);
-    Werte::aus(tag.year(), &saetze.iter().collect::<Vec<_>>()).map_err(internal)
+    Ok(Werte::aus(tag.year(), &saetze.iter().collect::<Vec<_>>())
+        .map_err(internal)?
+        .am(tag))
 }
 
 pub(crate) async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {

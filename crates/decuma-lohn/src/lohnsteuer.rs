@@ -193,9 +193,11 @@ pub fn altersentlastung(w: &Werte, geburtsdatum: Option<NaiveDate>, jahr: i32) -
     })
 }
 
-/// The PAP year values from rule data.
+/// The PAP year values from rule data: `pap.*`, or under a transition the values of the PAP it
+/// names (`pap_2026.*`, [`uebergang`]).
 pub fn jahreswerte(w: &Werte) -> Result<Jahreswerte, Error> {
-    let d = |k: &str| w.d(&format!("pap.{k}"));
+    let prefix = if uebergang(w).is_some() { "pap_2026" } else { "pap" };
+    let d = |k: &str| w.d(&format!("{prefix}.{k}"));
     Ok(Jahreswerte {
         BBGRVALV: d("BBGRVALV")?,
         AVSATZAN: d("AVSATZAN")?,
