@@ -33,7 +33,7 @@ decuma tax_return.questions --payload '{"year": 2025, "situation": {
 | `werbungskosten` | The Werbungskosten items of the person's job group, travel items first for work on changing sites. |
 | `facts` | What the rules decide from the situation (for example `first_place`, `collection_point`, `mandatory_assessment`). |
 | `open` | Points the situation leaves open: a question back to the person, or a topic Decuma does not compute yet, with the next step. |
-| `sections_not_applicable` | Interview sections the situation rules out. |
+| `sections_not_applicable` | Interview sections the situation rules out, each `{section, title}` with the title in the caller's language. |
 
 Every item carries `code`, a `label` in the wording of the form, `person` (index in `persons`), `merkmal`, `source` (the knowledge-base document) and `section` (its heading).
 
@@ -64,7 +64,7 @@ Each card is `{query, actions, body}`:
 | Kind | Shows | Actions |
 |---|---|---|
 | `choice` | The next Merkmal of the situation: `question`, `label`, `person`, `multiple`, `options` (`value` to write, `description`), `suggested` (indexes the records already suggest) | `answer`: `input.set` kind `situation`; add the chosen `value` (with `multiple`, the list of chosen values; `[]` is "none of these") at `fill` |
-| `section_form` | An open section and its `inputs` (`kind`, `bezug`, `id`, `fields`, `werte`) | `set`: `input.set` per input, the edited `werte` at `fill` ("Übernehmen"); `done`: `tax_return.set_section` |
+| `section_form` | An open section with its `title` in the caller's language and its `inputs` (`kind`, `bezug`, `id`, `fields`, `werte`) | `set`: `input.set` per input, the edited `werte` at `fill` ("Übernehmen"); `done`: `tax_return.set_section` |
 | `progress` | `sections_done` of `sections`, `estimate`, `direction`, `label` | none |
 | `missing_document` | A Beleg the Angaben expect: `label`, `belegart`, `present`, `read` (values the reading recognised) | `upload`: `file.store` with the file (base64) at `fill`, `media_type` set for a picture (over REST also `POST /v1/files`); `deliver`: `beleg.deliver` with the returned hash at `fill`; `link`: `input.set` with the new Beleg at `fill`; `adopt`: `input.set` with the read values |
 | `hint` | A Hinweis: `title`, `text`, `norm`, `effect` (euro, the outcome with its proposal minus without), `proposal` | `adopt`: `notice.adopt` (stored Hinweise); `dismiss`: `notice.dismiss` |

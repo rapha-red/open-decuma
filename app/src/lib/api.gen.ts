@@ -16548,6 +16548,8 @@ export interface components {
             /** @constant */
             kind: "section_form";
             section: string;
+            /** @description The section's title in the caller's language. */
+            title: string;
         } | {
             /** @description erstattung, nachzahlung, null. */
             direction: string;
@@ -17068,7 +17070,7 @@ export interface components {
             open: components["schemas"]["Offen"][];
             questions: components["schemas"]["EstItem"][];
             /** @description Sections of the interview the situation rules out (the app keeps a way to open them). */
-            sections_not_applicable: string[];
+            sections_not_applicable: components["schemas"]["EstSectionRef"][];
             /** @description The Werbungskosten items to ask, the job group's first, then the Grundkatalog. */
             werbungskosten: components["schemas"]["EstItem"][];
         };
@@ -17162,6 +17164,11 @@ export interface components {
             /** @description The Angabe kind (`input.set` kind). */
             kind: string;
             werte: unknown;
+        };
+        /** @description A section of the interview with its title in the caller's language. */
+        EstSectionRef: {
+            section: string;
+            title: string;
         };
         EstSituation: {
             /**

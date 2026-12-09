@@ -6673,6 +6673,8 @@ pub enum EstCardBody {
         done: bool,
         inputs: Vec<EstSectionInput>,
         section: String,
+        /// The section's title in the caller's language.
+        title: String,
     },
     /// Sections done and the estimate (Erstattung positive; none while an open point withholds it).
     #[serde(rename = "progress")]
@@ -7297,7 +7299,7 @@ pub struct EstPlan {
     pub open: Vec<Offen>,
     pub questions: Vec<EstItem>,
     /// Sections of the interview the situation rules out (the app keeps a way to open them).
-    pub sections_not_applicable: Vec<String>,
+    pub sections_not_applicable: Vec<EstSectionRef>,
     /// The Werbungskosten items to ask, the job group's first, then the Grundkatalog.
     pub werbungskosten: Vec<EstItem>,
 }
@@ -7423,6 +7425,13 @@ pub struct EstSectionInput {
     /// The Angabe kind (`input.set` kind).
     pub kind: String,
     pub werte: serde_json::Value,
+}
+
+/// A section of the interview with its title in the caller's language.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstSectionRef {
+    pub section: String,
+    pub title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

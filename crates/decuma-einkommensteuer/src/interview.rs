@@ -1047,7 +1047,7 @@ pub struct Plan {
     /// Points the map does not decide: a question first, or a topic entered by the person herself.
     pub open: Vec<Offen>,
     /// Sections of the interview the situation rules out (the app keeps a way to open them).
-    pub sections_not_applicable: Vec<&'static str>,
+    pub sections_not_applicable: Vec<crate::veranlagung::SectionRef>,
 }
 
 const NAMES: [&str; 14] = [
@@ -1183,8 +1183,8 @@ fn state<T>(v: &Option<Vec<T>>) -> MerkmalState {
 }
 
 /// The plan of a situation. `p` gives the amounts the Merkmal rules compare with (Arbeitnehmer-
-/// Pauschbetrag, the limit of § 46 Abs. 2 Nr. 1 EStG).
-pub fn plan(p: &Parameter, s: &Situation) -> Result<Plan, Fehlt> {
+/// Pauschbetrag, the limit of § 46 Abs. 2 Nr. 1 EStG); section titles are English when `english`.
+pub fn plan(p: &Parameter, s: &Situation, english: bool) -> Result<Plan, Fehlt> {
     let mut b = B {
         plan: Plan::default(),
         persons: s.persons.len().max(1),
@@ -1216,7 +1216,10 @@ pub fn plan(p: &Parameter, s: &Situation) -> Result<Plan, Fehlt> {
             section: section(d.merkmal),
         }
     });
-    b.plan.sections_not_applicable = sections_not_applicable(s);
+    b.plan.sections_not_applicable = sections_not_applicable(s)
+        .into_iter()
+        .map(|a| crate::veranlagung::SectionRef::new(a, english))
+        .collect();
     Ok(b.plan)
 }
 
@@ -2136,7 +2139,7 @@ mod tests {
             }],
             ..Default::default()
         };
-        plan(&parameter(), &s).unwrap()
+        plan(&parameter(), &s, false).unwrap()
     }
 
     /// Every option of every question `next` asks, added where `answer` points (JSON Patch "add",
@@ -2150,7 +2153,10 @@ mod tests {
         for letzte in [false, true] {
             let mut s = json!({});
             let mut gefragt = 0;
-            while let Some(n) = plan(&p, &serde_json::from_value(s.clone()).unwrap()).unwrap().next {
+            while let Some(n) = plan(&p, &serde_json::from_value(s.clone()).unwrap(), false)
+                .unwrap()
+                .next
+            {
                 let a = answer(&serde_json::from_value(s.clone()).unwrap(), n.code, n.person)
                     .unwrap_or_else(|| panic!("no answer for {}", n.code));
                 let mut gesetzt = vec![];
@@ -2167,7 +2173,7 @@ mod tests {
                     t.pointer_mut(eltern).unwrap()[schluessel] = v;
                     let neu: Situation =
                         serde_json::from_value(t.clone()).unwrap_or_else(|e| panic!("{} {o:?}: {e}", n.code));
-                    let m = plan(&p, &neu).unwrap().next;
+                    let m = plan(&p, &neu, false).unwrap().next;
                     assert_ne!(
                         m.map(|m| (m.code, m.person)),
                         Some((n.code, n.person)),

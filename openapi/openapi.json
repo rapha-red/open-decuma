@@ -18858,11 +18858,16 @@
               },
               "section": {
                 "type": "string"
+              },
+              "title": {
+                "description": "The section's title in the caller's language.",
+                "type": "string"
               }
             },
             "required": [
               "kind",
               "section",
+              "title",
               "done",
               "inputs"
             ],
@@ -20517,7 +20522,7 @@
           "sections_not_applicable": {
             "description": "Sections of the interview the situation rules out (the app keeps a way to open them).",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/EstSectionRef"
             },
             "type": "array"
           },
@@ -20960,6 +20965,22 @@
           "kind",
           "fields",
           "werte"
+        ],
+        "type": "object"
+      },
+      "EstSectionRef": {
+        "description": "A section of the interview with its title in the caller's language.",
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "section",
+          "title"
         ],
         "type": "object"
       },

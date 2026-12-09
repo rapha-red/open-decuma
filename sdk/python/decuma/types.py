@@ -3722,6 +3722,7 @@ class EstCardBodySectionForm(TypedDict):
     inputs: list[EstSectionInput]
     kind: Literal["section_form"]
     section: str
+    title: str
 
 
 class EstCardBodyProgress(TypedDict):
@@ -4006,7 +4007,7 @@ class EstPlan(TypedDict):
     next: NotRequired[EstItem | None]
     open: list[Offen]
     questions: list[EstItem]
-    sections_not_applicable: list[str]
+    sections_not_applicable: list[EstSectionRef]
     werbungskosten: list[EstItem]
 
 
@@ -4075,6 +4076,12 @@ class EstSectionInput(TypedDict):
     id: NotRequired[str | None]
     kind: str
     werte: Any
+
+
+class EstSectionRef(TypedDict):
+    "A section of the interview with its title in the caller's language."
+    section: str
+    title: str
 
 
 class EstSituation(TypedDict):

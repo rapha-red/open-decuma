@@ -1088,6 +1088,18 @@ async fn a_hint_card_carries_the_engines_effect_over_mcp() {
         .unwrap_or_else(|| panic!("{cards}"))
         .clone();
     assert_eq!(card["query"], "tax_return.get");
+    let forms: Vec<&Value> = cards["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["body"]["kind"] == "section_form")
+        .collect();
+    assert!(!forms.is_empty(), "{cards}");
+    assert!(
+        forms
+            .iter()
+            .all(|c| c["body"]["title"].as_str().is_some_and(|t| !t.is_empty()))
+    );
     let w = mcp(
         "tax_return.effect",
         json!({ "year": 2025, "proposal": card["body"]["proposal"] }),
@@ -1368,6 +1380,11 @@ async fn the_situation_decides_questions_and_hides_sections() {
     };
     let p = i.q(&t, &m, "tax_return.questions", json!({ "year": 2025 })).await;
     assert_eq!(&codes(&p["werbungskosten"])[..2], ["travel_km", "per_diem"], "{p}");
+    assert_eq!(
+        p["sections_not_applicable"][0],
+        json!({ "section": "kinder", "title": "Kinder" }),
+        "{p}"
+    );
     assert_eq!(
         p["werbungskosten"][1]["source"],
         "einkommensteuer/werbungskosten-nach-berufsgruppe.md"

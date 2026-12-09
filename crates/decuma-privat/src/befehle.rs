@@ -1375,7 +1375,7 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             offene.push(Punkt {
                 code: "abschnitt_offen".into(),
                 text: {
-                    let (en, de) = abschnitt_name(a);
+                    let (en, de) = (v::SectionRef::new(a, true).title, v::SectionRef::new(a, false).title);
                     tx(
                         sp,
                         format!("Section \"{en}\" is not done yet."),
@@ -1565,26 +1565,6 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
         angaben: g.angaben,
         ergebnis: e,
     })
-}
-
-/// The name of a section of the interview as the app shows it (en, de).
-fn abschnitt_name(a: &str) -> (&'static str, &'static str) {
-    match a {
-        "personen" => ("Personen", "Personen"),
-        "arbeit" => ("Work", "Arbeit"),
-        "wege" => ("Commute and home office", "Wege und Homeoffice"),
-        "arbeitsmittel" => ("Work equipment and training", "Arbeitsmittel und Fortbildung"),
-        "vorsorge" => ("Insurance and provision", "Versicherungen und Vorsorge"),
-        "kinder" => ("Children", "Kinder"),
-        "spenden" => ("Donations and Kirchensteuer", "Spenden und Kirchensteuer"),
-        "haushalt" => ("Household and tradesmen", "Haushalt und Handwerker"),
-        "agb" => ("Außergewöhnliche Belastungen", "Außergewöhnliche Belastungen"),
-        "vermietung" => ("Letting", "Vermietung"),
-        "renten" => ("Pensions", "Renten"),
-        "betriebe" => ("Betriebe", "Betriebe"),
-        "kapital" => ("Capital income", "Kapitalvermögen"),
-        _ => ("Closing check", "Abschlussprüfung"),
-    }
 }
 
 /// The stored situation of the year (`input.set` kind situation), if any.
@@ -2309,6 +2289,6 @@ impl Command for Fragen {
             }
         };
         let par = parameter(ctx, p.jahr).await?;
-        interview::plan(&par, &s).map_err(internal)
+        interview::plan(&par, &s, ctx.sprache == Sprache::En).map_err(internal)
     }
 }

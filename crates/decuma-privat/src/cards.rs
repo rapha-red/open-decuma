@@ -3,9 +3,10 @@
 //! Command with its payload; each card names the query its data comes from. No conversation, no
 //! wording beyond the texts the queries already give.
 
-use decuma_commands::{Command, Ctx, Error, Kind};
+use decuma_commands::{Command, Ctx, Error, Kind, Sprache};
 use decuma_core::Uuid;
 use decuma_einkommensteuer::interview::{self, AnswerOption};
+use decuma_einkommensteuer::veranlagung::section_title;
 use rust_decimal::Decimal;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -76,6 +77,8 @@ pub enum Body {
     /// marks the section done.
     SectionForm {
         section: String,
+        /// The section's title in the caller's language.
+        title: String,
         done: bool,
         inputs: Vec<SectionInput>,
     },
@@ -170,7 +173,7 @@ impl Command for Karten {
             e.abschnitte
                 .iter()
                 .filter(|a| !a.erledigt)
-                .filter_map(|a| section_form(&e, &a.abschnitt)),
+                .filter_map(|a| section_form(&e, &a.abschnitt, ctx.sprache == Sprache::En)),
         );
         if e.einfach.naechster_schritt.code == "freigeben" {
             cards.push(Card {
@@ -220,7 +223,7 @@ async fn choice(ctx: &mut Ctx, e: &Erklaerung) -> Result<Option<Card>, Error> {
     let mut werte = gespeichert.map_or_else(|| json!({}), |a| a.werte.clone());
     let s: interview::Situation = serde_json::from_value(werte.clone()).unwrap_or_default();
     let par = parameter(ctx, e.jahr).await?;
-    let Some(n) = interview::plan(&par, &s).map_err(crate::internal)?.next else {
+    let Some(n) = interview::plan(&par, &s, false).map_err(crate::internal)?.next else {
         return Ok(None);
     };
     let Some(a) = interview::answer(&s, n.code, n.person) else {
@@ -443,7 +446,7 @@ const FORMS: &[(&str, &str, Option<&str>, &[&str])] = &[
 
 /// An open section with one input per Angabe it holds, or an empty one per Person, Mietobjekt,
 /// Rente or Betrieb (household costs: one) where none is entered yet.
-fn section_form(e: &Erklaerung, section: &str) -> Option<Card> {
+fn section_form(e: &Erklaerung, section: &str, english: bool) -> Option<Card> {
     let mut inputs = vec![];
     for (_, kind, art, fields) in FORMS.iter().filter(|f| f.0 == section) {
         let bezuege: Vec<Option<Uuid>> = match *kind {
@@ -504,6 +507,7 @@ fn section_form(e: &Erklaerung, section: &str) -> Option<Card> {
         actions,
         body: Body::SectionForm {
             section: section.into(),
+            title: section_title(section, english).unwrap_or(section).into(),
             done: false,
             inputs,
         },
@@ -607,6 +611,7 @@ pub fn fake() -> Cards {
                 )],
                 Body::SectionForm {
                     section: "spenden".into(),
+                    title: "Spenden und Kirchensteuer".into(),
                     done: false,
                     inputs: vec![SectionInput {
                         kind: "aufwand",

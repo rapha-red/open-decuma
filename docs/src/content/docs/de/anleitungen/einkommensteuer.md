@@ -33,7 +33,7 @@ decuma tax_return.questions --payload '{"year": 2025, "situation": {
 | `werbungskosten` | Die Werbungskosten der Berufsgruppe, bei wechselnden Einsatzorten die Reisekosten zuerst. |
 | `facts` | Was die Regeln aus der Lage entscheiden (etwa `first_place`, `collection_point`, `mandatory_assessment`). |
 | `open` | Punkte, die die Lage offen lässt: eine Rückfrage an die Person, oder ein Thema, das Decuma noch nicht rechnet, mit dem nächsten Schritt. |
-| `sections_not_applicable` | Abschnitte des Interviews, die die Lage ausschließt. |
+| `sections_not_applicable` | Abschnitte des Interviews, die die Lage ausschließt, je `{section, title}` mit dem Titel in der Sprache des Aufrufers. |
 
 Jeder Eintrag hat `code`, ein `label` im Wortlaut des Formulars, `person` (Index in `persons`), `merkmal`, `source` (das Dokument der Wissensbasis) und `section` (seine Überschrift).
 
@@ -64,7 +64,7 @@ Jede Karte ist `{query, actions, body}`:
 | Art | Zeigt | Aktionen |
 |---|---|---|
 | `choice` | Das nächste Merkmal der Lage: `question`, `label`, `person`, `multiple`, `options` (`value` zum Einsetzen, `description`), `suggested` (Indizes, die die Angaben schon nahelegen) | `answer`: `input.set` Art `situation`; den gewählten `value` (bei `multiple` die Liste der gewählten Werte; `[]` heißt „nichts davon") an `fill` einsetzen |
-| `section_form` | Ein offener Abschnitt mit seinen `inputs` (`kind`, `bezug`, `id`, `fields`, `werte`) | `set`: `input.set` je Eingabe, die bearbeiteten `werte` an `fill` („Übernehmen"); `done`: `tax_return.set_section` |
+| `section_form` | Ein offener Abschnitt mit seinem `title` in der Sprache des Aufrufers und seinen `inputs` (`kind`, `bezug`, `id`, `fields`, `werte`) | `set`: `input.set` je Eingabe, die bearbeiteten `werte` an `fill` („Übernehmen"); `done`: `tax_return.set_section` |
 | `progress` | `sections_done` von `sections`, `estimate`, `direction`, `label` | keine |
 | `missing_document` | Ein Beleg, den die Angaben erwarten: `label`, `belegart`, `present`, `read` (was die Lesung erkannt hat) | `upload`: `file.store` mit der Datei (base64) an `fill`, `media_type` für ein Bild setzen (über REST auch `POST /v1/files`); `deliver`: `beleg.deliver` mit dem zurückgegebenen Hash an `fill`; `link`: `input.set` mit dem neuen Beleg an `fill`; `adopt`: `input.set` mit den gelesenen Werten |
 | `hint` | Ein Hinweis: `title`, `text`, `norm`, `effect` (Euro, das Ergebnis mit dem Vorschlag minus ohne), `proposal` | `adopt`: `notice.adopt` (gespeicherte Hinweise); `dismiss`: `notice.dismiss` |

@@ -862,7 +862,7 @@ fn liste(v: &Value) -> Vec<&str> {
 
 pub fn pruefen(c: &Value) -> Result<(), String> {
     let id = s(&c["id"]);
-    let plan = plan(&super::parameter(2025), &situation(&c["gegeben"])).map_err(|e| e.to_string())?;
+    let plan = plan(&super::parameter(2025), &situation(&c["gegeben"]), false).map_err(|e| e.to_string())?;
     if c.get("erwartet_status").is_some() || c.get("erwartet_ablehnung").is_some() {
         let code = ERWARTET_OFFEN
             .iter()
@@ -979,7 +979,7 @@ pub fn betraege_stand(faelle: &[(String, Value)]) -> (usize, usize, usize, usize
             .map(|(k, _)| k)
             .filter(|k| AUSSERHALB.contains(&k.as_str()))
             .collect();
-        let ist = plan(&super::parameter(2025), &situation(&c["gegeben"]))
+        let ist = plan(&super::parameter(2025), &situation(&c["gegeben"]), false)
             .ok()
             .and_then(|pl| betraege(c, &pl).ok())
             .unwrap_or_default();

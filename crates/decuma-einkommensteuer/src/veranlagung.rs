@@ -2417,6 +2417,37 @@ pub const ABSCHNITTE: &[&str] = &[
     "pruefung",
 ];
 
+/// The app's strings of the interview: the one source of the section titles (`es.s.<section>`).
+const APP_STRINGS: &str = include_str!("../../../app/src/lib/strings/est.ts");
+
+/// The title of a section of the interview as the app shows it, German or English.
+pub fn section_title(section: &str, english: bool) -> Option<&'static str> {
+    let line = APP_STRINGS.lines().find_map(|l| {
+        l.trim()
+            .strip_prefix("'es.s.")?
+            .strip_prefix(section)?
+            .strip_prefix("': {")
+    })?;
+    let tag = if english { "en: '" } else { "de: '" };
+    let rest = &line[line.find(tag)? + tag.len()..];
+    rest.find('\'').map(|e| &rest[..e])
+}
+
+/// A section of the interview with its title in the caller's language.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "EstSectionRef")]
+pub struct SectionRef {
+    pub section: &'static str,
+    pub title: &'static str,
+}
+
+impl SectionRef {
+    pub fn new(section: &'static str, english: bool) -> Self {
+        let title = section_title(section, english).unwrap_or(section);
+        Self { section, title }
+    }
+}
+
 /// The household without the Angaben of one section (the effect of a section is the result with
 /// them minus the result without them: two full computations).
 pub fn ohne(h: &Haushalt, abschnitt: &str) -> Haushalt {
@@ -2537,4 +2568,21 @@ pub fn bescheidvergleich(h: &Haushalt, r: &Rechnung, zuschlaege_aufrunden: bool)
         w.insert("kirchensteuer".into(), k);
     }
     w
+}
+
+#[cfg(test)]
+mod section_title_tests {
+    /// Every section a card or a question names has its title in German and English.
+    #[test]
+    fn every_section_has_a_title_in_both_languages() {
+        for s in super::ABSCHNITTE {
+            for english in [false, true] {
+                let t = super::section_title(s, english);
+                assert!(
+                    t.is_some_and(|t| !t.is_empty() && !t.contains('\\')),
+                    "{s} english={english}"
+                );
+            }
+        }
+    }
 }
