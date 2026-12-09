@@ -7,7 +7,6 @@ import type { Page } from '@playwright/test'
 import { test as basis, expect, a11y, api, konto, keinQuerscrollen, pdf, einliefern, faktorAn, totp, PASSWORT } from './hilfe'
 import { starte } from './instanz'
 import { S } from '../src/lib/strings'
-import { gewinnWarum } from '../src/lib/mandant'
 
 const UHR = '2027-01-05T09:00:00Z'
 const M = 'ustva-2026-12'
@@ -277,7 +276,7 @@ test('Einstellungen als Sätze: Land des Finanzamts und Dauerfristverlängerung 
   await expect(page.getByText('Finanzamt Musterstadt, Steuernummer 12/345/67890')).toBeVisible() // synthetic, leakguard: allow
   await expect(page.getByText('Über Mein ELSTER: von Hand')).toBeVisible()
   await expect(page.getByTestId('gewinn-warum')).toContainText('Eine GmbH oder UG ist Handelsgesellschaft') // per Rechtsform (#22)
-  expect(S[gewinnWarum('ev')].de).toContain('nur für seinen wirtschaftlichen Geschäftsbetrieb') // e.V.: kb gewinnermittlung-ag-eg-verein.md
+  expect(S['gewinn.warum.ev'].de).toContain('nur für seinen wirtschaftlichen Geschäftsbetrieb') // e.V.: kb gewinnermittlung-ag-eg-verein.md (lib/mandant imports the runes router, which Playwright cannot load)
   await a11y(page)
   await keinZertifikat(page)
   await page.getByLabel('Land des Finanzamts').selectOption('NW')
