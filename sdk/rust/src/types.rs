@@ -12361,6 +12361,9 @@ pub struct Meiner {
     /// inhaber, teammitglied or berater.
     pub kind: String,
     pub mandant_anzeigename: String,
+    /// The areas of the app not offered on this Mandant (`installation.links` `nicht_angeboten`
+    /// as the policy narrows it for you here).
+    pub not_offered: Vec<String>,
     /// The capabilities in effect (all for the Inhaber).
     pub permissions: Rechte,
 }

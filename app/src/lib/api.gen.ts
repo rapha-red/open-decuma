@@ -21985,6 +21985,11 @@ export interface components {
             /** @description inhaber, teammitglied or berater. */
             kind: string;
             mandant_anzeigename: string;
+            /**
+             * @description The areas of the app not offered on this Mandant (`installation.links` `nicht_angeboten`
+             *     as the policy narrows it for you here).
+             */
+            not_offered: string[];
             /** @description The capabilities in effect (all for the Inhaber). */
             permissions: components["schemas"]["Rechte"];
         };

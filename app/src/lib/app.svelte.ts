@@ -90,6 +90,9 @@ export const seiteVon = (path: string) => app.seiten.find((p) => path === '/' + 
 /** A team member without "Verwalten" works in the books only; Konto keeps the tab Du. */
 export const verwaltet = () => !app.meiner || app.meiner.kind === 'inhaber' || !!app.meiner.permissions.verwalten
 export const inhaber = () => !app.meiner || app.meiner.kind === 'inhaber'
+/** An area of the app not offered here: on the open Mandant as the server narrows it for you,
+ * else the installation's list. */
+export const nichtAngeboten = (area: string) => (app.meiner?.not_offered ?? app.links.nicht_angeboten ?? []).includes(area)
 export const berater = () => app.meiner?.kind === 'berater'
 /** May give the Freigabe: the Inhaber, or a team member with the switch on; a Berater never. */
 export const darfFreigeben = () => !app.meiner || app.meiner.kind === 'inhaber' || (app.meiner.kind !== 'berater' && !!app.meiner.permissions.release)

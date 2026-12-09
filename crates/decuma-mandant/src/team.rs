@@ -705,6 +705,9 @@ pub struct Meiner {
     #[serde(rename = "permissions")]
     pub rechte: Rechte,
     pub freigabe_erlaubt: bool,
+    /// The areas of the app not offered on this Mandant (`installation.links` `nicht_angeboten`
+    /// as the policy narrows it for you here).
+    pub not_offered: Vec<String>,
 }
 
 /// The quiet line of the shell: which Mandant and whether the Zugriff allows a Freigabe.
@@ -738,12 +741,22 @@ impl Command for ZugriffMeiner {
                 zugriff_rechte(ctx.db(), account.0).await?.unwrap_or_default(),
             )
         };
+        let areas = ctx
+            .services
+            .get::<crate::NichtAngeboten>()
+            .map(|n| n.0.clone())
+            .unwrap_or_default();
+        let policy = ctx.policy.clone();
+        let not_offered = policy
+            .areas_not_offered(&mut ctx.tx, &ctx.actor, ctx.target, areas)
+            .await?;
         Ok(Meiner {
             art,
             beruf,
             mandant_anzeigename: name,
             freigabe_erlaubt: rechte.freigabe,
             rechte,
+            not_offered,
         })
     }
 }
