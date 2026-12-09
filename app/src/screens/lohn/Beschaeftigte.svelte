@@ -6,7 +6,7 @@
   import { command, hochladen, query, type Schemas } from '../../lib/api'
   import { t, datum } from '../../lib/i18n.svelte'
   import type { Key } from '../../lib/strings'
-  import { geld, typedNumber as zahl } from '../../lib/buch'
+  import { eingabe, geld, shownNumber, typedNumber as zahl } from '../../lib/buch'
   import { go } from '../../lib/router.svelte'
   import { toast } from '../../lib/toast.svelte'
   import { tip } from '../../lib/tip'
@@ -181,7 +181,7 @@
       kkFehler = x
     }
   }
-  const prozent = (v: string | number) => String(v).replace('.', t('lohn.dezimal')) + ' %'
+  const prozent = (v: string | number) => shownNumber(v) + ' %'
 </script>
 
 <Refusal {error} />
@@ -284,7 +284,7 @@
         <legend class="label">{t('lohn.g.person')}</legend>
         <label class="field"><span>{t('lohn.p.name')}</span><input bind:value={f.name} required autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.p.beginn')}</span><input type="date" bind:value={f.beginn} required /></label>
-        <label class="field"><span>{t('lohn.p.arbeitslohn.monat')}</span><input bind:value={f.arbeitslohn} required inputmode="decimal" placeholder="3.000,00" autocomplete="off" /></label>
+        <label class="field"><span>{t('lohn.p.arbeitslohn.monat')}</span><input bind:value={f.arbeitslohn} required inputmode="decimal" placeholder={eingabe(300000)} autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.p.iban')}</span><input class="mono" bind:value={f.iban} autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.p.anschrift')}</span><input bind:value={f.anschrift} autocomplete="off" /></label>
         <label class="field"><span>{t('lohn.p.geburtsdatum')}</span><input type="date" bind:value={f.geburtsdatum} /></label>
@@ -350,7 +350,8 @@
         <h3 class="label">{t('lohn.g.elstam')}</h3>
         <dl class="kv">
           <div><dt>{t('lohn.p.klasse')}</dt><dd>{s.lohnsteuer.steuerklasse}</dd></div>
-          <div><dt>{t('lohn.p.zkf')}</dt><dd>{String(s.lohnsteuer.kinderfreibetraege ?? '0').replace('.', t('lohn.dezimal'))}</dd></div>
+          <div><dt>{t('lohn.p.zkf')}</dt><dd>{shownNumber(s.lohnsteuer.kinderfreibetraege ?? '0')}</dd></div>
+          {#if Number(s.lohnsteuer.freibetrag_jahr)}<div><dt>{t('lohn.el.fb.jahr')}</dt><dd data-testid="freibetrag">{geld(s.lohnsteuer.freibetrag_jahr)}</dd></div>{/if}
           <div><dt>{t('lohn.p.konfession')}</dt><dd>{t(s.lohnsteuer.konfession ? (`lohn.konf.${s.lohnsteuer.konfession}` as Key) : 'lohn.konf.keine')}</dd></div>
           {#if s.lohnsteuer.kirchensteuer_kappung}<div><dt>{t('lohn.p.kappung.kurz')}</dt><dd data-testid="kappung">{t('lohn.p.kappung.ja')}</dd></div>{/if}
           <div><dt>{t('lohn.p.elstam_am')}</dt><dd>{datum(s.elstam_abgerufen_am)}</dd></div>

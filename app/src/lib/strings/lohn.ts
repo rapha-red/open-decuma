@@ -9,7 +9,6 @@ export const LOHN = {
   'lohn.tab.beschaeftigte': { de: 'Beschäftigte', en: 'Employees' },
   'lohn.tab.abrechnungen': { de: 'Abrechnung', en: 'Payroll run' },
   'lohn.tab.meldungen': { de: 'Meldungen', en: 'Returns' },
-  'lohn.dezimal': { de: ',', en: '.' },
   'lohn.ohne_einstellungen': { de: 'Für {monat} fehlen die Lohn-Einstellungen des Betriebs: das Land und die Umlage U1. Ohne sie rechnet Decuma den Monat nicht ab.', en: 'The payroll settings of the Betrieb are missing for {monat}: the Land and the Umlage U1. Without them Decuma does not run the month.' },
   'lohn.ohne_einstellungen.zu': { de: 'Lohn-Einstellungen eintragen', en: 'Enter the payroll settings' },
   'lohn.unbekannt': { de: 'Diesen Bereich von Lohn gibt es noch nicht.', en: 'This part of Lohn does not exist yet.' },
