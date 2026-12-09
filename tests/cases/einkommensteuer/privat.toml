@@ -175,3 +175,18 @@ aufwendungen = [{ art = "sonstige_vorsorge", betrag = "1000.00", getragen = "a" 
 geburtsdatum = "1955-01-10"
 vorsorge = { kv = "1000.00", pv = "200.00", zuschuss = false }
 renten = [{ art = "privat", beginn = "2020-02-01", jahresbetrag = "10000.00" }]
+
+[[fall]]
+id = "est.privat.person-a-divers"
+titel = "Person A: ein Ehemann und eine Person mit Geschlechtseintrag divers, nach Namen"
+klasse = "one partner divers: the name rule decides, not the Ehemann rule"
+quelle_kb = "einkommensteuer/zusammenveranlagung.md#Gemeinsame Erklärung, Schuld und Vollstreckung (Reihenfolge im Vordruck)"
+norm = "Anleitung zur Einkommensteuererklärung 2025, Hauptvordruck, Persönliche Angaben - Person A: „Die Regeln gelten auch für Ehen, wenn eine oder beide Personen den Geschlechtseintrag ‚divers‘ haben.“"
+norm_url = "https://www.elster.de/eportal/helpGlobal?themaGlobal=help_est_ufa_10_2025"
+herleitung = "Nachname Albrecht kommt alphabetisch vor Zimmer: Alex Albrecht ist Person A, obwohl Max Zimmer männlich ist und zuerst erfasst wurde."
+[fall.gegeben]
+erfasst_als_erste = { vorname = "Max", nachname = "Zimmer", geschlecht = "männlich", geburtsdatum = "1980-01-01" }
+erfasst_als_zweite = { vorname = "Alex", nachname = "Albrecht", geschlecht = "divers", geburtsdatum = "1985-01-01" }
+[fall.erwartet]
+person_a = "Alex Albrecht"
+person_b = "Max Zimmer"

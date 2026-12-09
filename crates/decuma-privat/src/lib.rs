@@ -845,6 +845,9 @@ pub struct Geladen {
     pub veranlagungsart: Option<v::Veranlagungsart>,
     pub haelftig: bool,
     pub steuernummer: Option<String>,
+    /// Two Persons and neither the rule of the form (a Geschlechtseintrag missing) nor the
+    /// household decides Person A.
+    pub person_a_open: bool,
 }
 
 pub(crate) async fn laden(ctx: &mut Ctx, jahr: i32) -> Result<Geladen, Error> {
@@ -912,10 +915,12 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
         .await?;
 
     let stamm_von = |art: &str, bezug: Uuid| stamm.iter().find(|s| s.art == art && s.bezug == Some(bezug));
-    // Person A by the rule of the form, or as the household corrected it.
+    // Person A by the rule of the form, or as the household corrected it; while neither decides,
+    // the order of entry and a question (`person_a_open`).
+    let mut person_a_open = false;
     if personen_db.len() == 2 {
         let a = match person_a.and_then(|id| personen_db.iter().position(|p| p.0 == id)) {
-            Some(i) => i,
+            Some(i) => Some(i),
             None => {
                 let st: Vec<PersonStamm> = personen_db
                     .iter()
@@ -933,7 +938,8 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
                 v::person_a(&daten)
             }
         };
-        if a == 1 {
+        person_a_open = a.is_none();
+        if a == Some(1) {
             personen_db.swap(0, 1);
         }
     }
@@ -1154,6 +1160,7 @@ pub(crate) async fn laden_mit(ctx: &mut Ctx, jahr: i32, dazu: Option<AngabeInfo>
         veranlagungsart,
         haelftig,
         steuernummer,
+        person_a_open,
     })
 }
 

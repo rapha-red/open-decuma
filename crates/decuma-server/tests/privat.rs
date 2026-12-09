@@ -1217,6 +1217,130 @@ async fn a_topic_not_computed_takes_the_persons_own_entry() {
     i.ende().await;
 }
 
+/// Person A comes first in tax_return.get by the rule of the form, not by the order of entry
+/// (#70; kb einkommensteuer/zusammenveranlagung.md, Anleitung 2025 zum Hauptvordruck, Person A):
+/// the husband, entered second, leads on every read.
+#[tokio::test(flavor = "multi_thread")]
+async fn person_a_leads_though_created_second() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("erika.mustermann@example.com").await;
+    let (_, r) = i
+        .post(
+            "/v1/commands/mandant.create",
+            &t,
+            None,
+            json!({ "display_name": "Haushalt", "mandantenart": "natuerliche_person",
+                    "persons": [{ "first_name": "Erika", "last_name": "Mustermann" }] }),
+            None,
+        )
+        .await;
+    let m = r["mandant_id"].as_str().unwrap().to_string();
+    let erika = i.q(&t, &m, "mandant.get", json!({})).await["persons"][0]["id"].clone();
+    let max = i
+        .ok(
+            &t,
+            &m,
+            "person.create",
+            json!({ "first_name": "Max", "last_name": "Mustermann" }),
+        )
+        .await["id"]
+        .clone();
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    for (p, g) in [(&erika, "weiblich"), (&max, "männlich")] {
+        i.ok(
+            &t,
+            &m,
+            "private.set_master_record",
+            json!({ "kind": "person", "bezug": p, "werte": { "geschlecht": g } }),
+        )
+        .await;
+    }
+    for _ in 0..2 {
+        let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+        let ids: Vec<&Value> = e["persons"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
+        assert_eq!(ids, [&max, &erika], "{}", e["persons"]);
+    }
+    i.ende().await;
+}
+
+/// Without a Geschlechtseintrag the rule of the form cannot name Person A and the names never do:
+/// tax_return.get keeps the order of entry on every read and asks who is Person A, answered by
+/// tax_return.configure person_a (#70; kb einkommensteuer/zusammenveranlagung.md).
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_geschlechtseintrag_person_a_is_asked() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("max.mustermann@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt").await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    let gefragt = |e: &Value| {
+        e["offene_punkte"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["code"] == "person_a_open")
+    };
+    for _ in 0..2 {
+        let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+        let namen: Vec<&str> = e["persons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(namen, ["Max Mustermann", "Erika Mustermann"]);
+        assert!(gefragt(&e), "{}", e["offene_punkte"]);
+    }
+    i.ok(
+        &t,
+        &m,
+        "tax_return.configure",
+        json!({ "year": 2025, "person_a": p[1] }),
+    )
+    .await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(e["persons"][0]["id"], p[1].as_str());
+    assert!(!gefragt(&e));
+    i.ende().await;
+}
+
+/// Employment stated in the situation opens the work sections before any Lohnsteuerbescheinigung
+/// (#71); the Lohnsteuerbescheinigung is listed as missing for that Person (kb
+/// einkommensteuer/interview-merkmale-und-fragen.md, Merkmal 2: Arbeitnehmer, Unterlagen).
+#[tokio::test(flavor = "multi_thread")]
+async fn employment_stated_opens_the_work_sections_without_a_lohnsteuerbescheinigung() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("max.mustermann@example.com").await;
+    let (m, _) = i.haushalt(&t, "Haushalt").await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    let lage = json!({ "persons": [{ "income": [{ "kind": "employee" }] }, { "income": [] }] });
+    i.ok(
+        &t,
+        &m,
+        "input.set",
+        json!({ "year": 2025, "kind": "situation", "werte": lage }),
+    )
+    .await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert!(
+        e["abschnitte"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["abschnitt"] == "wege"),
+        "{}",
+        e["abschnitte"]
+    );
+    let fehlt: Vec<&Value> = e["offene_punkte"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["code"] == "beleg_fehlt")
+        .map(|p| &p["person"])
+        .collect();
+    assert_eq!(fehlt, [&e["persons"][0]["id"]], "{}", e["offene_punkte"]);
+    i.ende().await;
+}
+
 /// The situation decides what is asked (#65): stored with input.set, planned by
 /// tax_return.questions, and the sections it rules out leave the interview (they can still be
 /// opened); a situation passed in plans without the stored one.

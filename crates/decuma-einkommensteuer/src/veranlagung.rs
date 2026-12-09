@@ -1331,17 +1331,21 @@ pub fn festzusetzende(tarifliche: Decimal, e35: Decimal, e35a: Decimal, kinderge
 }
 
 /// Who is Person A on the form (kb zusammenveranlagung.md, "Gemeinsame Erklärung": the husband;
-/// in a marriage of two women or two men the one whose Nachname comes first, then the Vorname,
-/// then the older). Input per Person: (Vorname, Nachname, Geschlecht, Geburtsdatum); returns the
-/// index of Person A. The person can correct the assignment.
-pub fn person_a(personen: &[(&str, &str, Option<&str>, Option<NaiveDate>)]) -> usize {
+/// in a marriage of two women or two men, or with a partner "divers", the one whose Nachname
+/// comes first, then the Vorname, then the older). Input per Person: (Vorname, Nachname, Geschlecht, Geburtsdatum); returns the
+/// index of Person A, none while a Geschlechtseintrag is missing (the rule needs both; the names
+/// alone never decide). The person can correct the assignment.
+pub fn person_a(personen: &[(&str, &str, Option<&str>, Option<NaiveDate>)]) -> Option<usize> {
     if personen.len() < 2 {
-        return 0;
+        return Some(0);
     }
-    let mann = |i: usize| personen[i].2 == Some("männlich");
-    match (mann(0), mann(1)) {
-        (true, false) => 0,
-        (false, true) => 1,
+    if personen.iter().any(|p| p.2.is_none()) {
+        return None;
+    }
+    // The husband only in a marriage of a man and a woman; with "divers" the names decide.
+    Some(match (personen[0].2, personen[1].2) {
+        (Some("männlich"), Some("weiblich")) => 0,
+        (Some("weiblich"), Some("männlich")) => 1,
         _ => {
             let schluessel = |i: usize| {
                 (
@@ -1352,7 +1356,7 @@ pub fn person_a(personen: &[(&str, &str, Option<&str>, Option<NaiveDate>)]) -> u
             };
             if schluessel(1) < schluessel(0) { 1 } else { 0 }
         }
-    }
+    })
 }
 
 // --- Engine ------------------------------------------------------------------------------------

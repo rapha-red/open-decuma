@@ -584,32 +584,8 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
         }
         "erklaerung" => {
             if hat("erfasst_als_erste") {
-                let ps: Vec<&Value> = vec![g(c, "erfasst_als_erste"), g(c, "erfasst_als_zweite")];
-                let daten: Vec<_> = ps
-                    .iter()
-                    .map(|x| {
-                        (
-                            x["vorname"].as_str().unwrap_or(""),
-                            x["nachname"].as_str().unwrap_or(""),
-                            x["geschlecht"].as_str(),
-                            x["geburtsdatum"].as_str().and_then(|d| d.parse().ok()),
-                        )
-                    })
-                    .collect();
-                let a = person_a(&daten);
-                let gleich = daten[0].0 == daten[1].0 && daten[0].1 == daten[1].1;
-                let name = |i: usize| {
-                    let n = format!("{} {}", daten[i].0, daten[i].1);
-                    if gleich {
-                        format!(
-                            "{n}, geboren {}",
-                            daten[i].3.map(|d: NaiveDate| d.to_string()).unwrap_or_default()
-                        )
-                    } else {
-                        n
-                    }
-                };
-                ist.set("person_a", name(a)).set("person_b", name(1 - a));
+                let (a, b) = person_a_namen(c);
+                ist.set("person_a", a).set("person_b", b);
             } else {
                 let mut h = einfacher_haushalt(j, vec![Person::default()]);
                 let zusammen = g(c, "lohn_nach_paragraf_38_abs_3a_satz_7_zusammengerechnet")
@@ -2173,6 +2149,37 @@ fn invarianten(alle: &BTreeMap<String, Value>) -> (usize, Vec<String>) {
     (n, fehler)
 }
 
+/// Person A and Person B by the rule of the form, as names (with the birth date when the names are
+/// equal), from `erfasst_als_erste` and `erfasst_als_zweite` in the order of entry.
+fn person_a_namen(c: &Value) -> (String, String) {
+    let ps: Vec<&Value> = vec![g(c, "erfasst_als_erste"), g(c, "erfasst_als_zweite")];
+    let daten: Vec<_> = ps
+        .iter()
+        .map(|x| {
+            (
+                x["vorname"].as_str().unwrap_or(""),
+                x["nachname"].as_str().unwrap_or(""),
+                x["geschlecht"].as_str(),
+                x["geburtsdatum"].as_str().and_then(|d| d.parse().ok()),
+            )
+        })
+        .collect();
+    let a = person_a(&daten).expect("the cases record both Geschlechtseinträge");
+    let gleich = daten[0].0 == daten[1].0 && daten[0].1 == daten[1].1;
+    let name = |i: usize| {
+        let n = format!("{} {}", daten[i].0, daten[i].1);
+        if gleich {
+            format!(
+                "{n}, geboren {}",
+                daten[i].3.map(|d: NaiveDate| d.to_string()).unwrap_or_default()
+            )
+        } else {
+            n
+        }
+    };
+    (name(a), name(1 - a))
+}
+
 /// Own cases (`tests/cases/einkommensteuer/*.toml`): a Haushalt as the engine reads it, expected
 /// values of the serialized Ergebnis by dotted path, open points raised (`erwartet_offen`, with its
 /// Person `erwartet_offen_person`) or not (`nicht_offen`); any other blocking point fails the case. Returns (cases, failures).
@@ -2186,6 +2193,15 @@ fn eigene_faelle() -> (usize, Vec<String>) {
         for c in serde_json::to_value(t).unwrap()["fall"].as_array().unwrap() {
             n += 1;
             let id = c["id"].as_str().unwrap();
+            // Person A on the form: the order of entry against the rule of the form.
+            if !c["gegeben"]["erfasst_als_erste"].is_null() {
+                let ist = person_a_namen(c);
+                let soll = (c["erwartet"]["person_a"].as_str(), c["erwartet"]["person_b"].as_str());
+                if (Some(ist.0.as_str()), Some(ist.1.as_str())) != soll {
+                    fehler.push(format!("FAILED {id}: expected {soll:?}, engine {ist:?}"));
+                }
+                continue;
+            }
             // The tax estimate (#207): the input of `estimate::estimate`, its Estimate or open point.
             if !c["gegeben"]["schaetzung"].is_null() {
                 if let Some(d) = schaetzung_fall(c) {

@@ -1413,6 +1413,41 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             person: None,
         });
     }
+    if g.person_a_open {
+        offene.push(Punkt {
+            code: "person_a_open".into(),
+            text: tx(
+                sp,
+                "Who is Person A on the form? Record the Geschlechtseintrag of both Persons, or name Person A (tax_return.configure, person_a).",
+                "Wer ist Person A im Vordruck? Erfasse den Geschlechtseintrag beider Personen oder bestimme Person A (tax_return.configure, person_a).",
+            ),
+            sperrt: false,
+            abschnitt: Some("personen".into()),
+            person: None,
+        });
+    }
+    // Employment stated, no Lohnsteuerbescheinigung yet: the document is missing, the sections are
+    // open (#71). Persons of the situation are in the order of `personen` (Person A first).
+    let lage = gespeicherte_lage(&g).unwrap_or_default();
+    for (p, _) in g.personen.iter().zip(&lage.persons).filter(|(p, s)| {
+        s.expects_lohnsteuerbescheinigung()
+            && !g
+                .angaben
+                .iter()
+                .any(|a| a.art == "lohnsteuerbescheinigung" && a.bezug == Some(p.id))
+    }) {
+        offene.push(Punkt {
+            code: "beleg_fehlt".into(),
+            text: tx(
+                sp,
+                format!("A Beleg is missing for Lohnsteuerbescheinigung ({}).", p.name),
+                format!("Ein Beleg fehlt für Lohnsteuerbescheinigung ({}).", p.name),
+            ),
+            sperrt: false,
+            abschnitt: Some("arbeit".into()),
+            person: Some(p.id),
+        });
+    }
     for h in hinweise.iter().filter(|h| h.zustand == "offen" && h.quelle != "regel") {
         offene.push(Punkt {
             code: "hinweis_offen".into(),
@@ -1585,7 +1620,8 @@ fn relevante_abschnitte(g: &Geladen) -> Vec<&'static str> {
 fn relevante_abschnitte_alle(g: &Geladen) -> Vec<&'static str> {
     let h = &g.haushalt;
     let mut v = vec!["personen"];
-    if h.personen.iter().any(|p| !p.lohn.is_empty()) {
+    let works = gespeicherte_lage(g).is_some_and(|s| s.persons.iter().any(|p| p.works()));
+    if works || h.personen.iter().any(|p| !p.lohn.is_empty()) {
         v.extend(["arbeit", "wege", "arbeitsmittel"]);
     }
     v.extend(["vorsorge", "kinder", "spenden", "haushalt", "agb"]);
