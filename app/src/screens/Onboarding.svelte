@@ -6,7 +6,7 @@
   import { command, query, mandantHeader } from '../lib/api'
   import { app, laden, wechseln } from '../lib/app.svelte'
   import { t, datum } from '../lib/i18n.svelte'
-  import { FORMEN, heute, type Rechtsform } from '../lib/mandant'
+  import { FORMEN, gewinnWarum, heute, type Rechtsform } from '../lib/mandant'
   import { typedNumber } from '../lib/buch'
   import { go } from '../lib/router.svelte'
   import { S, type Key } from '../lib/strings'
@@ -228,7 +228,8 @@
     }
   }
 
-  const hilfe = $derived((['erkennen', 'steht', 'warum'] as const).map((h) => [h, `ob.${schritt}.${h}`] as const).filter(([, k]) => k in S))
+  // the Gewinnermittlung explains itself per Rechtsform (a natürliche Person has none)
+  const hilfe = $derived((['erkennen', 'steht', 'warum'] as const).map((h) => [h, schritt === 'gewinn' && h === 'warum' ? gewinnWarum(a.art === 'selbst' ? null : a.form) : `ob.${schritt}.${h}`] as const).filter(([, k]) => k in S))
 </script>
 
 <header class="bare-top">

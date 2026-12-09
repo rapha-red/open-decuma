@@ -277,6 +277,7 @@ test('Einstellungen als Sätze: Land des Finanzamts und Dauerfristverlängerung 
   await expect(page.getByText('Umsatzsteuerpflichtig, Voranmeldung jeden Monat')).toBeVisible()
   await expect(page.getByText('Finanzamt Musterstadt, Steuernummer 12/345/67890')).toBeVisible() // synthetic, leakguard: allow
   await expect(page.getByText('Über Mein ELSTER: von Hand')).toBeVisible()
+  await expect(page.getByTestId('gewinn-warum')).toContainText('Eine GmbH oder UG ist Handelsgesellschaft') // per Rechtsform (#22)
   await a11y(page)
   await keinZertifikat(page)
   await page.getByLabel('Land des Finanzamts').selectOption('NW')

@@ -8,7 +8,7 @@
   import { tip } from '../lib/tip'
   import { toast } from '../lib/toast.svelte'
   import { cent, eingabe, geld, typedNumber } from '../lib/buch'
-  import { heute } from '../lib/mandant'
+  import { gewinnWarum, heute } from '../lib/mandant'
   import type { Key } from '../lib/strings'
   import { lesen, ausfuehren, type Einstellungen } from '../lib/steuern'
   import Refusal from '../lib/Refusal.svelte'
@@ -185,16 +185,19 @@
     <li class="row">
       <span class="row-label"><span class="term" use:tip={t('einst.gewinn.tip')}>{t('einst.gewinn')}</span></span>
       {#if e.gewinnermittlung_vorschlag === 'bilanz'}
-        <span class="row-value">{t('einst.gewinn.fest', { rechtsform: app.info?.rechtsform ? t(`rf.${app.info.rechtsform}`) : '' })}</span>
+        <div class="row-value">{t('einst.gewinn.fest', { rechtsform: app.info?.rechtsform ? t(`rf.${app.info.rechtsform}`) : '' })}<p class="quiet small" data-testid="gewinn-warum">{t(gewinnWarum(app.info?.rechtsform))}</p></div>
         <span></span>
       {:else}
-        <label class="row-value">
-          <span class="sr">{t('einst.gewinn')}</span>
-          <select value={e.gewinnermittlung ?? ''} disabled={busy} onchange={(x) => gewinn(x.currentTarget.value as Gewinn)}>
-            {#if !e.gewinnermittlung}<option value="">{t('einst.gewinn.offen')}</option>{/if}
-            {#each ['einnahmenueberschuss', 'bilanz'] as const as g (g)}<option value={g}>{t(`wert.gewinn.${g}`)}</option>{/each}
-          </select>
-        </label>
+        <div class="row-value">
+          <label>
+            <span class="sr">{t('einst.gewinn')}</span>
+            <select value={e.gewinnermittlung ?? ''} disabled={busy} aria-describedby="gewinn-warum" onchange={(x) => gewinn(x.currentTarget.value as Gewinn)}>
+              {#if !e.gewinnermittlung}<option value="">{t('einst.gewinn.offen')}</option>{/if}
+              {#each ['einnahmenueberschuss', 'bilanz'] as const as g (g)}<option value={g}>{t(`wert.gewinn.${g}`)}</option>{/each}
+            </select>
+          </label>
+          <p class="quiet small" id="gewinn-warum" data-testid="gewinn-warum">{t(gewinnWarum(app.info?.rechtsform))}</p>
+        </div>
         {#if !e.gewinnermittlung && e.gewinnermittlung_vorschlag}
           <button type="button" class="link-btn" disabled={busy} onclick={() => gewinn(e!.gewinnermittlung_vorschlag!)}>{t('einst.gewinn.vorschlag', { wert: t(`wert.gewinn.${e.gewinnermittlung_vorschlag}`) })}</button>
         {:else}

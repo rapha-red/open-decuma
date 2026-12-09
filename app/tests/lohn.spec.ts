@@ -117,7 +117,7 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
 
 // A typed rate reads "1.5" and "1,5" alike, never 15; "5.000" above is five thousand (German grouping).
 test('Lohn: Sätze der Krankenkasse mit Punkt oder Komma', async ({ page }) => {
-  await mandant(page)
+  const { h, kk } = await mandant(page)
   await page.goto('/#/lohn/beschaeftigte')
   const d = page.locator('details', { has: page.locator('summary', { hasText: 'Krankenkasse anlegen' }) })
   await d.locator('summary').click()
@@ -129,6 +129,17 @@ test('Lohn: Sätze der Krankenkasse mit Punkt oder Komma', async ({ page }) => {
   await d.getByLabel('Umlagesatz U2 in Prozent').fill('0.25')
   await d.getByRole('button', { name: 'Krankenkasse anlegen' }).click()
   await expect(page.locator('li.kk', { hasText: 'Zweite Kasse' })).toContainText('Zusatzbeitrag 1,50 % · U1 1,50 % · U2 0,25 %')
+  // the ELStAM form reads and shows German numbers: "1.200,50" is 1200.50, shown as 1.200,50 € and 1200,50 (#22)
+  const p = await api(page.request, 'commands', 'employee.create', { name: 'Anna Beispiel', valid_from: '2026-01-01', stand: stand(kk, '2026-01-01', '3000.00') }, h)
+  expect(p.status, JSON.stringify(p.body)).toBe(200)
+  await page.goto(`/#/lohn/beschaeftigte/${p.body.employee_id}`)
+  await page.reload() // the list was read before the person existed
+  const el = page.getByTestId('elstam')
+  await el.locator('summary').click()
+  await el.getByTestId('fb-jahr').fill('1.200,50')
+  await el.getByRole('button', { name: 'Abruf eintragen' }).click()
+  await expect(page.getByTestId('freibetrag')).toHaveText('1.200,50 €')
+  await expect(el.getByTestId('fb-jahr')).toHaveValue('1200,50')
 })
 
 test('Lohn: wechselt die Belegschaft im Quartal, wartet die Freigabe auf die Zahl der Arbeitnehmer', async ({ page }) => {
