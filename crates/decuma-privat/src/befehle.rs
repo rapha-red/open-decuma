@@ -1413,6 +1413,19 @@ pub(crate) async fn lesen(ctx: &mut Ctx, jahr: i32) -> Result<Erklaerung, Error>
             person: None,
         });
     }
+    if g.person_a_open {
+        offene.push(Punkt {
+            code: "person_a_open".into(),
+            text: tx(
+                sp,
+                "Who is Person A on the form? Record the Geschlechtseintrag of both Persons, or name Person A (tax_return.configure, person_a).",
+                "Wer ist Person A im Vordruck? Erfasse den Geschlechtseintrag beider Personen oder bestimme Person A (tax_return.configure, person_a).",
+            ),
+            sperrt: false,
+            abschnitt: Some("personen".into()),
+            person: None,
+        });
+    }
     // Employment stated, no Lohnsteuerbescheinigung yet: the document is missing, the sections are
     // open (#71). Persons of the situation are in the order of `personen` (Person A first).
     let lage = gespeicherte_lage(&g).unwrap_or_default();

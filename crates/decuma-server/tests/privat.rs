@@ -1263,6 +1263,46 @@ async fn person_a_leads_though_created_second() {
     i.ende().await;
 }
 
+/// Without a Geschlechtseintrag the rule of the form cannot name Person A and the names never do:
+/// tax_return.get keeps the order of entry on every read and asks who is Person A, answered by
+/// tax_return.configure person_a (#70; kb einkommensteuer/zusammenveranlagung.md).
+#[tokio::test(flavor = "multi_thread")]
+async fn without_a_geschlechtseintrag_person_a_is_asked() {
+    let i = start("2026-03-02T09:00:00Z").await;
+    let t = i.account("max.mustermann@example.com").await;
+    let (m, p) = i.haushalt(&t, "Haushalt").await;
+    i.ok(&t, &m, "tax_return.create", json!({ "year": 2025 })).await;
+    let gefragt = |e: &Value| {
+        e["offene_punkte"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["code"] == "person_a_open")
+    };
+    for _ in 0..2 {
+        let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+        let namen: Vec<&str> = e["persons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(namen, ["Max Mustermann", "Erika Mustermann"]);
+        assert!(gefragt(&e), "{}", e["offene_punkte"]);
+    }
+    i.ok(
+        &t,
+        &m,
+        "tax_return.configure",
+        json!({ "year": 2025, "person_a": p[1] }),
+    )
+    .await;
+    let e = i.q(&t, &m, "tax_return.get", json!({ "year": 2025 })).await;
+    assert_eq!(e["persons"][0]["id"], p[1].as_str());
+    assert!(!gefragt(&e));
+    i.ende().await;
+}
+
 /// Employment stated in the situation opens the work sections before any Lohnsteuerbescheinigung
 /// (#71); the Lohnsteuerbescheinigung is listed as missing for that Person (kb
 /// einkommensteuer/interview-merkmale-und-fragen.md, Merkmal 2: Arbeitnehmer, Unterlagen).

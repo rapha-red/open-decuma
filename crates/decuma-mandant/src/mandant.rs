@@ -102,14 +102,16 @@ pub const DEFAULT_RICHTLINIE: &[(&str, &str, &str)] = &[
     ("agent", "external_communication", "ask"),
 ];
 
-async fn person_anlegen(ctx: &mut Ctx, mandant: MandantId, p: &PersonNeu) -> Result<Uuid, Error> {
+/// `nr`: the place of the Person in its Command; it keeps the order of entry when several Persons
+/// are created at one `ctx.now` (Personen are listed by `angelegt_am`).
+async fn person_anlegen(ctx: &mut Ctx, mandant: MandantId, p: &PersonNeu, nr: i64) -> Result<Uuid, Error> {
     let id = Uuid::new_v4();
     sqlx::query("insert into person (mandant_id, id, vorname, nachname, angelegt_am) values ($1, $2, $3, $4, $5)")
         .bind(mandant.0)
         .bind(id)
         .bind(&p.vorname)
         .bind(&p.nachname)
-        .bind(ctx.now)
+        .bind(ctx.now + chrono::Duration::microseconds(nr))
         .execute(ctx.db())
         .await?;
     Ok(id)
@@ -273,8 +275,8 @@ impl Command for Anlegen {
         .execute(ctx.db())
         .await?;
         let mut personen = vec![];
-        for person in &p.personen {
-            personen.push(person_anlegen(ctx, id, person).await?);
+        for (nr, person) in (0..).zip(&p.personen) {
+            personen.push(person_anlegen(ctx, id, person, nr).await?);
         }
         let betrieb_id = if natuerlich {
             None
@@ -2160,7 +2162,7 @@ impl Command for PersonAnlegen {
         }
         let m = MandantId(ctx.target.id());
         Ok(Id {
-            id: person_anlegen(ctx, m, &p).await?,
+            id: person_anlegen(ctx, m, &p, n).await?,
         })
     }
 }

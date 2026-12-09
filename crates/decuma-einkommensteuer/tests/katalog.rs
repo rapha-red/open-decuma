@@ -596,7 +596,7 @@ fn fall(datei: &str, c: &Value, alle: &BTreeMap<String, Value>) -> R {
                         )
                     })
                     .collect();
-                let a = person_a(&daten);
+                let a = person_a(&daten).expect("the cases record both Geschlechtseinträge");
                 let gleich = daten[0].0 == daten[1].0 && daten[0].1 == daten[1].1;
                 let name = |i: usize| {
                     let n = format!("{} {}", daten[i].0, daten[i].1);
