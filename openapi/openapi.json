@@ -35213,6 +35213,13 @@
           "mandant_anzeigename": {
             "type": "string"
           },
+          "not_offered": {
+            "description": "The areas of the app not offered on this Mandant (`installation.links` `nicht_angeboten`\nas the policy narrows it for you here).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "permissions": {
             "$ref": "#/components/schemas/Rechte",
             "description": "The capabilities in effect (all for the Inhaber)."
@@ -35222,7 +35229,8 @@
           "kind",
           "mandant_anzeigename",
           "permissions",
-          "freigabe_erlaubt"
+          "freigabe_erlaubt",
+          "not_offered"
         ],
         "type": "object"
       },

@@ -1,14 +1,14 @@
 // Shared bits of the Lohn screens: the right "Sieht Lohn", the types of the payroll queries and the
 // labels of a month and an Anmeldungszeitraum.
 import type { Schemas, QueryResult } from './api'
-import { app } from './app.svelte'
+import { app, nichtAngeboten } from './app.svelte'
 import { lang } from './i18n.svelte'
 import { heute } from './mandant'
 
 /** "Sieht Lohn": the Inhaber always, a team member or Berater only with the switch; nobody
- * where the installation does not offer payroll (`installation.links` nicht_angeboten). */
+ * where payroll is not offered (`nichtAngeboten`). */
 export const siehtLohn = () =>
-  !app.links.nicht_angeboten?.includes('lohn') && (!app.meiner || app.meiner.kind === 'inhaber' || !!app.meiner.permissions.lohn)
+  !nichtAngeboten('lohn') && (!app.meiner || app.meiner.kind === 'inhaber' || !!app.meiner.permissions.lohn)
 
 export type Arbeitnehmer = Schemas['ArbeitnehmerZeile']
 export type Stand = Schemas['Stand']

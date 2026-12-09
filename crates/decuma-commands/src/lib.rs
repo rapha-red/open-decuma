@@ -1963,6 +1963,19 @@ pub trait Policy: Send + Sync {
         let _ = (db, actor, target, entry);
         Box::pin(async { Ok(()) })
     }
+    /// Of the areas of the app this build does not offer (`installation.links` `nicht_angeboten`),
+    /// those still not offered to this Actor on this target: a build opens an area per Mandant
+    /// here. All of them by default.
+    fn areas_not_offered<'a>(
+        &'a self,
+        db: &'a mut PgConnection,
+        actor: &'a Actor,
+        target: Target,
+        areas: Vec<String>,
+    ) -> BoxFuture<'a, Result<Vec<String>, Error>> {
+        let _ = (db, actor, target);
+        Box::pin(async { Ok(areas) })
+    }
     /// Whether an Event of the target, with this payload, may reach the Actor (one the Actor is
     /// admitted to): the agent runtime gets only what the same Actor reads with `event.poll`.
     /// Required, so that a policy around another one hands it on rather than letting every Event

@@ -6826,6 +6826,7 @@ class Meiner(TypedDict):
     freigabe_erlaubt: bool
     kind: str
     mandant_anzeigename: str
+    not_offered: list[str]
     permissions: Rechte
 
 
