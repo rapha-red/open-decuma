@@ -247,7 +247,8 @@ impl Command for Fetch {
             );
         }
         let tag = NaiveDate::from_ymd_opt(p.year, 12, 31).ok_or_else(|| internal("year"))?;
-        let regeln: Vec<Regel> = match decuma_regelwerk::gueltig(ctx.db(), "einkommensteuer", "vast_lstb", tag).await? {
+        let regeln: Vec<Regel> = match decuma_regelwerk::gueltig_lesen(ctx, "einkommensteuer", "vast_lstb", tag).await?
+        {
             Some(r) => serde_json::from_value(r.inhalt).map_err(internal)?,
             None => {
                 return Err(

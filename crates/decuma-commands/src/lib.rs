@@ -1302,6 +1302,10 @@ impl Ctx {
         let key = format!("{:?} {key}", self.target);
         self.memo.as_ref()?.get(&key)?.clone().downcast().ok()
     }
+    /// Whether this call keeps values with [`Ctx::memo_put`] (a query; never a Command).
+    pub fn memoizes(&self) -> bool {
+        self.memo.is_some()
+    }
     /// Keeps `v` for the rest of this query, for the current target (a no-op in a Command).
     pub fn memo_put<T: std::any::Any + Send + Sync>(&mut self, key: String, v: T) {
         let key = format!("{:?} {key}", self.target);

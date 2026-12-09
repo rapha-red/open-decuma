@@ -132,7 +132,7 @@ pub(crate) async fn erklaerung_da(ctx: &mut Ctx, jahr: i32) -> Result<(), Error>
 /// The rule data of the Veranlagungsjahr.
 pub(crate) async fn parameter(ctx: &mut Ctx, jahr: i32) -> Result<Parameter, Error> {
     let tag = NaiveDate::from_ymd_opt(jahr, 12, 31).ok_or_else(|| internal("year"))?;
-    let r = decuma_regelwerk::gueltig(ctx.db(), "einkommensteuer", "veranlagung", tag)
+    let r = decuma_regelwerk::gueltig_lesen(ctx, "einkommensteuer", "veranlagung", tag)
         .await?
         .ok_or_else(|| internal(format!("no rule data einkommensteuer for {jahr}")))?;
     Ok(Parameter::aus_inhalt(jahr, &r.inhalt))

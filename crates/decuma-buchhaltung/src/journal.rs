@@ -133,6 +133,7 @@ pub struct Konto {
 }
 
 /// The Kontenplan of a Betrieb with the Steuerschlüssel valid on the day of a Buchung.
+#[derive(Clone)]
 pub struct Plan {
     pub betrieb: Uuid,
     pub version: Version,
@@ -270,6 +271,18 @@ pub fn konten_der_regeln(
 /// own Konto, the version valid on that day; `anlegen` records it) plus its own Konten; and the
 /// Steuerschlüssel valid on `datum`.
 pub async fn plan(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
+    // Read once per query (a query never creates the Kontenplan): reports and checks of one query
+    // read the same plan many times (#31).
+    let key = format!("decuma_buchhaltung::journal::plan {betrieb} {datum}");
+    if let Some(p) = ctx.memo::<Plan>(&key) {
+        return Ok((*p).clone());
+    }
+    let p = plan_lesen(ctx, betrieb, datum, anlegen).await?;
+    ctx.memo_put(key, p.clone());
+    Ok(p)
+}
+
+async fn plan_lesen(ctx: &mut Ctx, betrieb: Uuid, datum: NaiveDate, anlegen: bool) -> Result<Plan, Error> {
     let row: Option<(String, NaiveDate)> =
         sqlx::query_as("select kontenrahmen, kontenrahmen_ab from kontenplan where betrieb_id = $1")
             .bind(betrieb)

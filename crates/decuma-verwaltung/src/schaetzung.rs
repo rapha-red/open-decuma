@@ -366,7 +366,7 @@ pub async fn schaetzung(
     } else {
         silvester
     };
-    let Some(r) = decuma_regelwerk::gueltig(ctx.db(), "einkommensteuer", "veranlagung", heute.min(silvester)).await?
+    let Some(r) = decuma_regelwerk::gueltig_lesen(ctx, "einkommensteuer", "veranlagung", heute.min(silvester)).await?
     else {
         return Ok(Ok(None));
     };

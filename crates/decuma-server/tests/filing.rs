@@ -1767,7 +1767,7 @@ async fn slow_the_stated_quarterly_period_gives_quarters_and_one_rueckfrage_wher
 }
 
 /// attention.list on the seed (issue #226) at the Startseite's clock and in a running year: its year-end Hinweise are exactly the Hinweise of each year's closing.workbook (the running
-/// year computes only its checks).
+/// year computes only its checks), and it answers within its time budget (#31).
 #[tokio::test(flavor = "multi_thread")]
 async fn attention_year_end_hints_match_the_workbook() {
     for uhr in ["2027-01-05T09:00:00Z", "2026-11-24T09:00:00Z"] {
@@ -1775,7 +1775,18 @@ async fn attention_year_end_hints_match_the_workbook() {
         let t = i.anmelden("erika.muster@example.com", "muster-passwort-2026").await;
         let (_, l) = i.post("/v1/queries/mandant.list", &t, None, json!({})).await;
         let m = l["rows"][0]["mandant_id"].as_str().unwrap().to_string();
-        let a = i.q(&t, &m, "attention.list", json!({})).await;
+        // #31: the fastest of three within the budget (about 1 s in a debug build on a busy host, 2 s
+        // before #31). A debug build beside the gate's parallel run needs headroom, as in
+        // reports.rs: the bound fails a regression of several times, it is not a benchmark.
+        let mut ms = u128::MAX;
+        let mut a = Value::Null;
+        for _ in 0..3 {
+            let t0 = std::time::Instant::now();
+            a = i.q(&t, &m, "attention.list", json!({})).await;
+            ms = ms.min(t0.elapsed().as_millis());
+        }
+        eprintln!("latency attention.list {uhr}: {ms} ms");
+        assert!(ms < 5_000, "attention.list took {ms} ms");
         let jahr: i32 = uhr[..4].parse().unwrap();
         for j in [jahr - 1, jahr] {
             let (s, w) = i

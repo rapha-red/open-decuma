@@ -263,42 +263,8 @@ pub(crate) async fn geldseite(
 /// A Posten is a Buchung, neither a Storno nor reversed nor a payment Buchung, with lines on
 /// Forderungen (Soll) or Verbindlichkeiten (Haben).
 pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) -> Result<Vec<OffenerPosten>, Error> {
-    let rows: Vec<PostenRow> = sqlx::query_as(concat!(
-        "with rolle as (",
-        rollen!(),
-        ") select b.id, b.nummer, b.datum, b.text, b.vorgang_id, ro.rolle, sum(l.betrag),
-           coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
-           (select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = b.id
-             order by bb.hinzugefuegt_am, d.erfasst_am desc, d.nr desc limit 1),
-           (b.erfassung->'umstieg'->'open_item'->>'due_date')::date,
-           nullif(b.erfassung->'umstieg'->>'belegfeld1', '')
-         from buchung b join buchungszeile l on l.buchung_id = b.id
-         join rolle ro on ro.betrieb_id = b.betrieb_id and ro.konto = l.konto
-         where ($1::uuid is null or b.id = $1) and b.storno_von is null
-           and not exists (select 1 from buchung s where s.storno_von = b.id)
-           and not exists (select 1 from zahlung z where z.buchung_id = b.id)
-           and ((ro.rolle = 'forderungen' and l.seite = 'soll') or (ro.rolle = 'verbindlichkeiten' and l.seite = 'haben'))
-         group by b.id, ro.rolle order by b.datum, b.nummer",
-    ))
-    .bind(nur)
-    .fetch_all(ctx.db())
-    .await?;
-    let zahlungen: Vec<ZahlungRow> = sqlx::query_as(
-        "select z.id, z.posten_id, z.buchung_id, b.nummer, z.datum, z.betrag, z.weg, z.bankkonto_id,
-           exists(select 1 from buchung s where s.storno_von = b.id),
-           coalesce((select array_agg(o.umsatz_id) from zuordnung o where o.buchung_id = b.id
-             and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)), '{}')
-         from zahlung z join buchung b on b.id = z.buchung_id
-         where z.posten_id <> z.buchung_id order by z.datum, b.nummer",
-    )
-    .fetch_all(ctx.db())
-    .await?;
-    let ausfaelle: Vec<(Uuid, Uuid, NaiveDate, String, Betrag)> = sqlx::query_as(
-        "select a.posten_id, a.buchung_id, a.datum, a.grund, a.betrag from forderungsausfall a
-         where not exists (select 1 from buchung s where s.storno_von = a.buchung_id)",
-    )
-    .fetch_all(ctx.db())
-    .await?;
+    let gelesen = alle_lesen(ctx, nur).await?;
+    let (rows, zahlungen, ausfaelle) = (*gelesen).clone();
     let bezug = if stichtag == NaiveDate::MAX {
         ctx.heute()
     } else {
@@ -388,6 +354,60 @@ pub(crate) async fn alle(ctx: &mut Ctx, stichtag: NaiveDate, nur: Option<Uuid>) 
     }
     out.extend(anzahlungen(ctx, stichtag, nur, &zahlungen, bezug).await?);
     Ok(out)
+}
+
+type Ausfall = (Uuid, Uuid, NaiveDate, String, Betrag);
+
+/// The rows [`alle`] reads, whatever its Stichtag: read once per query, as the Voranmeldungen, the
+/// Fristen and the year-end of one query each ask for the Offene Posten (#31).
+#[allow(clippy::type_complexity)]
+async fn alle_lesen(
+    ctx: &mut Ctx,
+    nur: Option<Uuid>,
+) -> Result<std::sync::Arc<(Vec<PostenRow>, Vec<ZahlungRow>, Vec<Ausfall>)>, Error> {
+    let key = format!("decuma_buchhaltung::zahlung::alle {nur:?}");
+    if let Some(r) = ctx.memo::<std::sync::Arc<(Vec<PostenRow>, Vec<ZahlungRow>, Vec<Ausfall>)>>(&key) {
+        return Ok((*r).clone());
+    }
+    let rows: Vec<PostenRow> = sqlx::query_as(concat!(
+        "with rolle as (",
+        rollen!(),
+        ") select b.id, b.nummer, b.datum, b.text, b.vorgang_id, ro.rolle, sum(l.betrag),
+           coalesce((select array_agg(bb.beleg_id order by bb.hinzugefuegt_am) from buchung_beleg bb where bb.buchung_id = b.id), '{}'),
+           (select d.felder from buchung_beleg bb join belegdaten d on d.beleg_id = bb.beleg_id where bb.buchung_id = b.id
+             order by bb.hinzugefuegt_am, d.erfasst_am desc, d.nr desc limit 1),
+           (b.erfassung->'umstieg'->'open_item'->>'due_date')::date,
+           nullif(b.erfassung->'umstieg'->>'belegfeld1', '')
+         from buchung b join buchungszeile l on l.buchung_id = b.id
+         join rolle ro on ro.betrieb_id = b.betrieb_id and ro.konto = l.konto
+         where ($1::uuid is null or b.id = $1) and b.storno_von is null
+           and not exists (select 1 from buchung s where s.storno_von = b.id)
+           and not exists (select 1 from zahlung z where z.buchung_id = b.id)
+           and ((ro.rolle = 'forderungen' and l.seite = 'soll') or (ro.rolle = 'verbindlichkeiten' and l.seite = 'haben'))
+         group by b.id, ro.rolle order by b.datum, b.nummer",
+    ))
+    .bind(nur)
+    .fetch_all(ctx.db())
+    .await?;
+    let zahlungen: Vec<ZahlungRow> = sqlx::query_as(
+        "select z.id, z.posten_id, z.buchung_id, b.nummer, z.datum, z.betrag, z.weg, z.bankkonto_id,
+           exists(select 1 from buchung s where s.storno_von = b.id),
+           coalesce((select array_agg(o.umsatz_id) from zuordnung o where o.buchung_id = b.id
+             and not exists (select 1 from zuordnung_loesung x where x.zuordnung_id = o.id)), '{}')
+         from zahlung z join buchung b on b.id = z.buchung_id
+         where z.posten_id <> z.buchung_id order by z.datum, b.nummer",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let ausfaelle: Vec<(Uuid, Uuid, NaiveDate, String, Betrag)> = sqlx::query_as(
+        "select a.posten_id, a.buchung_id, a.datum, a.grund, a.betrag from forderungsausfall a
+         where not exists (select 1 from buchung s where s.storno_von = a.buchung_id)",
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let r = std::sync::Arc::new((rows, zahlungen, ausfaelle));
+    ctx.memo_put(key, r.clone());
+    Ok(r)
 }
 
 type AnzahlungRow = (

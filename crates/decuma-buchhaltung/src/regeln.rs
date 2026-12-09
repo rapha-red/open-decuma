@@ -53,7 +53,7 @@ impl Version {
 }
 
 pub async fn version(ctx: &mut Ctx, art: &str, kennung: &str, datum: NaiveDate) -> Result<Version, Error> {
-    let r = decuma_regelwerk::gueltig(ctx.db(), art, kennung, datum)
+    let r = decuma_regelwerk::gueltig_lesen(ctx, art, kennung, datum)
         .await?
         .ok_or_else(|| {
             Error::new(Code::Validation, format!("no {art} {kennung} is valid on {datum}"))

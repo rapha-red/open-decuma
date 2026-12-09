@@ -2832,7 +2832,7 @@ pub(crate) fn open_question_sql(vorgang: &str, hidden: &str) -> String {
     )
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
+#[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct Vorgangszeile {
     #[serde(rename = "case_id")]
     pub vorgang_id: Uuid,
@@ -2972,7 +2972,18 @@ fn rang(zustand: &str) -> u8 {
     }
 }
 
+/// Read once per query: attention.list reads the Rückfragen and the open Belege (#31).
 async fn vorgangszeilen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
+    const KEY: &str = "decuma_buchhaltung::eingang::vorgangszeilen";
+    if let Some(z) = ctx.memo::<Vec<Vorgangszeile>>(KEY) {
+        return Ok((*z).clone());
+    }
+    let z = vorgangszeilen_lesen(ctx).await?;
+    ctx.memo_put(KEY.into(), z.clone());
+    Ok(z)
+}
+
+async fn vorgangszeilen_lesen(ctx: &mut Ctx) -> Result<Vec<Vorgangszeile>, Error> {
     // Of a payroll Beleg or Buchung in a case, and of a bank statement (`auszuege`: what was read from
     // it), nothing shows without "Sieht Lohn".
     let verborgen: Vec<Uuid> = decuma_mandant::richtlinie::lohn_verborgen(ctx)

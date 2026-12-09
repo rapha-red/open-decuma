@@ -112,6 +112,18 @@ pub async fn gesamtumsatz_des_betriebs(ctx: &mut Ctx, jahr: i32, betrieb: Uuid) 
 /// service abroad) do not count: § 19 Abs. 2 UStG sums the steuerbare Umsätze (kb
 /// umsatzsteuer/leistungsort-dienstleistungen-ausland.md, "Kleinunternehmer"; ustva-ort-008, re-ausgang-019).
 async fn gesamtumsatz_von(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausnahmen: bool) -> Result<Betrag, Error> {
+    // Read once per query: the Voranmeldungen, the Fristen and the year-end of one query ask for
+    // the same year (#31).
+    let key = format!("decuma_buchhaltung::gesamtumsatz {jahr} {betrieb:?} {ausnahmen}");
+    if let Some(s) = ctx.memo::<Betrag>(&key) {
+        return Ok(*s);
+    }
+    let s = gesamtumsatz_lesen(ctx, jahr, betrieb, ausnahmen).await?;
+    ctx.memo_put(key, s);
+    Ok(s)
+}
+
+async fn gesamtumsatz_lesen(ctx: &mut Ctx, jahr: i32, betrieb: Option<Uuid>, ausnahmen: bool) -> Result<Betrag, Error> {
     let summe: Betrag = sqlx::query_scalar(concat!(
         "with rolle as (",
         crate::zahlung::rollen!(),
