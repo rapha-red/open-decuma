@@ -25,7 +25,7 @@ export const FORMEN: Record<'firma' | 'gesellschaft', Rechtsform[]> = {
 
 /** Why the Gewinnermittlung is what it is, per Rechtsform; a natürliche Person has none (strings/rechtsform.ts). */
 export const gewinnWarum = (rf: Rechtsform | null | undefined): Key =>
-  !rf ? 'gewinn.warum.person' : rf === 'gmbh' || rf === 'ug' ? 'gewinn.warum.kapital' : rf === 'ohg' || rf === 'kg' || rf === 'gmbh_co_kg' ? 'gewinn.warum.handel' : rf === 'gbr' ? 'gewinn.warum.gbr' : rf === 'partg' || rf === 'partg_mbb' ? 'gewinn.warum.partg' : 'gewinn.warum.allgemein'
+  !rf ? 'gewinn.warum.person' : rf === 'gmbh' || rf === 'ug' ? 'gewinn.warum.kapital' : rf === 'ohg' || rf === 'kg' || rf === 'gmbh_co_kg' ? 'gewinn.warum.handel' : rf === 'gbr' ? 'gewinn.warum.gbr' : rf === 'partg' || rf === 'partg_mbb' ? 'gewinn.warum.partg' : rf === 'ag' || rf === 'eg' || rf === 'ev' ? `gewinn.warum.${rf}` : 'gewinn.warum.allgemein'
 
 export const THEMEN: Record<Gruppe, Thema[]> = {
   firma: ['rechtsform', 'ust', 'wirtschaftsjahr', 'firma', 'register'],
