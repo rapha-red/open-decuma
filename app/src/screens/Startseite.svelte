@@ -1,29 +1,28 @@
 <script lang="ts">
-  // Startseite with its tabs: Suche und Befehle (greeting, "Nächster Schritt" and the one field),
-  // Scannen (the one way in for documents) and Zu erledigen (the queue with one-tap answers), Verlauf as a
-  // quiet link at the right. No chat area and no placeholder for it; an extension may put its own
-  // field in place of the field and own the routes under its page (`Seite.ort` `startseite`). A
-  // household (Mandant "Privat") has its own home (PrivatHome); here it only scans.
-  import { reiter } from '../lib/reiter'
-  import { query } from '../lib/api'
+  // Startseite: a quiet top line (the one Nächster Schritt, the next tax Frist, Zu erledigen with its
+  // count), a greeting by time of day, the composer in the centre (search and commands, "+" menu, three
+  // quick actions) and at most three task cards: the setup of a new company until it is done, then the
+  // recurring work. Scannen and Zu erledigen are pages below it. No chat and no placeholder for one; an
+  // extension's `startseite` page takes the composer's place and owns the routes under its `pfad`
+  // (ADR 0063). A household (Mandant "Privat") has its own home (PrivatHome); here it only scans.
+  import { query, type Schemas } from '../lib/api'
   import { app, privat, zaehler, seiteVon, startseiteSeite } from '../lib/app.svelte'
+  import Skizze, { type Art } from '../lib/Skizze.svelte'
   import { route } from '../lib/router.svelte'
   import ErweiterungSeite from '../lib/ErweiterungSeite.svelte'
   import { t, lang } from '../lib/i18n.svelte'
   import { seg } from '../lib/router.svelte'
-  import { bereitschaft, gruppe, heute, themaVon, type Bereitschaft, type MandantInfo } from '../lib/mandant'
+  import { bereitschaft, gruppe, themaVon, type Bereitschaft, type MandantInfo } from '../lib/mandant'
   import { tip } from '../lib/tip'
-  import { geld } from '../lib/buch'
   import { bestaetigungenLaden, offenGesamt } from '../lib/startseite.svelte'
   import Befehlsfeld from '../lib/Befehlsfeld.svelte'
   import Icon from '../lib/Icon.svelte'
-  import Naechster from '../lib/Naechster.svelte'
   import KeinMandant from '../lib/KeinMandant.svelte'
   import Refusal from '../lib/Refusal.svelte'
   import Scannen from './Scannen.svelte'
   import Erledigen from './Erledigen.svelte'
   import Vorgang from './Vorgang.svelte'
-  import { freigabeFremd, fristKey, fristTitel, fristZiel, meldungVon, fristStand, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
+  import { freigabeFremd, fristTitel, fristZiel, aktion, type Frist, type Meldungszeile, type Schritt } from '../lib/steuern'
 
   const s = $derived(seg())
   let info = $state<MandantInfo | null>(null)
@@ -47,13 +46,17 @@
   let fristen = $state<{ f: Frist; z?: Meldungszeile }[]>([])
   let ueberfaellig = $state<{ f: Frist; z?: Meldungszeile }[]>([])
   let meldungSchritt = $state<Schritt | null>(null)
+  let punkte = $state<Schemas['AttentionItem'][]>([])
+  let meldungPunkt = $state<Schemas['AttentionItem'] | null>(null)
   if (app.mandant && !privat()) {
     query('attention.list', { horizon_days: 400 }).then(
       (a) => {
+        punkte = a.items
         const mit = a.items.filter((i) => i.frist)
         const erste = mit.find((i) => i.state && i.step && !['keiner', 'zahlen', 'erstattung'].includes(i.step))
         const schritt = erste ? { code: erste.step!, text: erste.text, href: erste.href ?? null } : null
         meldungSchritt = schritt && !freigabeFremd(schritt) ? schritt : null
+        meldungPunkt = erste ?? null
         const offen = mit
           .map((i) => ({ f: i.frist as Frist, z: i.state ? ({ meldung: i.reference!, state: i.state, action: { code: i.step ?? '' }, amount: i.amount, name: fristTitel(i.frist as Frist) } as unknown as Meldungszeile) : undefined }))
           .filter(({ f, z }) => f.lage !== 'abgelaufen' || z)
@@ -65,119 +68,278 @@
       () => (fristenDa = true),
     )
   }
-  const tag = (iso: string) => new Intl.DateTimeFormat(lang() === 'de' ? 'de-DE' : 'en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso + 'T00:00:00'))
   const offen = $derived(offenGesamt())
   const ziel = (h: string | null | undefined) => (h ? (h.startsWith('#') ? h : '#' + h) : undefined)
   const name = $derived(app.account?.display_name?.split(' ')[0])
+  const datum = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang() === 'de' ? 'de-DE' : 'en-GB', o).format(new Date(iso + 'T00:00:00'))
+  // the person's own clock decides the greeting
+  const stunde = new Date().getHours()
+  const gruss = $derived(name ? t(stunde < 11 ? 'start.gruss.morgen' : stunde < 18 ? 'start.gruss.tag' : 'start.gruss.abend', { name }) : t('start.gruss.ohne'))
+
+  // The one Nächster Schritt: missing master data first, then the most urgent Meldung (attention.list's order:
+  // what blocks a Frist before what is ready for Freigabe), then the readiness sentence.
+  const schritt = $derived.by<{ text: string; href?: string; tip?: string } | null>(() => {
+    if (info && erste?.next_step && erste.missing.length) return { text: erste.next_step, href: `#/konto/unternehmen/${themaVon(erste.missing[0].feld, gruppe(info))}`, tip: t('naechster.eintragen') }
+    if (meldungSchritt) return { text: meldungSchritt.text, href: ziel(meldungSchritt.href), tip: aktion(meldungSchritt) || undefined }
+    if (info && erste?.next_step) return { text: erste.next_step }
+    return null
+  })
+  const frist = $derived(fristen[0])
+  const fristHref = $derived(ueberfaellig.length > 1 || !frist ? '#/steuern/fristen' : frist.z ? `#/steuern/${frist.z.meldung}` : (fristZiel(frist.f) ?? '#/steuern/fristen'))
+
+  // Task cards: the setup until bank, company data and a first invoice are there, then the recurring work.
+  let bankDa = $state<boolean | null>(null)
+  let rechnungDa = $state<boolean | null>(null)
+  if (app.mandant && !privat()) {
+    query('bank_account.list', {}).then((k) => (bankDa = k.bank_accounts.length > 0), () => (bankDa = true))
+    query('invoice.list', { per_page: 1 }).then((r) => (rechnungDa = r.rows.length > 0), () => (rechnungDa = true))
+  }
+  type Karte = { art: Art; titel: string; zeile?: string; href: string; fertig: boolean }
+  const firmaDa = $derived(!erste?.missing.length)
+  const einrichtung = $derived(bankDa === false || rechnungDa === false || !firmaDa)
+  const queue = (k: Schemas['AttentionKind']) => punkte.find((p) => p.kind === k)
+  const karten = $derived.by<Karte[]>(() => {
+    if (bankDa === null || rechnungDa === null || !schrittDa || !fristenDa) return []
+    if (einrichtung)
+      return [
+        { art: 'bank', titel: t('start.k.bank'), href: '#/konto/automatisierung/schnittstellen/bankkonto', fertig: !!bankDa },
+        { art: 'firma', titel: t('start.k.firma'), href: '#/konto/unternehmen', fertig: firmaDa },
+        { art: 'rechnung', titel: t('start.k.rechnung'), href: '#/einnahmen/rechnungen/neu', fertig: !!rechnungDa },
+      ]
+    const m = meldungPunkt
+    const belege = queue('beleg')
+    const umsaetze = queue('bank_transaction')
+    const zeile = (p?: Schemas['AttentionItem']) => (p ? t('start.k.offen', { n: p.count ?? 1 }) : t('start.k.erledigt'))
+    return [
+      m?.frist
+        ? { art: 'meldung', titel: fristTitel(m.frist as Frist), zeile: t('start.k.bis', { date: datum((m.frist as Frist).due_on, { day: 'numeric', month: 'short' }) }), href: ziel(m.href) ?? '#/steuern/meldungen', fertig: false }
+        : { art: 'meldung', titel: t('start.m.meldungen'), zeile: t('start.k.erledigt'), href: '#/steuern/meldungen', fertig: true },
+      { art: 'belege', titel: t('start.k.belege'), zeile: zeile(belege), href: ziel(belege?.href) ?? '#/eingang', fertig: !belege },
+      { art: 'umsaetze', titel: t('start.k.umsaetze'), zeile: zeile(umsaetze), href: ziel(umsaetze?.href) ?? '#/ausgaben/zahlungen', fertig: !umsaetze },
+    ]
+  })
 </script>
 
+{#snippet zurueck()}
+  <p class="zurueck"><a href="#/startseite"><Icon name="back" size={16} />{t('nav.startseite')}</a></p>
+{/snippet}
+
 <section class="page start">
-  {#if app.mandant && !privat()}
-    <nav class="tabs" use:reiter aria-label={t('nav.startseite')}>
-      <a href="#/startseite" aria-current={!s[1] ? 'page' : undefined}><Icon name="suche" size={16} />{startseiteSeite()?.titel[lang()] ?? t('start.tab.suche')}</a>
-      <a href="#/startseite/scannen" aria-current={s[1] === 'scannen' ? 'page' : undefined} use:tip={t('start.tab.scannen.tip')}><Icon name="kamera" size={16} />{t('start.tab.scannen')}</a>
-      <a href="#/startseite/erledigen" aria-current={s[1] === 'erledigen' ? 'page' : undefined} use:tip={t('start.tab.erledigen.tip')}><Icon name="erledigen" size={16} />{t('start.tab.erledigen')}{#if offen}<span class="count" class:attn={zaehler.rueckfrage}>{offen}</span>{/if}</a>
-      <a class="leise" href="#/verlauf" use:tip={t('start.verlauf.tip')}>{t('start.verlauf')}</a>
-    </nav>
-  {/if}
   {#if s[1] === 'scannen' && app.mandant}
+    {#if !privat()}{@render zurueck()}{/if}
     <Scannen />
     {#if s[2]}{#key s[2]}<Vorgang vorgangId={s[2]} close="#/startseite/scannen" trail={[[t('start.tab.scannen'), '#/startseite/scannen']]} />{/key}{/if}
   {:else if s[1] === 'erledigen' && app.mandant}
+    {@render zurueck()}
     <Erledigen />
     {#if s[2]}{#key s[2]}<Vorgang vorgangId={s[2]} close="#/startseite/erledigen" trail={[[t('start.tab.erledigen'), '#/startseite/erledigen']]} />{/key}{/if}
   {:else if s[1] && app.mandant && seiteVon(route.path)?.ort === 'startseite'}
     <ErweiterungSeite />
   {:else}
-    <div class="page-head"><h1>{name ? t('start.gruss', { name }) : t('start.gruss.ohne')}</h1></div>
     <Refusal {error} />
     {#if !app.mandant}
+      <div class="page-head"><h1>{gruss}</h1></div>
       <KeinMandant />
-    {:else if !schrittDa || !fristenDa}
-      <p class="quiet laedt" role="status" data-testid="start-laedt">{t('start.laedt')}</p>
-    {:else if info && erste?.next_step}
-      {#if erste.missing.length}
-        <Naechster text={erste.next_step} action={t('naechster.eintragen')} href={`#/konto/unternehmen/${themaVon(erste.missing[0].feld, gruppe(info))}`} attn />
-      {:else if meldungSchritt}<Naechster text={meldungSchritt.text} action={aktion(meldungSchritt) || undefined} href={ziel(meldungSchritt.href)} attn={meldungSchritt.code !== 'freigeben'} />
-      {:else}<Naechster text={erste.next_step} />{/if}
-    {:else if meldungSchritt}<Naechster text={meldungSchritt.text} action={aktion(meldungSchritt) || undefined} href={ziel(meldungSchritt.href)} attn={meldungSchritt.code !== 'freigeben'} />
-    {/if}
-    {#if app.mandant && !privat()}
-      {#if startseiteSeite()}<ErweiterungSeite />{:else}<Befehlsfeld />{/if}
-      <a class="chip" href="#/startseite/erledigen">
-        <Icon name="erledigen" />
-        <span><strong>{t('start.tab.erledigen')}</strong><span class="quiet">{offen ? t('start.erledigen.zeile', { n: offen }) : t('start.erledigen.leer')}</span></span>
-        {#if offen}<span class="count" class:attn={zaehler.rueckfrage}>{offen}</span>{/if}
-      </a>
-      {#if !fristenDa || fristen.length || ueberfaellig.length}
-      <section class="naechste-fristen" aria-labelledby="fristen-h">
-        <h2 id="fristen-h" class="list-head"><span>{t('start.fristen')}</span><a class="link-btn" href="#/steuern/fristen">{t('start.fristen.alle')}</a></h2>
-        {#if !fristenDa}
-          <p class="quiet" role="status">{t('start.fristen.laedt')}</p>
-        {:else}
-          <ul class="rows">
-            {#if ueberfaellig.length > 1}
-              <li class="row frist" data-testid="start-frist">
-                <span class="row-label"><a href="#/steuern/fristen">{t('start.fristen.ueberfaellig', { n: ueberfaellig.length })}</a></span>
-                <span class="status attn" data-testid="start-frist-stand">{t('frist.ueberfaellig.kurz')}</span>
-                <span class="row-value"><span class="quiet">{t('start.fristen.seit')}</span>&nbsp;<strong>{tag(ueberfaellig[0].f.due_on)}</strong></span>
-              </li>
+    {:else}
+      <div class="mitte">
+        {#if !privat()}
+          <nav class="oben" aria-label={t('nav.startseite')}>
+            {#if !schrittDa || !fristenDa}
+              <p class="quiet" role="status" data-testid="start-laedt">{t('start.laedt')}</p>
+            {:else}
+              {#if schritt}
+                <p data-testid="start-schritt"><span class="lab">{t('naechster.label')}</span>{#if schritt.href}<a href={schritt.href} use:tip={schritt.tip ? `${schritt.text} ${schritt.tip}` : schritt.text}>{schritt.text}</a>{:else}<span class="wert" use:tip={schritt.text}>{schritt.text}</span>{/if}</p>
+              {/if}
+              {#if frist}
+                <p data-testid="start-frist">
+                  <span class="lab">{#if ueberfaellig.length}<span class="attn" data-testid="start-frist-stand">{t('start.frist.ueberfaellig')}</span>{:else}{t('start.frist')}{/if}</span>
+                  <a href={fristHref} use:tip={ueberfaellig.length > 1 ? undefined : (frist.z?.name ?? fristTitel(frist.f))}>{ueberfaellig.length > 1 ? t('start.fristen.ueberfaellig', { n: ueberfaellig.length }) : datum(frist.f.due_on, { day: 'numeric', month: 'long', year: 'numeric' })}</a>
+                </p>
+              {/if}
             {/if}
-            {#each fristen as { f, z } (fristKey(f))}
-              <li class="row frist" data-testid="start-frist">
-                <span class="row-label">{#if z}<a href={`#/steuern/${z.meldung}`}>{z.name}</a>{:else if fristZiel(f)}<a href={fristZiel(f)}>{fristTitel(f)}</a>{:else}{fristTitel(f)}{/if}</span>
-                {#if meldungVon(f)}{@const st = fristStand(f, z)}<span class="status {st.klasse}" data-testid="start-frist-stand">{st.text}</span>{:else}<span></span>{/if}
-                <span class="row-value"><strong>{tag(f.due_on)}</strong>{#if z?.amount != null && Number(z.amount) !== 0}<span class="quiet">&nbsp;·&nbsp;{geld(z.amount)}</span>{/if}</span>
-              </li>
-            {/each}
-          </ul>
+            <a class="was" href="#/startseite/erledigen" use:tip={t('start.tab.erledigen.tip')}><Icon name="erledigen" size={16} />{t('start.tab.erledigen')}{#if offen}<span class="count" class:attn={zaehler.rueckfrage}>{offen}</span>{/if}</a>
+          </nav>
         {/if}
-      </section>
-      {/if}
+        <h1 class="gruss">{gruss}</h1>
+        {#if !privat()}
+          <!-- the composer slot: an extension's `startseite` page takes the composer's place (ADR 0063) -->
+          {#if startseiteSeite()}<div class="slot" data-testid="start-slot"><ErweiterungSeite /></div>{:else}<Befehlsfeld />{/if}
+          {#if karten.length}
+            <ul class="karten" aria-label={t('start.karten')} data-testid={einrichtung ? 'karten-einrichtung' : 'karten-laufend'}>
+              {#each karten as k (k.art)}
+                <li>
+                  <a class="karte" href={k.href}>
+                    <span class="bild"><Skizze art={k.art} /></span>
+                    <span class="text"><strong>{k.titel}</strong>{#if k.zeile}<span class="quiet small">{k.zeile}</span>{/if}</span>
+                    <span class="kreis" class:fertig={k.fertig}>{#if k.fertig}<Icon name="check" size={14} />{/if}<span class="sr">{t(k.fertig ? 'start.k.erledigt' : 'start.k.offen.sr')}</span></span>
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {/if}
+      </div>
     {/if}
   {/if}
 </section>
 
 <style>
-  .leise {
-    margin-left: auto;
-    font-weight: var(--fw-regular);
+  .zurueck {
+    margin: 0 0 var(--s3);
   }
-  @media (max-width: 760px) {
-    /* the bottom bar and Mehr reach Verlauf; the three tabs and the count must fit */
-    .leise {
-      display: none;
-    }
-    .tabs {
-      gap: var(--s4);
-    }
-    .tabs :global(svg) {
-      display: none;
-    }
-  }
-  .laedt {
-    margin: var(--s4) 0;
-  }
-  .naechste-fristen {
-    margin-top: var(--s5);
-  }
-  .naechste-fristen h2 {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--s3);
-  }
-  .frist {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: var(--s1) var(--s4);
+  .zurueck a {
+    display: inline-flex;
     align-items: center;
+    gap: var(--s1);
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .zurueck a:hover {
+    color: var(--ink);
+  }
+  .mitte {
+    display: grid;
+    justify-items: center;
+    gap: var(--s6);
+    padding-bottom: var(--s7);
+  }
+  .mitte > :global(*) {
+    width: min(100%, 800px);
+  }
+  .oben {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: end;
+    gap: var(--s3) var(--s6);
+    margin: 0 0 clamp(var(--s4), 8vh, 88px);
+    font-size: var(--fs-sm);
+  }
+  .oben p {
+    display: grid;
+    min-width: 0;
+    max-width: 36ch;
+    margin: 0;
+  }
+  .oben .lab {
+    color: var(--ink-2);
+    font-size: var(--fs-xs);
+  }
+  .oben .lab .attn {
+    color: var(--attn);
+    font-weight: var(--fw-semibold);
+  }
+  .oben p a,
+  .oben .wert {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: var(--fw-semibold);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .oben p a:hover {
+    text-decoration: underline;
+  }
+  .oben .was {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s2);
+    min-height: 32px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+  .oben .was:hover {
+    color: var(--ink);
+  }
+  .gruss {
+    margin: 0;
+    text-align: center;
+    font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+    letter-spacing: -0.01em;
+  }
+  .karten {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s4);
+    margin: var(--s4) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .karte {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s3);
+    align-items: center;
+    height: 100%;
+    padding: var(--s3) var(--s4) var(--s4);
+    border: var(--hairline);
+    border-radius: calc(var(--r) * 2);
+    background: linear-gradient(180deg, var(--accent-soft) 0, var(--accent-soft) 104px, var(--bg) 104px);
+    color: var(--ink);
+    text-decoration: none;
+    transition: border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  }
+  .karte:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
+  .bild {
+    grid-column: 1 / -1;
+    display: block;
+    height: 96px;
+  }
+  .text {
+    display: grid;
+    min-width: 0;
+  }
+  .kreis {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 1.5px solid var(--ink-2);
+    border-radius: 50%;
+  }
+  .kreis.fertig {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
   }
   @media (max-width: 760px) {
-    .frist {
-      grid-template-columns: minmax(0, 1fr) auto;
+    .mitte {
+      justify-items: stretch;
+      gap: var(--s4);
+      padding-bottom: var(--s5);
     }
-    .frist .status {
-      grid-row: 2;
+    .oben {
+      justify-content: flex-start;
+      margin-bottom: var(--s2);
+    }
+    .gruss {
+      text-align: left;
+    }
+    /* cards become rows: the drawing small on the left */
+    .karten {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s2);
+      margin-top: 0;
+    }
+    .karte {
+      grid-template-columns: 72px minmax(0, 1fr) auto;
+      padding: var(--s2) var(--s3);
+      background: linear-gradient(90deg, var(--accent-soft) 0, var(--accent-soft) 88px, var(--bg) 88px);
+    }
+    .bild {
+      grid-column: auto;
+      height: 48px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .karte,
+    .karte:hover {
+      transition: none;
+      transform: none;
     }
   }
 </style>

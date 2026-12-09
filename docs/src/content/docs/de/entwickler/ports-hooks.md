@@ -311,7 +311,7 @@ export default {
   seiten: [
     // ein Konto-Tab des Inhabers, eine öffentliche Seite ohne Anmeldung
     { pfad: 'konto/beispiel', ort: 'konto', titel: { de: 'Beispiel', en: 'Example' } },
-    // anstelle des Felds für Suche und Befehle auf der Startseite; dazu /startseite/mein/...
+    // der Platz des Composers: anstelle des Composers der Startseite; dazu /startseite/mein/...
     { pfad: 'startseite/mein', ort: 'startseite', titel: { de: 'Feld', en: 'Field' } },
     // ein Eintrag in der Sidebar (auf dem Phone unter Mehr) mit Icon und Zähler
     { pfad: 'werkstatt', ort: 'navigation', titel: { de: 'Werkstatt', en: 'Workshop' }, icon: 'M4 4h16v16H4z',
@@ -329,6 +329,6 @@ export default {
 - `zeigen` wird erneut aufgerufen, wenn Route, Sprache oder Mandant wechseln. In `el` lässt sich jedes Framework mounten (ein Svelte-, React- oder reines DOM-Bundle); die Design-Tokens der App (CSS Custom Properties) gelten darin.
 - `visible(k)` entscheidet je Aufrufer, ob es eine Seite gibt, etwa nach Feature-Flag oder Recht; ein Fehler blendet sie aus. Was jeder Aufruf darf, entscheidet weiter der Server.
 - Ein `navigation`-Eintrag mit `unten: true` steht in der Sidebar unter Konto und auf dem Phone in der Gruppe Konto von Mehr, für jeden Mandanten: für einen Bereich des Accounts statt der Bücher des Mandanten.
-- Auf der Startseite bleiben die Tabs (Scannen, Zu erledigen), der Nächste Schritt und die Fristen die der App. Eine Route der App wird nie übernommen.
+- Der Platz des Composers (`ort: startseite`): Auf `/startseite` zeichnet das Modul anstelle des Composers der App (das Feld für Suche und Befehle mit seinem „+“-Menü und den Schnellaktionen); die Kopfzeile (Nächster Schritt, nächste Steuerfrist, Zu erledigen), der Gruß und die Aufgabenkarten bleiben die der App. Jede Route unter dem `pfad` der Seite (etwa `/startseite/mein/42`, ein laufendes Gespräch) ist die ganze Seite des Moduls unter der oberen Leiste der Shell, so dass es seine eigene Eingabe unter seiner eigenen Ansicht andocken kann. Scannen (`/startseite/scannen`) und Zu erledigen (`/startseite/erledigen`) bleiben Seiten der App; das Modul verlinkt sie, wie jede andere Route, mit `k.go(path)`. Ohne eine solche Seite ist der Composer der der App. Eine Route der App wird nie übernommen.
 - Für einen Haushalt (Mandant „Privat“) ist die `startseite`-Seite die ganze Startseite: Das Modul zeichnet seine Liste der Gespräche selbst (eine Spalte auf breiten Bildschirmen, unter 1100 px hinter einem Knopf), die App behält das Panel der Einkommensteuererklärung daneben und benennt den Eintrag der Navigation nach dem `titel` der Seite.
 - Ereignisse, auf die die App am `window` hört: `decuma-tax-return` (ohne Detail). Eine Seite oder ein Block, der die Einkommensteuererklärung des Haushalts über `call` geändert hat (eine Angabe, einen Schritt), sendet `window.dispatchEvent(new Event('decuma-tax-return'))`; die Startseite liest Schätzung und Schritte neu, ohne Neuladen.

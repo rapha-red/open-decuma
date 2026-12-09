@@ -1,15 +1,16 @@
 <script lang="ts">
-  // The one field of the Startseite: the search of the shell (#238: pages and functions, Belege,
-  // invoices, contacts, Buchungen, Wissen), drop Belege on it. Paperclip and camera lead to the scanning view. The
-  // open edition promises no model feature (ADR 0049); a hosted build may say what its Tarif includes
-  // (`ErweiterungEinschub`, place `startseite.befehlsfeld`).
+  // The composer of the Startseite: the search of the shell (#238: pages and functions, Belege,
+  // invoices, contacts, Buchungen, Wissen) in one field, Belege dropped on it go to the scanning view. Below
+  // the field "+" (every further tool in a menu), three quick actions and send. The open edition promises no
+  // model feature (ADR 0049); a hosted build may say what its Tarif includes (`ErweiterungEinschub`, place
+  // `startseite.befehlsfeld`), and an extension's `startseite` page takes the composer's place (ADR 0063).
   import { MediaQuery } from 'svelte/reactivity'
   import { query, type Schemas } from './api'
   import { t } from './i18n.svelte'
   import { go } from './router.svelte'
   import { tip } from './tip'
-  import { ablage, sucheZiel } from './startseite.svelte'
-  import Icon from './Icon.svelte'
+  import { ablage, sucheZiel, offenGesamt } from './startseite.svelte'
+  import Icon, { type IconName } from './Icon.svelte'
   import ErweiterungEinschub from './ErweiterungEinschub.svelte'
   import { app } from './app.svelte'
 
@@ -49,6 +50,44 @@
     if (treffer.length && treffer[0].href.startsWith('#')) return go(treffer[0].href.slice(1))
     if (frage.length >= 2) go('/suche/' + encodeURIComponent(frage))
   }
+  // At most three quick actions; every further tool behind "+" (Scannen and Zu erledigen also in the top line).
+  const SCHNELL: [IconName, string, string][] = [
+    ['einnahmen', 'start.q.rechnung', '#/einnahmen/rechnungen/neu'],
+    ['hochladen', 'start.q.hochladen', '#/startseite/scannen'],
+    ['belege', 'start.q.zuordnen', '#/eingang'],
+  ]
+  const MENUE: [IconName, string, string][] = [
+    ['erledigen', 'start.tab.erledigen', '#/startseite/erledigen'],
+    ['kamera', 'start.tab.scannen', '#/startseite/scannen'],
+    ['eingang', 'start.m.import', '#/eingang/import'],
+    ['steuern', 'start.m.meldungen', '#/steuern/meldungen'],
+    ['glocke', 'start.m.fristen', '#/steuern/fristen'],
+    ['ring', 'start.verlauf', '#/verlauf'],
+    ['suche', 'start.m.suche', '#/suche'],
+  ]
+  let menue = $state(false)
+  let plus = $state<HTMLButtonElement>()
+  let liste = $state<HTMLElement>()
+  const eintraege = () => [...(liste?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])]
+  function umschalten() {
+    menue = !menue
+    if (menue) queueMicrotask(() => eintraege()[0]?.focus())
+  }
+  function schliessen(zurueck = true) {
+    menue = false
+    if (zurueck) plus?.focus()
+  }
+  function menueTaste(e: KeyboardEvent) {
+    const alle = eintraege()
+    const i = alle.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'Escape') return (e.preventDefault(), schliessen())
+    if (e.key === 'Tab') return schliessen(false)
+    const n = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? -1 : null
+    if (n === null) return
+    e.preventDefault()
+    alle.at(n % alle.length)?.focus()
+  }
+
   function ablegen(e: DragEvent) {
     e.preventDefault()
     ueber = false
@@ -56,6 +95,8 @@
     go('/startseite/scannen')
   }
 </script>
+
+<svelte:window onpointerdown={(e) => menue && !(e.target as Element).closest('.plus') && schliessen(false)} />
 
 <div class="befehlsfeld">
   <form
@@ -67,14 +108,27 @@
     ondrop={ablegen}
   >
     <label class="sr" for="befehl">{t('cmd.label')}</label>
-    <input id="befehl" type="search" bind:value={text} placeholder={t(phone.current ? 'cmd.ph.m' : 'cmd.ph')} autocomplete="off" use:tip={t('cmd.tip')} />
-    <a class="icon-btn clip" href="#/startseite/scannen" aria-label={t('scan.titel')} use:tip={t('start.tab.scannen.tip')}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8" /></svg>
-    </a>
-    <a class="icon-btn cam" href="#/startseite/scannen" aria-label={t('scan.titel')} use:tip={t('start.tab.scannen.tip')}><Icon name="kamera" /></a>
-    <button type="submit" class="icon-btn send" aria-label={t('cmd.suchen')}>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6v6a2 2 0 0 1-2 2H5M9 10l-4 4 4 4" /></svg>
-    </button>
+    <input id="befehl" type="search" bind:value={text} placeholder={t(phone.current ? 'cmd.ph.m' : 'cmd.ph')} autocomplete="off" />
+    <div class="leiste">
+      <div class="plus">
+        <button type="button" class="icon-btn" bind:this={plus} onclick={umschalten} aria-haspopup="menu" aria-expanded={menue} aria-controls="start-menue" aria-label={t('start.plus')} use:tip={t('start.plus')}><Icon name="plus" /></button>
+        {#if menue}
+          <ul id="start-menue" class="menue" role="menu" aria-label={t('start.plus')} bind:this={liste} onkeydown={menueTaste}>
+            {#each MENUE as [icon, k, href] (k)}
+              {@const n = href === '#/startseite/erledigen' ? offenGesamt() : 0}
+              <li role="none"><a role="menuitem" {href} onclick={() => schliessen(false)}><Icon name={icon} size={16} /><span>{t(k as never)}</span>{#if n}<span class="count">{n}</span>{/if}</a></li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+      {#each SCHNELL as [icon, k, href] (k)}
+        <a class="schnell" {href} aria-label={t(k as never)}><Icon name={icon} size={16} /><span>{t(k as never)}</span></a>
+      {/each}
+      <span class="luecke"></span>
+      <button type="submit" class="icon-btn send" class:leer={frage.length < 2} aria-label={t('cmd.suchen')}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6v6a2 2 0 0 1-2 2H5M9 10l-4 4 4 4" /></svg>
+      </button>
+    </div>
   </form>
   {#if ueber}
     <p class="quiet small">{t('cmd.ablegen')}</p>
@@ -93,23 +147,22 @@
   .befehlsfeld {
     display: grid;
     gap: var(--s2);
-    margin-top: var(--s5);
+    container-type: inline-size;
   }
   form {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding-right: var(--s1);
+    display: grid;
+    gap: var(--s1);
+    padding: var(--s2);
     border: var(--hairline);
     border-radius: var(--r);
     background: var(--bg);
+    box-shadow: 0 8px 28px rgb(10 92 90 / 0.08);
   }
   form:hover {
     border-color: var(--ink-2);
   }
   form:focus-within {
     border-color: var(--accent);
-    outline: var(--focus-ring);
   }
   form.ueber {
     border-style: dashed;
@@ -118,10 +171,9 @@
   }
   /* [type] lifts it over the base rule of every input (border and padding) */
   form input[type='search'] {
-    flex: 1;
     min-width: 0;
     min-height: 52px;
-    padding: 0 var(--s4);
+    padding: 0 var(--s2);
     border: 0;
     background: transparent;
     font-size: var(--fs-lg);
@@ -129,12 +181,91 @@
   form input:focus {
     outline: none;
   }
+  .leiste {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+  }
+  .luecke {
+    flex: 1;
+  }
+  .schnell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 var(--s2);
+    border-radius: var(--r);
+    color: var(--ink);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .schnell:hover {
+    background: var(--chrome);
+  }
+  .schnell :global(svg) {
+    color: var(--ink-2);
+  }
+  /* narrow: the quick actions keep their icons; the words stay their accessible names */
+  @container (max-width: 520px) {
+    .schnell span {
+      display: none;
+    }
+    .schnell {
+      min-width: 44px;
+      min-height: 44px;
+      justify-content: center;
+    }
+  }
   .send {
     background: var(--accent);
     color: var(--accent-ink);
   }
   .send:hover {
     background: var(--accent-hover);
+  }
+  .send.leer {
+    background: var(--line);
+    color: var(--bg);
+  }
+  .plus {
+    position: relative;
+  }
+  .menue {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    top: calc(100% + 6px);
+    min-width: 260px;
+    margin: 0;
+    padding: var(--s1);
+    list-style: none;
+    border: var(--hairline);
+    border-radius: var(--r);
+    background: var(--bg);
+    box-shadow: 0 8px 24px rgb(20 23 26 / 0.08);
+  }
+  .menue a {
+    display: flex;
+    align-items: center;
+    gap: var(--s3);
+    min-height: 40px;
+    padding: 0 var(--s3);
+    border-radius: var(--r);
+    color: var(--ink);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-semibold);
+    text-decoration: none;
+  }
+  .menue a span:first-of-type {
+    flex: 1;
+  }
+  .menue a:hover,
+  .menue a:focus-visible {
+    background: var(--chrome);
+    outline: none;
   }
   .treffer {
     list-style: none;
@@ -159,44 +290,13 @@
   .treffer a.oben {
     background: var(--chrome);
   }
-  /* phone: the field is visible at once, the camera beside it is the largest control */
   @media (max-width: 760px) {
-    .befehlsfeld {
-      margin-top: var(--s4);
-    }
-    form {
-      gap: var(--s2);
-      padding: 0;
-      border: 0;
-      outline: none !important;
-    }
     form input[type='search'] {
       min-height: 48px;
-      padding: 0 var(--s3);
-      border: var(--hairline);
-      border-radius: 24px;
       font-size: 1rem; /* 16 px: no zoom on focus in iOS */
     }
-    form input[type='search']:focus {
-      border-color: var(--accent);
-      outline: var(--focus-ring);
-    }
-    .clip {
-      display: none;
-    }
-    .cam {
-      order: 1;
-      width: 48px;
-      height: 48px;
-      border: var(--hairline);
-      border-radius: 50%;
-      color: var(--accent);
-    }
-    .send {
-      order: 2;
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
+    .menue {
+      min-width: min(300px, calc(100vw - 32px));
     }
   }
 </style>

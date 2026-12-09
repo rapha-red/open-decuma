@@ -312,7 +312,7 @@ export default {
   seiten: [
     // a Konto tab of the Inhaber, a public page without sign-in
     { pfad: 'konto/beispiel', ort: 'konto', titel: { de: 'Beispiel', en: 'Example' } },
-    // in place of the Startseite's field of search and commands; owns /startseite/mein/...
+    // the composer slot: in place of the Startseite's composer; owns /startseite/mein/...
     { pfad: 'startseite/mein', ort: 'startseite', titel: { de: 'Feld', en: 'Field' } },
     // an entry in the sidebar (on the phone under Mehr) with an icon and a count
     { pfad: 'werkstatt', ort: 'navigation', titel: { de: 'Werkstatt', en: 'Workshop' }, icon: 'M4 4h16v16H4z',
@@ -330,6 +330,6 @@ export default {
 - `zeigen` is called again when the route, the language or the Mandant changes. Mount any framework into `el` (a Svelte, React or plain DOM bundle); the app's design tokens (CSS custom properties) apply inside it.
 - `visible(k)` decides per caller whether a page exists, for example from a feature flag or a right; a throw hides it. The server still decides what each call may do.
 - A `navigation` entry with `unten: true` stands below Konto in the sidebar and in the Konto group of Mehr on the phone, for every Mandant: for an area of the Account rather than of the Mandant's books.
-- On the Startseite the tabs (Scannen, Zu erledigen), the Nächster Schritt and the Fristen stay the app's. An open route is never taken over.
+- The composer slot (`ort: startseite`): on `/startseite` the module renders in place of the app's composer (the field of search and commands with its "+" menu and quick actions); the top line (Nächster Schritt, next tax Frist, Zu erledigen), the greeting and the task cards stay the app's. Every route under the page's `pfad` (for example `/startseite/mein/42`, a running conversation) is the module's whole page below the shell's top bar, so it can dock its own input below its own view. Scannen (`/startseite/scannen`) and Zu erledigen (`/startseite/erledigen`) stay the app's pages; link to them, and to any other route, with `k.go(path)`. Without such a page the composer is the app's. An open route is never taken over.
 - For a household (Mandant "Privat") the `startseite` page is the whole home: the module draws its own list of conversations (a column on wide screens, behind a button below 1100 px), the app keeps the panel of the Einkommensteuererklärung beside it and names the navigation entry by the page's `titel`.
 - Events the app listens for on `window`: `decuma-tax-return` (no detail). A page or block that changed the household's Einkommensteuererklärung through `call` (an input, a step) dispatches `window.dispatchEvent(new Event('decuma-tax-return'))`; the home reads the estimate and the steps again, without a reload.

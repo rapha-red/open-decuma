@@ -9,7 +9,7 @@ const hash = (url: string) => '/' + new URL(url).hash
 /** Register, confirm from the mail sink, sign in, answer the onboarding for a GmbH. */
 async function ersterPfad(page: Page, en = false) {
   const email = neueAdresse()
-  const L = (de: string, english: string) => (en ? english : de)
+  const L = <T,>(de: T, english: T): T => (en ? english : de)
   await page.goto('/#/registrieren')
   await expect(page.getByRole('heading', { name: L('Konto erstellen', 'Create account') })).toBeVisible()
   await a11y(page)
@@ -47,7 +47,7 @@ async function ersterPfad(page: Page, en = false) {
   await page.getByRole('link', { name: L('In die App', 'Open the app') }).click()
 
   await expect(page).toHaveURL(/#\/startseite$/)
-  await expect(page.getByRole('heading', { name: L('Hallo Erika.', 'Hello, Erika.') })).toBeVisible()
+  await expect(page.getByRole('heading', { name: L(/^Guten (Morgen|Tag|Abend), Erika$/, /^Good (morning|afternoon|evening), Erika$/) })).toBeVisible()
   // The navigation of a GmbH: the books.
   if (!en) {
     const phone = (page.viewportSize()?.width ?? 1280) < 600

@@ -158,8 +158,6 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
   await page.goto('/#/steuern/fristen')
   await expect(page.getByTestId(`frist-${M}`)).toContainText(FREIGEGEBEN)
   await a11y(page)
-  await page.goto('/#/startseite')
-  await expect(page.getByTestId('start-frist').filter({ hasText: 'Dezember 2026' })).toContainText(FREIGEGEBEN)
 
   // the Transferticket: übermittelt everywhere, the Startseite no longer names it
   await page.goto(`/#/steuern/${M}/freigabe`)
@@ -178,13 +176,12 @@ test('Ganzer Weg: Meldung, Kennzahl bis Beleg und zurück, Freigabe, Eingabeblat
   await expect(page.locator('main')).not.toContainText('Dezember 2026')
 })
 
-test('Startseite: Überfälliges zuerst (mehrere als eine Zeile, nie "in Arbeit"), dann die nächste fällige Frist', async ({ page }) => {
+test('Startseite: die Kopfzeile nennt Überfälliges zuerst, mehrere als eine Angabe', async ({ page }) => {
   ok(await api(page.request, 'commands', 'session.sign_in', { email: 'erika.muster@example.com', password: 'muster-passwort-2026' })) // synthetic seed password, leakguard: allow
   await page.goto('/#/startseite')
-  const zeilen = page.getByTestId('start-frist')
-  await expect(zeilen.first()).toContainText(/überfällige Fristen/)
-  await expect(zeilen.first().getByTestId('start-frist-stand')).toHaveText('überfällig')
-  await expect(zeilen.nth(1).getByTestId('start-frist-stand')).not.toHaveText('überfällig')
+  const frist = page.getByTestId('start-frist')
+  await expect(frist.getByTestId('start-frist-stand')).toHaveText('Überfällige Steuerfrist')
+  await expect(frist).toContainText(/überfällige Fristen/)
 })
 
 test('Berichtigung: nach einer Buchung im übermittelten Zeitraum zeigt die Meldung beide Werte, das Eingabeblatt der Berichtigung trägt "Berichtigte Anmeldung"', async ({ page }) => {

@@ -643,8 +643,6 @@ export const S = {
   'profi.tip': { de: 'Zeigt Kontonummern und Steuerschlüssel.', en: 'Profi-Ansicht (expert view): shows account numbers and Steuerschlüssel (tax keys).' },
   'start.tab.scannen': { de: 'Scannen', en: 'Scan' },
   'start.tab.erledigen': { de: 'Zu erledigen', en: 'To do' },
-  'start.erledigen.zeile': { de: '{n} {n?wartet|warten} auf dich', en: '{n} {n?waits|wait} for you' },
-  'start.erledigen.leer': { de: 'Nichts offen.', en: 'Nothing open.' },
   'ob.beleg.titel': { de: 'Erster Beleg', en: 'First Beleg' },
   'ob.beleg.text': { de: 'Fotografier eine Rechnung oder lade eine Datei hoch. Sie liegt danach im Eingang.', en: 'Take a photo of an invoice or upload a file. It then lies in the Inbox.' },
   'ob.beleg.aktion': { de: 'Ersten Beleg hochladen', en: 'Upload the first Beleg' },
@@ -1204,8 +1202,6 @@ export const S = {
   'land.ST': { de: 'Sachsen-Anhalt', en: 'Saxony-Anhalt' },
   'land.SH': { de: 'Schleswig-Holstein', en: 'Schleswig-Holstein' },
   'land.TH': { de: 'Thüringen', en: 'Thuringia' },
-  'start.fristen': { de: 'Nächste Fristen', en: 'Next Fristen' },
-  'start.fristen.alle': { de: 'Alle Fristen', en: 'All Fristen' },
 
   // plain labels of the Kennzahlen; the official wording and its source are the tooltip
   'ustva.kz10': { de: 'Berichtigte Anmeldung', en: 'Corrected return' },

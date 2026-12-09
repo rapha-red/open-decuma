@@ -9,7 +9,7 @@ async function muster(page: Page) {
   expect(r.status).toBe(200)
 }
 
-test('Startseite: das eine Feld sucht wie die Suche der Shell und öffnet Seiten; Büroklammer und Kamera führen zum Scannen @smoke', async ({ page }) => {
+test('Startseite: das eine Feld sucht wie die Suche der Shell und öffnet Seiten; „Beleg hochladen“ führt zum Scannen @smoke', async ({ page }) => {
   await muster(page)
   await page.goto('/#/startseite')
   const feld = page.locator('#befehl')
@@ -28,9 +28,9 @@ test('Startseite: das eine Feld sucht wie die Suche der Shell und öffnet Seiten
   await expect(page.getByTestId('befehl-treffer').getByRole('link').first()).toBeVisible()
   await page.locator('#befehl').press('Enter')
   await expect(page).toHaveURL(/#\/(eingang|belege\/alle|auswertungen\/journal)\//)
-  // the camera leads to the scanning view
+  // the quick action leads to the scanning view
   await page.goto('/#/startseite')
-  await page.getByRole('link', { name: 'Belege scannen' }).first().click()
+  await page.getByRole('link', { name: 'Beleg hochladen' }).click()
   await expect(page).toHaveURL(/#\/startseite\/scannen$/)
 })
 
@@ -44,13 +44,13 @@ test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nä
   const daten = ['mandant.get', 'mandant.readiness', 'attention.list'].map((q) => page.waitForResponse((r) => r.url().endsWith(`/v1/queries/${q}`)))
   await page.goto('/#/startseite')
   await expect(page.getByTestId('start-laedt')).toBeVisible()
-  await expect(page.locator('.naechster')).toHaveCount(0)
+  await expect(page.getByTestId('start-schritt')).toHaveCount(0)
   await Promise.all(daten)
   await expect(page.getByTestId('start-laedt')).toHaveCount(0)
-  await expect(page.locator('.naechster')).toHaveCount(1)
+  await expect(page.getByTestId('start-schritt')).toHaveCount(1)
 })
 
-test('Zu erledigen: die Zahl am Tab ist die Zahl der Zeilen; gleiche Regel-Fragen sind eine Zeile mit Anzahl; Rückfragen stehen zuerst', async ({ page }) => {
+test('Zu erledigen: die Zahl in der Kopfzeile der Startseite ist die Zahl der Zeilen; gleiche Regel-Fragen sind eine Zeile mit Anzahl; Rückfragen stehen zuerst', async ({ page }) => {
   await muster(page)
   // Right after the instance starts the outbox may still be delivering the seed's events, and the
   // asks of the Regel appear one by one: poll until the count of open asks stays the same.
@@ -61,8 +61,11 @@ test('Zu erledigen: die Zahl am Tab ist die Zahl der Zeilen; gleiche Regel-Frage
   await page.goto('/#/startseite/erledigen')
   const zeilen = page.locator('.queue > li')
   await expect(zeilen.first()).toBeVisible()
-  const tab = page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: /^Zu erledigen/ })
-  await expect(tab.locator('.count')).toHaveText(String(await zeilen.count()))
+  const n = await zeilen.count()
+  await page.goto('/#/startseite')
+  const link = page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: /^Zu erledigen/ })
+  await expect(link.locator('.count')).toHaveText(String(n))
+  await link.click()
   // the seed holds 26 identical asks of one Regel (one per Buchung): one row, with its count
   const regel = page.getByTestId('bestaetigung')
   await expect(regel).toHaveCount(1)

@@ -68,7 +68,7 @@ test('gehostet: die Zeile unter dem Feld der Startseite kommt aus der Erweiterun
   await expect(page.getByTestId('start-tarif')).toHaveText('Zeile der Erweiterung.')
 })
 
-test('Erweiterung auf der Startseite und in der Navigation: eigenes Feld, eigene Routen, Eintrag mit Zähler', async ({ page }) => {
+test('Erweiterung auf der Startseite und in der Navigation: eigener Composer, eigene Routen, Eintrag mit Zähler', async ({ page }) => {
   const modul = `export default {
     seiten: [
       { pfad: 'startseite/x', ort: 'startseite', titel: { de: 'Feld', en: 'Field' } },
@@ -83,13 +83,16 @@ test('Erweiterung auf der Startseite und in der Navigation: eigenes Feld, eigene
   })
   await konto(page, { mandant: 'Feld Muster GmbH' })
   await page.goto('/#/startseite')
-  // the extension's field stands in place of the app's; the tabs stay
-  await expect(page.getByTestId('ext')).toHaveText('/startseite')
-  await expect(page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: 'Scannen' })).toBeVisible()
-  // the first tab carries the extension's title in place of "Suche und Befehle"
-  await expect(page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: 'Feld' })).toHaveAttribute('aria-current', 'page')
+  // the composer slot: the extension stands in place of the app's composer; top line, greeting and cards stay
+  await expect(page.getByTestId('start-slot').getByTestId('ext')).toHaveText('/startseite')
+  await expect(page.locator('#befehl')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Startseite' }).getByRole('link', { name: /^Zu erledigen/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/, Erika$/)
+  await expect(page.getByTestId('karten-einrichtung')).toBeVisible()
+  // a route under its pfad (a running conversation) is the extension's whole page
   await page.goto('/#/startseite/x/7')
   await expect(page.getByTestId('ext')).toHaveText('/startseite/x/7')
+  await expect(page.getByRole('navigation', { name: 'Startseite' })).toHaveCount(0)
   // the entry: in the sidebar on a desktop, under Mehr on the phone, with its count
   if (page.viewportSize()!.width < 700) await page.goto('/#/mehr')
   const eintrag = page.getByRole('link', { name: /Beispiele/ }).first()
