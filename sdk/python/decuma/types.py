@@ -8536,6 +8536,17 @@ class Resolved(TypedDict):
     outcome: str
 
 
+class RetireDuplicate(TypedDict):
+    bank_transaction_id: str
+    original_id: str
+    reason: str
+
+
+class Retired(TypedDict):
+    bank_transaction_id: str
+    closed_case_ids: list[str]
+
+
 class Retrieval(TypedDict):
     changed: bool
     lohnsteuer: Any
@@ -10131,6 +10142,7 @@ class Vorgang(TypedDict):
     created_at: str
     created_by: Any
     done: NotRequired[Erledigt | None]
+    duplicate_of: NotRequired[str | None]
     held: NotRequired[Held | None]
     hints: list[Hint]
     next_step: EingangSchritt
@@ -11244,6 +11256,8 @@ BankTransactionMarkPayoutPayload = MarkPayoutPayload
 BankTransactionMarkPayoutOutput = PayoutMarked
 BankTransactionProposeCategoryPayload = UmsatzPayload
 BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden
+BankTransactionRetireDuplicatePayload = RetireDuplicate
+BankTransactionRetireDuplicateOutput = Retired
 BankTransactionSetNotPaidUntilPayload = NotPaidPayload
 BankTransactionSetNotPaidUntilOutput = NotPaid
 BankTransactionSetPostingDatePayload = BuchungstagFestlegung
@@ -12520,6 +12534,10 @@ class Methods:
     def bank_transaction_propose_category(self, payload: UmsatzPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> KategorieVorschlagEntschieden:
         "Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is. Nothing is booked (the installation only, after the Regeln)."
         return self.command("bank_transaction.propose_category", payload, idempotency_key=idempotency_key, rationale=rationale)
+
+    def bank_transaction_retire_duplicate(self, payload: RetireDuplicate, *, idempotency_key: str | None = None, rationale: str | None = None) -> Retired:
+        "Retires a Bankumsatz stored twice for one payment (the Rückfrage bankumsatz_doppelt answered dieselbe_zahlung), naming the line it repeats (same Bankkonto and amount) and the reason: it leaves balances, lists and matching, its open Vorgänge close; nothing is deleted (the export keeps it with its mark). Refused while a Buchung or an assignment names it. Undone by bank_transaction.unmark_duplicate. Inhaber only, or a key with the class decision"
+        return self.command("bank_transaction.retire_duplicate", payload, idempotency_key=idempotency_key, rationale=rationale)
 
     def bank_transaction_set_not_paid_until(self, payload: NotPaidPayload, *, idempotency_key: str | None = None, rationale: str | None = None) -> NotPaid:
         "State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision."

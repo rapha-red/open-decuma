@@ -15158,7 +15158,7 @@
       "EingangSchritt": {
         "properties": {
           "code": {
-            "description": "erfassen, pruefen, buchen, beantworten, korrigieren or keiner.",
+            "description": "erfassen, pruefen, buchen, beantworten, korrigieren, retire_duplicate (case.get: the\nVorgang's line was read twice, `duplicate_of`) or keiner.",
             "type": "string"
           },
           "text": {
@@ -43801,6 +43801,52 @@
         ],
         "type": "object"
       },
+      "RetireDuplicate": {
+        "additionalProperties": false,
+        "properties": {
+          "bank_transaction_id": {
+            "description": "The line stored a second time.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "original_id": {
+            "description": "The line it repeats: same Bankkonto and amount; it stays and counts.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why both lines are one payment; kept with the mark.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bank_transaction_id",
+          "original_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "Retired": {
+        "properties": {
+          "bank_transaction_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "closed_case_ids": {
+            "description": "The Vorgänge of the line closed with reason `bankumsatz_doppelt`.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bank_transaction_id",
+          "closed_case_ids"
+        ],
+        "type": "object"
+      },
       "Retrieval": {
         "properties": {
           "changed": {
@@ -51611,6 +51657,14 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "duplicate_of": {
+            "description": "With next step `retire_duplicate`: the line `bank_transaction_id` repeats (the Rückfrage\n`bankumsatz_doppelt` answered `dieselbe_zahlung`), for bank_transaction.retire_duplicate.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
             ]
           },
           "held": {
@@ -61388,6 +61442,103 @@
           "approvalClass": "ledger_write",
           "flag": null,
           "humanOwnerOnly": false,
+          "idempotent": true,
+          "kind": "command",
+          "scope": "mandant",
+          "secondFactor": false
+        }
+      }
+    },
+    "/v1/commands/bank_transaction.retire_duplicate": {
+      "post": {
+        "operationId": "bank_transaction.retire_duplicate",
+        "parameters": [
+          {
+            "description": "A repeated key returns the first result without running the Command again.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The Mandant a session acts on; an API-Schlüssel is bound to its own.",
+            "in": "header",
+            "name": "Decuma-Mandant",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "dry_run": {
+                    "default": false,
+                    "description": "Dry run: the checks of executing, then the handler in a transaction that is always rolled back; nothing is logged, sent or kept. The answer is then a BefehlPruefung (as command.check) with the handler's result as `output`, not the result below.",
+                    "type": "boolean"
+                  },
+                  "origin": {
+                    "$ref": "#/components/schemas/Origin"
+                  },
+                  "payload": {
+                    "$ref": "#/components/schemas/RetireDuplicate"
+                  },
+                  "rationale": {
+                    "description": "Why the Actor issues this; stored in the Command-Log.",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Retired"
+                }
+              }
+            },
+            "description": "Result"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Problem"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Retires a Bankumsatz stored twice for one payment (the Rückfrage bankumsatz_doppelt answered dieselbe_zahlung), naming the line it repeats (same Bankkonto and amount) and the reason: it leaves balances, lists and matching, its open Vorgänge close; nothing is deleted (the export keeps it with its mark). Refused while a Buchung or an assignment names it. Undone by bank_transaction.unmark_duplicate. Inhaber only, or a key with the class decision",
+        "tags": [
+          "bank_transaction"
+        ],
+        "x-decuma": {
+          "approvalClass": "ledger_write",
+          "flag": null,
+          "humanOwnerOnly": true,
           "idempotent": true,
           "kind": "command",
           "scope": "mandant",

@@ -1,7 +1,8 @@
 //! The one-off repair for Bankumsätze stored twice before the pairing rule of ADR 0060 covered a
 //! file line and a fetched line of one payment (amended 2026-12-04): `bank_transaction.list_duplicates`
 //! lists (a query: it writes nothing, not even a log entry), `bank_transaction.mark_duplicates`
-//! applies, `bank_transaction.unmark_duplicate` takes a mark back. A Bankumsatz is insert-only and
+//! applies, `bank_transaction.unmark_duplicate` takes a mark back; `bank_transaction.retire_duplicate`
+//! marks one line a person found read twice (Rückfrage `bankumsatz_doppelt`, issue #44). A Bankumsatz is insert-only and
 //! stays with its Beleg (ADR 0027), so the later line is marked, never removed: a deletion mark with
 //! its log keeps the original content and the fact of the change recognisable (§ 146 Abs. 4 AO, GoBD
 //! Rz. 59 and 110, kb buchfuehrung/belegfunktion-und-aufbewahrung.md, "Unveränderbarkeit und
@@ -162,6 +163,109 @@ impl Command for BankTransactionUnmarkDuplicate {
         crate::abgleich::nach_import(ctx, &[id]).await?;
         Ok(Unmarked {
             bank_transaction_id: id,
+        })
+    }
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RetireDuplicate {
+    /// The line stored a second time.
+    pub bank_transaction_id: Uuid,
+    /// The line it repeats: same Bankkonto and amount; it stays and counts.
+    pub original_id: Uuid,
+    /// Why both lines are one payment; kept with the mark.
+    pub reason: String,
+}
+
+#[derive(Serialize, schemars::JsonSchema)]
+pub struct Retired {
+    pub bank_transaction_id: Uuid,
+    /// The Vorgänge of the line closed with reason `bankumsatz_doppelt`.
+    pub closed_case_ids: Vec<Uuid>,
+}
+
+pub struct BankTransactionRetireDuplicate;
+
+impl Command for BankTransactionRetireDuplicate {
+    const NAME: &'static str = "bank_transaction.retire_duplicate";
+    const DESCRIPTION: &'static str = "Retires a Bankumsatz stored twice for one payment (the Rückfrage bankumsatz_doppelt answered dieselbe_zahlung), naming the line it repeats (same Bankkonto and amount) and the reason: it leaves balances, lists and matching, its open Vorgänge close; nothing is deleted (the export keeps it with its mark). Refused while a Buchung or an assignment names it. Undone by bank_transaction.unmark_duplicate. Inhaber only, or a key with the class decision";
+    const FREIGABEKLASSE: Option<Freigabeklasse> = Some(Freigabeklasse::LedgerWrite);
+    const HUMAN_INHABER_ONLY: bool = true;
+    // The access of bank_transaction.unmark_duplicate, which takes it back (ADR 0060): not Verwalten.
+    const NUR_INHABER: bool = true;
+    const RUN_BY: decuma_commands::RunBy = decuma_commands::RunBy::Decision;
+    type Payload = RetireDuplicate;
+    type Output = Retired;
+    async fn handle(p: RetireDuplicate, ctx: &mut Ctx) -> Result<Retired, Error> {
+        let reason = p.reason.trim();
+        if reason.is_empty() || p.bank_transaction_id == p.original_id {
+            return Err(decuma_commands::validation(
+                "name the line it repeats (another line) and the reason",
+                "Nenne den Umsatz, den er wiederholt (einen anderen), und den Grund.",
+            ));
+        }
+        // Both lines as the lists show them: a line retired already, or payroll hidden from the
+        // caller, is not found.
+        let verborgen = decuma_mandant::richtlinie::lohn_verborgen(ctx).await?;
+        let zeilen: Vec<(Uuid, Uuid, decuma_core::Betrag, NaiveDate)> =
+            sqlx::query_as("select id, bankkonto_id, betrag, buchungstag from bankumsatz where id = any($1)")
+                .bind(vec![p.bank_transaction_id, p.original_id])
+                .fetch_all(ctx.db())
+                .await?;
+        let zeile = |id: Uuid| {
+            zeilen
+                .iter()
+                .find(|z| z.0 == id && !verborgen.contains_key(&id))
+                .copied()
+                .ok_or_else(|| not_found("Bankumsatz", "Diesen Bankumsatz"))
+        };
+        let (doppelt, original) = (zeile(p.bank_transaction_id)?, zeile(p.original_id)?);
+        if (doppelt.1, doppelt.2) != (original.1, original.2) {
+            return Err(decuma_commands::validation(
+                "the line it repeats is on another Bankkonto or has another amount",
+                "Der wiederholte Umsatz steht auf einem anderen Bankkonto oder hat einen anderen Betrag.",
+            ));
+        }
+        let zugeordnet: bool = sqlx::query_scalar(
+            "select exists(select 1 from zuordnung z where z.umsatz_id = $1
+                             and not exists (select 1 from zuordnung_loesung l where l.zuordnung_id = z.id))
+                 or exists(select 1 from steuerzahlung where bankumsatz_id = $1)
+                 or exists(select 1 from auszahlung where umsatz_id = $1)",
+        )
+        .bind(doppelt.0)
+        .fetch_one(ctx.db())
+        .await?;
+        if zugeordnet {
+            return Err(decuma_commands::conflict(
+                "an assignment, a tax payment or a payout names this Bankumsatz; nothing was retired",
+                "Dieser Bankumsatz ist zugeordnet (einer Buchung, einer Steuerzahlung oder einer Auszahlung); nichts wurde stillgelegt.",
+                "Undo the assignment first (bank_transaction.unassign), then retire the line.",
+                "Löse zuerst die Zuordnung, dann lege den Umsatz still.",
+            ));
+        }
+        ctx.decision_item(format!("Bankumsatz {}", doppelt.0), Some(doppelt.2.abs()));
+        ctx.require_person_decision(Self::NAME)?;
+        merken(ctx, doppelt.0, original.0, Some(reason)).await?;
+        // A booked Vorgang refuses with its next step (reverse the Buchung first); a closed one stays.
+        let faelle: Vec<Uuid> = sqlx::query_scalar(
+            "select v.id from bankumsatz_vorgang bv join vorgang v on v.id = bv.vorgang_id
+              where bv.umsatz_id = $1 and v.zustand <> 'erledigt_ohne_buchung' order by v.erstellt_am",
+        )
+        .bind(doppelt.0)
+        .fetch_all(ctx.db())
+        .await?;
+        let notiz = format!("Derselbe Bankumsatz wie der vom {}: {reason}", DE.tag(original.3));
+        for v in &faelle {
+            crate::eingang::erledigen(ctx, *v, CLOSED_AS_DUPLICATE, Some(&notiz)).await?;
+        }
+        ctx.emit(
+            "bank_transaction.duplicates_marked",
+            serde_json::json!({ "bankkonto_id": doppelt.1, "anzahl": 1, "zurueckgehalten": 0 }),
+        );
+        Ok(Retired {
+            bank_transaction_id: doppelt.0,
+            closed_case_ids: faelle,
         })
     }
 }
@@ -402,18 +506,8 @@ async fn markieren(
     faelle: &[Fall],
     zurueckgehalten: bool,
 ) -> Result<(), Error> {
-    sqlx::query(
-        "insert into bankumsatz_duplicate (mandant_id, id, umsatz_id, original_id, line, marked_at, actor)
-         select $1, $2, u.id, $3, to_jsonb(u), $4, $5 from bankumsatz u where u.id = $6",
-    )
-    .bind(ctx.target.id())
-    .bind(Uuid::new_v4())
-    .bind(frueh.id)
-    .bind(ctx.now)
-    .bind(crate::actor_json(ctx)?)
-    .bind(spaet.id)
-    .execute(ctx.db())
-    .await?;
+    let (spaet_id, frueh_id) = (spaet.id.expect("a stored line"), frueh.id.expect("a stored line"));
+    merken(ctx, spaet_id, frueh_id, None).await?;
     let quelle = if frueh.aus_datei {
         "der Datei"
     } else {
@@ -433,6 +527,24 @@ async fn markieren(
     for (v, ..) in faelle {
         crate::eingang::erledigen(ctx, *v, CLOSED_AS_DUPLICATE, Some(&notiz)).await?;
     }
+    Ok(())
+}
+
+/// The mark: `umsatz` is `original` read again, with the row as it was and the person's reason.
+async fn merken(ctx: &mut Ctx, umsatz: Uuid, original: Uuid, reason: Option<&str>) -> Result<(), Error> {
+    sqlx::query(
+        "insert into bankumsatz_duplicate (mandant_id, id, umsatz_id, original_id, line, marked_at, actor, reason)
+         select $1, $2, u.id, $3, to_jsonb(u), $4, $5, $7 from bankumsatz u where u.id = $6",
+    )
+    .bind(ctx.target.id())
+    .bind(Uuid::new_v4())
+    .bind(original)
+    .bind(ctx.now)
+    .bind(crate::actor_json(ctx)?)
+    .bind(umsatz)
+    .bind(reason)
+    .execute(ctx.db())
+    .await?;
     Ok(())
 }
 

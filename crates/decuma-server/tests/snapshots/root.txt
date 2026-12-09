@@ -199,6 +199,8 @@ Commands:
           Mark a bank credit not linked yet as the payout of a payment provider.
   bank_transaction.propose_category
           Ask the decision port for the Kategorie of an open debit without Beleg and without candidate: a confident Kategorie that can be booked on an Eigenbeleg becomes the proposed answer kein_beleg of its question, with its reason; a Kategorie that needs a Beleg, or no confident answer, leaves the question as it is.
+  bank_transaction.retire_duplicate
+          Retires a Bankumsatz stored twice for one payment (the Rückfrage bankumsatz_doppelt answered dieselbe_zahlung), naming the line it repeats (same Bankkonto and amount) and the reason: it leaves balances, lists and matching, its open Vorgänge close; nothing is deleted (the export keeps it with its mark).
   bank_transaction.set_not_paid_until
           State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout.
   bank_transaction.set_posting_date

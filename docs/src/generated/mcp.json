@@ -4462,6 +4462,84 @@
   {
     "_meta": {
       "approval_class": "ledger_write",
+      "human_only": true
+    },
+    "annotations": {
+      "readOnlyHint": false
+    },
+    "description": "Retires a Bankumsatz stored twice for one payment (the Rückfrage bankumsatz_doppelt answered dieselbe_zahlung), naming the line it repeats (same Bankkonto and amount) and the reason: it leaves balances, lists and matching, its open Vorgänge close; nothing is deleted (the export keeps it with its mark). Refused while a Buchung or an assignment names it. Undone by bank_transaction.unmark_duplicate. Inhaber only, or a key with the class decision",
+    "inputSchema": {
+      "properties": {
+        "dry_run": {
+          "description": "Check only; nothing is kept.",
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "origin": {
+          "description": "Optional: the automation or integration behind the call.",
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "display_name"
+          ],
+          "type": "object"
+        },
+        "payload": {
+          "additionalProperties": false,
+          "properties": {
+            "bank_transaction_id": {
+              "description": "The line stored a second time.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "original_id": {
+              "description": "The line it repeats: same Bankkonto and amount; it stays and counts.",
+              "format": "uuid",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why both lines are one payment; kept with the mark.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "bank_transaction_id",
+            "original_id",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "rationale": {
+          "description": "Why; stored in the Command-Log.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "payload",
+        "rationale"
+      ],
+      "type": "object"
+    },
+    "name": "bank_transaction_retire_duplicate",
+    "title": "bank_transaction.retire_duplicate"
+  },
+  {
+    "_meta": {
+      "approval_class": "ledger_write",
       "human_only": false
     },
     "annotations": {

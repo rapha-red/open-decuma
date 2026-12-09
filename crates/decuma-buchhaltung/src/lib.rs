@@ -145,6 +145,7 @@ pub fn commands() -> Vec<Entry> {
         entry::<bank_dedup::BankTransactionListDuplicates>(),
         entry::<bank_dedup::BankTransactionMarkDuplicates>(),
         entry::<bank_dedup::BankTransactionUnmarkDuplicate>(),
+        entry::<bank_dedup::BankTransactionRetireDuplicate>(),
         entry::<bank::BankumsaetzeBuchungstagFestlegen>(),
         entry::<bank::BankimportAnfangsdatumFestlegen>(),
         entry::<abgleich::BankumsatzListe>(),

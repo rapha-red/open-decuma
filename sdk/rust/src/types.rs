@@ -5400,7 +5400,8 @@ pub struct EingangRueckfrage {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EingangSchritt {
-    /// erfassen, pruefen, buchen, beantworten, korrigieren or keiner.
+    /// erfassen, pruefen, buchen, beantworten, korrigieren, retire_duplicate (case.get: the
+    /// Vorgang's line was read twice, `duplicate_of`) or keiner.
     pub code: String,
     pub text: String,
 }
@@ -15377,6 +15378,23 @@ pub struct Resolved {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RetireDuplicate {
+    /// The line stored a second time.
+    pub bank_transaction_id: uuid::Uuid,
+    /// The line it repeats: same Bankkonto and amount; it stays and counts.
+    pub original_id: uuid::Uuid,
+    /// Why both lines are one payment; kept with the mark.
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Retired {
+    pub bank_transaction_id: uuid::Uuid,
+    /// The Vorgänge of the line closed with reason `bankumsatz_doppelt`.
+    pub closed_case_ids: Vec<uuid::Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Retrieval {
     pub changed: bool,
     pub lohnsteuer: serde_json::Value,
@@ -18138,6 +18156,10 @@ pub struct Vorgang {
     pub created_by: serde_json::Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done: Option<Erledigt>,
+    /// With next step `retire_duplicate`: the line `bank_transaction_id` repeats (the Rückfrage
+    /// `bankumsatz_doppelt` answered `dieselbe_zahlung`), for bank_transaction.retire_duplicate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duplicate_of: Option<uuid::Uuid>,
     /// Whether the case waits for the person after its reading, and why; null when its reading
     /// released it (`case.ready`) or it is booked or closed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -19660,6 +19682,8 @@ pub type BankTransactionMarkPayoutPayload = MarkPayoutPayload;
 pub type BankTransactionMarkPayoutOutput = PayoutMarked;
 pub type BankTransactionProposeCategoryPayload = UmsatzPayload;
 pub type BankTransactionProposeCategoryOutput = KategorieVorschlagEntschieden;
+pub type BankTransactionRetireDuplicatePayload = RetireDuplicate;
+pub type BankTransactionRetireDuplicateOutput = Retired;
 pub type BankTransactionSetNotPaidUntilPayload = NotPaidPayload;
 pub type BankTransactionSetNotPaidUntilOutput = NotPaid;
 pub type BankTransactionSetPostingDatePayload = BuchungstagFestlegung;
@@ -21171,6 +21195,14 @@ impl crate::Client {
         opts: &crate::Opts,
     ) -> Result<crate::Outcome<KategorieVorschlagEntschieden>, crate::Error> {
         self.command("bank_transaction.propose_category", payload, opts).await
+    }
+    /// Retires a Bankumsatz stored twice for one payment (the Rückfrage bankumsatz_doppelt answered dieselbe_zahlung), naming the line it repeats (same Bankkonto and amount) and the reason: it leaves balances, lists and matching, its open Vorgänge close; nothing is deleted (the export keeps it with its mark). Refused while a Buchung or an assignment names it. Undone by bank_transaction.unmark_duplicate. Inhaber only, or a key with the class decision
+    pub async fn bank_transaction_retire_duplicate(
+        &self,
+        payload: &RetireDuplicate,
+        opts: &crate::Opts,
+    ) -> Result<crate::Outcome<Retired>, crate::Error> {
+        self.command("bank_transaction.retire_duplicate", payload, opts).await
     }
     /// State that the customers whose sold claims a payout paid (contract buys_claim) have not paid the buyer up to a day: the Voranmeldungen up to that day no longer wait for this payout. until null takes it back. A decision of the person: run by a person, or by an API-Schlüssel the Inhaber granted the class decision.
     pub async fn bank_transaction_set_not_paid_until(

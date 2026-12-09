@@ -1409,6 +1409,176 @@ async fn the_migration_recomputes_the_identity_of_held_lines() {
     i.ende().await;
 }
 
+/// Issue #44: one rent of the 16th stored twice before the rule of ADR 0060 (a second delivery
+/// brought it with another wrapping), so the Bankkonto holds 8,300.00 where the bank says 9,150.00;
+/// `decuma migrate` asks with a Rückfrage `bankumsatz_doppelt`. Returns (earlier line, duplicate).
+async fn zweimal_gespeichert(i: &I, t: &str, m: &str, k: &str) -> (String, String) {
+    let lieferung = |texte: &[&str], ende: &str| {
+        let u: Vec<Value> = texte
+            .iter()
+            .map(|text| json!({ "posting_date": "2026-01-16", "amount": "-850.00", "remittance_info": text }))
+            .collect();
+        json!({ "bank_account_id": k, "source": "api",
+                "opening_balance": { "amount": "10000.00", "date": "2026-01-15" },
+                "closing_balance": { "amount": ende, "date": "2026-01-16" }, "umsaetze": u })
+    };
+    i.ok(
+        t,
+        m,
+        "bank_transaction.deliver",
+        lieferung(&["Miete Maerz;\nObjekt 12"], "9150.00"),
+    )
+    .await;
+    let r = i
+        .ok(
+            t,
+            m,
+            "bank_transaction.deliver",
+            lieferung(&["Miete Maerz;\nObjekt 12", "Miete Maerz Objekt 99"], "8300.00"),
+        )
+        .await;
+    assert_eq!(r["rows_new"], 1, "{r}");
+    let mut o = als_owner(i, m).await;
+    sqlx::raw_sql(
+        "alter table bankumsatz disable trigger insert_only;
+         update bankumsatz set verwendungszweck = 'MIETE Maerz Objekt 12' where verwendungszweck = 'Miete Maerz Objekt 99';
+         alter table bankumsatz enable trigger insert_only;",
+    )
+    .execute(&mut o)
+    .await
+    .unwrap();
+    assert_eq!(recompute_line_ids(i).await, 1);
+    let id = |text: &'static str| {
+        sqlx::query_scalar::<_, String>("select id::text from bankumsatz where verwendungszweck = $1").bind(text)
+    };
+    (
+        id("Miete Maerz;\nObjekt 12").fetch_one(&mut o).await.unwrap(),
+        id("MIETE Maerz Objekt 12").fetch_one(&mut o).await.unwrap(),
+    )
+}
+
+/// Issue #44: the duplicate makes a later statement with balances a Konflikt (ADR 0027). Answered
+/// "same payment", the answer and the case offer retiring it; retired, it no longer counts, its
+/// Vorgänge are closed, and the later statement continues.
+#[tokio::test]
+async fn a_retired_duplicate_no_longer_breaks_the_balance_continuity() {
+    let i = start().await;
+    let (t, m) = i.gmbh("stilllegen@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let (erste, doppelt) = zweimal_gespeichert(&i, &t, &m, &k).await;
+    let spaeter = json!({ "bank_account_id": k, "source": "api",
+        "opening_balance": { "amount": "9150.00", "date": "2026-01-16" },
+        "closing_balance": { "amount": "9050.00", "date": "2026-01-20" },
+        "umsaetze": [{ "posting_date": "2026-01-20", "amount": "-100.00", "remittance_info": "Strom Januar" }] });
+    let (s, r) = i.cmd(&t, &m, "bank_transaction.deliver", spaeter.clone()).await;
+    assert_eq!(s, 409, "{r}");
+    let mut o = als_owner(&i, &m).await;
+    let frage: Uuid = sqlx::query_scalar("select id from rueckfrage where art = 'bankumsatz_doppelt'")
+        .fetch_one(&mut o)
+        .await
+        .unwrap();
+    let r = i
+        .ok(
+            &t,
+            &m,
+            "question.answer",
+            json!({ "question_id": frage, "answer": "dieselbe_zahlung" }),
+        )
+        .await;
+    assert_eq!(
+        r["warnings"][0]["next_command"], "bank_transaction.retire_duplicate",
+        "{r}"
+    );
+    let fall = json!({ "case_id": r["case_id"] });
+    let v = i.q(&t, &m, "case.get", fall.clone()).await;
+    assert_eq!(
+        (
+            v["next_step"]["code"].as_str(),
+            v["bank_transaction_id"].as_str(),
+            v["duplicate_of"].as_str()
+        ),
+        (Some("retire_duplicate"), Some(doppelt.as_str()), Some(erste.as_str())),
+        "{v}"
+    );
+    assert_eq!(
+        v["questions"][0]["antworten"][0]["text"], "Ja, dieselbe Zahlung, zweimal eingelesen",
+        "the answer shows its label, not its code: {v}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.retire_duplicate",
+        json!({ "bank_transaction_id": doppelt, "original_id": erste, "reason": "Dieselbe Miete, zweimal eingelesen" }),
+    )
+    .await;
+    let offen: i64 = sqlx::query_scalar(
+        "select count(*) from vorgang v join bankumsatz_vorgang bv on bv.vorgang_id = v.id
+          where bv.umsatz_id = $1::uuid and v.zustand <> 'erledigt_ohne_buchung'",
+    )
+    .bind(&doppelt)
+    .fetch_one(&mut o)
+    .await
+    .unwrap();
+    assert_eq!(offen, 0, "a retired line opens no Vorgang");
+    let r = i.ok(&t, &m, "bank_transaction.deliver", spaeter).await;
+    assert_eq!(r["rows_new"], 1, "{r}");
+    let v = i.q(&t, &m, "case.get", fall).await;
+    assert_eq!(v["next_step"]["code"], "keiner", "{v}");
+    i.ende().await;
+}
+
+/// Issue #44: retiring deletes nothing. The line and its mark with the reason stay in the data
+/// access export (GoBD Rz. 108, 173), the Command in the Command-Log; only the lists leave it out.
+#[tokio::test]
+async fn a_retired_duplicate_stays_in_the_export_and_the_audit_trail() {
+    let i = start().await;
+    let (t, m) = i.gmbh("stilllegen-export@example.com").await;
+    let k = i.bankkonto(&t, &m, 1).await;
+    let (erste, doppelt) = zweimal_gespeichert(&i, &t, &m, &k).await;
+    i.ok(
+        &t,
+        &m,
+        "bank_transaction.retire_duplicate",
+        json!({ "bank_transaction_id": doppelt, "original_id": erste, "reason": "Zweimal eingelesen" }),
+    )
+    .await;
+    assert_eq!(i.umsaetze(&t, &m).await.as_array().unwrap().len(), 1);
+    let mut o = als_owner(&i, &m).await;
+    let geloggt: i64 = sqlx::query_scalar(
+        "select count(*) from command_log where command = 'bank_transaction.retire_duplicate'
+            and payload->>'reason' = 'Zweimal eingelesen'",
+    )
+    .fetch_one(&mut o)
+    .await
+    .unwrap();
+    assert_eq!(geloggt, 1);
+    let r = i.ok(&t, &m, "mandant.export", json!({})).await;
+    let zip = i
+        .http
+        .get(format!("{}{}", i.url, r["download_url"].as_str().unwrap()))
+        .bearer_auth(&t)
+        .header("decuma-mandant", &m)
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip.to_vec())).unwrap();
+    let mut lesen = |n: &str| {
+        let mut b = String::new();
+        std::io::Read::read_to_string(&mut z.by_name(n).unwrap(), &mut b).unwrap();
+        b
+    };
+    let marke = lesen("tabellen/bankumsatz_duplicate.json");
+    assert!(lesen("tabellen/bankumsatz.json").contains(&doppelt), "the row stays");
+    assert!(
+        marke.contains(&doppelt) && marke.contains("Zweimal eingelesen"),
+        "{marke}"
+    );
+    i.ende().await;
+}
+
 /// ADR 0060 through the API: a delivery marked `source: fetch` pairs a line without bank
 /// reference with a held line of the same day, amount and counterparty silently (counted in
 /// `rows_paired`, no Rückfrage); a line before `bookkeeping_start` is stored but opens no Vorgang,
