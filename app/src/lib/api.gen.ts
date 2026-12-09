@@ -10349,8 +10349,8 @@ export interface components {
             /** @description Nettoentgelt (§ 1 Abs. 2 Nr. 4 EBV): Gesamtbrutto minus the gesetzliche Abzüge. */
             nettolohn: string | number;
             /**
-             * @description Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule
-             *     ([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.
+             * @description Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule; shown on the
+             *     Entgeltbescheinigung and the Lohnkonto.
              */
             notes?: components["schemas"]["PayrollNote"][];
             /** Format: uint32 */

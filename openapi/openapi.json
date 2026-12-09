@@ -1027,7 +1027,7 @@
             ]
           },
           "notes": {
-            "description": "Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule\n([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.",
+            "description": "Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule; shown on the\nEntgeltbescheinigung and the Lohnkonto.",
             "items": {
               "$ref": "#/components/schemas/PayrollNote"
             },

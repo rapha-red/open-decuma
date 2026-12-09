@@ -352,8 +352,8 @@ pub struct Abrechnung {
     pub minijob: Option<MinijobErgebnis>,
     /// Nettoentgelt (§ 1 Abs. 2 Nr. 4 EBV): Gesamtbrutto minus the gesetzliche Abzüge.
     pub nettolohn: rust_decimal::Decimal,
-    /// Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule
-    /// ([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.
+    /// Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule; shown on the
+    /// Entgeltbescheinigung and the Lohnkonto.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notes: Option<Vec<PayrollNote>>,
     pub nr: u32,

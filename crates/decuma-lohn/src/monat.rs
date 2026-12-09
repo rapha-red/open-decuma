@@ -135,8 +135,8 @@ pub struct Abrechnung {
     /// Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole
     /// contribution: the Zuschuss and the share withheld from the net pay).
     pub versorgungswerk: Option<Versorgungswerk>,
-    /// Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule
-    /// ([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.
+    /// Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule; shown on the
+    /// Entgeltbescheinigung and the Lohnkonto.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<lohnsteuer::Note>,
 }
