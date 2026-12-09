@@ -235,6 +235,32 @@ fn jahr_2027_fall(id: &str, g: &Value, f: &Value) -> Result<(), String> {
             }
             ergebnis(diff)?;
             offen(&m.offen, "Pflegeversicherung", "Kinderlose")?;
+            // What the case settles anyway: the contribution per side ("Beitrag je Seite ... = 67,50"),
+            // computed although the Zuschlag für Kinderlose is refused.
+            let je_seite = e
+                .get("pflegeversicherung")
+                .and_then(|p| p.get("bestimmt"))
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .find(|b| b.starts_with("Beitrag je Seite"))
+                .and_then(|b| b.rsplit("= ").next())
+                .and_then(|x| x.replace('.', "").replace(',', ".").parse::<Decimal>().ok())
+                .ok_or("pflegeversicherung.bestimmt: no contribution per side")?;
+            match x
+                .beitraege
+                .zeilen
+                .iter()
+                .find(|z| z.zweig == sv::Zweig::Pflegeversicherung)
+            {
+                Some(z) if z.arbeitnehmer == je_seite && z.arbeitgeber == je_seite => {}
+                z => {
+                    return Err(format!(
+                        "Pflegeversicherung per side: expected {je_seite}, engine {z:?}"
+                    ));
+                }
+            }
             if m.offen.iter().any(|o| o.part == "Lohnsteuer") {
                 return Err("Lohnsteuer left open".into());
             }

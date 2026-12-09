@@ -127,6 +127,10 @@ def main():
                     if name == "kategorien"
                     else ohne_prosa(fall, PROSA_RECHNUNGEN if name in ("rechnungen", "jahresabschluss") else PROSA)
                 ).items():
+                    # In the payroll catalog `bestimmt` of an expected part not computable lists what
+                    # is settled anyway (a contribution per side): an expected value.
+                    if name == "lohn" and k == "erwartet":
+                        v = ohne_prosa(fall[k], PROSA - {"bestimmt"})
                     if name == "jahresabschluss" and k == "gegeben":
                         v = ohne_prosa(fall[k], PROSA_JA_GEGEBEN)
                     if k == "gegeben" and fall["id"].startswith(BESCHREIBUNG_GEGEBEN):

@@ -361,20 +361,9 @@ pub fn auf_basis(
                 ));
             }
             // The Zuschlag is read only for a person who owes it (a value not final yet changes
-            // nothing for the others).
-            let pv_teil = pv.and_then(|(b, g)| {
-                Ok((
-                    b,
-                    g,
-                    if m.kinderlos_ueber_23 {
-                        zuschlag()?
-                    } else {
-                        Decimal::ZERO
-                    },
-                ))
-            });
-            if let Some((pv_basis, pv_gekappt, zuschlag)) = teil(Zweig::Pflegeversicherung.name(), pv_teil, &mut offen)?
-            {
+            // nothing for the others); a Zuschlag not final refuses only itself, the contribution
+            // per side is computed (kb lohn/werte-2027.md, "Folgen für die Software").
+            if let Some((pv_basis, pv_gekappt)) = teil(Zweig::Pflegeversicherung.name(), pv, &mut offen)? {
                 let pv_satz = w.d("sv.pv_satz")?;
                 zeilen.push(zeile(
                     Zweig::Pflegeversicherung,
@@ -384,14 +373,21 @@ pub fn auf_basis(
                     runden(pv_basis * pz(pv_an)),
                     runden(pv_basis * pz(pv_ag)),
                 ));
-                zeilen.push(zeile(
-                    Zweig::ZuschlagKinderlose,
-                    zuschlag,
-                    pv_basis,
-                    pv_gekappt,
-                    runden(pv_basis * pz(zuschlag)),
-                    Decimal::ZERO,
-                ));
+                let zuschlag = if m.kinderlos_ueber_23 {
+                    teil(Zweig::Pflegeversicherung.name(), zuschlag(), &mut offen)?
+                } else {
+                    Some(Decimal::ZERO)
+                };
+                if let Some(zuschlag) = zuschlag {
+                    zeilen.push(zeile(
+                        Zweig::ZuschlagKinderlose,
+                        zuschlag,
+                        pv_basis,
+                        pv_gekappt,
+                        runden(pv_basis * pz(zuschlag)),
+                        Decimal::ZERO,
+                    ));
+                }
             }
         }
         Krankenversicherung::FreiwilligFirmenzahler | Krankenversicherung::FreiwilligSelbstzahler => {
