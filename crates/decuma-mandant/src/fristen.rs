@@ -175,7 +175,7 @@ impl Frist {
 }
 
 /// One entry of the Fristen or holiday rule data (one shape for both files).
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 pub struct Eintrag {
     pub schluessel: String,
     #[serde(default)]
@@ -203,7 +203,7 @@ pub struct Eintrag {
     pub nicht_geprueft: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Tag {
     pub datum: NaiveDate,
     pub name: String,
@@ -216,6 +216,7 @@ pub struct Regel {
 }
 
 /// The holiday rule data, as loaded: its range and entries (per Land, plus `bund`).
+#[derive(Clone)]
 pub struct Kalender {
     pub ab: NaiveDate,
     pub bis: NaiveDate,
@@ -765,16 +766,27 @@ pub fn zeitraeume(jahr: i32, am: impl Fn(NaiveDate) -> Option<Voranmeldungszeitr
     out
 }
 
+/// The master data with a valid-from date of the Mandant, newest first: read once per query.
+pub async fn stammdaten_verlauf(ctx: &mut Ctx) -> Result<std::sync::Arc<Vec<(String, NaiveDate, Value)>>, Error> {
+    const KEY: &str = "decuma_mandant::stammdaten_verlauf";
+    if let Some(v) = ctx.memo::<std::sync::Arc<Vec<(String, NaiveDate, Value)>>>(KEY) {
+        return Ok((*v).clone());
+    }
+    let v = std::sync::Arc::new(
+        sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_stand order by gueltig_ab desc")
+            .fetch_all(ctx.db())
+            .await?,
+    );
+    ctx.memo_put(KEY.into(), v.clone());
+    Ok(v)
+}
+
 /// The master data with a valid-from date of the Mandant.
-struct Verlauf(Vec<(String, NaiveDate, Value)>);
+struct Verlauf(std::sync::Arc<Vec<(String, NaiveDate, Value)>>);
 
 impl Verlauf {
     async fn laden(ctx: &mut Ctx) -> Result<Self, Error> {
-        Ok(Self(
-            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_stand order by gueltig_ab desc")
-                .fetch_all(ctx.db())
-                .await?,
-        ))
+        Ok(Self(stammdaten_verlauf(ctx).await?))
     }
     fn am<T: serde::de::DeserializeOwned>(&self, feld: &str, d: NaiveDate) -> Option<T> {
         self.0
@@ -785,7 +797,7 @@ impl Verlauf {
 }
 
 async fn regel(ctx: &mut Ctx, meldungsart: &str, d: NaiveDate) -> Result<Regel, Error> {
-    let r = decuma_regelwerk::gueltig(ctx.db(), "frist", meldungsart, d).await?;
+    let r = decuma_regelwerk::gueltig_lesen(ctx, "frist", meldungsart, d).await?;
     let (quelle_url, inhalt) = r.map(|r| (r.quelle_url, r.inhalt)).ok_or_else(|| {
         Error::new(
             Code::NotFound,
@@ -805,6 +817,17 @@ async fn regel(ctx: &mut Ctx, meldungsart: &str, d: NaiveDate) -> Result<Regel, 
 }
 
 pub async fn kalender(ctx: &mut Ctx) -> Result<Vec<Kalender>, Error> {
+    // Read once per query (#31).
+    const KEY: &str = "decuma_mandant::fristen::kalender";
+    if let Some(k) = ctx.memo::<Vec<Kalender>>(KEY) {
+        return Ok((*k).clone());
+    }
+    let k = kalender_lesen(ctx).await?;
+    ctx.memo_put(KEY.into(), k.clone());
+    Ok(k)
+}
+
+async fn kalender_lesen(ctx: &mut Ctx) -> Result<Vec<Kalender>, Error> {
     let rows: Vec<(NaiveDate, Option<NaiveDate>, Value)> = sqlx::query_as(
         "select gueltig_ab, gueltig_bis, inhalt from regelwerk_version where art = 'frist' and kennung = 'feiertage'",
     )
@@ -973,13 +996,22 @@ async fn erledigt(ctx: &mut Ctx, f: &Frist) -> Result<bool, Error> {
         "gewerbesteuererklaerung" => "gewst",
         _ => return Ok(false),
     };
-    Ok(sqlx::query_scalar(
-        "select exists(select 1 from uebermittelt where meldung = $1)
-             or (select count(distinct meldung) from uebermittelt where meldung in ($1 || '-a', $1 || '-b')) = 2",
-    )
-    .bind(format!("{praefix}-{}", f.zeitraum.kennung))
-    .fetch_one(ctx.db())
-    .await?)
+    // The transmitted Meldungen are read once per query, not once per Frist (#31).
+    const KEY: &str = "decuma_mandant::fristen::uebermittelt";
+    let alle = match ctx.memo::<std::collections::BTreeSet<String>>(KEY) {
+        Some(a) => a,
+        None => {
+            let a: std::collections::BTreeSet<String> = sqlx::query_scalar("select distinct meldung from uebermittelt")
+                .fetch_all(ctx.db())
+                .await?
+                .into_iter()
+                .collect();
+            ctx.memo_put(KEY.into(), a.clone());
+            std::sync::Arc::new(a)
+        }
+    };
+    let m = format!("{praefix}-{}", f.zeitraum.kennung);
+    Ok(alle.contains(&m) || (alle.contains(&format!("{m}-a")) && alle.contains(&format!("{m}-b"))))
 }
 
 #[cfg(test)]

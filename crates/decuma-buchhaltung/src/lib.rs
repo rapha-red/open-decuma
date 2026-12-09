@@ -288,9 +288,17 @@ pub(crate) use decuma_commands::validation;
 /// is the Unternehmer's over all his Betriebe and never asks for one. A Mandant without a Betrieb
 /// ("Privat") has no Journal; every Journal Command refuses it with `not_allowed`.
 pub async fn betrieb(ctx: &mut Ctx, id: Option<Uuid>) -> Result<Uuid, Error> {
-    let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by haupt desc, angelegt_am, id")
-        .fetch_all(ctx.db())
-        .await?;
+    const KEY: &str = "decuma_buchhaltung::betrieb";
+    let ids: Vec<Uuid> = match ctx.memo::<Vec<Uuid>>(KEY) {
+        Some(ids) => (*ids).clone(),
+        None => {
+            let ids: Vec<Uuid> = sqlx::query_scalar("select id from betrieb order by haupt desc, angelegt_am, id")
+                .fetch_all(ctx.db())
+                .await?;
+            ctx.memo_put(KEY.into(), ids.clone());
+            ids
+        }
+    };
     match (id, ids.as_slice()) {
         (_, []) => Err(Error::new(
             Code::NotAllowed,

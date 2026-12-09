@@ -152,15 +152,11 @@ pub(crate) const MONATE: [&str; 12] = [
 ];
 
 /// The master data with a valid-from date.
-pub struct Verlauf(Vec<(String, NaiveDate, Value)>);
+pub struct Verlauf(std::sync::Arc<Vec<(String, NaiveDate, Value)>>);
 
 impl Verlauf {
     pub async fn laden(ctx: &mut Ctx) -> Result<Self, Error> {
-        Ok(Self(
-            sqlx::query_as("select feld, gueltig_ab, wert from stammdaten_stand order by gueltig_ab desc")
-                .fetch_all(ctx.db())
-                .await?,
-        ))
+        Ok(Self(decuma_mandant::fristen::stammdaten_verlauf(ctx).await?))
     }
     pub fn am<T: serde::de::DeserializeOwned>(&self, feld: &str, d: NaiveDate) -> Option<T> {
         self.0
@@ -285,6 +281,17 @@ pub(crate) async fn definition(ctx: &mut Ctx, tag: NaiveDate) -> Result<(regeln:
 /// The Buchungszeilen with a Steuerschlüssel whose deciding day lies in the period, and those
 /// without a deciding day booked in it.
 pub async fn zeilen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Line>, Error> {
+    // Read once per query: the state of a transmitted Voranmeldung computes its values twice (#31).
+    let key = format!("decuma_meldung::zeilen {} {} {ist_fest:?}", z.von, z.bis);
+    if let Some(l) = ctx.memo::<Vec<Line>>(&key) {
+        return Ok((*l).clone());
+    }
+    let l = zeilen_lesen(ctx, z, ist_fest).await?;
+    ctx.memo_put(key, l.clone());
+    Ok(l)
+}
+
+async fn zeilen_lesen(ctx: &mut Ctx, z: &Zeitraum, ist_fest: Option<bool>) -> Result<Vec<Line>, Error> {
     let v = Verlauf::laden(ctx).await?;
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -538,6 +545,42 @@ pub(crate) async fn berechnen(
         },
     );
     let mut ergebnis = ergebnis;
+    ergebnis
+        .pruefungen
+        .extend(weitere_pruefungen(ctx, z, ist_fest, &def, &zeilen, datum_wechsel).await?);
+    let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
+    let mut stand = stand_json(&def, steuernummer, z, nummer, &werte);
+    if let Some(d) = elster::declarant(ctx, steuernummer.as_deref(), z.bis, false).await? {
+        stand["declarant"] = d;
+    }
+    let hash = hash(&stand);
+    Ok(Berechnet {
+        version,
+        def,
+        zeilen,
+        ergebnis,
+        werte,
+        stand,
+        hash,
+    })
+}
+
+/// The checks of a period beyond the form's own, from the open questions and records of the period:
+/// they do not depend on the version, so a query computes them once per period, also when the state
+/// of a transmitted Voranmeldung computes its values twice (#31).
+async fn weitere_pruefungen(
+    ctx: &mut Ctx,
+    z: &Zeitraum,
+    ist_fest: Option<bool>,
+    def: &Definition,
+    zeilen: &[Line],
+    datum_wechsel: Option<NaiveDate>,
+) -> Result<Vec<formular::Pruefung>, Error> {
+    let key = format!("decuma_meldung::weitere_pruefungen {} {} {ist_fest:?}", z.von, z.bis);
+    if let Some(p) = ctx.memo::<Vec<formular::Pruefung>>(&key) {
+        return Ok((*p).clone());
+    }
+    let mut out = vec![];
     let ueber: Vec<(NaiveDate, String)> = sqlx::query_as(
         "select u.buchungstag, r.bezug->>'betrag' from rueckfrage r join bankumsatz u on u.id = (r.bezug->>'umsatz_id')::uuid
          where r.art = 'ueberzahlung' and r.zustand = 'offen' and coalesce((r.bezug->>'sperrt')::boolean, true)
@@ -549,9 +592,7 @@ pub(crate) async fn berechnen(
     .await?;
     for (d, mehr) in ueber {
         let mehr: Betrag = mehr.parse().unwrap_or_default();
-        ergebnis
-            .pruefungen
-            .push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
+        out.push(formular::ueberzahlung_offen(ctx.sprache, d, mehr));
     }
     // An own invoice without a day of the supply whose day is not confirmed yet: the period of its
     // Belegdatum waits for the answer (kb belegfunktion-und-aufbewahrung.md, "Eigene Rechnung als
@@ -565,7 +606,7 @@ pub(crate) async fn berechnen(
     .fetch_one(ctx.db())
     .await?;
     if eigene > 0 {
-        ergebnis.pruefungen.push(formular::Pruefung {
+        out.push(formular::Pruefung {
             payment_provider: None,
             ku_advance: None,
             code: "own_supply_date_open".into(),
@@ -590,7 +631,7 @@ pub(crate) async fn berechnen(
     .fetch_one(ctx.db())
     .await?;
     if datum_offen > 0 {
-        ergebnis.pruefungen.push(formular::Pruefung {
+        out.push(formular::Pruefung {
             payment_provider: None,
             ku_advance: None,
             code: "date_reading_open".into(),
@@ -621,26 +662,22 @@ pub(crate) async fn berechnen(
                 if let Some(last) = o.ist_unconfirmed {
                     if ist_unconfirmed.insert(id) {
                         let check = formular::ist_supplies_unconfirmed(ctx.sprache, id, name, last);
-                        ergebnis.pruefungen.push(check);
+                        out.push(check);
                     }
                 } else if !o.statement_open {
                     let check = formular::payout_open(ctx.sprache, o.credit, o.contract_known, id, name);
-                    ergebnis.pruefungen.push(check);
+                    out.push(check);
                     // Under Soll the confirmation of the period is asked only while a payout waits for it.
                     if o.linked.is_none() && o.contract_known {
                         unconfirmed.insert(id);
                     }
                 } else if ask.insert(id) {
-                    ergebnis
-                        .pruefungen
-                        .push(formular::before_supply_open(ctx.sprache, id, name));
+                    out.push(formular::before_supply_open(ctx.sprache, id, name));
                 }
             }
             let ist = zd::ist_in(ctx, z.von, z.bis).await?;
             for (id, name, _) in providers.iter().filter(|p| !p.2 && (ist || unconfirmed.contains(&p.0))) {
-                ergebnis
-                    .pruefungen
-                    .push(formular::provider_payments_unconfirmed(ctx.sprache, *id, name));
+                out.push(formular::provider_payments_unconfirmed(ctx.sprache, *id, name));
             }
         }
     }
@@ -655,7 +692,7 @@ pub(crate) async fn berechnen(
             && zd::taxed_in(ctx, z.von, z.bis).await?
         {
             for a in advances.iter().filter(|a| a.days.iter().any(here)) {
-                ergebnis.pruefungen.push(formular::ku_advance_open(ctx.sprache, a));
+                out.push(formular::ku_advance_open(ctx.sprache, a));
             }
         }
     }
@@ -685,15 +722,11 @@ pub(crate) async fn berechnen(
             .iter()
             .find(|(_, leistung)| v.am::<String>("besteuerungsart", *leistung).as_deref() == Some("ist"))
     {
-        ergebnis
-            .pruefungen
-            .push(formular::paid_before_change(ctx.sprache, *tag));
+        out.push(formular::paid_before_change(ctx.sprache, *tag));
     }
     let nachsteuer = |r: &Option<String>| r.as_deref() == Some("nachsteuer");
     if zeilen.iter().any(|l| nachsteuer(&l.rolle)) && !def.felder.iter().any(|f| f.kennzahl.as_deref() == Some("65")) {
-        ergebnis
-            .pruefungen
-            .push(formular::nachsteuer_not_supported(ctx.sprache));
+        out.push(formular::nachsteuer_not_supported(ctx.sprache));
     }
     // A provider's fee not classified, credited in the period.
     let anbieter: Vec<(NaiveDate, Option<String>)> = sqlx::query_as(
@@ -706,13 +739,13 @@ pub(crate) async fn berechnen(
     .await?;
     for (d, betrag) in anbieter {
         let b: Betrag = betrag.and_then(|x| x.parse().ok()).unwrap_or_default();
-        ergebnis.pruefungen.extend(formular::gebuehr_offen(ctx.sprache, d, b));
+        out.extend(formular::gebuehr_offen(ctx.sprache, d, b));
     }
     // A month of an unentgeltliche Wertabgabe ended in the period and not booked: the period is not
     // complete (kb gemischte-nutzung-und-unentgeltliche-wertabgabe.md, Verteilung Nr. 3).
     let offen = decuma_buchhaltung::wertabgabe::offen_bis(ctx, z.bis).await?;
     if let Some((was, m)) = offen.iter().find(|(_, m)| *m <= z.bis) {
-        ergebnis.pruefungen.push(formular::Pruefung {
+        out.push(formular::Pruefung {
             payment_provider: None,
             ku_advance: None,
             code: "wertabgabe_offen".into(),
@@ -741,24 +774,11 @@ pub(crate) async fn berechnen(
         .await?
         .flatten();
         if let Some(l) = leistung.and_then(|v| v.parse::<NaiveDate>().ok()).filter(|l| *l != w) {
-            ergebnis.pruefungen.push(formular::kz70_datum_offen(ctx.sprache, l, w));
+            out.push(formular::kz70_datum_offen(ctx.sprache, l, w));
         }
     }
-    let werte = formular::werte(&def, &ergebnis, vorher.filter(|_| nummer > 1));
-    let mut stand = stand_json(&def, steuernummer, z, nummer, &werte);
-    if let Some(d) = elster::declarant(ctx, steuernummer.as_deref(), z.bis, false).await? {
-        stand["declarant"] = d;
-    }
-    let hash = hash(&stand);
-    Ok(Berechnet {
-        version,
-        def,
-        zeilen,
-        ergebnis,
-        werte,
-        stand,
-        hash,
-    })
+    ctx.memo_put(key, out.clone());
+    Ok(out)
 }
 
 /// An accepted Übermittlung of a version.

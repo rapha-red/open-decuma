@@ -40,9 +40,8 @@ test('Startseite: bis die Daten da sind, steht dort „Wird geladen“, kein Nä
     await new Promise((ok) => setTimeout(ok, 1500))
     await r.continue()
   })
-  // The Startseite waits for these three queries; under load they answer late, so the test waits
-  // on their responses, not on a fixed timeout.
-  const daten = ['mandant.get', 'mandant.readiness', 'attention.list'].map((q) => page.waitForResponse((r) => r.url().endsWith(`/v1/queries/${q}`), { timeout: 50_000 }))
+  // The Startseite waits for these three queries: the test waits on their responses.
+  const daten = ['mandant.get', 'mandant.readiness', 'attention.list'].map((q) => page.waitForResponse((r) => r.url().endsWith(`/v1/queries/${q}`)))
   await page.goto('/#/startseite')
   await expect(page.getByTestId('start-laedt')).toBeVisible()
   await expect(page.locator('.naechster')).toHaveCount(0)

@@ -454,11 +454,11 @@ async fn est_vergleich(
     }
     werte.extend(angaben.erklaert.iter().map(|(k, v)| (k.clone(), *v)));
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
-    let est = decuma_regelwerk::gueltig(ctx.db(), EST, "bescheidvergleich", ende)
+    let est = decuma_regelwerk::gueltig_lesen(ctx, EST, "bescheidvergleich", ende)
         .await?
         .and_then(|v| bs::Est::aus(&v.inhalt))
         .ok_or_else(|| internal("rule data einkommensteuer bescheidvergleich"))?;
-    let parameter = decuma_regelwerk::gueltig(ctx.db(), EST, "veranlagung", ende)
+    let parameter = decuma_regelwerk::gueltig_lesen(ctx, EST, "veranlagung", ende)
         .await?
         .map(|v| decuma_einkommensteuer::Parameter::aus_inhalt(jahr, &v.inhalt))
         .unwrap_or_default();
@@ -621,7 +621,7 @@ async fn erklaerung(ctx: &mut Ctx, steuerart: &str, jahr: i32, art: &str) -> Res
         }));
     }
     let ende = NaiveDate::from_ymd_opt(jahr, 12, 31).unwrap_or(NaiveDate::MAX);
-    let v = decuma_regelwerk::gueltig(ctx.db(), "formulardefinition", "ust2a", ende).await?;
+    let v = decuma_regelwerk::gueltig_lesen(ctx, "formulardefinition", "ust2a", ende).await?;
     let def = v.and_then(|v| {
         decuma_meldung::formular::Definition::aus_eintraegen("ust2a", v.gueltig_ab, v.inhalt.as_array()?).ok()
     });

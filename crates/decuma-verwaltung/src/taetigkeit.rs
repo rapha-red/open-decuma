@@ -89,7 +89,7 @@ impl Command for Leitfaden {
     type Output = Guide;
     async fn handle(p: GuidePayload, ctx: &mut Ctx) -> Result<Guide, Error> {
         let heute = ctx.heute();
-        let v = decuma_regelwerk::gueltig(ctx.db(), "einkommensteuer", "taetigkeit", heute)
+        let v = decuma_regelwerk::gueltig_lesen(ctx, "einkommensteuer", "taetigkeit", heute)
             .await?
             .ok_or_else(|| {
                 validation(

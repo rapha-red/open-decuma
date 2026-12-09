@@ -664,7 +664,7 @@ async fn bescheidvergleich(ctx: &mut Ctx, s: &Stand) -> Result<Value, Error> {
         return Ok(Value::Null);
     };
     let ende = NaiveDate::from_ymd_opt(s.jahr, 12, 31).ok_or_else(|| internal("year"))?;
-    let aufrunden = decuma_regelwerk::gueltig(ctx.db(), MELDUNGSART, "bescheidvergleich", ende)
+    let aufrunden = decuma_regelwerk::gueltig_lesen(ctx, MELDUNGSART, "bescheidvergleich", ende)
         .await?
         .and_then(|v| decuma_verwaltung::bescheid::Est::aus(&v.inhalt))
         .ok_or_else(|| internal("rule data einkommensteuer bescheidvergleich"))?

@@ -131,7 +131,7 @@ impl Command for Zeilen {
     type Output = Vec<EstBescheidZeile>;
     async fn handle(p: crate::befehle::Jahr, ctx: &mut Ctx) -> Result<Vec<EstBescheidZeile>, Error> {
         let ende = NaiveDate::from_ymd_opt(p.jahr, 12, 31).ok_or_else(|| crate::internal("year"))?;
-        let est = decuma_regelwerk::gueltig(ctx.db(), EST, "bescheidvergleich", ende)
+        let est = decuma_regelwerk::gueltig_lesen(ctx, EST, "bescheidvergleich", ende)
             .await?
             .and_then(|v| decuma_verwaltung::bescheid::Est::aus(&v.inhalt))
             .ok_or_else(|| {

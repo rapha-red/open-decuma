@@ -885,43 +885,98 @@ pub async fn gueltig(
     kennung: &str,
     tag: NaiveDate,
 ) -> Result<Option<Gelesen>, sqlx::Error> {
-    let row: Option<(NaiveDate, String, NaiveDate, Value, Value)> = sqlx::query_as(
-        "select gueltig_ab, quelle_url, abgerufen_am, verifikation, inhalt from regelwerk_version
-         where art = $1 and kennung = $2 and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)
-         order by gueltig_ab desc limit 1",
+    let zeilen = versionen(db, art, kennung, Some(tag)).await?;
+    Ok(waehlen(&zeilen, kennung, tag))
+}
+
+/// [`gueltig`] for product code: a query (read only) reads the versions of a rule set once and
+/// picks the one of each day from them, as it reads the same rule data for many periods
+/// (attention.list, #31).
+pub async fn gueltig_lesen(
+    ctx: &mut Ctx,
+    art: &str,
+    kennung: &str,
+    tag: NaiveDate,
+) -> Result<Option<Gelesen>, sqlx::Error> {
+    if !ctx.memoizes() {
+        return gueltig(ctx.db(), art, kennung, tag).await;
+    }
+    let key = format!("decuma_regelwerk::versionen {art} {kennung}");
+    if let Some(z) = ctx.memo::<Vec<VersionZeile>>(&key) {
+        return Ok(waehlen(&z, kennung, tag));
+    }
+    let z = versionen(ctx.db(), art, kennung, None).await?;
+    let g = waehlen(&z, kennung, tag);
+    ctx.memo_put(key, z);
+    Ok(g)
+}
+
+/// A stored version of a rule set or of one of its Nachträge, as [`waehlen`] reads it.
+#[derive(sqlx::FromRow)]
+struct VersionZeile {
+    kennung: String,
+    gueltig_ab: NaiveDate,
+    gueltig_bis: Option<NaiveDate>,
+    quelle_url: String,
+    abgerufen_am: NaiveDate,
+    verifikation: Value,
+    inhalt: Value,
+}
+
+impl VersionZeile {
+    fn gilt(&self, tag: NaiveDate) -> bool {
+        self.gueltig_ab <= tag && self.gueltig_bis.is_none_or(|b| b >= tag)
+    }
+}
+
+/// The versions of `kennung` and of its Nachträge: those valid on `tag`, or all.
+async fn versionen(
+    db: &mut sqlx::PgConnection,
+    art: &str,
+    kennung: &str,
+    tag: Option<NaiveDate>,
+) -> Result<Vec<VersionZeile>, sqlx::Error> {
+    sqlx::query_as(
+        "select kennung, gueltig_ab, gueltig_bis, quelle_url, abgerufen_am, verifikation, inhalt from regelwerk_version
+         where art = $1 and (kennung = $2 or starts_with(kennung, $2 || $4))
+           and ($3::date is null or (gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)))",
     )
     .bind(art)
     .bind(kennung)
     .bind(tag)
-    .fetch_optional(&mut *db)
-    .await?;
-    let Some((gueltig_ab, quelle_url, abgerufen_am, verifikation, mut inhalt)) = row else {
-        return Ok(None);
-    };
+    .bind(NACHTRAG)
+    .fetch_all(db)
+    .await
+}
+
+/// The version of `kennung` valid on `tag` (the latest start), with every Nachtrag valid on `tag`
+/// applied in the order of its kennung; a Nachtrag is never read as the base of another.
+fn waehlen(zeilen: &[VersionZeile], kennung: &str, tag: NaiveDate) -> Option<Gelesen> {
+    let basis = zeilen
+        .iter()
+        .filter(|z| z.kennung == kennung && z.gilt(tag))
+        .max_by_key(|z| z.gueltig_ab)?;
+    let mut inhalt = basis.inhalt.clone();
     if !kennung.contains(NACHTRAG)
-        && let Some(basis) = inhalt.as_array().cloned()
+        && let Some(b) = inhalt.as_array().cloned()
     {
-        let mut nachtraege: Vec<(String, Value)> = sqlx::query_as(
-            "select kennung, inhalt from regelwerk_version where art = $1 and starts_with(kennung, $2)
-             and gueltig_ab <= $3 and (gueltig_bis is null or gueltig_bis >= $3)",
-        )
-        .bind(art)
-        .bind(format!("{kennung}{NACHTRAG}"))
-        .bind(tag)
-        .fetch_all(&mut *db)
-        .await?;
-        nachtraege.sort_by(|a, b| nachtrag_reihenfolge(&a.0).cmp(&nachtrag_reihenfolge(&b.0)));
-        inhalt = Value::Array(nachtraege.into_iter().map(|x| x.1).fold(basis, |b, n| {
-            nachtrag_anwenden(b, n.as_array().cloned().unwrap_or_default())
+        let praefix = format!("{kennung}{NACHTRAG}");
+        let mut nachtraege: Vec<&VersionZeile> = zeilen
+            .iter()
+            .filter(|z| z.kennung.starts_with(&praefix) && z.gilt(tag))
+            .collect();
+        nachtraege.sort_by(|a, b| nachtrag_reihenfolge(&a.kennung).cmp(&nachtrag_reihenfolge(&b.kennung)));
+        inhalt = Value::Array(nachtraege.into_iter().fold(b, |b, n| {
+            nachtrag_anwenden(b, n.inhalt.as_array().cloned().unwrap_or_default())
         }));
     }
-    Ok(Some(Gelesen {
-        gueltig_ab,
-        quelle_url,
-        abgerufen_am,
-        verifikation,
+    Some(Gelesen {
+        gueltig_ab: basis.gueltig_ab,
+        quelle_url: basis.quelle_url.clone(),
+        abgerufen_am: basis.abgerufen_am,
+        verifikation: basis.verifikation.clone(),
         inhalt,
-    }))
+    })
 }
 
 // Its verification state is internal (ADR 0039).

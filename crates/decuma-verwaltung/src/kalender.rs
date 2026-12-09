@@ -16,7 +16,7 @@ use crate::zahlung::Werte;
 use crate::{internal, validation};
 
 pub(crate) async fn werte(ctx: &mut Ctx, kennung: &str, tag: NaiveDate) -> Result<Werte, Error> {
-    let v = decuma_regelwerk::gueltig(ctx.db(), "verwaltung", kennung, tag).await?;
+    let v = decuma_regelwerk::gueltig_lesen(ctx, "verwaltung", kennung, tag).await?;
     v.map(|v| Werte::aus(&v.inhalt)).ok_or_else(|| {
         validation(
             format!("no rule data verwaltung {kennung} for {tag}"),
