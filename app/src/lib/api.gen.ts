@@ -10348,6 +10348,11 @@ export interface components {
             minijob?: components["schemas"]["MinijobErgebnis"] | null;
             /** @description Nettoentgelt (§ 1 Abs. 2 Nr. 4 EBV): Gesamtbrutto minus the gesetzliche Abzüge. */
             nettolohn: string | number;
+            /**
+             * @description Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule
+             *     ([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.
+             */
+            notes?: components["schemas"]["PayrollNote"][];
             /** Format: uint32 */
             nr: number;
             pap: components["schemas"]["Ausgabe"];
@@ -11484,6 +11489,11 @@ export interface components {
             next_step: components["schemas"]["LstaSchritt"];
             /** @description The Kennzahlen of the form this product leaves empty. */
             nicht_unterstuetzt: components["schemas"]["LstaNichtUnterstuetzt"][];
+            /**
+             * @description Notes of the Abrechnungen behind it, once each: a Lohnsteuer computed under a transition
+             *     rule, to be corrected under § 41c EStG.
+             */
+            notes: components["schemas"]["PayrollNote"][];
             /** Format: date */
             payment_until?: string | null;
             /** @description The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`. */
@@ -21283,6 +21293,8 @@ export interface components {
             /** @description The Lohnzahlungszeitraum (YYYY-MM). */
             month: string;
             nettolohn: string | number;
+            /** @description The notes of the Abrechnung (a Lohnsteuer computed under a transition rule). */
+            notes: components["schemas"]["PayrollNote"][];
             /** @description Pauschal besteuerte Bezüge (§ 40a Abs. 2 EStG, Minijob) and the Pauschsteuer on them. */
             pauschal_besteuert: string | number;
             pauschsteuer: string | number;
@@ -23204,6 +23216,12 @@ export interface components {
             documents: components["schemas"]["PayrollDocument"][];
             /** Format: int32 */
             year: number;
+        };
+        /** @description A note on an Abrechnung, in English and German. */
+        PayrollNote: {
+            code: string;
+            text: string;
+            text_de: string;
         };
         /** @description The month's sums over every Abrechnung. */
         PayrollTotals: {

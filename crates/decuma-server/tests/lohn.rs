@@ -429,15 +429,36 @@ async fn slow_muster_januar_end_to_end() {
     let (_, b) = i.q(&t, &m, "konto.ledger_sheet", json!({ "konto": "3730" })).await;
     assert_eq!(b["rows"].as_array().unwrap().len(), 3, "original, Storno, new run: {b}");
 
-    // 2027: a value not final yet refuses only the part it changes, naming the value; the month is
-    // not posted while one is open.
+    // 2027: the Lohnsteuer follows the PAP 2026 under the BMF transition and is marked (kb
+    // lohn/werte-2027.md, "Nachprüfung am 09.12.2026"); a value not final yet refuses only the part
+    // it changes, naming the value; the month is not posted while one is open.
+    let (s, r) = i.q(&t, &m, "payroll_run.preview", json!({ "month": "2027-01" })).await;
+    assert_eq!(
+        (s, r["next_command"].as_str()),
+        (422, Some("payroll.confirm_kirchensteuer_rate")),
+        "{r}"
+    );
+    i.ok(
+        &t,
+        &m,
+        "payroll.confirm_kirchensteuer_rate",
+        json!({ "year": 2027, "satz": "9" }),
+    )
+    .await;
     let (s, r) = i.q(&t, &m, "payroll_run.preview", json!({ "month": "2027-01" })).await;
     assert_eq!(s, 200, "{r}");
     let offen = r["result"]["open_parts"].as_array().unwrap();
     assert!(
-        offen
+        !offen.is_empty() && offen.iter().all(|o| o["part"] != "Lohnsteuer"),
+        "{r}"
+    );
+    assert!(
+        r["result"]["abrechnungen"]
+            .as_array()
+            .unwrap()
             .iter()
-            .any(|o| o["part"] == "Lohnsteuer" && o["message_de"].as_str().unwrap().contains("Programmablaufplan")),
+            .filter(|a| a["minijob"].is_null())
+            .all(|a| a["notes"][0]["code"] == "lohnsteuer_transition"),
         "{r}"
     );
     assert!(r["result"]["buchungen"].as_array().unwrap().is_empty(), "{r}");

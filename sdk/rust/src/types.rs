@@ -352,6 +352,10 @@ pub struct Abrechnung {
     pub minijob: Option<MinijobErgebnis>,
     /// Nettoentgelt (§ 1 Abs. 2 Nr. 4 EBV): Gesamtbrutto minus the gesetzliche Abzüge.
     pub nettolohn: rust_decimal::Decimal,
+    /// Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule
+    /// ([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Vec<PayrollNote>>,
     pub nr: u32,
     pub pap: Ausgabe,
     pub solidaritaetszuschlag: rust_decimal::Decimal,
@@ -1422,6 +1426,9 @@ pub struct Anmeldung {
     pub next_step: LstaSchritt,
     /// The Kennzahlen of the form this product leaves empty.
     pub nicht_unterstuetzt: Vec<LstaNichtUnterstuetzt>,
+    /// Notes of the Abrechnungen behind it, once each: a Lohnsteuer computed under a transition
+    /// rule, to be corrected under § 41c EStG.
+    pub notes: Vec<PayrollNote>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payment_until: Option<chrono::NaiveDate>,
     /// The Anmeldungszeitraum: `YYYY-MM`, `YYYY-Qn` or `YYYY`.
@@ -11678,6 +11685,8 @@ pub struct LohnkontoZeile {
     /// The Lohnzahlungszeitraum (YYYY-MM).
     pub month: String,
     pub nettolohn: rust_decimal::Decimal,
+    /// The notes of the Abrechnung (a Lohnsteuer computed under a transition rule).
+    pub notes: Vec<PayrollNote>,
     /// Pauschal besteuerte Bezüge (§ 40a Abs. 2 EStG, Minijob) and the Pauschsteuer on them.
     pub pauschal_besteuert: rust_decimal::Decimal,
     pub pauschsteuer: rust_decimal::Decimal,
@@ -13608,6 +13617,14 @@ pub struct PayrollDocumentItem {
 pub struct PayrollDocuments {
     pub documents: Vec<PayrollDocument>,
     pub year: i32,
+}
+
+/// A note on an Abrechnung, in English and German.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PayrollNote {
+    pub code: String,
+    pub text: String,
+    pub text_de: String,
 }
 
 /// The month's sums over every Abrechnung.

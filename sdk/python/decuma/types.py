@@ -176,6 +176,7 @@ class Abrechnung(TypedDict):
     lohnsteuer: Decimal | str
     minijob: NotRequired[MinijobErgebnis | None]
     nettolohn: Decimal | str
+    notes: NotRequired[list[PayrollNote]]
     nr: int
     pap: Ausgabe
     solidaritaetszuschlag: Decimal | str
@@ -783,6 +784,7 @@ class Anmeldung(TypedDict):
     meldung: str
     next_step: LstaSchritt
     nicht_unterstuetzt: list[LstaNichtUnterstuetzt]
+    notes: list[PayrollNote]
     payment_until: NotRequired[str | None]
     period: str
     release: NotRequired[LstaFreigabe | None]
@@ -6414,6 +6416,7 @@ class LohnkontoZeile(TypedDict):
     lohnzahlung: NotRequired[str | None]
     month: str
     nettolohn: Decimal | str
+    notes: list[PayrollNote]
     pauschal_besteuert: Decimal | str
     pauschsteuer: Decimal | str
     pflegeversicherung: Decimal | str
@@ -7569,6 +7572,13 @@ class PayrollDocumentItem(TypedDict):
 class PayrollDocuments(TypedDict):
     documents: list[PayrollDocument]
     year: int
+
+
+class PayrollNote(TypedDict):
+    "A note on an Abrechnung, in English and German."
+    code: str
+    text: str
+    text_de: str
 
 
 class PayrollTotals(TypedDict):

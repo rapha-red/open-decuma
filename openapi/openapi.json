@@ -1026,6 +1026,13 @@
               "number"
             ]
           },
+          "notes": {
+            "description": "Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule\n([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.",
+            "items": {
+              "$ref": "#/components/schemas/PayrollNote"
+            },
+            "type": "array"
+          },
           "nr": {
             "format": "uint32",
             "minimum": 0,
@@ -4201,6 +4208,13 @@
             },
             "type": "array"
           },
+          "notes": {
+            "description": "Notes of the Abrechnungen behind it, once each: a Lohnsteuer computed under a transition\nrule, to be corrected under § 41c EStG.",
+            "items": {
+              "$ref": "#/components/schemas/PayrollNote"
+            },
+            "type": "array"
+          },
           "payment_until": {
             "format": "date",
             "type": [
@@ -4284,7 +4298,8 @@
           "deviations",
           "transmitted",
           "next_step",
-          "nicht_unterstuetzt"
+          "nicht_unterstuetzt",
+          "notes"
         ],
         "type": "object"
       },
@@ -33166,6 +33181,13 @@
               "number"
             ]
           },
+          "notes": {
+            "description": "The notes of the Abrechnung (a Lohnsteuer computed under a transition rule).",
+            "items": {
+              "$ref": "#/components/schemas/PayrollNote"
+            },
+            "type": "array"
+          },
           "pauschal_besteuert": {
             "description": "Pauschal besteuerte Bezüge (§ 40a Abs. 2 EStG, Minijob) and the Pauschsteuer on them.",
             "pattern": "^-?\\d+(\\.\\d+)?([eE]\\d+)?$",
@@ -33215,7 +33237,8 @@
           "pflegeversicherung",
           "nettolohn",
           "pauschal_besteuert",
-          "pauschsteuer"
+          "pauschsteuer",
+          "notes"
         ],
         "type": "object"
       },
@@ -38847,6 +38870,26 @@
         "required": [
           "year",
           "documents"
+        ],
+        "type": "object"
+      },
+      "PayrollNote": {
+        "description": "A note on an Abrechnung, in English and German.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "text_de": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "text_de"
         ],
         "type": "object"
       },

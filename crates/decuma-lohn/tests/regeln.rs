@@ -258,6 +258,25 @@ fn uebergang_2027_kennzeichnung() {
         "{}",
         n[0].text
     );
+    // On the Entgeltbescheinigung, after the items of § 1 EBV.
+    let stand: decuma_lohn::befehle::Stand = serde_json::from_value(serde_json::json!({
+        "kind": "angestellte", "start": "2020-01-01", "arbeitslohn": "3750.00",
+        "lohnsteuer": { "steuerklasse": 1 }, "elstam_abgerufen_am": "2027-01-04",
+        "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
+                "zusatzbeitragssatz": "2.90", "kinderlos_ueber_23": true }
+    }))
+    .unwrap();
+    let k = decuma_lohn::dokumente::Kontext {
+        arbeitgeber: "Muster GmbH",
+        arbeitgeber_anschrift: "",
+        name: "Erika Muster",
+        stand: &stand,
+        einzugsstelle: None,
+        monat: chrono::NaiveDate::from_ymd_opt(2027, 1, 1).unwrap(),
+    };
+    let eb = decuma_lohn::dokumente::entgeltbescheinigung(&k, &m.abrechnungen[0]);
+    let last = eb.last().unwrap();
+    assert_eq!((last.label.as_str(), last.value.as_str()), ("Hinweis", MARKER_DE));
     assert!(januar_2027(2026).abrechnungen[0].notes.is_empty());
 }
 
