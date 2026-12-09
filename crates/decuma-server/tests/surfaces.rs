@@ -1289,7 +1289,8 @@ fn the_mcp_tool_list_stays_small() {
     // proposed Angabe): 687,901.
     // Measured again on the merge with the Bescheid labels (#69): 687,901, no new tool.
     // With bank_transaction.retire_duplicate (#44) and the case's duplicate_of: 689,532.
-    assert!(total <= 689_600, "{total}");
+    // Measured on the merge with the joint estimate (#32, the spouse statement): 689,955.
+    assert!(total <= 690_000, "{total}");
     assert!(size(largest) <= 18_150, "{}: {}", largest["name"], size(largest));
     // A list names the columns its filter takes; another key is refused by the schema already.
     let liste = tools.iter().find(|t| t["name"] == "bank_transaction_list").unwrap();
