@@ -135,6 +135,10 @@ pub struct Abrechnung {
     /// Firmenzahler: what the employer owes the berufsständische Versorgungseinrichtung (the whole
     /// contribution: the Zuschuss and the share withheld from the net pay).
     pub versorgungswerk: Option<Versorgungswerk>,
+    /// Notes on the Abrechnung, such as a Lohnsteuer computed under a transition rule
+    /// ([`lohnsteuer::uebergang`]); shown on the Entgeltbescheinigung and the Lohnkonto.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<lohnsteuer::Note>,
 }
 
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
@@ -290,6 +294,7 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
                 minijob: Some(m),
                 uebergangsbereich: None,
                 versorgungswerk: None,
+                notes: vec![],
             });
             continue;
         }
@@ -481,6 +486,11 @@ pub fn abrechnen(w: &Werte, land: &str, personen: &[Person]) -> Result<Monat, Er
             minijob: None,
             uebergangsbereich,
             versorgungswerk,
+            notes: if steuer_offen {
+                vec![]
+            } else {
+                lohnsteuer::uebergang(w).into_iter().collect()
+            },
         });
     }
     let mut beitragsnachweise: BTreeMap<String, Vec<(String, Decimal)>> = BTreeMap::new();

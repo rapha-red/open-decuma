@@ -207,6 +207,9 @@ impl Command for Berechnen {
             alter,
         );
         let a = lohnsteuer::pap(&w, &e)?;
+        if let Some(n) = lohnsteuer::uebergang(&w) {
+            ctx.warn(&n.code, &n.text, &n.text_de);
+        }
         let bk = lohnsteuer::euro(a.BK);
         let kirchensteuer = match (&p.lohnsteuer.konfession, &p.land) {
             (Some(_), Some(l)) => {

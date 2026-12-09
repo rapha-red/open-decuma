@@ -221,12 +221,43 @@ pub fn jahreswerte(w: &Werte) -> Result<Jahreswerte, Error> {
     })
 }
 
-/// The PAP of the year chosen by the end of the Lohnzahlungszeitraum. One module so far.
+/// The PAP of the year chosen by the end of the Lohnzahlungszeitraum. One module so far: the PAP
+/// 2026, for 2026 and for a later year whose rule data name it as transition
+/// (`lohnsteuer.uebergang_pap`, [`uebergang`]).
 pub fn pap(w: &Werte, e: &Eingabe) -> Result<pap2026::Ausgabe, Error> {
-    if w.jahr != 2026 {
+    if w.jahr != 2026 && uebergang(w).is_none() {
         return Err(crate::werte::fehlt(w.jahr, "pap"));
     }
     Ok(pap2026::berechnen(e, &jahreswerte(w)?))
+}
+
+/// A note on an Abrechnung, in English and German.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
+#[schemars(rename = "PayrollNote")]
+pub struct Note {
+    pub code: String,
+    pub text: String,
+    pub text_de: String,
+}
+
+/// The mark of a period whose Lohnsteuer is computed with an earlier year's PAP by a transition
+/// rule (BMF-Schreiben vom 04.12.2026; kb lohn/werte-2027.md, "Nachprüfung am 09.12.2026": the
+/// Abrechnungen are to be marked as to be corrected later under § 41c EStG). None outside one.
+pub fn uebergang(w: &Werte) -> Option<Note> {
+    if w.jahr == 2026 {
+        return None;
+    }
+    let v = w.s("lohnsteuer.uebergang_pap").ok().filter(|v| v == "2026")?;
+    let j = w.jahr;
+    Some(Note {
+        code: "lohnsteuer_transition".into(),
+        text: format!(
+            "Lohnsteuer under the transition rule (PAP {v}); a correction under § 41c EStG is planned once the PAP {j} is published"
+        ),
+        text_de: format!(
+            "Lohnsteuer nach Übergangsregel (PAP {v}); Korrektur nach § 41c EStG nach Bekanntgabe des PAP {j} vorgesehen"
+        ),
+    })
 }
 
 /// The PAP inputs of a month from the Merkmale and the Vorsorge flags (amounts in euro).

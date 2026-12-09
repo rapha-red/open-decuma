@@ -102,7 +102,11 @@ pub fn entgeltbescheinigung(k: &Kontext, a: &Abrechnung) -> Vec<Item> {
     let mut out = Vec::new();
     let mut push = |nr: &str, label: &str, value: String| {
         out.push(Item {
-            provision: format!("§ 1 {nr} EBV"),
+            provision: if nr.starts_with('§') {
+                nr.into()
+            } else {
+                format!("§ 1 {nr} EBV")
+            },
             label: label.into(),
             value,
         })
@@ -293,6 +297,10 @@ pub fn entgeltbescheinigung(k: &Kontext, a: &Abrechnung) -> Vec<Item> {
         );
     }
     push("Abs. 2 Nr. 7", "Auszahlungsbetrag", betrag(a.nettolohn + zuschuss));
+    // Not an item of § 1 EBV: the mark of a Lohnsteuer computed under a transition rule.
+    for n in &a.notes {
+        push("§ 41c Abs. 1 Satz 1 Nr. 2 EStG", "Hinweis", n.text_de.clone());
+    }
     out
 }
 
@@ -364,6 +372,9 @@ pub struct LohnkontoZeile {
     /// The Lohnsteuerabzugsmerkmale the month used and the day they were read.
     pub lohnsteuerabzugsmerkmale: Option<Merkmale>,
     pub elstam_read_on: Option<NaiveDate>,
+    /// The notes of the Abrechnung (a Lohnsteuer computed under a transition rule).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<crate::lohnsteuer::Note>,
 }
 
 /// A stored document by its file in the Belegablage (download at GET /v1/files/{hash}).
@@ -484,6 +495,7 @@ pub(crate) async fn lohnkonto(ctx: &mut Ctx, arbeitnehmer_id: Uuid, jahr: i32) -
                 .as_ref()
                 .filter(|s| s.art != Art::Minijob)
                 .map(|s| s.elstam_abgerufen_am),
+            notes: serde_json::from_value(x["notes"].clone()).unwrap_or_default(),
         };
         summe.brutto += z.brutto;
         summe.lohnsteuer += z.lohnsteuer;
@@ -574,7 +586,14 @@ pub fn lohnkonto_pdf(arbeitgeber: &str, k: &Lohnkonto) -> Vec<u8> {
                 k.identifikationsnummer.clone().unwrap_or_default()
             ),
             format!("Aufzubewahren bis {}", tag(k.retain_until)),
-        ],
+        ]
+        .into_iter()
+        .chain(
+            k.zeilen
+                .iter()
+                .flat_map(|z| z.notes.iter().map(move |n| format!("{}: {}", z.monat, n.text_de))),
+        )
+        .collect(),
         &[
             "Zeitraum",
             "Lohnzahlung",

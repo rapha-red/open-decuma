@@ -196,6 +196,7 @@ struct Stand {
     journal_stimmt: bool,
     frist: Option<Frist>,
     zahl: Kz86,
+    notes: Vec<crate::lohnsteuer::Note>,
 }
 
 /// Kennzahl 86 of a period from the persons with wages settled in each month (months without
@@ -339,6 +340,18 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
             .collect()
     };
     let meldung = meldung_name(&p, b);
+    // The notes of its Abrechnungen, once each (a Lohnsteuer computed under a transition rule).
+    let mut notes: Vec<crate::lohnsteuer::Note> = vec![];
+    for n in laeufe
+        .iter()
+        .flat_map(|l| l.1["abrechnungen"].as_array().cloned().unwrap_or_default())
+        .filter_map(|a| serde_json::from_value::<Vec<crate::lohnsteuer::Note>>(a["notes"].clone()).ok())
+        .flatten()
+    {
+        if !notes.contains(&n) {
+            notes.push(n);
+        }
+    }
     let zahl = match zahl_der_arbeitnehmer(&laeufe.iter().map(|l| personen(&l.1)).collect::<Vec<_>>()) {
         Zahl::Bestimmt(n) => Kz86 {
             anzahl: n,
@@ -555,6 +568,7 @@ async fn stand(ctx: &mut Ctx, betrieb_id: Option<Uuid>, zeitraum: &str) -> Resul
         journal_stimmt: gebucht.unwrap_or_default() == gesamt,
         frist,
         zahl,
+        notes,
     })
 }
 
@@ -769,6 +783,10 @@ pub struct Anmeldung {
     pub naechster_schritt: Schritt,
     /// The Kennzahlen of the form this product leaves empty.
     pub nicht_unterstuetzt: Vec<NichtUnterstuetzt>,
+    /// Notes of the Abrechnungen behind it, once each: a Lohnsteuer computed under a transition
+    /// rule, to be corrected under § 41c EStG.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<crate::lohnsteuer::Note>,
 }
 
 pub struct Lesen;
@@ -839,6 +857,7 @@ impl Command for Lesen {
                     grund: e.grund.clone().unwrap_or_default(),
                 })
                 .collect(),
+            notes: s.notes.clone(),
         })
     }
 }

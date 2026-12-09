@@ -201,3 +201,81 @@ fn berufsstaendisch_krv_null() {
     let e = lohnsteuer::eingabe_monat(&Default::default(), &v, d(5000), (0, 0));
     assert_eq!(e.KRV, 0);
 }
+
+/// January 2027 under the transition of the BMF-Schreiben vom 04.12.2026 (GZ IV C 5 -
+/// S 2361/00025/017/034; kb lohn/werte-2027.md, "Nachprüfung am 09.12.2026", "Anwendung" and
+/// "Folgen für die Software"): a person in Steuerklasse I, insured in every branch, KVZ 2,90,
+/// childless over 23, 3.750 euro a month.
+fn januar_2027(jahr: i32) -> decuma_lohn::monat::Monat {
+    let p: decuma_lohn::monat::Person = serde_json::from_value(serde_json::json!({
+        "nr": 1, "art": "angestellte", "arbeitslohn": "3750.00",
+        "lohnsteuer": { "steuerklasse": 1 },
+        "sv": { "krankenversicherung": "pflicht", "rentenversicherung": true, "arbeitslosenversicherung": true,
+                "zusatzbeitragssatz": "2.90", "kinderlos_ueber_23": true },
+        "einzugsstelle": "Muster-Kasse"
+    }))
+    .unwrap();
+    decuma_lohn::monat::abrechnen(&werte(jahr), "NW", &[p]).unwrap()
+}
+
+const MARKER_DE: &str =
+    "Lohnsteuer nach Übergangsregel (PAP 2026); Korrektur nach § 41c EStG nach Bekanntgabe des PAP 2027 vorgesehen";
+
+/// The Lohnsteuer of a 2027 period is the PAP 2026's for the same inputs, with its 2026 values
+/// (Bemessungsgrenzen of the Vorsorgepauschale too, BMF-Schreiben vom 12.11.2025 Nr. 2). Oracle:
+/// Prüftabelle 2026, row 45.000 euro, allgemein I = 5.570 euro; a month of 3.750 euro is 5.570 / 12
+/// = 464,16 (kb lohn/lohnsteuer-berechnung.md, "Prüftabellen des PAP 2026" and "Abgleich").
+#[test]
+fn uebergang_2027_lohnsteuer_nach_pap_2026() {
+    let e = Eingabe {
+        LZZ: 1,
+        RE4: d(4_500_000),
+        STKL: 1,
+        KVZ: "2.90".parse().unwrap(),
+        PVZ: 1,
+        ..Default::default()
+    };
+    assert_eq!(lohnsteuer::pap(&werte(2027), &e).unwrap().LSTLZZ / d(100), d(5570));
+    assert_eq!(
+        format!("{:?}", lohnsteuer::jahreswerte(&werte(2027)).unwrap()),
+        format!("{:?}", lohnsteuer::jahreswerte(&werte(2026)).unwrap()),
+        "the PAP values of 2027 are those of the PAP 2026 while the transition applies"
+    );
+    assert_eq!(januar_2027(2027).abrechnungen[0].lohnsteuer.to_string(), "464.16");
+}
+
+/// The payslip of a transition month carries the marker in German and English; a 2026 one none
+/// (kb lohn/werte-2027.md, "Nachprüfung am 09.12.2026": "Die Abrechnungen in der Übergangszeit sind
+/// als in der Regel später zu korrigieren zu kennzeichnen"; § 41c Abs. 1 Satz 1 Nr. 2 EStG).
+#[test]
+fn uebergang_2027_kennzeichnung() {
+    let m = januar_2027(2027);
+    let n = &m.abrechnungen[0].notes;
+    assert_eq!(n.len(), 1, "{n:?}");
+    assert_eq!(n[0].text_de, MARKER_DE);
+    assert!(
+        n[0].text.contains("PAP 2026") && n[0].text.contains("§ 41c EStG"),
+        "{}",
+        n[0].text
+    );
+    assert!(januar_2027(2026).abrechnungen[0].notes.is_empty());
+}
+
+/// The contributions keep the 2027 values: the Zuschlag für Kinderlose 2027 is still open (kb
+/// lohn/werte-2027.md, "Anwendung", Pflegeversicherung), so that part stays refused by name while
+/// the Lohnsteuer is computed.
+#[test]
+fn uebergang_2027_pv_bleibt_offen() {
+    let m = januar_2027(2027);
+    let pv: Vec<_> = m.offen.iter().filter(|o| o.part != "Lohnsteuer").collect();
+    assert_eq!(pv.len(), 1, "{:?}", m.offen);
+    assert!(
+        pv[0]
+            .message_de
+            .as_deref()
+            .is_some_and(|t| t.contains("Kinderlose") && t.contains("2027")),
+        "{:?}",
+        pv[0]
+    );
+    assert!(m.offen.iter().all(|o| o.part != "Lohnsteuer"));
+}

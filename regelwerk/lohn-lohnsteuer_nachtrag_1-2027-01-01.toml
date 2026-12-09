@@ -1,0 +1,243 @@
+# Nachtrag to lohnsteuer 2027 (regelwerk/README.md, "Nachtrag"): the transition of the BMF-Schreiben vom
+# 04.12.2026, GZ IV C 5 - S 2361/00025/017/034 ("Berechnung bzw. Ermittlung der Lohnsteuer ab Januar 2027"):
+# "Arbeitgeber haben bis zu einem noch zu bestimmenden Zeitpunkt nach der Bekanntmachung der
+# Programmablaufpläne 2027 die Lohnsteuer entsprechend der Programmablaufpläne 2026 vom 12. November 2025
+# (BStBl I Seite 1948) zu berechnen"; afterwards the Lohnsteuerabzug is "in der Regel zu korrigieren"
+# (§ 41c Abs. 1 Satz 1 Nr. 2 und Satz 2 EStG). kb lohn/werte-2027.md, "Nachprüfung am 09.12.2026",
+# "Anwendung", "Folgen für die Software".
+# `lohnsteuer.uebergang_pap` names the PAP a 2027 period is computed with (crates/decuma-lohn
+# lohnsteuer::pap) and marks every Abrechnung computed under it. The PAP values below are the PAP 2026's
+# with its built-in 2026 values, the Bemessungsgrenzen of the Vorsorgepauschale included (BMF-Schreiben
+# vom 12.11.2025, GZ IV C 5 - S 2361/00025/016/028, Nr. 2); they supersede the draft values of 2027 while
+# the transition applies (guard: decuma-lohn tests/regeln.rs uebergang_2027_lohnsteuer_nach_pap_2026).
+# The Sozialversicherung keeps its 2027 values. No correction is computed: its details come with the PAP
+# 2027; the end of the transition is a new version of this rule set.
+art = "lohn"
+kennung = "lohnsteuer_nachtrag_1"
+gueltig_ab = 2027-01-01
+gueltig_bis = 2027-12-31
+
+[quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2026-12-04-berechnung-ermittlung-LSt-ab-Januar-2027.pdf?__blob=publicationFile&v=3"
+abgerufen_am = 2026-12-09
+
+[verifikation]
+quelle = true
+zweite_ableitung = true # the PAP 2026 values are those of lohn-lohnsteuer-2026-01-01.toml, checked by a guard test
+golden_tests = true
+
+[[eintrag]]
+schluessel = "lohnsteuer.uebergang_pap"
+wert = "2026"
+status = "endgueltig"
+norm = "BMF-Schreiben vom 04.12.2026, GZ IV C 5 - S 2361/00025/017/034; § 41c Abs. 1 Satz 1 Nr. 2 und Satz 2 EStG"
+
+[[eintrag]]
+schluessel = "pap.BBGRVALV"
+supersedes = true
+wert = "101400"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 4 Abs. 1 Nr. 1 SVBezGrV 2026; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.AVSATZAN"
+wert = "0.013"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 341 Abs. 2, § 346 Abs. 1 SGB III; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.RVSATZAN"
+wert = "0.093"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.BBGKVPV"
+wert = "69750"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 2 Abs. 2 SVBezGrV 2026; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.KVSATZAN_GRUND"
+wert = "0.07"
+status = "endgueltig"
+norm = "PAP 2026 MPARA (half of the ermäßigter Beitragssatz, § 243 SGB V); BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.PVSATZAN_SACHSEN"
+wert = "0.023"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 58 Abs. 3 SGB XI; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.PVSATZAN_GRUND"
+wert = "0.018"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.PVZ_ZUSCHLAG"
+supersedes = true
+wert = "0.006"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 55 Abs. 3 Satz 1 SGB XI; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.PVA_ABSCHLAG"
+wert = "0.0025"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 55 Abs. 3 Satz 4 SGB XI; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.W1STKL5"
+supersedes = true
+wert = "14071"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 39b Abs. 2 Satz 7 EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.W2STKL5"
+supersedes = true
+wert = "34939"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 39b Abs. 2 Satz 7 EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.W3STKL5"
+supersedes = true
+wert = "222260"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 39b Abs. 2 Satz 7 EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.GFB"
+supersedes = true
+wert = "12348"
+status = "endgueltig"
+norm = "PAP 2026 MPARA; § 32a Abs. 1 EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.ANP_ARBEITNEHMER"
+supersedes = true
+wert = "1230"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 9a Satz 1 Nr. 1 Buchst. a EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.ANP_VERSORGUNG"
+wert = "102"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 9a Satz 1 Nr. 1 Buchst. b EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.SAP"
+wert = "36"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 10c EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.EFA"
+wert = "4260"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 24b Abs. 2 EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.KFB_ZAEHLER"
+supersedes = true
+wert = "9756"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 32 Abs. 6 EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.KFB_ZAEHLER_STKL4"
+supersedes = true
+wert = "4878"
+status = "endgueltig"
+norm = "PAP 2026 MZTABFB; § 32 Abs. 6 EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
+
+[[eintrag]]
+schluessel = "pap.VSPHB_HOECHST"
+supersedes = true
+wert = "1900"
+status = "endgueltig"
+norm = "PAP 2026 MVSPHB; § 39b Abs. 2 Satz 5 Nr. 3 Buchst. e EStG; BMF-Schreiben vom 04.12.2026 (Übergang)"
+
+[eintrag.quelle]
+url = "https://www.bundesfinanzministerium.de/Content/DE/Downloads/Steuern/Steuerarten/Lohnsteuer/Programmablaufplan/2025-11-12-PAP-2026-anlage-1.pdf?__blob=publicationFile&v=2"
+abgerufen_am = 2026-11-23
