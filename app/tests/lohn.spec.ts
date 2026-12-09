@@ -21,7 +21,7 @@ const stand = (kk: string, beginn: string, lohn: string) => ({
 })
 
 test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldung freigeben und vermerken', async ({ page }) => {
-  await mandant(page)
+  const { h } = await mandant(page)
   await page.goto('/#/lohn/meldungen')
   // the set-up states one Betriebsstätte, preset with the Mandant's Finanzamt and Steuernummer
   await expect(page.getByText('Eine zweite kannst du nicht anlegen')).toBeVisible()
@@ -103,9 +103,14 @@ test('Lohn: Einrichtung, Person, Monat abrechnen, Lohnkonto, Lohnsteuer-Anmeldun
   await page.getByRole('button', { name: 'Als übermittelt vermerken' }).click()
   await expect(page.getByTestId('transferticket')).toHaveText('et-muster-lsta-0001')
 
-  // January 2027: values of 2027 not final yet; what they change reads "nicht berechnet", never 0,00 €,
-  // and the month cannot be settled (the instance refuses it as well)
+  // January 2027: the Lohnsteuer follows the PAP 2026 under the transition and is marked once the
+  // Kirchensteuer rate of 2027 is confirmed; values of 2027 not final yet read "nicht berechnet", never
+  // 0,00 €, and the month cannot be settled (the instance refuses it as well)
   await page.goto('/#/lohn/abrechnungen?monat=2027-01')
+  await expect(page.getByText('Kirchensteuersatz für 2027 bestätigen')).toBeVisible()
+  expect((await api(page.request, 'commands', 'payroll.confirm_kirchensteuer_rate', { year: 2027, satz: '9' }, h)).status).toBe(200)
+  await page.reload()
+  await expect(page.getByTestId('lauf-hinweis')).toContainText('§ 41c EStG')
   await expect(page.getByTestId('summe-netto')).toHaveText('nicht berechnet')
   await expect(page.getByRole('button', { name: 'Monat abrechnen' })).toBeDisabled()
 })
